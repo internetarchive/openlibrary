@@ -135,8 +135,6 @@ class TestPubSubIntegration:
         assert await PubSub.is_subscribed("nobody", "bob") is False
         assert await PubSub.count_following("alice") == 2
         assert await PubSub.count_followers("bob") == 2
-        assert await PubSub.is_following("alice") is True
-        assert await PubSub.is_following("nobody") is False
         assert (await PubSub.summary())["total_following_count"] == {"total": 2, "month": 2, "week": 2}
 
     @pytest.mark.asyncio

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from warnings import deprecated
 
 import web
+from starlette.concurrency import run_in_threadpool
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.infobase.client import ClientException
@@ -24,15 +25,15 @@ from openlibrary import accounts
 from openlibrary.accounts.model import (
     OpenLibraryAccount,  # noqa: F401 side effects may be needed
 )
-from openlibrary.core import cache
+from openlibrary.core import async_cache, cache, infobase_async
 from openlibrary.core.auth import ExpiredTokenError, HMACToken
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.models import Booknotes
 from openlibrary.core.observations import Observations
 from openlibrary.core.vendors import (
-    create_edition_from_amazon_metadata,
     get_amazon_metadata_async,
     get_betterworldbooks_metadata,
+    import_edition_from_amazon_metadata,
 )
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.code import can_write
@@ -198,37 +199,28 @@ async def get_price_data_async(isbn: str, asin: str) -> dict[str, Any]:
     id_type_short: Literal["asin", "isbn"] = "asin" if asin else "isbn"
     id_ = asin or (normalize_isbn(isbn) or isbn)
 
-    metadata: dict = {
-        "amazon": await get_amazon_metadata_async(id_, id_type=id_type_short) or {},
+    amazon = await get_amazon_metadata_async(id_, id_type=id_type_short)
+    metadata: dict[str, Any] = {
+        "amazon": amazon or {},
         "betterworldbooks": {},
     }
     if id_type_short == "isbn":
         metadata["betterworldbooks"] = await get_betterworldbooks_metadata(id_)
 
-    # fetch book by isbn if it exists
-    # TODO: perform existing OL lookup by ASIN if supplied, if possible
-    id_type_long = "asin" if asin else "isbn_13" if len(id_) == 13 else "isbn_10"
-    matches = site.get().things(
-        {
-            "type": "/type/edition",
-            id_type_long: id_,
-        }
-    )
-
+    id_field = "asin" if asin else "isbn_13" if len(id_) == 13 else "isbn_10"
+    query = {"type": "/type/edition", id_field: id_}
+    matches = await infobase_async.things(query)
     book_key = matches[0] if matches else None
+    if not book_key and amazon and amazon.get("product_group") == "Book":
+        # One import per book across processes; recheck in case another request imported it while this one waited.
+        async with async_cache.cache.lock(f"price_edition_import:{id_field}:{id_}", expire=60, check_interval=0.2):
+            matches = await infobase_async.things(query)
+            book_key = matches[0] if matches else await run_in_threadpool(import_edition_from_amazon_metadata, amazon)
 
-    # if no OL edition for isbn, attempt to create
-    if (not book_key) and metadata.get("amazon"):
-        book_key = create_edition_from_amazon_metadata(id_, id_type=id_type_short)
-
-    # include ol edition metadata in response, if available
-    if book_key:
-        ed = site.get().get(book_key)
-        if ed:
-            metadata["key"] = ed.key
-            if getattr(ed, "ocaid"):  # noqa: B009
-                metadata["ocaid"] = ed.ocaid
-
+    if book_key and (edition := await infobase_async.get(book_key)):
+        metadata["key"] = book_key
+        if ocaid := edition.get("ocaid"):
+            metadata["ocaid"] = ocaid
     return metadata
 
 

@@ -83,7 +83,8 @@ def collect_routes(app: FastAPI) -> RouteGroups:
             problems.append(f"{route.path} is marked @nonblocking but has sync dependencies, which run in a thread pool (see nonblocking.py): {', '.join(sync)}")
         pages, api = groups[group_name]
         group = pages if isinstance(api_route, SitePageRoute) else api
-        group.setdefault(route.path, set()).update(route.methods - {"HEAD"})
+        # HEAD is listed only where the route registers it (SitePageRoute does; a plain APIRoute answers it 405).
+        group.setdefault(route.path, set()).update(route.methods)
     if problems:
         raise SystemExit("\n".join(problems))
 
@@ -133,8 +134,7 @@ def haproxy_path_regex(path: str) -> str:
 def render_haproxy_patterns(app: FastAPI) -> dict[Path, str]:
     """The HAProxy pattern files: one "METHOD /path" per line, for the method and path pairs that go to FastAPI rather than web.py.
 
-    HAPROXY_EXACT is matched as strings and HAPROXY_REGEX as regexes. HEAD isn't listed (see collect_routes), so as on
-    Kubernetes, HEAD requests go to web.py.
+    HAPROXY_EXACT is matched as strings and HAPROXY_REGEX as regexes.
     """
     exact, regex = [], []
     for pages, api in collect_routes(app).values():

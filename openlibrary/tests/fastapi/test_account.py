@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import threading
 import time
 from contextlib import nullcontext
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,7 +19,7 @@ from infogami import config
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.core.env import get_ol_env
-from openlibrary.fastapi.account import _audit_accounts_sync
+from openlibrary.fastapi.account import _audit_accounts, _audit_accounts_sync
 from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
@@ -402,6 +403,30 @@ def test_login_json_username_password_refused_outside_local_dev(fastapi_client, 
     assert not any(c.startswith(f"{LOGIN_COOKIE_NAME}=") for c in response.headers.get_list("set-cookie"))
 
 
+def test_login_json_route_with_s3_keys(fastapi_client):
+    """POST /account/login.json logs in with S3 keys, as web.py's account_login_json did."""
+    with (
+        patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
+        patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
+        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email", return_value=None),
+    ):
+        mock_audit.return_value = {"ol_username": "testuser"}
+        mock_gen_code.return_value = "token"
+
+        response = fastapi_client.post(
+            "/account/login.json",
+            json={"access": "ak", "secret": "sk"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 200
+        _, kwargs = mock_audit.call_args
+        assert kwargs["email"] is None
+        assert kwargs["s3_access_key"] == "ak"
+        assert kwargs["s3_secret_key"] == "sk"
+        set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
+        assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=") for header in set_cookies)
+
+
 def test_login_missing_username_redirects_to_login_not_422(fastapi_client):
     """Missing username/password goes through the audit error path (like web.py),
     not a 422 validation error."""
@@ -691,6 +716,25 @@ def test_audit_accounts_does_not_see_a_previous_requests_cookies_on_the_same_thr
         _audit_accounts_sync(_CLIENT_IP, "pda=bard")
         _audit_accounts_sync(_CLIENT_IP, "")
     assert seen == ["bard", None]
+
+
+def test_logins_of_one_patron_run_one_at_a_time():
+    """Concurrent first logins would both create the patron's OL account."""
+    running = []
+
+    def fake_audit(**kwargs):
+        running.append(kwargs["email"])
+        threading.Event().wait(0.05)
+        assert running == [kwargs["email"]]
+        running.remove(kwargs["email"])
+        return {}
+
+    async def two_logins():
+        request = MagicMock(headers={})
+        await asyncio.gather(*(_audit_accounts(request, _CLIENT_IP, email=email, s3_access_key=None) for email in ("Racer@example.com", "racer@example.com")))
+
+    with patch("openlibrary.fastapi.account.audit_accounts", side_effect=fake_audit):
+        asyncio.run(two_logins())
 
 
 class TestAnonymizeAccount:

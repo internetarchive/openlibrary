@@ -2,6 +2,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import httpx
 import pytest
 from bs4 import BeautifulSoup
 
@@ -9,6 +10,32 @@ from infogami.utils import macro
 from openlibrary.core import cache, lending
 from openlibrary.core.jinja import render_jinja_macro
 from openlibrary.utils.request_context import RequestContextVars, req_context
+
+
+@pytest.mark.asyncio
+class TestGroundtruthAvailability:
+    @pytest.fixture
+    def post(self, monkeypatch):
+        post = AsyncMock()
+        monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
+        monkeypatch.setattr(lending, "get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=False))
+        return post
+
+    async def test_raises_transport_errors(self, post):
+        post.side_effect = httpx.ConnectError("Availability server unavailable")
+        with pytest.raises(httpx.ConnectError):
+            await lending.get_groundtruth_availability_async("test-item", {})
+
+    @pytest.mark.parametrize(
+        ("status", "content"),
+        [
+            (400, b'{"error": "The supplied identifier does not exist on Archive.org."}'),
+            (503, b'{"lending_status": {"is_lendable": true}}'),
+        ],
+    )
+    async def test_http_errors_return_no_lending_status(self, post, status, content):
+        post.return_value = httpx.Response(status, content=content, request=httpx.Request("POST", "https://archive.org/services/loans/loan/"))
+        assert await lending.get_groundtruth_availability_async("test-item", {}) == {}
 
 
 @pytest.mark.usefixtures("request_context_fixture")

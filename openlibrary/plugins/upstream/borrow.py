@@ -18,13 +18,9 @@ from pydantic import BaseModel, Field
 from infogami import config
 from infogami.infobase.utils import parse_datetime
 from infogami.utils import delegate
-from infogami.utils.view import (
-    add_flash_message,
-    public,
-)
+from infogami.utils.view import public
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
-from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     cache,
     lending,
@@ -37,7 +33,6 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils import dateutil
-from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import req_context, site
 
 if TYPE_CHECKING:
@@ -81,34 +76,6 @@ bookreader_stream_base = f"https://{bookreader_host}/stream"
 # ######### Page Handlers
 
 
-# Handler for /books/{bookid}/{title}/borrow
-class checkout_with_ocaid(delegate.page):
-    path = "/borrow/ia/(.*)"
-
-    def GET(self, ocaid):
-        """Redirect shim: Translate an IA identifier into an OL identifier and
-        then redirects user to the canonical OL borrow page.
-        """
-        i = web.input()
-        params = urllib.parse.urlencode(i)
-        ia_edition = site.get().get("/books/ia:%s" % ocaid)
-        if not ia_edition:
-            raise web.notfound()
-        edition = site.get().get(ia_edition.location)
-        url = "%s/x/borrow" % edition.key
-        raise web.seeother(url + "?" + params)
-
-    def POST(self, ocaid):
-        """Redirect shim: Translate an IA identifier into an OL identifier and
-        then forwards a borrow request to the canonical borrow
-        endpoint with this OL identifier.
-        """
-        ia_edition = site.get().get("/books/ia:%s" % ocaid)
-        if not ia_edition:
-            raise web.notfound()
-        borrow().POST(ia_edition.location)
-
-
 class BorrowParams(BaseModel):
     model_config = {"populate_by_name": True}
 
@@ -121,23 +88,11 @@ class BorrowParams(BaseModel):
     q: str = ""
     redirect: str = ""
 
-    @staticmethod
-    def from_web_input(i) -> BorrowParams:
-        return BorrowParams(
-            action=i.action,
-            format=i.format,
-            auto_read_aloud=i._autoReadAloud,
-            q=i.q,
-            redirect=i.redirect,
-        )
-
 
 @dataclass
 class BorrowRedirect:
     """A redirect outcome of handle_borrow_async(). The actual redirect, flash
-    message, and cookie side effects are performed by whichever
-    framework-specific caller invoked it (web.py or FastAPI), since those are
-    done differently in each.
+    message, and cookie side effects are performed by the FastAPI route.
     """
 
     url: str
@@ -155,13 +110,12 @@ BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered intersti
 
 
 async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
-    """Shared /borrow logic for both the web.py handler (via the
-    handle_borrow sync bridge) and the FastAPI route (awaits directly).
+    """Shared /borrow logic for the FastAPI routes.
 
     Returns an outcome object rather than performing the redirect/flash/
     cookie side effects itself, since those differ by framework -- except
     the interstitial render, which has no such side effect to bridge, so
-    it's rendered directly here. Each framework wraps it in the site shell.
+    it's rendered directly here. The route wraps it in the site shell.
 
     :param s3_cookie: Required, not read here: callers must read it on
         their own real thread before this may hop onto AsyncBridge's
@@ -334,51 +288,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
 
     # Action not recognized
     return BorrowRedirect(error_redirect)
-
-
-# Sync wrapper so web.py's borrow.POST (below) can call this without needing
-# to be async itself; the FastAPI route awaits handle_borrow_async directly.
-handle_borrow = async_bridge.wrap(handle_borrow_async)
-
-
-# Handler for /books/{bookid}/{title}/borrow
-class borrow(delegate.page):
-    path = "(/books/.*)/borrow"
-
-    def GET(self, key):
-        # GET is not just POST: the core keeps its state-changing actions off
-        # GET (CSRF, GHSA-f6c7-fpxc-7r63), so the method must be passed through.
-        return self._borrow(key, is_post=False)
-
-    def POST(self, key):
-        return self._borrow(key, is_post=True)
-
-    def _borrow(self, key, *, is_post):
-        """Called when the user wants to borrow the edition"""
-
-        i = web.input(
-            action="borrow",
-            format=None,
-            _autoReadAloud=None,
-            q="",
-            redirect="",
-        )
-        params = BorrowParams.from_web_input(i)
-        s3_cookie = web.cookies().get("s3")
-        result = handle_borrow(key, params, s3_cookie=s3_cookie, is_post=is_post)
-
-        match result:
-            case BorrowNotFound():
-                raise web.notfound()
-            case BorrowRedirect():
-                if result.clear_login_cookie:
-                    web.setcookie(LOGIN_COOKIE_NAME, "", expires=-1)
-                if result.flash:
-                    add_flash_message(*result.flash)
-                raise (web.redirect if result.permanent else web.seeother)(result.url)
-            case _:
-                # The interstitial render_template() result, passed through as-is.
-                return result
 
 
 # Handler for /books/{bookid}/{title}/_borrow_status

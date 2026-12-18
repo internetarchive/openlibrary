@@ -341,7 +341,7 @@ class TestDataEntryExpiry:
     def cache_set(self, monkeypatch):
         fake = Mock()
         fake.get.return_value = None
-        monkeypatch.setattr(models.cache, "memoize_cache", lambda *args, **kwargs: fake)
+        monkeypatch.setattr(models.cache, "shared_cache", lambda: fake)
         return fake.set
 
     @pytest.fixture

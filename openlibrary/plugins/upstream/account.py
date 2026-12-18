@@ -10,9 +10,7 @@ from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 from warnings import deprecated
 
-import requests
 import web
-from markupsafe import escape
 
 import infogami.core.code as core  # noqa: F401 side effects may be needed
 from infogami import config
@@ -30,7 +28,6 @@ from openlibrary.accounts import (
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
-    valid_email,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers as h
@@ -39,20 +36,16 @@ from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
-from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
-from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins import openlibrary as olib
 from openlibrary.plugins.openlibrary.pd import get_pd_options
 from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
-from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import elapsed_time
 from openlibrary.utils.request_context import site
 
@@ -275,58 +268,6 @@ class account_create(delegate.page):
 del delegate.pages["/account/register"]
 
 
-class account_login_json(delegate.page):
-    encoding = "json"
-    path = "/account/login"
-
-    def POST(self):
-        """Overrides `account_login` and infogami.login to prevent users from
-        logging in with Open Library username and password if the
-        payload is json. Instead, if login attempted w/ json
-        credentials, requires Archive.org s3 keys.
-        """
-
-        d = json.loads(web.data())
-        access = d.get("access", None)
-        secret = d.get("secret", None)
-        test = d.get("test", False)
-
-        # Try S3 authentication first, fallback to infogami user, pass
-        if access and secret:
-            audit = audit_accounts(
-                None,
-                None,
-                require_link=True,
-                s3_access_key=access,
-                s3_secret_key=secret,
-                test=test,
-            )
-            error = audit.get("error")
-            if error:
-                resp = {
-                    "error": error,
-                    "errorDisplayString": get_login_error(error),
-                }
-                raise olib.code.BadRequest(json.dumps(resp))
-            email = audit.get("ia_email") or audit.get("ol_email")
-            ol_account = OpenLibraryAccount.get_by_email(email) if email else None
-            _set_login_cookies(audit, ol_account)
-        # Fallback to infogami user/pass
-        else:
-            # The native-password login is for local development only (e.g.
-            # scripts and e2e tests); elsewhere JSON logins require S3 keys.
-            if not get_ol_env().LOCAL_DEV:
-                resp = {
-                    "error": "undefined_error",
-                    "errorDisplayString": get_login_error("undefined_error"),
-                }
-                raise olib.code.BadRequest(json.dumps(resp))
-
-            from infogami.plugins.api.code import login as infogami_login
-
-            infogami_login().POST()
-
-
 def _parse_low_auth_header():
     """Parse 'Authorization: LOW access:secret' from the current request.
     Returns (access, secret) tuple or raises ValueError if missing/malformed/empty."""
@@ -497,25 +438,6 @@ def _set_login_cookies(
         _setcookie("sfw", "yes" if ol_user.get_safe_mode() == "yes" else "")
         if pref_key := ol_user.preferences().get("yrg_banner_pref"):
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
-
-
-class account_login_otp_issue(delegate.page):
-    path = "/account/login/otp/issue"
-
-    def POST(self):
-        web.header("Content-Type", "application/json")
-        i = web.input(email="")
-        if not i.email:
-            return delegate.RawText(json.dumps({"error": "missing_email"}))
-        originating_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR") or web.ctx.ip
-        result = InternetArchiveAccount.issue_otp(i.email, originating_ip=originating_ip)
-        if result.get("success"):
-            return delegate.RawText(json.dumps({"success": True}))
-        code = result.get("code", 200)
-        if code == 429:
-            web.ctx.status = "429 Too Many Requests"
-            return delegate.RawText(json.dumps({"error": "rate_limited"}))
-        return delegate.RawText(json.dumps({"error": result.get("error", "otp_issue_failed")}))
 
 
 class account_login_otp_redeem(delegate.page):
@@ -718,50 +640,6 @@ class account_logout(delegate.page):
         return infogami_logout().POST()
 
 
-class account_validation(delegate.page):
-    path = "/account/validate"
-
-    @staticmethod
-    def ia_username_exists(username):
-        url = "https://archive.org/metadata/@%s" % username
-        try:
-            with server_timing.timed("ia-username") as call:
-                response = requests.get(url)
-                call.failed = response.status_code >= 500
-            return bool(response.json())
-        except (OSError, ValueError):  # fmt: skip
-            return
-
-    @staticmethod
-    def validate_username(username):
-        ol_account = OpenLibraryAccount.get_by_username(username)
-        if ol_account:
-            return _("Username unavailable")
-
-        ia_account = account_validation.ia_username_exists(username)
-        if ia_account:
-            return _("Username unavailable")
-
-    @staticmethod
-    def validate_email(email):
-        ol_account = OpenLibraryAccount.get_by_email(email)
-        if ol_account:
-            return _("Email already registered")
-
-        ia_account = InternetArchiveAccount.get(email=email)
-        if ia_account:
-            return _("An Internet Archive account already exists with this email")
-
-    def GET(self):
-        i = web.input()
-        errors = {"email": None, "username": None}
-        if i.get("email") is not None:
-            errors["email"] = self.validate_email(i.email)
-        if i.get("username") is not None:
-            errors["username"] = self.validate_username(i.username)
-        return delegate.RawText(json.dumps(errors), content_type="application/json")
-
-
 class account_verify(delegate.page):
     path = "/account/verify"
 
@@ -786,37 +664,6 @@ class account_verify(delegate.page):
         if i.redirect:
             kwargs["redirect"] = i.redirect
         return account_login().login(**kwargs)
-
-
-class account_ia_email_forgot(delegate.page):
-    path = "/account/email/forgot-ia"
-
-    @staticmethod
-    def render_page(email="", err=""):
-        body = render_jinja_template("account/email/forgot-ia.html.jinja", email=email, err=err)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Forgot Your Email?")))
-
-    def POST(self):
-        i = web.input(email="", password="")
-        err = ""
-
-        if valid_email(i.email):
-            act = OpenLibraryAccount.get_by_email(i.email)
-            if act:
-                if OpenLibraryAccount.authenticate(i.email, i.password) == "ok":
-                    ia_act = act.get_linked_ia_account()
-                    if ia_act:
-                        return self.render_page(email=ia_act.email)
-                    else:
-                        err = "Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"
-                else:
-                    err = "Incorrect password"
-            else:
-                err = "Sorry, this Open Library account does not exist"
-        else:
-            err = "Please enter a valid Open Library email"
-        return self.render_page(err=err)
 
 
 class account_audit(delegate.page):

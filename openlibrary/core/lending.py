@@ -176,7 +176,7 @@ def compose_ia_url(
     return base_url + "?" + urlencode(params)
 
 
-@cache.memoize(engine="valkey", key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
+@cache.memoize(key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
 def get_cached_groundtruth_availability(ocaid):
     return get_groundtruth_availability(ocaid)
 
@@ -197,8 +197,10 @@ async def get_groundtruth_availability_async(ocaid, s3_keys=None):
         else:
             logger.error("Availability request timed out in non-LOCAL_DEV environment. Re-raising the exception.")
             raise  # Re-raise the timeout exception if not in LOCAL_DEV
-    except httpx.HTTPError:
-        pass  # TODO: Handle unexpected responses from the availability server.
+    except httpx.HTTPStatusError:
+        # IA answers 400 for identifiers it doesn't know (e.g. darked items); callers treat {} as not lendable.
+        # 5xx responses are already counted in ol_backend_call_seconds{call="ia-loans", outcome="error"}.
+        return {}
     try:
         data = response.json().get("lending_status", {})
     except JSONDecodeError:

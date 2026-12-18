@@ -4,6 +4,7 @@ FastAPI account endpoints for authentication.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import time
@@ -13,6 +14,7 @@ from math import ceil
 from typing import Annotated, Any
 from urllib.parse import unquote, urlencode, urlparse
 
+import httpx
 import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
@@ -21,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from openlibrary import accounts
-from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs
+from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs, valid_email
 from openlibrary.accounts.model import (
     audit_accounts,
     create_verification_cookie_value,
@@ -29,7 +31,7 @@ from openlibrary.accounts.model import (
     generate_login_code_for_user,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import stats
+from openlibrary.core import async_cache, ia, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
@@ -48,6 +50,7 @@ from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import account as legacy_account
 from openlibrary.plugins.upstream.account import get_login_error
+from openlibrary.plugins.upstream.forms import vlogin
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils.dateutil import current_year
@@ -410,8 +413,11 @@ def _login_sync(client_ip: str, cookie_header: str, username: str, password: str
 
 
 async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
-    # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
-    return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
+    # Two logins of a new patron at once would both try to create its OL account; Infobase fails one of them.
+    login = (kwargs["email"] or kwargs["s3_access_key"] or "").lower()
+    async with async_cache.cache.lock(f"login:{hashlib.sha256(login.encode()).hexdigest()}", expire=30, check_interval=0.1):
+        # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
+        return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
 
 
 async def _login_json(request: Request, client_ip: str) -> Response:
@@ -602,6 +608,37 @@ async def login(
     return response
 
 
+@router.post("/account/login.json", include_in_schema=False)
+async def login_json(request: Request, client_ip: ClientIpDep) -> Response:
+    """Log in with S3 keys from a JSON body, as archive.org does.
+
+    web.py's ``account_login_json`` served this URL and parsed the body as JSON
+    regardless of its content type; the .json suffix keeps that contract.
+    """
+    return await _login_json(request, client_ip)
+
+
+@router.post("/account/login/otp/issue")
+def login_otp_issue(
+    request: Request,
+    email: Annotated[str, Form()] = "",
+) -> JSONResponse:
+    """Email a one-time password to the address the OTP login dialog submitted.
+
+    Only a 429 from archive.org changes the status; every other error is a 200.
+    """
+    if not email:
+        return JSONResponse({"error": "missing_email"})
+
+    originating_ip = request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")
+    result = InternetArchiveAccount.issue_otp(email, originating_ip=originating_ip)
+    if result.get("success"):
+        return JSONResponse({"success": True})
+    if result.get("code", 200) == 429:
+        return JSONResponse({"error": "rate_limited"}, status_code=status.HTTP_429_TOO_MANY_REQUESTS)
+    return JSONResponse({"error": result.get("error", "otp_issue_failed")})
+
+
 @nonblocking
 @router.post("/account/logout")
 async def logout(request: Request) -> Response:
@@ -636,6 +673,58 @@ async def logout(request: Request) -> Response:
     response.delete_cookie("vf", httponly=True, secure=_cookie_secure(), samesite="lax")
 
     return response
+
+
+class AccountValidationResponse(BaseModel):
+    """Response model for /account/validate."""
+
+    email: str | None = Field(None, description="Why the email can't be used, or null if it can")
+    username: str | None = Field(None, description="Why the username can't be used, or null if it can")
+
+
+async def _ia_username_exists(username: str) -> bool | None:
+    """Whether archive.org has a patron with this username; None if it couldn't be checked."""
+    url = f"https://archive.org/metadata/@{username}"
+    try:
+        # archive.org takes about 2.5 s to answer for a username it doesn't have.
+        response = await ia.get_async_session().get(url, timeout=5, extensions={"server_timing": "ia-username"})
+        return bool(response.json())
+    except httpx.HTTPError, ValueError:
+        return None
+
+
+async def _validate_username(username: str) -> str | None:
+    if await run_in_threadpool(OpenLibraryAccount.get_by_username, username):
+        return _("Username unavailable")
+    # Only usernames signup accepts go into the archive.org URL: a "/", "?" or ".." would change the path it requests.
+    if vlogin.rexp.fullmatch(username) and await _ia_username_exists(username):
+        return _("Username unavailable")
+    return None
+
+
+def _validate_email(email: str) -> str | None:
+    if OpenLibraryAccount.get_by_email(email):
+        return _("Email already registered")
+    if InternetArchiveAccount.get(email=email):
+        return _("An Internet Archive account already exists with this email")
+    return None
+
+
+@router.get("/account/validate", response_model=AccountValidationResponse)
+@router.get("/account/validate.json", response_model=AccountValidationResponse, include_in_schema=False)
+async def account_validate(
+    email: Annotated[str | None, Query()] = None,
+    username: Annotated[str | None, Query()] = None,
+) -> AccountValidationResponse:
+    """Check whether a signup email or username is still available.
+
+    Each field is checked only when its query parameter is present, and its error
+    message is null when the value can be used.
+    """
+    return AccountValidationResponse(
+        email=await run_in_threadpool(_validate_email, email) if email is not None else None,
+        username=await _validate_username(username) if username is not None else None,
+    )
 
 
 # Error code returned (as the JSON "detail") when the IA account has no linked Open Library account. Internet
@@ -801,6 +890,40 @@ async def verify_human_challenge() -> Response:
 
 @pages.get("/account/email/forgot-ia")
 async def account_email_forgot_ia() -> SitePage:
-    # The form posts to web.py's `account_ia_email_forgot`, which owns the lookup.
     body = render_jinja_template("account/email/forgot-ia.html.jinja", email="", err="")
+    return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
+
+
+class _LookupFailed(Exception):
+    """Why no archive.org email can be shown; the message is shown on the form."""
+
+
+def _linked_ia_email(email: str, password: str) -> str:
+    """The archive.org email linked to this Open Library login."""
+    if not valid_email(email):
+        raise _LookupFailed("Please enter a valid Open Library email")
+    if not (ol_account := OpenLibraryAccount.get_by_email(email)):
+        raise _LookupFailed("Sorry, this Open Library account does not exist")
+    if OpenLibraryAccount.authenticate(email, password) != "ok":
+        raise _LookupFailed("Incorrect password")
+    if not (ia_account := ol_account.get_linked_ia_account()):
+        raise _LookupFailed("Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account")
+    return ia_account.email
+
+
+@pages.post("/account/email/forgot-ia")
+def account_email_forgot_ia_lookup(
+    email: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+) -> SitePage:
+    """Show the archive.org email linked to an Open Library account, once its password checks out.
+
+    Both fields come from the form body only, so a password never travels in the URL.
+    Every failure re-renders the form with its message.
+    """
+    page = "account/email/forgot-ia.html.jinja"
+    try:
+        body = render_jinja_template(page, email=_linked_ia_email(email, password), err="")
+    except _LookupFailed as e:
+        body = render_jinja_template(page, email="", err=str(e))
     return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))

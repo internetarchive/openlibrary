@@ -402,7 +402,7 @@ class List(Thing):
 
     # Expires after 60 seconds rather than being cleared on edit. Not a ("d" + key, ...) tuple key: those share one entry,
     # and so one expiry, with the page's history and lists, which use models.DATA_ENTRY_EXPIRES.
-    @cache.memoize("valkey", key=lambda self: "default-cover-id" + self.key, expires=60)
+    @cache.memoize(key=lambda self: "default-cover-id" + self.key, expires=60)
     def _get_default_cover_id(self):
         for s in self.get_seeds():
             cover = s.get_cover()
@@ -416,7 +416,6 @@ class List(Thing):
         # These functions cache and retrieve the 'my lists' section for mybooks.
 
     @cache.memoize(
-        "valkey",
         key=lambda self: patron_showcase_cache_key(self.key),
         expires=PATRON_SHOWCASE_TTL,
     )

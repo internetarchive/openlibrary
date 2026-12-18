@@ -144,7 +144,7 @@ class Thing(client.Thing):
 
         return history
 
-    @cache.memoize(engine="valkey", key=lambda self: ("d" + self.key, "h"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "h"), expires=DATA_ENTRY_EXPIRES)
     def _get_history_preview(self) -> dict[str, list[dict]]:
         h = {}
         if self.revision < 5:
@@ -225,7 +225,7 @@ class Thing(client.Thing):
             lists = safesort(lists, reverse=True, key=lambda list: list.last_modified)
         return lists
 
-    @cache.memoize(engine="valkey", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=50, offset=0)
 
@@ -544,7 +544,7 @@ class Work(Thing):
     __str__ = __repr__
 
     @functools.cached_property
-    @cache.memoize(engine="valkey", key=lambda self: ("d" + self.key, "e"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "e"), expires=DATA_ENTRY_EXPIRES)
     def edition_count(self):
         return self._site._request("/count_editions_by_work", data={"key": self.key})
 
@@ -1041,7 +1041,6 @@ class User(Thing):
 
     @classmethod
     @cache.memoize(
-        engine="valkey",
         key=lambda cls, username: f"user-avatar-{username}",
         expires=24 * 3600,
         cacheable=lambda key, value: not value.endswith("/None"),
@@ -1053,7 +1052,7 @@ class User(Thing):
 
         return f"https://archive.org/services/img/{itemname}"
 
-    @cache.memoize(engine="valkey", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=100, offset=0)
 

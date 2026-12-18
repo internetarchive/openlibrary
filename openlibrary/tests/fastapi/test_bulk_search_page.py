@@ -1,7 +1,6 @@
 """`/search/bulk` HTML page on FastAPI.
 
-It renders `bulk_search/bulk_search.html.jinja`, as does the web.py handler until
-ops routes /search/bulk to FastAPI in production. The shell around the page is
+It renders `bulk_search/bulk_search.html.jinja`. The shell around the page is
 tested in `test_site_page.py`; these test the page's own body.
 """
 
