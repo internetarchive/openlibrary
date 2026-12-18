@@ -57,7 +57,7 @@ The principles these rules serve — and the tensions between them — are on `/
 }
 ```
 
-Headings share the body ink (`--color-text-heading` is `--color-text`); size and weight carry the hierarchy, not color.
+Headings take `--color-text-heading`, one step darker than the body's `--color-text`; size and weight still carry most of the hierarchy.
 
 Control labels are a role of their own: `--font-family-button` with `--font-weight-button` (`--font-weight-book`, 450), on buttons, chips, segments, pagination, the toggle's button variant and the rows inside a menu panel. The sans is a light 400 at 14px and sat under the 20px icons beside it, while its 500 reads as emphasis, so controls sit half a step up from body copy. The sans is a variable font, so 450 is a real cut; a static fallback face snaps it to whichever weight it has nearest. Annotations inside a control (a toggle's count, a row's description or count) go back to `--font-weight-regular`.
 
@@ -78,6 +78,17 @@ h3 {
   text-wrap: balance;
 }
 ```
+
+## Interface text
+
+Interface text is light. Every sentence on a page is one more thing to read before acting, so text has to earn its place the same way a control does: add it when the page is unclear without it, and not otherwise.
+
+- **No heading followed by a line that only restates it.** A "Recipes" heading over "Each recipe opens as a full page" tells the reader nothing the list below doesn't. If the content under a heading explains itself, the heading stands alone; if the heading adds nothing either, drop both.
+- **No intro paragraph that sets a mood.** Text that describes the page, welcomes the reader or adds colour is removed, not shortened. Keep an intro only when it says what the reader can do here and that isn't already plain from the page.
+- **A link or a label is often the whole content.** A list of destinations is a list of links; a description under each one is needed only when the names alone can't be told apart.
+- **Help text answers a question the reader will actually have**: the expected format, a limit, what happens next. A field whose label is enough gets no help.
+
+The test for any line: remove it and ask whether someone would get stuck or choose wrongly. If not, leave it out.
 
 ## Visual Design
 
@@ -120,6 +131,30 @@ Glyphs that point in the reading direction (a "next" arrow, a toggle knob's trav
 
 Symmetric glyphs (close, search, chevron-down) stay as they are.
 
+## Pages
+
+A new page starts from a recipe, not from an existing page. The Cookbook at `/developers/design/cookbook` has full-page examples (a form, a detail page, a card collection, a browse page, a builder flow, and the book edit page as a worked example) built only from the components below and the page primitives in `static/css/components/`:
+
+| File | Classes |
+|---|---|
+| `ol-page.css` | `.ol-page` (and `--narrow`, `--medium`), `.ol-page-header`, `.ol-section` (and `--ruled`, `--split`, `--major`), `.ol-prose`, `.ol-meta-line`, `.ol-toolbar`, `.ol-detail` |
+| `ol-card.css` | `.ol-card-grid`, `.ol-card`, `.ol-aside`, `.ol-empty` |
+| `ol-list.css` | `.ol-meta-list`, `.ol-item-list`, `.ol-link-columns` |
+| `ol-field.css` | `.ol-form` (groups take `--rows`, `--split`; `.ol-form__actions--sticky` for a form longer than the window), `.ol-field` (and `--switch`, `--wide`), `.ol-input`, `.ol-combobox` |
+
+Import `ol-page.css` first and the two webfonts before it; `static/css/page-cookbook.css` is the reference bundle. Find the closest recipe, copy its structure, and keep these rules. They are what keeps a page calm, and they are the same text the Cookbook shows, sourced from `PAGE_RULES` in `openlibrary/plugins/openlibrary/design.py`:
+
+- **Two families, each with one job.** Literata (`--font-family-title`) sets the page title, and a book's title where the book is the subject. Schibsted Grotesk sets everything else, section headings included.
+- **Two weights.** `--font-weight-regular` for copy, `--font-weight-medium` for titles and labels. Controls bring their own label weight. To make something stand out more, change its size, ink or position, not its weight. A form is the one exception: a field label and the group name are `--font-weight-semibold`, because the help under a label and the value typed below it are the same size and need telling apart.
+- **Three inks.** `--color-text` for what the page is about, `--color-text-secondary` for what describes it, `--color-text-muted` for what could be removed. Blue is for links and the one primary action. In a row, link the title and leave its facts plain.
+- **Big steps at the top, one size below.** The title is 24px (`headline-small`), or 32px (`headline-large`, `.ol-detail__title`) when the page is about one thing. The few sections a page is about take a 22px heading (`title-large`, `.ol-section--major`); the lede under a page title is 16px. Everything else is 14px (`body-medium`): running prose, every label, fact and control, and the heading of a split section, so the details stay quiet; 12px (`body-small`) is for small print. Hierarchy comes from the distance between the top sizes, not from variety among the small ones. In a form the small print is the help text, errors, option descriptions and the "Optional" tag, so the label is the only full-size line above its control.
+- **One gap inside, one margin between.** Sections take the same bottom margin all the way down the page (`--spacing-section-gap`, 32px), or a rule with `--spacing-xl` (20px) either side of it (`.ol-section--ruled`). `gap` is for related items inside a section, and stays close: 4, 8 or 12px.
+- **One surface.** The page is `--color-surface`. Forms and detail pages have no boxes: sections are separated by `--border-divider` and repeated rows by the lighter `--color-border-extra-subtle`. A card is `--border-card`, with no shadow and no tint, and is for a grid of separate things that are each a link. `--color-surface-sunken` is for an empty state or a single aside.
+- **Dense, then calm.** Show a lot, quietly. Controls are `--control-height-medium` (32px), rows are one line where they can be, and in a form the label and help sit above the control, a short menu or a button included, so every control starts on the fields' left edge and none sits across the column from its label. A switch leads its row as a radio does, with its label and help beside it (`.ol-field--switch`). Settings-only groups can still use `.ol-form__group--rows` with `.ol-field--split`. On a page of rows, section headings move to a left column so every section's rows start on one line (`.ol-section--split`, `.ol-form__group--split`, on an `.ol-page--medium`); covers and prose stay stacked. Calm comes from alignment, not empty space.
+- **One primary action per view.** A page header puts it on the right; a page form puts it first on the left (see [below](#primary-action-goes-right-in-a-dialog-left-in-a-page-form)).
+
+When a page needs something no recipe has, add it to a recipe first, so the next page finds it there.
+
 ## Components
 
 Before writing new markup or CSS, check whether an existing component already does the job. Every row is documented with live examples and a generated API table at `/developers/design`; the *Avoid* column is the same text the design page shows, sourced from `COMPONENTS` in `openlibrary/plugins/openlibrary/design.py` — change it there and here together.
@@ -138,11 +173,12 @@ Before writing new markup or CSS, check whether an existing component already do
 | Options Popover | `ol-options-popover` | Pick one value from a list | Multiple selections belong in a Select Popover. |
 | Menu Popover | `ol-menu-popover` | Pick one action from a list | A choice that is read or submitted later is a value, not an action — use Options Popover. |
 | Dialog | `ol-dialog` | A centered modal interruption | For a task with its own scrolling content, use Drawer. For a passive message, use Toast or Banner. |
-| Drawer | `ol-drawer` | A modal panel that slides in from a viewport edge | A centered interruption is a Dialog. A panel anchored to its trigger is a Popover. |
+| Drawer | `ol-drawer` | A panel that slides in from a viewport edge: modal by default, or `modeless` as a side panel for a task done beside the page | A centered interruption is a Dialog. A panel anchored to its trigger is a Popover. |
 | Toast | `ol-toast` | Transient confirmation of something that just happened (`ol-toast-region` hosts them) | Anything the reader must act on belongs in a Dialog or a Banner. |
 | Banner | `ol-banner` | A persistent page-level announcement | Page-level and persistent. For confirmation of an action the user just took, use Toast. |
 | Message | `.ol-message` | An inline notice next to the thing it describes (CSS classes, no tag) | Inline, next to the thing it describes. For page-level notices use Banner. |
 | Scorecard | `ol-scorecard` | The book-quality score (`ol-score-gauge` is its internal gauge) | Purpose-built for the book-quality score; don't repurpose it as a generic gauge. |
+| Search Status | `ol-search-status` | How up to date search is: the full summary on /status, or a notice above search results when search is behind | Only for how up to date search is. For any other notice use Banner or Message. |
 | Carousel | `ol-carousel` | A horizontal, page-based row of items | For fewer than about six items, lay them out in a row instead. |
 | Read More | `ol-read-more` | Collapse long prose behind an expander | Only for prose. Don't hide controls or lists behind it. |
 | Markdown Editor | `ol-markdown-editor` | WYSIWYG editing of a Markdown body | For a plain text field use <textarea>; this is for Markdown bodies only. |
@@ -174,7 +210,7 @@ Rows inside a panel — the menu, options, and select popovers, the browse popov
 - **Inset as a pill.** A row sits `--menu-row-inset` in from the panel edge and takes `--border-radius-menu-row`, so its hover fill reads as a pill inside the panel rather than a band running to the edges. It gives that inset back as `--menu-row-padding-inline`, which keeps the label at 16px from the panel. A light-DOM panel that can't put a margin on its rows (the browse popover, the drawer) puts the inset on the panel's padding instead — on all four sides, not just the sides, or the corner rows stop being concentric (see [Nested radii are computed](#nested-radii-are-computed-not-chosen)). The row padding is the same either way.
 - **Rows are control labels**: `--font-weight-button` (book, 450), the same weight as the button that opened the panel. Headings keep the overline role; counts and descriptions go regular.
 - **Hover and press are `--color-hover-overlay`**, so they darken whatever the panel is painted on; the press fill is what a touch reader gets in place of hover. No press-scale — see [Press feedback](#press-feedback-self-contained-controls-squeeze-rows-and-surfaces-dont).
-- **The selected row takes the control-selected look on its pill:** `--color-control-selected-bg` with `--color-link` on the label and glyph, the same pair as `ol-button[selected]` and the current pagination page. Hover and press on a selected row go to `--color-control-selected-bg-hover`, deepening the tint the way the button does, never the grey overlay. The radio, checkbox, filled icon, `aria-checked` or `aria-pressed` still carries the state for assistive tech; the tint only paints it, so a row never gains a second glyph, a border or a weight change for being selected. Colour and fill only — the row is already at the control weight, and a heavier label re-measures.
+- **The selected row takes the control-selected look on its pill:** `--color-control-selected-bg` with `--color-link` on the label and glyph, the same pair as `ol-button[selected]` and the current pagination page. Hover and press on a selected row go to `--color-control-selected-bg-hover`, deepening the tint the way the button does, never the grey overlay. The radio, checkbox, filled icon, `aria-checked` or `aria-pressed` still carries the state for assistive tech; the tint only paints it, so a row never gains a glyph, a border or a weight change for being selected: a single-choice list of links or buttons has no checkmark. A row whose indicator is always there may swap it in place, as the shelf-actions list rows turn their plus into a check, because that glyph also says what a tap does. Colour and fill only — the row is already at the control weight, and a heavier label re-measures.
 
 The playground's *Menus and panels* check (`/developers/design/playground#menus`) pins the menu, options, select, shelf-actions and bare popovers open side by side, which is where a row height, inset, selected tint or indicator that has drifted shows up.
 
@@ -333,9 +369,13 @@ is a lie.
 |---|---|---|
 | `ol-dialog` | yes — native `showModal()` | yes |
 | `ol-drawer` | yes — `showModal()` + focus trap | yes |
+| `ol-drawer[modeless]` | no — `show()`, Tab leaves, page stays live | no |
 | `ol-popover` mobile tray | yes — `aria-modal`, scrim, scroll lock | yes |
 | `ol-popover` desktop panel | no — Tab leaves, page stays live | no |
 | `ol-tooltip` | no | no |
+
+A modeless drawer turns into a bottom sheet under 768px and still gets no scrim:
+the sheet stops short of the top, so the page above it is still in reach.
 
 The one pair that looks like a viewport rule is `ol-popover`, whose tray blurs
 and whose desktop panel doesn't. **That is not a mobile rule.** The 767px check
@@ -561,6 +601,21 @@ Reach for fullscreen when the content itself scrolls and the actions are in the 
 
 If a fullscreen dialog does contain a text field, its primary action has to be reachable without scrolling past the keyboard — put it in the header rather than a bottom footer.
 
+### A grid column with no template grows to its widest child
+
+A `display: grid` stack with no `grid-template-columns` gets one implicit `auto` column, and that column is as wide as its widest child's preferred width. `max-width: 100%` on the child doesn't help: during column sizing the percentage has nothing to resolve against, so it's ignored. A `width: 34rem; max-width: 100%` search field therefore makes the column 544px on a 375px phone, and every sibling (the lede, the title) overflows with it. `min-width: 0` on the grid itself doesn't fix it either; that only lets the grid shrink, not its column.
+
+Any grid that holds a fixed- or max-content-width child declares its column:
+
+```css
+.ol-page-header__text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+```
+
+The flex version of this trap is the `min-width: 0` rule under [Actions wrap; passive text truncates](#actions-wrap-passive-text-truncates). Check any new layout at 375px wide: if text is clipped at the right edge instead of wrapping, a column or flex item has been sized by its content.
+
 ### Gate hover styles to hover-capable pointers
 
 Touch devices fire `:hover` on tap and the style sticks until the next tap elsewhere. That makes plain `:hover` rules feel broken on phones — buttons stay highlighted, tooltips linger.
@@ -619,3 +674,4 @@ What checks each rule today. "Review" means only a human or the Copilot UI check
 | Reduced-motion override on every transition/animation | Review |
 | Breakpoints on the token scale, `max-width: N-1` | Review |
 | Icons via macro / `ol-icon`, never inline SVG | Review |
+| Page rules: two families, two weights, three inks, big size steps over one small size, one section margin | Review, against the Cookbook recipes |

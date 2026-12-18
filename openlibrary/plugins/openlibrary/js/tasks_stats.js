@@ -1,35 +1,8 @@
 // @ts-check
+import { _, fmt } from './i18n.js';
 import { BarController, BarElement, CategoryScale, Chart, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip } from 'chart.js';
 
 Chart.register(BarController, BarElement, CategoryScale, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip);
-
-/** English fallbacks; the page's `data-i18n` overrides them. Keys match build_tasks_stats_i18n in openlibrary/views/loanstats.py. */
-export const DEFAULT_STRINGS = {
-    perDay: 'Per day',
-    perWeek: 'Per week',
-    perMonth: 'Per 4 weeks',
-    split: '%(returning)s returning · %(first_time)s first-time',
-    perEditor: '≈ %(count)s per editor',
-    ofEditorsDetail: '%(share)s of editors',
-    tasksShareDetail: 'of edits · %(share)s of editors',
-    shareOfEdits: '%(share)s of all edits',
-    shareOfEditors: '%(share)s of all editors',
-    perEditorOverall: 'vs ≈ %(count)s edits per editor overall',
-    todaySoFar: 'Today so far, updated hourly',
-    periodSoFar: 'Still in progress',
-    openDetails: '%(count)s details still open',
-    tasksUndone: 'Tasks: %(share)s undone, %(undone)s of %(total)s saves',
-    otherUndone: 'Outside Tasks: %(share)s undone, %(undone)s of %(total)s fills',
-    noData: 'No counts for this range yet.',
-    returning: 'Returning',
-    firstTime: 'First edit ever',
-    otherEdits: 'Outside Tasks',
-    tasks: 'Tasks',
-    total: 'Total: %(count)s',
-    ofEdits: 'Of edits',
-    ofEditors: 'Of editors',
-    loadFailed: "The charts couldn't load. Reload the page to try again."
-};
 
 // Enough for a 12-month range; matches MAX_DAYS in openlibrary/fastapi/stats.py.
 const FETCH_DAYS = 400;
@@ -48,23 +21,6 @@ const BUCKET_DAYS = { day: 1, week: 7, month: 28 };
  * @property {number} end index of the last day
  * @property {number | null} value
  */
-
-/**
- * @param {string} template
- * @param {Record<string, string>} values
- */
-function fill(template, values) {
-    return template.replace(/%\((\w+)\)s/g, (match, name) => values[name] ?? match);
-}
-
-/** @param {HTMLElement} root */
-function readStrings(root) {
-    try {
-        return { ...DEFAULT_STRINGS, ...JSON.parse(root.dataset.i18n || '{}') };
-    } catch {
-        return DEFAULT_STRINGS;
-    }
-}
 
 /**
  * Group days into periods of `size` days, counting back from the last day so the latest period ends today. Days left
@@ -145,7 +101,9 @@ export function pointRadii(values) {
  * @param {HTMLElement} root the page's `.tasks-stats` element
  */
 export async function init(root) {
-    const strings = readStrings(root);
+    // The list and series stats share this page's markup. Chosen here, not in main.js, which every page loads.
+    if (root.dataset.activityUrl) return (await import('./activity_stats')).init(root);
+
     const style = getComputedStyle(root);
     const token = (/** @type {string} */ name) => style.getPropertyValue(name).trim();
     const bar = resolveColor(root, 'var(--color-stats-chart-bar)');
@@ -160,7 +118,7 @@ export async function init(root) {
         surface: token('--color-surface')
     };
     Chart.defaults.font.family = token('--font-family-body');
-    Chart.defaults.font.size = parseInt(token('--font-size-body-small'));
+    Chart.defaults.font.size = parseInt(token('--font-size-body-small'), 10);
     Chart.defaults.color = colors.previous;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.animation = false;
 
@@ -173,7 +131,7 @@ export async function init(root) {
     } catch {
         const error = document.createElement('p');
         error.className = 'tasks-stats__error';
-        error.textContent = strings.loadFailed;
+        error.textContent = _("The charts couldn't load. Reload the page to try again.");
         root.querySelector('.tasks-stats__main')?.before(error);
         return;
     }
@@ -201,11 +159,17 @@ export async function init(root) {
      * @param {number} n
      */
     function buildMetrics(n) {
-        const series = (/** @type {string} */ key) => fullSeries(key).slice(0, n);
+        const trimmedSeries = (/** @type {string} */ key) => fullSeries(key).slice(0, n);
         // Edits to editions and works, split by where they were saved. A day with edits but no Tasks count had none.
-        const edits = series('book_edits');
+        const edits = trimmedSeries('book_edits');
         const orZero = (/** @type {(number | null)[]} */ values) => values.map((v, i) => (edits[i] === null ? null : (v ?? 0)));
-        const tasksSaves = orZero(series('tasks_saves_1d'));
+        const tasksSaves = orZero(trimmedSeries('tasks_saves_1d'));
+        // By door. A day before the book page's drawer existed had no saves there.
+        const bookPageSaves = orZero(trimmedSeries('book_page_saves_1d'));
+        const tasksPageSaves = subtract(tasksSaves, bookPageSaves);
+        const notFound = { tasks_page: orZero(trimmedSeries('tasks_page_not_found_1d')), book_page: orZero(trimmedSeries('book_page_not_found_1d')) };
+        const doorSaves = () => (state.door === 'book_page' ? bookPageSaves : state.door === 'tasks_page' ? tasksPageSaves : tasksSaves);
+        const doorEditors = () => (state.door === 'all' ? 'tasks_editors' : `${state.door}_editors`);
 
         /**
          * People can't be added up across days, so week and month views of them take the stored 7- or 28-day window ending on
@@ -213,7 +177,8 @@ export async function init(root) {
          * @param {string} prefix e.g. `book_editors`, with `_1d`, `_7d` and `_28d` keys
          * @param {number} size
          */
-        const people = (prefix, size) => bucketize(series(`${prefix}_1d`), size, size === 1 ? undefined : series(`${prefix}_${size === 7 ? 7 : 28}d`));
+        const people = (prefix, size) =>
+            bucketize(trimmedSeries(`${prefix}_1d`), size, size === 1 ? undefined : trimmedSeries(`${prefix}_${size === 7 ? 7 : 28}d`));
         const sum = (/** @type {(number | null)[]} */ daily, /** @type {number} */ size) => bucketize(daily, size);
         /** @param {Part[]} parts */
         const stackTotal = parts =>
@@ -221,6 +186,22 @@ export async function init(root) {
                 const values = parts.map(p => p.buckets[i].value);
                 return { ...b, value: values.every(v => v === null) ? null : values.reduce((a, v) => /** @type {number} */ (a) + (v ?? 0), 0) };
             });
+
+        /**
+         * A Tasks count for the chosen door: both doors stacked, or the one chosen.
+         * @param {(number | null)[]} tasksPage
+         * @param {(number | null)[]} bookPage
+         * @param {number} size
+         * @returns {Metric}
+         */
+        const byDoor = (tasksPage, bookPage, size) => {
+            if (state.door !== 'all') return single(sum(state.door === 'book_page' ? bookPage : tasksPage, size), 'count');
+            const parts = [
+                { label: _('Tasks page'), color: colors.bar, buckets: sum(tasksPage, size) },
+                { label: _('Book page'), color: colors.accent, buckets: sum(bookPage, size) }
+            ];
+            return { parts, total: stackTotal(parts), format: 'count' };
+        };
 
         /** @type {Record<string, (size: number) => Metric>} */
         const METRICS = {
@@ -233,8 +214,8 @@ export async function init(root) {
                 }));
                 return {
                     parts: [
-                        { label: strings.returning, color: colors.bar, buckets: returning },
-                        { label: strings.firstTime, color: colors.accent, buckets: firstTime }
+                        { label: _('Returning'), color: colors.bar, buckets: returning },
+                        { label: _('First edit ever'), color: colors.accent, buckets: firstTime }
                     ],
                     total: all,
                     format: 'count'
@@ -242,16 +223,18 @@ export async function init(root) {
             },
             edits: size => {
                 const parts = [
-                    { label: strings.otherEdits, color: colors.bar, buckets: sum(subtract(edits, tasksSaves), size) },
-                    { label: strings.tasks, color: colors.accent, buckets: sum(tasksSaves, size) }
+                    { label: _('Outside Tasks'), color: colors.bar, buckets: sum(subtract(edits, tasksSaves), size) },
+                    { label: _('Tasks page'), color: colors.accent, buckets: sum(tasksPageSaves, size) },
+                    { label: _('Book page'), color: colors.previous, buckets: sum(bookPageSaves, size) }
                 ];
                 return { parts, total: stackTotal(parts), format: 'count', complete: [edits] };
             },
             new_editors: size => single(people('new_book_editors', size), 'count', colors.accent),
             tasks_share: size => ({ ...single(ratio(sum(tasksSaves, size), sum(edits, size), 100), 'percent'), complete: [edits] }),
-            saves: size => single(sum(series('tasks_saves_1d'), size), 'count'),
-            tasks_editors: size => single(people('tasks_editors', size), 'count'),
-            saves_per_editor: size => single(ratio(sum(series('tasks_saves_1d'), size), people('tasks_editors', size), 1), 'decimal')
+            saves: size => byDoor(tasksPageSaves, bookPageSaves, size),
+            tasks_editors: size => single(people(doorEditors(), size), 'count'),
+            saves_per_editor: size => single(ratio(sum(doorSaves(), size), people(doorEditors(), size), 1), 'decimal'),
+            not_found: size => byDoor(notFound.tasks_page, notFound.book_page, size)
         };
         return { METRICS, edits, tasksSaves };
     }
@@ -271,6 +254,8 @@ export async function init(root) {
 
     const state = {
         scope: root.dataset.scope || 'all',
+        // Which way into Tasks the Through Tasks view counts: `all`, `tasks_page` or `book_page`
+        door: root.dataset.door || 'all',
         days: 90,
         granularity: 'day',
         metric: '',
@@ -287,7 +272,7 @@ export async function init(root) {
             ? fullFormat.format(dates[bucket.end])
             : `${fullFormat.format(dates[bucket.start])} – ${fullFormat.format(dates[bucket.end])}`;
     /** @param {Bucket} bucket */
-    const inProgressNote = bucket => (bucket.end !== lastDay ? '' : bucket.start === bucket.end ? strings.todaySoFar : strings.periodSoFar);
+    const inProgressNote = bucket => (bucket.end !== lastDay ? '' : bucket.start === bucket.end ? _('Today so far, updated hourly') : _('Still in progress'));
     // Rounded down, so the chart never reaches back further than the chosen range.
     const bucketCount = () => Math.max(1, Math.floor(state.days / BUCKET_DAYS[state.granularity]));
 
@@ -310,7 +295,7 @@ export async function init(root) {
         if (!hasData && !empty) {
             empty = document.createElement('p');
             empty.className = 'tasks-stats__note tasks-stats__empty';
-            empty.textContent = strings.noData;
+            empty.textContent = _('No counts for this range yet.');
             canvas.parentElement?.append(empty);
         }
         if (hasData) empty?.remove();
@@ -385,7 +370,7 @@ export async function init(root) {
                         const index = items[0].dataIndex;
                         const total = current[index].value;
                         const lines = [];
-                        if (stacked && total !== null) lines.push(fill(strings.total, { count: format(total) }));
+                        if (stacked && total !== null) lines.push(fmt(_('Total: %(count)s'), { count: format(total) }));
                         lines.push(inProgressNote(current[index]));
                         return lines.filter(Boolean);
                     }
@@ -450,12 +435,12 @@ export async function init(root) {
         drawLines(
             'share',
             [
-                { values: perDay(tasksSaves, edits, 100), color: colors.accent, label: strings.ofEdits },
+                { values: perDay(tasksSaves, edits, 100), color: colors.accent, label: _('Of edits') },
                 {
                     values: perDay(series('tasks_editors_1d'), series('book_editors_1d'), 100),
                     color: colors.previous,
                     dashed: true,
-                    label: strings.ofEditors
+                    label: _('Of editors')
                 }
             ],
             'percent'
@@ -486,7 +471,7 @@ export async function init(root) {
                         pointBackgroundColor: colors.bar,
                         fill: true,
                         borderWidth: 2,
-                        pointRadius: values.map((_, i) => (i === values.length - 1 ? 3 : 0)),
+                        pointRadius: values.map((_value, i) => (i === values.length - 1 ? 3 : 0)),
                         // A missed nightly count shouldn't break the line
                         spanGaps: true,
                         tension: 0.2
@@ -498,7 +483,7 @@ export async function init(root) {
                 xTickOptions: {
                     autoSkip: false,
                     align: 'inner',
-                    callback: (/** @type {number} */ _, /** @type {number} */ i) => (i === 0 || i === days.length - 1 ? labels[i] : '')
+                    callback: (/** @type {number} */ _tick, /** @type {number} */ i) => (i === 0 || i === days.length - 1 ? labels[i] : '')
                 },
                 y: {
                     min: 0,
@@ -510,7 +495,7 @@ export async function init(root) {
                 },
                 tooltip: {
                     title: items => fullLabel(days[items[0].dataIndex]),
-                    label: item => fill(strings.openDetails, { count: numberFormat.format(item.raw) })
+                    label: item => fmt(_('%(count)s details still open'), { count: numberFormat.format(item.raw) })
                 }
             })
         });
@@ -521,9 +506,23 @@ export async function init(root) {
 
         // Each line is a share of the 28 days to that day, left out where fewer than `minSample` saves stand behind it.
         const minSample = Number(root.dataset.minSample) || 0;
+        // A Tasks page's own are both doors' less the book page's; before the drawer existed, the book page had none.
+        const book = (/** @type {(number | null)[]} */ values, /** @type {(number | null)[]} */ like) =>
+            values.map((v, i) => (like[i] === null ? null : (v ?? 0)));
+        const [allUndone, allTotal] = ['tasks_saves_undone_28d', 'tasks_saves_28d'].map(key => series(key));
+        const [bookUndone, bookTotal] = [book(series('book_page_saves_undone_28d'), allUndone), book(series('book_page_saves_28d'), allTotal)];
+        const doorRate = {
+            all: { undone: allUndone, total: allTotal },
+            tasks_page: { undone: subtract(allUndone, bookUndone), total: subtract(allTotal, bookTotal) },
+            book_page: { undone: bookUndone, total: bookTotal }
+        }[state.door];
         const rates = [
-            { undone: series('tasks_saves_undone_28d'), total: series('tasks_saves_28d'), label: strings.tasksUndone },
-            { undone: series('other_fills_undone_28d'), total: series('other_fills_28d'), label: strings.otherUndone }
+            { ...doorRate, label: _('Tasks: %(share)s undone, %(undone)s of %(total)s saves') },
+            {
+                undone: series('other_fills_undone_28d'),
+                total: series('other_fills_28d'),
+                label: _('Outside Tasks: %(share)s undone, %(undone)s of %(total)s fills')
+            }
         ];
         const undoneDays = bucketize(rates[0].undone, 1).slice(-state.days);
         const shares = rates.map(({ undone, total }) =>
@@ -564,7 +563,7 @@ export async function init(root) {
                     label: item => {
                         const { undone, total, label } = rates[item.datasetIndex];
                         const day = undoneDays[item.dataIndex].end;
-                        return fill(label, {
+                        return fmt(label, {
                             share: percentFormat.format(item.raw / 100),
                             undone: numberFormat.format(/** @type {number} */ (undone[day])),
                             total: numberFormat.format(/** @type {number} */ (total[day]))
@@ -582,7 +581,7 @@ export async function init(root) {
     const parts = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__parts'));
     const note = /** @type {HTMLElement} */ (root.querySelector('.tasks-stats__chart-note'));
     const cards = /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll('.tasks-stats__card[data-metric]'));
-    const units = { day: strings.perDay, week: strings.perWeek, month: strings.perMonth };
+    const units = { day: _('Per day'), week: _('Per week'), month: _('Per 4 weeks') };
 
     /** @param {HTMLButtonElement} card */
     function choose(card) {
@@ -591,7 +590,7 @@ export async function init(root) {
             ?.querySelectorAll('.tasks-stats__card[data-metric]')
             .forEach(other => other.setAttribute('aria-pressed', String(other === card)));
         title.textContent = card.querySelector('.tasks-stats__card-label')?.textContent || '';
-        note.textContent = card.dataset.note || '';
+        note.textContent = card.querySelector('.tasks-stats__card-note')?.textContent || '';
         drawMain();
     }
 
@@ -608,6 +607,14 @@ export async function init(root) {
         drawPanels();
     }
 
+    // The panels the server renders once per door, of which the chosen one shows.
+    function showDoor() {
+        root.dataset.door = state.door;
+        root.querySelectorAll('[data-door]').forEach(el => {
+            /** @type {HTMLElement} */ (el).hidden = /** @type {HTMLElement} */ (el).dataset.door !== state.door;
+        });
+    }
+
     cards.forEach(card => card.addEventListener('click', () => choose(card)));
     root.querySelector('.tasks-stats__scope')?.addEventListener('ol-segmented-control-change', event => {
         const scope = /** @type {CustomEvent} */ (event).detail.value;
@@ -615,6 +622,17 @@ export async function init(root) {
         url.searchParams.set('scope', scope);
         history.replaceState(null, '', url);
         showScope(scope);
+    });
+    root.querySelector('.tasks-stats__door')?.addEventListener('ol-segmented-control-change', event => {
+        state.door = /** @type {CustomEvent} */ (event).detail.value;
+        const url = new URL(window.location.href);
+        if (state.door === 'all') url.searchParams.delete('door');
+        else url.searchParams.set('door', state.door);
+        history.replaceState(null, '', url);
+        showDoor();
+        updateCards();
+        drawMain();
+        drawPanels();
     });
     root.querySelector('.tasks-stats__range')?.addEventListener('ol-segmented-control-change', event => {
         state.days = Number(/** @type {CustomEvent} */ (event).detail.value);
@@ -656,12 +674,18 @@ export async function init(root) {
         const perEditor = value.edits !== null && value.editors ? numberFormat.format(value.edits / value.editors) : null;
         /** @type {Record<string, string | null | undefined>} */
         const details = {
-            edits: perEditor && fill(strings.perEditor, { count: perEditor }),
-            new_editors: (s => s && fill(strings.ofEditorsDetail, { share: s }))(share(value.new_editors, value.editors)),
-            tasks_share: value.tasks_share !== null ? (s => s && fill(strings.tasksShareDetail, { share: s }))(share(value.tasks_editors, value.editors)) : '',
-            saves: (s => s && fill(strings.shareOfEdits, { share: s }))(share(value.saves, value.edits)),
-            tasks_editors: (s => s && fill(strings.shareOfEditors, { share: s }))(share(value.tasks_editors, value.editors)),
-            saves_per_editor: perEditor && fill(strings.perEditorOverall, { count: perEditor })
+            edits: perEditor && fmt(_('≈ %(count)s per editor'), { count: perEditor }),
+            new_editors: (s => s && fmt(_('%(share)s of editors'), { share: s }))(share(value.new_editors, value.editors)),
+            tasks_share:
+                value.tasks_share !== null
+                    ? (s => s && fmt(_('of edits · %(share)s of editors'), { share: s }))(share(value.tasks_editors, value.editors))
+                    : '',
+            saves: (s => s && fmt(_('%(share)s of all edits'), { share: s }))(share(value.saves, value.edits)),
+            tasks_editors: (s => s && fmt(_('%(share)s of all editors'), { share: s }))(share(value.tasks_editors, value.editors)),
+            saves_per_editor: perEditor && fmt(_('vs ≈ %(count)s edits per editor overall'), { count: perEditor }),
+            not_found: (s => s && fmt(_('%(share)s of answers'), { share: s }))(
+                share(value.not_found, value.not_found !== null && value.saves !== null ? value.not_found + value.saves : null)
+            )
         };
         cards.forEach(card => {
             const name = card.dataset.metric || '';
@@ -677,7 +701,10 @@ export async function init(root) {
                 if (detailEl) {
                     detailEl.textContent =
                         returning !== null && firstTime !== null
-                            ? fill(strings.split, { returning: numberFormat.format(returning), first_time: numberFormat.format(firstTime) })
+                            ? fmt(_('%(returning)s returning · %(first_time)s first-time'), {
+                                  returning: numberFormat.format(returning),
+                                  first_time: numberFormat.format(firstTime)
+                              })
                             : '';
                 }
             } else if (detailEl && details[name] !== undefined) {
@@ -686,6 +713,8 @@ export async function init(root) {
         });
     }
 
+    // The server renders the cards for both doors.
+    if (state.door !== 'all') updateCards();
     showScope(state.scope);
 }
 
@@ -694,7 +723,7 @@ export async function init(root) {
  * @param {HTMLElement} root
  * @param {string} value
  */
-function resolveColor(root, value) {
+export function resolveColor(root, value) {
     const probe = document.createElement('span');
     probe.style.color = value;
     probe.hidden = true;
@@ -708,7 +737,7 @@ function resolveColor(root, value) {
  * @param {string} rgb an `rgb(r, g, b)` string
  * @param {number} alpha
  */
-function withAlpha(rgb, alpha) {
+export function withAlpha(rgb, alpha) {
     const [r, g, b] = rgb.match(/[\d.]+/g) || [];
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

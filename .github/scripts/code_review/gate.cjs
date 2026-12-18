@@ -11,7 +11,8 @@
 //   - any other finding, summary, note or compliance item whose text reads as security-related.
 // `heldBack` says whether anything was, and `blocking` whether what was held back blocks: always
 // for a security finding, otherwise when it is not low severity. Those two bits are all the
-// `code-review` status learns about held-back content.
+// `code-review` status learns about held-back content. `held` is what was held back, which
+// held_back.cjs keeps only encrypted; it must never be logged, uploaded or posted as it is.
 'use strict';
 
 module.exports = {
@@ -244,9 +245,11 @@ module.exports = {
         const findingsTotal = clean.findings.length;
         let heldBack = false,
             blocking = false;
-        const hold = blocks => {
+        const held = [];
+        const hold = (blocks, item) => {
             heldBack = true;
             if (blocks) blocking = true;
+            held.push(item);
         };
         const ok = v => absent(v) || this.safe(v);
         const added = this.addedLines(diff);
@@ -255,17 +258,17 @@ module.exports = {
                 f.dimension === 'security'
                     ? f.scope === 'introduced' && this.onAddedLines(added, f) && [f.title, f.body, f.suggestion].every(v => absent(v) || this.safe(v, true))
                     : [f.title, f.body, f.suggestion, f.path].every(ok);
-            if (!keep) hold(f.dimension === 'security' || f.severity !== 'low');
+            if (!keep) hold(f.dimension === 'security' || f.severity !== 'low', { finding: f });
             return keep;
         });
         if (!ok(clean.summary)) {
+            hold(false, { summary: clean.summary });
             clean.summary = '';
-            hold(false);
         }
         for (const [k, d] of Object.entries(clean.dimensions)) {
             if (k !== 'security' && !ok(d.note)) {
+                hold(false, { note: d.note, dimension: k });
                 d.note = this.heldBackNote;
-                hold(false);
             }
         }
         // A dimension whose findings were all held back now has none; `post` re-checks that they agree.
@@ -274,14 +277,14 @@ module.exports = {
             clean.dimensions[k] = { status: 'none', note: this.heldBackNote };
         }
         clean.dimensions.security = { status: clean.findings.some(f => f.dimension === 'security') ? 'findings' : 'none' };
-        clean.ticket_compliance = clean.ticket_compliance.filter(t => ok(t.ticket_url) || (hold(false), false));
+        clean.ticket_compliance = clean.ticket_compliance.filter(t => ok(t.ticket_url) || (hold(false, { ticket: t }), false));
         for (const t of clean.ticket_compliance) {
             for (const k of this.ticketLists) {
                 const kept = t[k].filter(ok);
-                if (kept.length !== t[k].length) hold(false);
+                if (kept.length !== t[k].length) hold(false, { ticket: { ticket_url: t.ticket_url, [k]: t[k].filter(v => !ok(v)) } });
                 t[k] = kept;
             }
         }
-        return { publish: true, clean, findingsTotal, heldBack, blocking };
+        return { publish: true, clean, findingsTotal, heldBack, blocking, held };
     }
 };

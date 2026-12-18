@@ -29,6 +29,14 @@ class Test_fulltext_search_api:
         assert response == {"error": "Unable to query search engine"}
 
     @pytest.mark.asyncio
+    async def test_timeout(self, httpx_mock, monkeypatch):
+        monkeypatch.setattr(config, "plugin_inside", {"search_endpoint": "http://mock"}, raising=False)
+        httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
+
+        response = await fulltext.fulltext_search_api({"q": "hello"})
+        assert response == {"error": "Unable to query search engine"}
+
+    @pytest.mark.asyncio
     async def test_bad_json(self, httpx_mock, monkeypatch):
         url = "http://mock"
         monkeypatch.setattr(config, "plugin_inside", {"search_endpoint": url}, raising=False)

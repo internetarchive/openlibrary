@@ -1,5 +1,5 @@
 /**
- * Editing Stats (/stats/tasks)
+ * Editing Stats (/stats/tasks), and the list and series stats, which share its cards, charts and tables
  * openlibrary/templates/stats/tasks.html.jinja; charts drawn by tasks_stats.js, which reads the
  * --color-stats-chart-* tokens so the page matches the other stats charts.
  */
@@ -64,7 +64,8 @@
 }
 
 .tasks-stats__cards[hidden],
-.tasks-stats__panels[hidden] {
+.tasks-stats__panels[hidden],
+.tasks-stats__door[hidden] {
   display: none;
 }
 
@@ -167,6 +168,29 @@
   vertical-align: -1px;
   border-radius: 2px;
   background: var(--swatch);
+}
+
+.tasks-stats__part-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tasks-stats__part-toggle[aria-pressed="false"] {
+  color: var(--color-text-muted);
+}
+
+.tasks-stats__part-toggle[aria-pressed="false"]::before {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--swatch);
+}
+
+.tasks-stats__part-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 .tasks-stats__legend-tasks::before,
@@ -348,6 +372,16 @@
 /* The share column takes the slack, so its bar has room at phone width */
 .tasks-stats__fields td:last-child {
   width: 50%;
+}
+
+/* openlibrary/templates/stats/activity.html.jinja: the name takes the slack instead */
+.tasks-stats__fields--top td:last-child {
+  width: auto;
+}
+
+.tasks-stats__fields--top td:first-child {
+  width: 50%;
+  overflow-wrap: anywhere;
 }
 
 .tasks-stats__fields-share {

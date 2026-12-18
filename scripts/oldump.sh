@@ -37,10 +37,16 @@ set -e
 # To run a testing subset of the full ol-dump, uncomment the following line.
 # export OLDUMP_TESTING=true
 
+# To re-upload over an existing archive.org item (e.g. to replace a broken dump), set:
+# export OLDUMP_FORCE_ARCHIVE=true
+
 SCRIPTS=/openlibrary/scripts
-PSQL_PARAMS=${PSQL_PARAMS:-"-h db openlibrary"}
 TMPDIR=${TMPDIR:-/openlibrary}
 OL_CONFIG=${OL_CONFIG:-/openlibrary/conf/openlibrary.yml}
+
+# psql connects using the PG* variables derived from OL_CONFIG's infobase config
+pg_env=$(OL_CONFIG=$OL_CONFIG python $SCRIPTS/pg_env.py)
+eval "$pg_env"
 
 yyyymmdd=$1  # 2022-05-31
 yyyymm=${yyyymmdd:0:7}  # 2022-05-31 --> 2022-05
@@ -72,7 +78,7 @@ function archive_dumps() {
     # TODO: Switch to ia client tool. This will only work in production 'til then
     log "ia version is v$(ia --version)"  # ia version is v2.2.0
     is_uploaded=$(ia list ${dump} | wc -l)
-    if [[ $is_uploaded == 0 ]]
+    if [[ $is_uploaded == 0 || $OLDUMP_FORCE_ARCHIVE == true ]]
     then
         log "archive_dumps(): $dump"
 	ia --config-file=/olsystem/etc/ia.ini upload $dump  $dump/  --metadata "collection:ol_exports" --metadata "year:${yyyymm:0:4}" --metadata "format:Data" --retries 300
@@ -108,7 +114,7 @@ then
   if [[ ! -f $(compgen -G "ol_dump_reading-log_$yyyymm*.txt.gz") ]]
   then
       log "generating reading log table: ol_dump_reading-log_$yyyymmdd.txt.gz"
-      time psql $PSQL_PARAMS --set=upto="$yyyymmdd" -f $SCRIPTS/dump-reading-log.sql | gzip -c > ol_dump_reading-log_$yyyymmdd.txt.gz
+      time psql --set=upto="$yyyymmdd" -f $SCRIPTS/dump-reading-log.sql | gzip -c > ol_dump_reading-log_$yyyymmdd.txt.gz
   else
       log "Skipping: $(compgen -G "ol_dump_reading-log_$yyyymm*.txt.gz")"
   fi
@@ -118,9 +124,7 @@ then
   if [[ ! -f $(compgen -G "ol_dump_covers_metadata_$yyyymm*.txt.gz") ]]
   then
       log "generating coverstore dump: ol_dump_covers_metadata_$yyyymmdd.txt.gz"
-      # Note: this throws a psql warning since a db is already specified in PSQL_PARAMS, but the
-      # -d param takes precedence like we want it to!
-      time psql $PSQL_PARAMS -d coverstore --set=upto="$yyyymmdd" -f $SCRIPTS/dump-covers-metadata.sql | gzip -c > ol_dump_covers_metadata_$yyyymmdd.txt.gz
+      time psql -d coverstore --set=upto="$yyyymmdd" -f $SCRIPTS/dump-covers-metadata.sql | gzip -c > ol_dump_covers_metadata_$yyyymmdd.txt.gz
   else
       log "Skipping: $(compgen -G "ol_dump_covers_metadata_$yyyymmdd*.txt.gz")"
   fi
@@ -129,7 +133,7 @@ then
   if [[ ! -f $(compgen -G "ol_dump_ratings_$yyyymm*.txt.gz") ]]
   then
       log "generating ratings table: ol_dump_ratings_$yyyymmdd.txt.gz"
-      time psql $PSQL_PARAMS --set=upto="$yyyymmdd" -f $SCRIPTS/dump-ratings.sql | gzip -c > ol_dump_ratings_$yyyymmdd.txt.gz
+      time psql --set=upto="$yyyymmdd" -f $SCRIPTS/dump-ratings.sql | gzip -c > ol_dump_ratings_$yyyymmdd.txt.gz
   else
       log "Skipping: $(compgen -G "ol_dump_ratings_$yyyymm*.txt.gz")"
   fi
@@ -139,7 +143,7 @@ then
   if [[ ! -f $(compgen -G "ol_dump_wikidata_$yyyymm*.txt.gz") ]]
   then
       log "generating wikidata table: ol_dump_wikidata_$yyyymmdd.txt.gz"
-      time psql $PSQL_PARAMS -f $SCRIPTS/dump-wikidata.sql | gzip -c > ol_dump_wikidata_$yyyymmdd.txt.gz
+      time psql -f $SCRIPTS/dump-wikidata.sql | gzip -c > ol_dump_wikidata_$yyyymmdd.txt.gz
   else
       log "Skipping: $(compgen -G "ol_dump_wikidata_$yyyymm*.txt.gz")"
   fi
@@ -151,7 +155,7 @@ then
       # In production, we copy the contents of our database into the `data.txt.gz` file.
       # else if we are testing, save a lot of time by using a preexisting `data.txt.gz`.
       if [[ -z $OLDUMP_TESTING ]]; then
-	  time psql $PSQL_PARAMS -c "copy data to stdout" | gzip -c > data.txt.gz
+	  time psql -c "copy data to stdout" | gzip -c > data.txt.gz
       fi
   else
       log "Skipping: data.txt.gz"
@@ -247,3 +251,5 @@ then
     # Remove the tmp sort dir after dump generation
 fi
 log "Done."
+# key=value, so log searches and dashboards can read it.
+log "job_summary job=monthly-data-dumps date=$yyyymmdd"

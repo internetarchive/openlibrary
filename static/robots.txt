@@ -14,6 +14,7 @@ Disallow: /advancedsearch
 Disallow: /publishers
 Disallow: /books/add
 Disallow: /qrcode
+Disallow: /partials
 Disallow: */borrow*
 Disallow: /*.rdf$
 

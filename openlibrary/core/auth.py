@@ -132,7 +132,7 @@ class TimedOneTimePassword:
         def ratelimit_error(key, ttl):
             return {"error": "ratelimit", "ratelimit": {"ttl": ttl, "key": key}}
 
-        mc = cache.get_memcache()
+        mc = cache.shared_cache()
         # Limit requests to 1 / ttl per client
         for key, value in kwargs.items():
             cache_key = f"otp-client:{service_ip}:{key}:{value}"

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
+
+from openlibrary.core import async_cache
+from openlibrary.fastapi.stats import MAX_DAYS
 
 
 def test_series_line_up_with_one_entry_per_calendar_day(fastapi_client):
@@ -36,3 +40,16 @@ def test_series_line_up_with_one_entry_per_calendar_day(fastapi_client):
 def test_series_rejects_more_than_the_cached_range(fastapi_client):
     assert fastapi_client.get("/stats/tasks.json", params={"days": 401}).status_code == 422
     assert fastapi_client.get("/stats/tasks.json", params={"days": 0}).status_code == 422
+
+
+def test_all_stats_series_share_the_async_cache(fastapi_client):
+    asyncio.run(async_cache.cache.clear())
+    try:
+        with patch("openlibrary.core.admin.read_count_docs_by_day", return_value={}) as read_docs:
+            for name in ("tasks", "lists", "series", "readinglog"):
+                response = fastapi_client.get(f"/stats/{name}.json", params={"days": 1})
+                assert response.status_code == 200
+                assert response.json()["dates"] == [datetime.now(UTC).date().isoformat()]
+            read_docs.assert_awaited_once_with(MAX_DAYS)
+    finally:
+        asyncio.run(async_cache.cache.clear())

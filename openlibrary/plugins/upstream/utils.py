@@ -12,7 +12,7 @@ from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator, MutableMapping
 from html import unescape
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import (
     parse_qs,
     quote,
@@ -32,6 +32,7 @@ import requests
 import web
 import yaml
 from babel.lists import format_list
+from markupsafe import Markup
 from web.template import TemplateResult
 from web.utils import Storage
 
@@ -50,7 +51,7 @@ from infogami.utils.view import (
 from openlibrary.core import cache
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
-from openlibrary.utils import normalize_subject_name, request_context
+from openlibrary.utils import normalize_subject_name, request_context, server_timing
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import (
@@ -188,36 +189,48 @@ def kebab_case(upper_camel_case: str) -> str:
 
 
 @public
-def render_component(
-    name: str,
-    attrs: dict | None = None,
-    json_encode: bool = True,
-    asyncDefer=False,
-) -> str:
+def vue_component_html(name: str, attrs: dict | None = None, async_defer: bool = False) -> Markup:
+    """The script tag and custom element that render the Vue component built from ``openlibrary/components/<name>.vue``.
+
+    Reads no request state, so it is safe in Jinja templates served by FastAPI.
+
+    :param name: component name, e.g. ``"BulkSearch"`` for ``<ol-bulk-search>``
+    :param attrs: element attributes. Dicts and lists are JSON- then URL-encoded;
+        the component reads them back with ``JSON.parse(decodeURIComponent(...))``.
     """
-    :param str name: Name of the component (excluding extension)
-    :param dict attrs: attributes to add to the component element
-    """
+    return _vue_component_script(name, async_defer) + _vue_component_element(name, attrs)
+
+
+def _vue_component_script(name: str, async_defer: bool) -> Markup:
     from openlibrary.plugins.upstream.code import static_url
 
-    attrs = attrs or {}
-    attrs_str = ""
-    for key, val in attrs.items():
-        if (json_encode and isinstance(val, dict)) or isinstance(val, list):
-            val = json.dumps(val)
-            # On the Vue side use decodeURIComponent to decode
-            val = urllib.parse.quote(val)
-        attrs_str += f' {key}="{val}"'
-    html = ""
+    url = static_url(f"build/components/production/ol-{name}.js")
+    async_attrs = " async defer" if async_defer else ""
+    return Markup('<script type="module"{} src="{}"></script>').format(async_attrs, url)
 
+
+def _vue_component_element(name: str, attrs: dict | None) -> Markup:
+    tag = kebab_case(name)
+    attrs_html = Markup("")
+    for key, val in (attrs or {}).items():
+        if isinstance(val, dict | list):
+            val = urllib.parse.quote(json.dumps(val))
+        attrs_html += Markup(' {}="{}"').format(key, val)
+    return Markup("<ol-{0}{1}></ol-{0}>").format(tag, attrs_html)
+
+
+@public
+def render_component(name: str, attrs: dict | None = None, asyncDefer=False) -> str:
+    """:func:`vue_component_html` for Templetor pages on web.py.
+
+    Writes each component's script tag only once per request, tracked in ``web.ctx``,
+    so it must not run on FastAPI.
+    """
+    html = Markup("")
     if name not in (included := web.ctx.setdefault("included-components", [])):
-        url = static_url("build/components/production/ol-%s.js" % name)
-        script_attrs = "" if not asyncDefer else "async defer"
-        html += f'<script type="module" {script_attrs} src="{url}"></script>'
+        html += _vue_component_script(name, asyncDefer)
         included.append(name)
-
-    html += f"<ol-{kebab_case(name)} {attrs_str}></ol-{kebab_case(name)}>"
-    return html
+    return html + _vue_component_element(name, attrs)
 
 
 @public
@@ -239,10 +252,6 @@ def icon_sprite_url() -> str:
     except OSError:
         logger.warning("Icon sprite not found at static/icons/sprite.svg; run `make icons`")
         return "/static/icons/sprite.svg"
-
-
-def render_macro(name, args, **kwargs):
-    return dict(web.template.Template.globals["macros"][name](*args, **kwargs))
 
 
 def get_message(name: str, *args) -> str:
@@ -392,8 +401,7 @@ def _get_changes_v1_raw(query: dict[str, str | int], revision: int | None = None
         v.created = v.created.isoformat()
         v.author = v.author and v.author.key
 
-        # XXX-Anand: hack to avoid too big data to be stored in memcache.
-        # v.changes is not used and it contributes to memcache bloat in a big way.
+        # Omit unused change data to keep cached history entries small.
         v.changes = "[]"
 
     return versions
@@ -424,8 +432,8 @@ def _get_changes_v2_raw(query: dict[str, str | int], revision: int | None = None
     return [c.dict() for c in changes]
 
 
-# XXX-Anand: disabled temporarily to avoid too much memcache usage.
-# _get_changes_v2_raw = cache.memcache_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
+# XXX-Anand: disabled temporarily to avoid too much cache usage.
+# _get_changes_v2_raw = cache.background_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
 
 
 def get_changes_v2(query: dict[str, str | int], revision: int | None = None) -> list[Changeset]:
@@ -509,34 +517,6 @@ def get_locale():
         return babel.Locale("en")
 
 
-class HasGetKeyRevision(Protocol):
-    key: str
-    revision: int
-
-    def get(self, item) -> Any: ...
-
-
-@public
-def process_version(v: HasGetKeyRevision) -> HasGetKeyRevision:
-    """Looks at the version and adds machine_comment required for showing "View MARC" link."""
-    comments = [
-        "found a matching marc record",
-        "add publisher and source",
-    ]
-
-    if v.key.startswith("/books/") and not v.get("machine_comment"):
-        thing = v.get("thing") or request_context.site.get().get(v.key, v.revision)
-        if (thing.source_records and v.revision == 1) or (
-            v.comment and v.comment.lower() in comments  # type: ignore [attr-defined]
-        ):
-            marc = thing.source_records[-1]
-            if marc.startswith("marc:"):
-                v.machine_comment = marc[len("marc:") :]  # type: ignore [attr-defined]
-            else:
-                v.machine_comment = marc  # type: ignore [attr-defined]
-    return v
-
-
 @public
 def is_thing(t) -> bool:
     return isinstance(t, Thing)
@@ -588,6 +568,7 @@ def urlencode(dict_or_list_of_tuples: dict | list[tuple[str, Any]], plus=True) -
     return og_urlencode(params, quote_via=quote_plus if plus else quote)
 
 
+@public
 def entity_decode(text: str) -> str:
     return unescape(text)
 
@@ -629,16 +610,18 @@ def set_share_links(url: str = "#", title: str = "", view_context: InfogamiConte
         view_context.share_links = links
 
 
+def login_intent_attrs(action: str, title: str | None, resume_url: str | None = None, item_type: str = "book") -> dict[str, str]:
+    """The data-* attributes that let a signed-out patron finish `action` (the button's label) after logging in."""
+    attrs = {"data-action": action, "data-title": title or "", "data-type": item_type}
+    if resume_url:
+        attrs["data-resumeurl"] = resume_url
+    return attrs
+
+
 @public
 def get_preserve_intent_attrs(action: str, title: str, item_type: str = "book", resume_url: str = "") -> str:
-    """
-    Generates data attributes for login-intent buttons.
-    Used for intent-preservation across login redirects.
-    """
-    attr = f'data-action="{web.websafe(action)}" data-title="{web.websafe(title)}" data-type="{web.websafe(item_type)}"'
-    if resume_url:
-        attr += f' data-resumeurl="{web.websafe(resume_url)}"'
-    return attr
+    """`login_intent_attrs` as an escaped attribute string, for Templetor."""
+    return " ".join(f'{name}="{web.websafe(value)}"' for name, value in login_intent_attrs(action, title, resume_url, item_type).items())
 
 
 def safeget[T](func: Callable[[], T], default=None) -> T:
@@ -757,6 +740,24 @@ def get_abbrev_from_full_lang_name(input_lang_name: str, languages=None) -> str:
         raise LanguageNoMatchError(input_lang_name)
 
     return target_abbrev
+
+
+@public
+def is_http_url(url: object) -> bool:
+    """True for an absolute http(s) URL with a host, the only kind of
+    user-supplied URL that is safe to render as a link to another site."""
+    if not isinstance(url, str) or not url:
+        return False
+    parsed = urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def has_unsafe_url_scheme(url: object) -> bool:
+    """True if url names a scheme other than http(s), such as javascript: or data:.
+    A value with no scheme, like a bare domain, is not unsafe."""
+    if not isinstance(url, str):
+        return False
+    return urlparse(url.strip()).scheme not in ("", "http", "https")
 
 
 def is_safe_redirect(url: str) -> bool:
@@ -1215,11 +1216,24 @@ def _get_identifier_config(identifier: Literal["work", "edition", "author"]) -> 
 from openlibrary.core.olmarkdown import OLMarkdown
 
 
-def get_markdown(text: str, safe_mode: bool = False) -> OLMarkdown:
+def get_markdown(text: str, safe_mode: bool = False, macros: bool = True) -> OLMarkdown:
     md = OLMarkdown(source=text, safe_mode=safe_mode)
-    view._register_mdx_extensions(md)
+    if macros:
+        view._register_mdx_extensions(md)
+    else:
+        view.mdx_footnotes.makeExtension({}).extendMarkdown(md, view.markdown.__dict__)
     md.postprocessors += view.wiki_processors
     return md
+
+
+@public
+def format_user_text(text: str | None) -> str:
+    """Sanitized HTML for markdown that any patron can edit, such as a list description or an author bio.
+
+    Unlike infogami's format(), {{Macro()}} calls stay plain text. Macro output is not sanitized,
+    so only pages that trusted editors control (wiki pages, tags) may run macros.
+    """
+    return get_markdown(web.safeunicode(text or ""), macros=False).convert()
 
 
 class HTML(str):
@@ -1244,138 +1258,14 @@ def websafe(text: str) -> str:
         return _websafe(text)
 
 
-import memcache
-
-from openlibrary.plugins.upstream import adapter
-from openlibrary.utils import olmemcache
-from openlibrary.utils.olcompress import OLCompressor
-
-
-class UpstreamMemcacheClient:
-    """Wrapper to memcache Client to handle upstream specific conversion and OL specific compression.
-    Compatible with memcache Client API.
-    """
-
-    def __init__(self, servers):
-        self._client = memcache.Client(servers)
-        compressor = OLCompressor()
-        self.compress = compressor.compress
-
-        def decompress(*args, **kw) -> str:
-            d = json.loads(compressor.decompress(*args, **kw))
-            return json.dumps(adapter.unconvert_dict(d))
-
-        self.decompress = decompress
-
-    def get(self, key: str | None):
-        key = adapter.convert_key(key)
-        if key is None:
-            return None
-
-        try:
-            value = self._client.get(web.safestr(key))
-        except memcache.Client.MemcachedKeyError:
-            return None
-
-        return value and self.decompress(value)
-
-    def get_multi(self, keys):
-        keys = [adapter.convert_key(k) for k in keys]
-        keys = [web.safestr(k) for k in keys]
-
-        d = self._client.get_multi(keys)
-        return {str(adapter.unconvert_key(k)): self.decompress(v) for k, v in d.items()}
-
-
-if config.get("upstream_memcache_servers"):
-    olmemcache.Client = UpstreamMemcacheClient  # type: ignore[assignment, misc]
-    # set config.memcache_servers only after olmemcache.Client is updated
-    config.memcache_servers = config.upstream_memcache_servers  # type: ignore[attr-defined]
-
-
-def _get_recent_changes():
-    site = request_context.site.get()
-    web.ctx.setdefault("ip", "127.0.0.1")
-
-    # The recentchanges can have multiple revisions for a document if it has been
-    # modified more than once.  Take only the most recent revision in that case.
-    visited = set()
-
-    def is_visited(key):
-        if key in visited:
-            return True
-        else:
-            visited.add(key)
-            return False
-
-    # ignore reverts
-    re_revert = re.compile(r"reverted to revision \d+")
-
-    def is_revert(r):
-        return re_revert.match(r.comment or "")
-
-    # take the 100 recent changes, filter them and take the first 50
-    q = {"bot": False, "limit": 100}
-    result = site.versions(q)
-    result = [r for r in result if not is_visited(r.key) and not is_revert(r)]
-    result = result[:50]
-
-    def process_thing(thing):
-        t = Storage()
-        for k in ["key", "title", "name", "displayname"]:
-            t[k] = thing[k]
-        t["type"] = Storage(key=thing.type.key)
-        return t
-
-    for r in result:
-        r.author = r.author and process_thing(r.author)
-        r.thing = process_thing(site.get(r.key, r.revision))
-
-    return result
-
-
-def _get_recent_changes2():
-    """New recent changes for around the library.
-
-    This function returns the message to display for each change.
-    The message is get by calling `recentchanges/$kind/message.html` template.
-
-    If `$var ignore=True` is set by the message template, the change is ignored.
-    """
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        request_context.set_context_from_legacy_web_py()
-
-    q = {"bot": False, "limit": 100}
-    changes = request_context.site.get().recentchanges(q)
-
-    def is_ignored(c):
-        return (
-            # c.kind=='update' allow us to ignore update recent changes on people
-            c.kind == "update"
-            or
-            # ignore change if author has been deleted (e.g. spammer)
-            (c.author and c.author.type.key == "/type/delete")
-        )
-
-    def render(c):
-        t = get_template("recentchanges/" + c.kind + "/message") or get_template("recentchanges/default/message")
-        return t(c)
-
-    messages = [render(c) for c in changes if not is_ignored(c)]
-    messages = [m for m in messages if str(m.get("ignore", "false")).lower() != "true"]
-    return messages
-
-
-_get_recent_changes = web.memoize(_get_recent_changes, expires=5 * 60, background=True)
-_get_recent_changes2 = web.memoize(_get_recent_changes2, expires=5 * 60, background=True)
-
-
 def _get_blog_feeds():
     url = "https://blog.openlibrary.org/feed/"
     try:
         stats.begin("get_blog_feeds", url=url)
-        tree = ET.fromstring(requests.get(url).text)
+        with server_timing.timed("blog-feed") as call:
+            response = requests.get(url)
+            call.failed = response.status_code >= 500
+        tree = ET.fromstring(response.text)
     except Exception:
         # Handle error gracefully.
         logging.getLogger("openlibrary").error("Failed to fetch blog feeds", exc_info=True)
@@ -1394,7 +1284,7 @@ def _get_blog_feeds():
     return [parse_item(item) for item in tree.findall(".//item")]
 
 
-_get_blog_feeds = cache.memcache_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
+_get_blog_feeds = cache.background_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
 
 
 @public
@@ -1549,7 +1439,7 @@ def markdown_excerpt(text: str, max_length: int = 200) -> str:
 
     Cuts at a word boundary and adds an ellipsis when the text is longer than max_length.
     """
-    html = get_markdown(str(text or "")).convert()
+    html = get_markdown(str(text or ""), macros=False).convert()
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.DOTALL | re.IGNORECASE)
     plain = " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
     plain = re.sub(r" ([,.;:!?)])", r"\1", plain)
@@ -1719,8 +1609,7 @@ def setup() -> None:
     web.template.Template.globals["phrase_query"] = phrase_query
     web.template.Template.globals["all_words_query"] = all_words_query
 
-    if config.get("use_gzip") is True:
-        config.middleware.append(GZipMiddleware)
+    config.middleware.append(GZipMiddleware)
 
 
 if __name__ == "__main__":

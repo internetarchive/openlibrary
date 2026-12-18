@@ -1,0 +1,92 @@
+{# A book's read/borrow call to action. `status` is a LoanStatus. #}
+{% from "PreviewSearchInside.html.jinja" import preview_search_inside %}
+{% from "ReadButton.html.jinja" import read_button %}
+{% from "ReturnForm.html.jinja" import return_form %}
+{% from "book_providers/read_button.html.jinja" import provider_read_button %}
+{% from "ReadingOptionsMenu.html.jinja" import reading_options_menu %}
+{% from "CheckWorldcat.html.jinja" import check_worldcat %}
+{% from "NotInLibrary.html.jinja" import not_in_library %}
+{% macro loan_status(status) %}
+    {% if status.show_preview %}
+        {{ preview_search_inside(status.ocaid) }}
+        {% include "BookPreviewFloater.html.jinja" %}
+    {% endif %}
+    {% if status.cta == 'ia_button' %}
+        {{ read_button(status.ia_button, status.edition_key, status.track_pattern) }}
+        {% if status.show_return_form %}
+            {{ return_form(status.borrow_link, status.loan_expiry, status.redirect_to, "LoanStatus|ReturnClick") }}
+        {% endif %}
+    {% elif status.cta == 'partner' %}
+        {{ provider_read_button(status.provider_button, status.edition_key, status.track_pattern, status.locate_menu, status.redirect_to) }}
+    {% elif status.cta == 'waitlist' %}
+        {% if status.waitlist_position %}
+            {% if status.is_book_page %}
+                <p class="waitinglist-message">
+                    {% if status.waitlist_position == 1 %}
+                        {{ _("You are <strong>next</strong> on the waiting list") }}
+                    {% else %}
+                        {{ _('You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list.', spot=status.waitlist_position, wlsize=status.waitlist_size) }}
+                    {% endif %}
+                </p>
+            {% endif %}
+            <form method="post"
+                  action="{{ status.borrow_link }}"
+                  class="leave-waitlist waitinglist-form">
+                <input type="hidden" name="action" value="leave-waitinglist" />
+                <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
+                    <button type="submit"
+                            class="cta-btn"
+                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LeaveWaitlist') }}">{{ _("Leave waiting list") }}</button>
+                    {% if status.locate_menu %}{{ reading_options_menu(status.edition_key, primary=false) }}{% endif %}
+                </div>
+            </form>
+        {% else %}
+            <form method="post"
+                  action="{{ status.borrow_link }}"
+                  class="join-waitlist waitinglist-form">
+                <input type="hidden" name="action" value="join-waitinglist" />
+                <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
+                    <button type="submit"
+                            class="cta-btn cta-btn--unavailable {{ '' if status.signed_in else 'js-login-intent' }}"
+                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'JoinWaitlist') }}"
+                            {{- status.join_waitlist_attrs | xmlattr }}>{{ _("Join Waitlist") }}</button>
+                    {% if status.locate_menu %}{{ reading_options_menu(status.edition_key) }}{% endif %}
+                </div>
+            </form>
+            {% if status.is_book_page %}
+                <p class="waitinglist-message">
+                    {% if status.waitlist_size %}
+                        {{ _("Readers in line: %(count)s", count=status.waitlist_size) }}
+                    {% else %}
+                        {{ _("You'll be next in line.") }}
+                    {% endif %}
+                </p>
+            {% endif %}
+        {% endif %}
+    {% elif status.cta == 'learn_more' %}
+        <div class="cta-button-group">
+            <ol-button variant="secondary" size="{{ status.cta_size }}" full-width href="{{ status.learn_more_url }}" data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LearnMore') }}">
+                {{ _("Learn More") }}
+            </ol-button>
+        </div>
+    {% elif status.cta == 'worldcat' %}
+        {# Nothing to read here, so the library lookup takes the button. #}
+        {{ check_worldcat(status.edition_key) }}
+        {% if status.show_checked_out_note %}
+            <p class="waitinglist-message">{{ _("All copies are checked out.") }}</p>
+        {% endif %}
+    {% elif status.cta == 'checked_out' %}
+        {# Nothing to act on until a copy comes back, so this is a status line, not a button. #}
+        <div class="cta-button-group">
+            <p class="waitinglist-message"><span>{{ _("Checked Out") }}</span></p>
+        </div>
+    {% elif status.cta == 'not_in_library' %}
+        {{ not_in_library() }}
+    {% endif %}
+    {% if status.timings %}
+        <p>get_waiting_loan_for(ocaid) took {{ "%.2f" | format(status.timings.waiting_loan_secs) }} seconds</p>
+        <p>get_loan_for(ocaid) took {{ "%.2f" | format(status.timings.get_loan_secs) }} seconds</p>
+        <p>LoanStatus took {{ "%.2f" | format(status.timings.total_secs) }} seconds</p>
+        <p>{{ status.availability }}</p>
+    {% endif %}
+{% endmacro %}

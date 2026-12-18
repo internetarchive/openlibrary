@@ -1,14 +1,20 @@
-import web
+from math import ceil
+from typing import TYPE_CHECKING, Any
 
-from infogami.utils import delegate
-from infogami.utils.view import render_template
 from openlibrary.core.fulltext import (
+    all_words_query,
     fulltext_page,
-    fulltext_search_async,
     is_auto_phrased_query,
-    resolve_language,
+    phrase_query,
 )
-from openlibrary.utils.async_utils import async_bridge
+from openlibrary.core.helpers import commify
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.plugins.worksearch.results import build_fulltext_hits
+
+if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
+    from openlibrary.core.reading_state import ReadingState
+    from openlibrary.fastapi.search import InsideNav, SearchNav
 
 RESULTS_PER_PAGE = 20
 
@@ -35,59 +41,53 @@ def empty_reason(query: str, rows: list, total: int, filtered: bool) -> str | No
     return "filtered_out" if filtered else "past_end"
 
 
-class search_inside(delegate.page):
-    path = "/search/inside"
-
-    def GET(self):
-        i = web.input(q="", page=1, language=[], readable="", phrase="true")
-        query = i.q
-        page = int(i.page)
-        readable = i.readable == "true"
-        phrase = i.phrase != "false"
-        # (code, name): FTS takes the name; generated URLs keep the code.
-        language = resolve_language(i.language)
-
-        # Readable filters fetched hits, not `q` (see the `lang` note in fulltext_search_async).
-        results = (
-            async_bridge.run(
-                fulltext_search_async(
-                    query,
-                    page=page,
-                    limit=RESULTS_PER_PAGE,
-                    facets=False,
-                    readable=readable,
-                    language=language[1] if language else None,
-                    phrase=phrase,
-                )
-            )
-            if query
-            else {}
-        )
-        rows, total = fulltext_page(results)
-        used_fallback = bool(results.get("all_words_fallback"))
-
-        return render_template(
-            "search/inside.tmpl",
-            query,
-            rows,
-            total,
-            page=page,
-            results_per_page=RESULTS_PER_PAGE,
-            language=language,
-            readable=readable,
-            phrase=phrase and not used_fallback,
-            was_auto_phrased=phrase and not used_fallback and is_auto_phrased_query(query),
-            used_fallback=used_fallback,
-            opted_out=not phrase and is_auto_phrased_query(query),
-            error=results.get("error"),
-            empty_reason=empty_reason(query, rows, total, filtered=readable or bool(language)),
-        )
+def hit_editions(data: dict) -> list[Any]:
+    """The OL editions behind an FTS response's hits: the page's one reading-state lookup."""
+    return [row.edition for row in fulltext_page(data)[0] if row.edition]
 
 
-def setup():
+def render_inside_body(
+    *,
+    nav: SearchNav,
+    inside_nav: InsideNav,
+    query: str,
+    page: int,
+    language: tuple[str, str] | None,
+    readable: bool,
+    phrase: bool,
+    data: dict,
+    reading_states: dict[str, ReadingState],
+    user: User | None,
+    debug: bool = False,
+) -> str:
+    """Render /search/inside's page body from an FTS response, for either server.
+
+    `phrase` is what the request asked for; a query that fell back to its loose
+    words renders as all-words, and its snippets search for those words.
     """
-    This is just here to make sure this file is imported.
-    Simply defining the class above as a subclass of delegate.page is enough
-    for it to be in effect.
-    """
-    pass
+    rows, total = fulltext_page(data)
+    used_fallback = bool(data.get("all_words_fallback"))
+    page_phrase = phrase and not used_fallback
+    snippet_phrase = phrase_query(query) if page_phrase else all_words_query(query)
+
+    return render_jinja_template(
+        "search/inside.html.jinja",
+        nav=nav,
+        inside_nav=inside_nav,
+        q=query,
+        page=page,
+        results_per_page=RESULTS_PER_PAGE,
+        hits=build_fulltext_hits(rows, user=user, reading_states=reading_states, include_dropper=True, debug=debug) if rows else [],
+        snippet_phrase=snippet_phrase,
+        total=total,
+        commified_total=commify(total),
+        range_start=(page - 1) * RESULTS_PER_PAGE + 1,
+        total_pages=ceil(total / RESULTS_PER_PAGE),
+        language=language,
+        readable=readable,
+        was_auto_phrased=phrase and not used_fallback and is_auto_phrased_query(query),
+        used_fallback=used_fallback,
+        opted_out=not phrase and is_auto_phrased_query(query),
+        error=data.get("error"),
+        empty_reason=empty_reason(query, rows, total, filtered=readable or bool(language)),
+    )
