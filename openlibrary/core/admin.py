@@ -98,7 +98,7 @@ class Stats:
         return sum(x[1] for x in self.get_counts(ndays))
 
 
-@cache.memoize(engine="valkey", key="admin._get_loan_counts_from_graphite", expires=5 * 60)
+@cache.memoize(key="admin._get_loan_counts_from_graphite", expires=5 * 60)
 def _get_loan_counts_from_graphite(ndays: int) -> list[list[int]]:
     try:
         r = requests.get(
@@ -143,7 +143,7 @@ class LoanStats(Stats):
             return Stats.get_counts(self, ndays, times)
 
 
-@cache.memoize(engine="valkey", key="admin._get_visitor_counts_from_graphite", expires=5 * 60)
+@cache.memoize(key="admin._get_visitor_counts_from_graphite", expires=5 * 60)
 def _get_visitor_counts_from_graphite(ndays: int = 28) -> list[list[int]]:
     """
     Read the unique visitors (IP addresses) per day for the last ndays from graphite.
@@ -217,7 +217,7 @@ def initiative_counts(doc: dict) -> dict[str, dict[str, int]]:
     return {slug: {name: doc[key] for name, key in LEGACY_INITIATIVE_KEYS.items() if key in doc}}
 
 
-@cache.memoize(engine="valkey", key="admin._get_count_docs", expires=5 * 60)
+@cache.memoize(key="admin._get_count_docs", expires=5 * 60)
 def get_count_docs(ndays: int) -> list[dict]:
     """Returns the count docs from admin stats database.
 

@@ -15,13 +15,11 @@ from infogami.utils import delegate
 from infogami.utils.view import public, render
 from openlibrary import accounts
 from openlibrary.accounts.model import (
-    OpenLibraryAccount,
     get_internet_archive_id,
 )
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
-from openlibrary.core.cache import background_memoize
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
@@ -33,10 +31,10 @@ from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortMenuItem
-from openlibrary.utils import dateutil, extract_numeric_id_from_olid
+from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import current_year
-from openlibrary.utils.request_context import caching_prethread, site
+from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
     from web.template import TemplateResult
@@ -845,85 +843,3 @@ class PatronBooknotes:
             "notes": Booknotes.count_works_with_notes_by_user_sync(username),
             "observations": Observations.count_distinct_observations(username),
         }
-
-
-class ActivityFeed:
-    @classmethod
-    def get_activity_feed(cls, username):
-        """Returns up to three of the most recent events from one of two feeds.
-        If the given user is not following others, the feed will contain recently
-        logged books.  Otherwise, the feed will contain events from the patron's
-        `PubSub.get_feed` results.
-        """
-        following = PubSub.is_following_sync(username)
-        if following:
-            feed = cls.get_cached_pub_sub_feed(username)
-        else:
-            feed = cls.get_cached_trending_feed(username)
-
-        return feed or [], following
-
-    @classmethod
-    def get_pub_sub_feed(cls, username):
-        feed = PubSub.get_feed_sync(username, limit=3)
-        return feed
-
-    @classmethod
-    def get_cached_pub_sub_feed(cls, username):
-        five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = background_memoize(
-            cls.get_pub_sub_feed,
-            key_prefix="mybooks.pubsub.feed",
-            timeout=five_minutes,
-            prethread=caching_prethread(),
-        )
-        results = mc(username)
-
-        for r in results:
-            if isinstance(r["created"], str):  # `datetime` objects are stored in cache as strings
-                # Update `created` to datetime, which is the type expected by `datestr` (called in card template)
-                r["created"] = datetime.fromisoformat(r["created"])
-        return results
-
-    @classmethod
-    def get_trending_feed(cls, username):
-        def has_public_reading_log(_username):
-            if acct := OpenLibraryAccount.get_by_username(_username):
-                user = acct.get_user()
-                return user and user.preferences().get("public_readlog", "no") == "yes"
-            return False
-
-        logged_books = Bookshelves.get_recently_logged_books_sync(
-            shelf_ids=[
-                Bookshelves.PRESET_BOOKSHELVES["Want to Read"],
-                Bookshelves.PRESET_BOOKSHELVES["Currently Reading"],
-                Bookshelves.PRESET_BOOKSHELVES["Already Read"],
-            ],
-            limit=10,
-        )
-        Bookshelves.add_solr_works(logged_books)
-
-        feed = []
-        for idx, item in enumerate(logged_books):
-            if item["work"] and item["username"] != username and has_public_reading_log(item["username"]):
-                feed.append(item)
-            if len(feed) > 2:
-                break
-
-        return feed
-
-    @classmethod
-    def get_cached_trending_feed(cls, username):
-        five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = background_memoize(
-            cls.get_trending_feed,
-            key_prefix="mybooks.trending.feed",
-            timeout=five_minutes,
-            prethread=caching_prethread(),
-        )
-        results = mc(username)
-
-        for r in results:
-            if isinstance(r["created"], str):  # `datetime` objects are stored in cache as strings
-                r["created"] = datetime.fromisoformat(r["created"])
-        return results

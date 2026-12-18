@@ -209,7 +209,6 @@ class home(delegate.page):
 
 
 @cache.memoize(
-    engine="valkey",
     key=lambda count, language=None: f"home.random_book.{language or 'all'}",
     expires=dateutil.HALF_HOUR_SECS,
 )

@@ -4,6 +4,7 @@ FastAPI account endpoints for authentication.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import time
@@ -30,7 +31,7 @@ from openlibrary.accounts.model import (
     generate_login_code_for_user,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import ia, stats
+from openlibrary.core import async_cache, ia, stats
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
@@ -412,8 +413,11 @@ def _login_sync(client_ip: str, cookie_header: str, username: str, password: str
 
 
 async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
-    # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
-    return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
+    # Two logins of a new patron at once would both try to create its OL account; Infobase fails one of them.
+    login = (kwargs["email"] or kwargs["s3_access_key"] or "").lower()
+    async with async_cache.cache.lock(f"login:{hashlib.sha256(login.encode()).hexdigest()}", expire=30, check_interval=0.1):
+        # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
+        return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
 
 
 async def _login_json(request: Request, client_ip: str) -> Response:

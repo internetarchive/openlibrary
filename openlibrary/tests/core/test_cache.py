@@ -106,26 +106,28 @@ class TestBackgroundMemoize:
 
 
 class Test_memoize:
-    def teardown_method(self, method):
-        cache.memory_cache.clear()
+    @pytest.fixture(autouse=True)
+    def shared_cache(self, monkeypatch):
+        self.cache = cache.MemoryCache()
+        monkeypatch.setattr(cache, "shared_cache", lambda: self.cache)
 
     def get(self, key):
-        return cache.memory_cache.get(key)
+        return self.cache.get(key)
 
     def set(self, key, value):
-        cache.memory_cache.set(key, value)
+        self.cache.set(key, value)
 
     def test_signatures(self):
         def square(x):
             """Returns square x."""
             return x * x
 
-        msquare = cache.memoize(engine="memory", key="square")(square)
+        msquare = cache.memoize(key="square")(square)
         assert msquare.__name__ == square.__name__
         assert msquare.__doc__ == square.__doc__
 
     def test_cache(self):
-        @cache.memoize(engine="memory", key="square")
+        @cache.memoize(key="square")
         def square(x):
             return x * x
 
@@ -137,11 +139,11 @@ class Test_memoize:
         assert square(42) == 43
 
     def test_cache_with_tuple_keys(self):
-        @cache.memoize(engine="memory", key=lambda x: (str(x), "square"))
+        @cache.memoize(key=lambda x: (str(x), "square"))
         def square(x):
             return x * x
 
-        @cache.memoize(engine="memory", key=lambda x: (str(x), "double"))
+        @cache.memoize(key=lambda x: (str(x), "double"))
         def double(x):
             return x + x
 
@@ -161,7 +163,7 @@ class Test_memoize:
             """Returns async square x."""
             return x * x
 
-        msquare = cache.memoize(engine="memory", key="asquare")(asquare)
+        msquare = cache.memoize(key="asquare")(asquare)
 
         # Check that it is still a coroutine function
         assert inspect.iscoroutinefunction(msquare)
@@ -175,7 +177,7 @@ class Test_memoize:
         # We use a side_effect to prove the function isn't called on cache hits
         call_count = 0
 
-        @cache.memoize(engine="memory", key="asquare")
+        @cache.memoize(key="asquare")
         async def asquare(x):
             nonlocal call_count
             call_count += 1
@@ -202,7 +204,7 @@ class Test_memoize:
     async def test_async_tuple_keys(self):
         """Ensure async works with complex tuple keys."""
 
-        @cache.memoize(engine="memory", key=lambda x: (str(x), "async_val"))
+        @cache.memoize(key=lambda x: (str(x), "async_val"))
         async def get_val(x):
             return x + 1
 
@@ -221,11 +223,11 @@ class Test_memoize:
         This proves they can interoperate.
         """
 
-        @cache.memoize(engine="memory", key="parity_check")
+        @cache.memoize(key="parity_check")
         def sync_f(x):
             return x + 1
 
-        @cache.memoize(engine="memory", key="parity_check")
+        @cache.memoize(key="parity_check")
         async def async_f(x):
             return x + 1
 

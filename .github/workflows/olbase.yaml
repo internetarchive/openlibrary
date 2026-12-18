@@ -118,6 +118,10 @@ jobs:
             ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
+          # The weekly scheduled build skips the cache so apt picks up Debian security updates.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=olbase-amd64
+          cache-to: type=gha,scope=olbase-amd64,mode=max
 
   docker-arm64:
     needs: [commit, i18n-ref]
@@ -153,6 +157,10 @@ jobs:
             ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}-arm64', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
+          # The weekly scheduled build skips the cache so apt picks up Debian security updates.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=olbase-arm64
+          cache-to: type=gha,scope=olbase-arm64,mode=max
 
   combine-manifests:
     needs: [commit, docker, docker-arm64]
