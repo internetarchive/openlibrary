@@ -129,7 +129,7 @@ def test_find_promise_ids_defaults_to_the_past_week():
 
 def test_write_pallet_dates(tmp_path):
     ids = ["bwb_daily_pallets_2026-12-17", "bwb_daily_pallets_2026-12-16"]
-    out = tmp_path / "pallets"
+    out = tmp_path / "not-yet-created" / "pallets"
     with patch("scripts.promise_batch_imports.find_promise_ids", return_value=ids):
         write_pallet_dates(None, str(out))
     assert json.loads(out.read_text()) == ["2026-12-17", "2026-12-16"]

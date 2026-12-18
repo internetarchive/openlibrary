@@ -21,6 +21,7 @@ import argparse
 import datetime as dt
 import json
 import logging
+import os
 from typing import Any
 from urllib.parse import urlencode
 
@@ -235,6 +236,7 @@ def write_pallet_dates(dates: str | None, list_file: str) -> None:
     with JobMetrics("import-promise-items") as metrics:
         pallet_dates = [promise_id.rsplit("_", 1)[-1] for promise_id in find_promise_ids(dates)]
         metrics.set("pallets_listed", len(pallet_dates))
+        os.makedirs(os.path.dirname(list_file) or ".", exist_ok=True)
         with open(list_file, "w") as f:
             json.dump(pallet_dates, f)
 
