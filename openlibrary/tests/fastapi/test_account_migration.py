@@ -127,6 +127,19 @@ def test_username_wins_when_both_are_given(fastapi_client):
     get_by_email.assert_not_called()
 
 
+def test_a_request_without_a_username_or_email_is_rejected(fastapi_client):
+    with (
+        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_username") as get_by_username,
+        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email") as get_by_email,
+    ):
+        response = _get(fastapi_client)
+
+    assert response.status_code == 400
+    assert response.json() == {"error": "missing_fields"}
+    get_by_username.assert_not_called()
+    get_by_email.assert_not_called()
+
+
 def test_a_lookup_error_answers_bad_account(fastapi_client):
     with patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_username", side_effect=Exception("boom")):
         response = _get(fastapi_client, username="testuser")

@@ -874,7 +874,7 @@ def account_migration(
         return JSONResponse({"error": "Authentication failed for private API"})
 
     if not username and not email:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
+        return JSONResponse({"error": "missing_fields"}, status_code=status.HTTP_400_BAD_REQUEST)
 
     with web_ctx_ip(client_ip):
         try:
