@@ -649,15 +649,12 @@ async def account_audit(
 @router.post("/account/login/otp/issue")
 def login_otp_issue(
     request: Request,
-    email: Annotated[str, Form()] = "",
+    email: Annotated[str, Form(min_length=1)],
 ) -> JSONResponse:
     """Email a one-time password to the address the OTP login dialog submitted.
 
     Only a 429 from archive.org changes the status; every other error is a 200.
     """
-    if not email:
-        return JSONResponse({"error": "missing_email"})
-
     originating_ip = request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")
     result = InternetArchiveAccount.issue_otp(email, originating_ip=originating_ip)
     if result.get("success"):
@@ -665,6 +662,58 @@ def login_otp_issue(
     if result.get("code", 200) == 429:
         return JSONResponse({"error": "rate_limited"}, status_code=status.HTTP_429_TOO_MANY_REQUESTS)
     return JSONResponse({"error": result.get("error", "otp_issue_failed")})
+
+
+@router.post("/account/login/otp/redeem")
+async def login_otp_redeem(
+    request: Request,
+    client_ip: ClientIpDep,
+    email: Annotated[str, Form(min_length=1)],
+    otp: Annotated[str, Form(min_length=1)],
+    redirect: Annotated[str, Form()] = "",
+) -> JSONResponse:
+    """Log a patron in with the one-time password the login dialog submitted.
+
+    Sets the same login cookies as the password login and returns the
+    sanitized path the browser navigates to.
+    """
+    originating_ip = request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")
+    result = await run_in_threadpool(InternetArchiveAccount.redeem_otp, email, otp, originating_ip=originating_ip)
+    if not result.get("success"):
+        return JSONResponse({"error": result.get("error", "invalid_otp")})
+
+    values = result.get("values", {})
+    # Graceful migration: use S3 keys if redeem_otp returned them directly (current
+    # xauthn behavior); fall through to issue_key once #12942 is deployed to prod.
+    if not (s3_keys := values.get("s3")):
+        s3_keys = await run_in_threadpool(InternetArchiveAccount.issue_s3_key, email=email, token=values.get("token"))
+    if not s3_keys:
+        return JSONResponse({"error": "otp_redeem_incomplete"})
+
+    audit = await _audit_accounts(
+        request,
+        client_ip,
+        email=None,
+        password=None,
+        require_link=True,
+        s3_access_key=s3_keys["access"],
+        s3_secret_key=s3_keys["secret"],
+        test=False,
+    )
+    if error := audit.get("error"):
+        return JSONResponse({"error": error})
+    if not (ol_username := audit.get("ol_username")):
+        return JSONResponse({"error": "undefined_error"})
+
+    redirect_url = _safe_redirect(redirect, default="")
+    # Reject login loops, as web.py did.
+    if not redirect_url or any(path in redirect_url for path in ("/account/login", "/account/create")):
+        redirect_url = "/account/books"
+
+    response = JSONResponse({"success": True, "redirect": redirect_url})
+    audit_email = audit.get("ia_email") or audit.get("ol_email") or ""
+    _set_login_cookies_on_response(response, audit, ol_username, email=audit_email)
+    return response
 
 
 #: HTTP status for each way a lending partner's OTP request can be refused.
