@@ -23,7 +23,6 @@ from openlibrary.core.bookshelves_events import BookshelvesEvents
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
-from openlibrary.core.models import LoggedBooksData, User
 from openlibrary.core.observations import Observations, convert_observation_ids
 from openlibrary.core.reading_state import ReadingState, get_reading_state, get_reading_state_sync
 from openlibrary.i18n import gettext as _
@@ -40,6 +39,7 @@ if TYPE_CHECKING:
     from web.template import TemplateResult
 
     from openlibrary.core.lists.model import List
+    from openlibrary.core.models import LoggedBooksData, User
     from openlibrary.core.shell.user import ShellUser
     from openlibrary.plugins.upstream.models import Work
 
@@ -57,15 +57,6 @@ READING_LOG_SORTS: MappingProxyType[str, ReadingLogSort] = MappingProxyType(
         "want_to_read": "want_to_read",
     }
 )
-
-
-class avatar(delegate.page):
-    path = "/people/([^/]+)/avatar"
-
-    def GET(self, username: str):
-        if not (url := User.get_avatar_url(username)):
-            raise web.notfound()
-        raise web.seeother(url)
 
 
 class mybooks_home(delegate.page):
