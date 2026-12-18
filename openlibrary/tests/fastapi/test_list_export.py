@@ -97,6 +97,13 @@ def test_a_wrong_title_redirects_to_the_readable_url(client, export):
     assert response.headers["Location"] == "/people/alice/lists/OL1L/My_List/export"
 
 
+def test_a_public_list_redirects_without_a_username(client, export):
+    response = client.get("/lists/OL1L/export", follow_redirects=False)
+
+    assert response.status_code == 301
+    assert response.headers["Location"] == "/lists/OL1L/My_List/export"
+
+
 def test_json_is_the_raw_export_data(client, export):
     response = client.get("/people/alice/lists/OL1L/My_List/export?format=json")
 

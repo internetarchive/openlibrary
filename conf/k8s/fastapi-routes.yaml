@@ -86,6 +86,8 @@ fastapiRoutes:
     - GET POST /import/preview.json
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
+    - GET /lists/{list_id}/export
+    - GET /lists/{list_id}/{title}/export
     - GET /lists/{olid}/editions.json
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
@@ -128,6 +130,8 @@ fastapiRoutes:
     - GET /search/lists.json
     - GET POST /search/status.json
     - GET /series/{list_id}.json
+    - GET /series/{list_id}/export
+    - GET /series/{list_id}/{title}/export
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json

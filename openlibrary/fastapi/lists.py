@@ -512,3 +512,23 @@ def people_series_export(request: Request, username: str, list_id: str) -> Respo
 @router.get("/people/{username}/series/{list_id}/{title}/export")
 def people_series_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
     return _list_export(request, f"/people/{username}/series/{list_id}", title)
+
+
+@router.get("/lists/{list_id}/export")
+def list_export(request: Request, list_id: str) -> Response:
+    return _list_export(request, f"/lists/{list_id}")
+
+
+@router.get("/lists/{list_id}/{title}/export")
+def list_export_with_title(request: Request, list_id: str, title: str) -> Response:
+    return _list_export(request, f"/lists/{list_id}", title)
+
+
+@router.get("/series/{list_id}/export")
+def series_export(request: Request, list_id: str) -> Response:
+    return _list_export(request, f"/series/{list_id}")
+
+
+@router.get("/series/{list_id}/{title}/export")
+def series_export_with_title(request: Request, list_id: str, title: str) -> Response:
+    return _list_export(request, f"/series/{list_id}", title)
