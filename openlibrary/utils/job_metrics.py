@@ -11,6 +11,7 @@ Nothing is pushed unless `OL_JOB_METRICS_URL` is set.
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import sys
 import threading
@@ -46,6 +47,7 @@ class JobMetrics:
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._push_loop, daemon=True)
         self._warned = False
+        self._progress_warned = False
         self._previous_sigterm: Any = None
 
     def inc(self, name: str, n: float = 1, /, **labels: Any) -> None:
@@ -62,6 +64,18 @@ class JobMetrics:
         """Add fields that appear only in the `job_summary` line, not in the pushed metrics."""
         with self._lock:
             self._extra_summary.update(fields)
+
+    def progress(self, done: int, total: int) -> None:
+        """Report `done/total` as this step's progress in Argo Workflows. Does nothing outside a Workflow."""
+        if not (path := os.environ.get("ARGO_PROGRESS_FILE")):
+            return
+        try:
+            with open(path, "w") as f:
+                f.write(f"{done}/{total}")
+        except OSError as e:
+            if not self._progress_warned:
+                self._progress_warned = True
+                logger.warning("Writing progress failed: %s", e)
 
     def render(self) -> str:
         with self._lock:

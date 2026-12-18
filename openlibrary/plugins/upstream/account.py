@@ -119,77 +119,6 @@ class internal_audit(delegate.page):
         return delegate.RawText(json.dumps(result), content_type="application/json")
 
 
-class account_migration(delegate.page):
-    path = "/internal/account/migration"
-
-    def GET(self):
-        i = web.input(username="", email="", key="")
-        if i.key != lending.config_internal_tests_api_key:
-            return delegate.RawText(
-                json.dumps({"error": "Authentication failed for private API"}),
-                content_type="application/json",
-            )
-        try:
-            if i.username:
-                ol_account = OpenLibraryAccount.get_by_username(i.username)
-            elif i.email:
-                ol_account = OpenLibraryAccount.get_by_email(i.email)
-        except Exception:
-            return delegate.RawText(json.dumps({"error": "bad-account"}), content_type="application/json")
-        if ol_account:
-            ol_account.enc_password = "REDACTED"
-            if ol_account.itemname:
-                return delegate.RawText(
-                    json.dumps(
-                        {
-                            "status": "link-exists",
-                            "username": ol_account.username,
-                            "itemname": ol_account.itemname,
-                            "email": ol_account.email.lower(),
-                        }
-                    ),
-                    content_type="application/json",
-                )
-            if not ol_account.itemname:
-                ia_account = InternetArchiveAccount.get(email=ol_account.email.lower())
-                if ia_account:
-                    ol_account.link(ia_account.itemname)
-                    return delegate.RawText(
-                        json.dumps(
-                            {
-                                "username": ol_account.username,
-                                "status": "link-found",
-                                "itemname": ia_account.itemname,
-                                "ol-itemname": ol_account.itemname,
-                                "email": ol_account.email.lower(),
-                                "ia": ia_account,
-                            }
-                        ),
-                        content_type="application/json",
-                    )
-
-                password = OpenLibraryAccount.generate_random_password(16)
-                ia_account = InternetArchiveAccount.create(
-                    ol_account.username or ol_account.displayname,
-                    ol_account.email,
-                    password,
-                    verified=True,
-                    retries=USERNAME_RETRIES,
-                )
-                return delegate.RawText(
-                    json.dumps(
-                        {
-                            "username": ol_account.username,
-                            "email": ol_account.email,
-                            "itemname": ia_account.itemname,
-                            "password": password,
-                            "status": "link-created",
-                        }
-                    ),
-                    content_type="application/json",
-                )
-
-
 class account(delegate.page):
     """Account preferences."""
 
@@ -659,6 +588,31 @@ class account_audit(delegate.page):
         password = i.get("password")
         result = audit_accounts(email, password, test=test)
         return delegate.RawText(json.dumps(result), content_type="application/json")
+      
+class account_verify(delegate.page):
+    path = "/account/verify"
+
+    def GET(self):
+        i = web.input(t=None, redirect="")
+        if not i.t:
+            raise web.seeother("/account/create")
+        r = InternetArchiveAccount.verify(token=i.t)
+        if "error" in r:
+            stats.increment("ol.account.verify.fail")
+            if accounts.get_current_user():
+                raise web.seeother("/account/books")
+            add_flash_message(
+                "error",
+                _("Verification failed. The link may be invalid or expired. Please try registering again."),
+            )
+            raise web.seeother("/account/create")
+        add_flash_message("success", _("Your email has been verified. You are now logged in."))
+        stats.increment("ol.account.verify.success")
+        web.setcookie("ol_activation", "1", expires=300)
+        kwargs = {"access": r["s3"]["access"], "secret": r["s3"]["secret"]}
+        if i.redirect:
+            kwargs["redirect"] = i.redirect
+        return account_login().login(**kwargs)
 
 
 class account_privacy(delegate.page):
