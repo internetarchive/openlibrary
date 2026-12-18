@@ -176,7 +176,7 @@ def compose_ia_url(
     return base_url + "?" + urlencode(params)
 
 
-@cache.memoize(engine="valkey", key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
+@cache.memoize(key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
 def get_cached_groundtruth_availability(ocaid):
     return get_groundtruth_availability(ocaid)
 

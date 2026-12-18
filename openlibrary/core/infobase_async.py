@@ -56,6 +56,16 @@ def _schema():
     return get_schema()
 
 
+async def is_reading_log_public(user_key: str) -> bool:
+    """Read only the public-reading-log flag from the Infobase preferences store."""
+    return bool(
+        await fetch_val(
+            "SELECT json::jsonb ->> 'public_readlog' = 'yes' FROM store WHERE key = %(key)s",
+            {"key": f"{user_key}/preferences"},
+        )
+    )
+
+
 async def _type_id(type_key: str) -> int | None:
     if type_key not in _type_ids:
         if (type_id := await fetch_val("SELECT id FROM thing WHERE key = %(key)s", {"key": type_key})) is None:
