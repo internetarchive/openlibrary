@@ -81,7 +81,7 @@ def test_an_auth_service_outage_is_503(fastapi_client, s3auth):
     assert response.json() == {"error": "auth_service_unavailable"}
 
 
-def test_the_s3_keys_are_stripped(fastapi_client, s3auth, otp):
+def test_the_s3_keys_are_stripped(fastapi_client, s3auth, otp, sendmail):
     fastapi_client.post(
         ISSUE_URL,
         data={"email": "test@example.com", "ip": "1.2.3.4"},
@@ -220,7 +220,7 @@ def test_redeem_normalizes_a_plus_address(fastapi_client, s3auth, otp):
     otp.is_valid.assert_called_once_with("test+user@example.com", "1.2.3.4", SERVICE_IP, "abc123")
 
 
-def test_the_success_log_names_the_service_ip(fastapi_client, s3auth, otp, caplog):
+def test_the_success_log_names_the_service_ip(fastapi_client, s3auth, otp, sendmail, caplog):
     with caplog.at_level(logging.INFO, logger="openlibrary.fastapi.account"):
         fastapi_client.post(ISSUE_URL, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
 
