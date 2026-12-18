@@ -618,6 +618,32 @@ async def login_json(request: Request, client_ip: ClientIpDep) -> Response:
     return await _login_json(request, client_ip)
 
 
+@router.post("/account/audit", include_in_schema=False)
+async def account_audit(
+    request: Request,
+    client_ip: ClientIpDep,
+    email: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+    test: Annotated[str, Form()] = "",
+) -> JSONResponse:
+    """Report what ``audit_accounts`` makes of an email and password, without logging in.
+
+    The form fields fall back to the query string, as web.py's ``web.input()``
+    merged them, and the raw result is the JSON body.
+    """
+    q = request.query_params
+    result = await _audit_accounts(
+        request,
+        client_ip,
+        email=email or q.get("email", ""),
+        password=password or q.get("password", ""),
+        s3_access_key=None,
+        s3_secret_key=None,
+        test=(test or q.get("test", "")).lower() == "true",
+    )
+    return JSONResponse(result)
+
+
 @router.post("/account/login/otp/issue")
 def login_otp_issue(
     request: Request,
