@@ -388,8 +388,9 @@ def create_app() -> FastAPI | None:
                     # web.py resolves even //host/path against the current origin.
                     scheme = request.headers.get("x-forwarded-proto") or request.headers.get("x-scheme") or request.url.scheme
                     target = f"{scheme}://{request.url.netloc}{target}"
-                # These links can be repointed by editors. Browsers should request the current target.
-                return RedirectResponse(target, status_code=302)
+                # Permanent, like web.py's, so merged records keep their search signal. Editors can repoint
+                # a link, so the max-age stops browsers from caching it indefinitely.
+                return RedirectResponse(target, status_code=301, headers={"Cache-Control": "max-age=3600"})
 
         if local_dev or testing:
             return await proxy.proxy_to_webpy(request)

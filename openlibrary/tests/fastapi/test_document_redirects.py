@@ -33,7 +33,8 @@ def test_redirect_location(fastapi_client, fetch_document, method, location, exp
     response = fastapi_client.request(
         method, "/nested/short", headers={"X-Scheme": "https", "Accept": "application/json;q=0.5, text/html"}, follow_redirects=False
     )
-    assert response.status_code == 302
+    assert response.status_code == 301
+    assert response.headers["cache-control"] == "max-age=3600"
     assert response.headers["location"] == expected
     fetch_document.assert_awaited_once()
     assert fetch_document.await_args.args[1] == {"key": "/nested/short"}
