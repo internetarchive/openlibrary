@@ -54,6 +54,7 @@ fastapiRoutes:
     - GET HEAD /verify_human
     # JSON / API
     - POST /account/anonymize.json
+    - POST /account/audit
     - GET /account/loan-history.json
     - GET /account/loans.json
     - POST /account/login
@@ -84,6 +85,7 @@ fastapiRoutes:
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
+    - GET /internal/account/migration
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
     - GET /lists/{olid}/editions.json

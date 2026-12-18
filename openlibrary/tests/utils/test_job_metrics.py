@@ -97,3 +97,24 @@ def test_sigterm_exits_with_143_and_restores_handler(without_url):
         signal.raise_signal(signal.SIGTERM)
     assert e.value.code == 143
     assert signal.getsignal(signal.SIGTERM) is previous
+
+
+def test_progress_writes_the_argo_progress_file(monkeypatch, tmp_path):
+    progress_file = tmp_path / "progress"
+    monkeypatch.setenv("ARGO_PROGRESS_FILE", str(progress_file))
+    m = make()
+    m.progress(3, 10)
+    m.progress(4, 10)
+    assert progress_file.read_text() == "4/10"
+
+
+def test_progress_does_nothing_outside_a_workflow(monkeypatch, tmp_path):
+    monkeypatch.delenv("ARGO_PROGRESS_FILE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    make().progress(1, 2)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_progress_survives_an_unwritable_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("ARGO_PROGRESS_FILE", str(tmp_path / "missing" / "progress"))
+    make().progress(1, 2)
