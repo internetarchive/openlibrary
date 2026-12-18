@@ -588,7 +588,8 @@ class account_audit(delegate.page):
         password = i.get("password")
         result = audit_accounts(email, password, test=test)
         return delegate.RawText(json.dumps(result), content_type="application/json")
-      
+
+
 class account_verify(delegate.page):
     path = "/account/verify"
 
