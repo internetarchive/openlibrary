@@ -277,3 +277,30 @@ class TestMergeAuthorsJson:
         )
         assert response.status_code == 400
         assert response.json() == {"detail": {"error": "not_found", "message": "internal error"}}
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param({"master": "/authors/OL1A", "duplicates": ["/authors/"]}, id="empty-duplicate-key"),
+            pytest.param({"master": "/authors/OL1A", "duplicates": ["/works/OL1W"]}, id="non-author-duplicate"),
+            pytest.param({"master": "/authors/", "duplicates": ["/authors/OL2A"]}, id="empty-master-key"),
+            pytest.param({"master": "/authors/OL1A", "duplicates": []}, id="no-duplicates"),
+            pytest.param({"master": "/authors/OL1A", "duplicates": ["/authors/OL1A"]}, id="master-in-duplicates"),
+        ],
+    )
+    def test_merge_rejects_bad_keys(
+        self,
+        fastapi_client,
+        mock_authenticated_user,
+        mock_user_factory,
+        mock_merge_engine,
+        mock_merge_queue_update,
+        body,
+    ):
+        """Bad keys are rejected before any redirect is saved, so a merge can't create /authors/."""
+        mock_user_factory(is_admin=True)
+
+        response = fastapi_client.post("/authors/merge.json", json=body)
+        assert response.status_code == 422
+        mock_merge_engine.merge.assert_not_called()
+        mock_merge_queue_update.assert_not_called()
