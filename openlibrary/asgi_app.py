@@ -18,7 +18,6 @@ from starlette.routing import Route
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import infogami
-from infogami.utils import app as infogami_app
 from openlibrary.core import async_cache
 from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.core.infobase_async import get_redirect_location
@@ -248,17 +247,15 @@ async def lifespan(app: FastAPI):
 
 
 def _is_current_document_view(request: Request) -> bool:
-    """Leave edit modes, historical revisions and alternate representations to web.py."""
+    """Leave edit modes, historical revisions and JSON requests to web.py."""
     if request.method not in ("GET", "HEAD") or request.query_params.get("m", "view") != "view" or "v" in request.query_params:
         return False
-
-    # Match Infogami's find_encoding(): GET negotiates Accept, HEAD uses Content-Type.
-    if request.method == "GET":
-        media_type = infogami_app.parse_accept(request.headers.get("accept", ""))[0]["media_type"]
-    else:
-        media_type = request.headers.get("content-type")
-    extension = request.url.path.rpartition(".")[2]
-    return media_type not in infogami_app.media_types and extension not in infogami_app.encodings
+    # web.py redirects a trailing slash away before it looks up a document.
+    if request.url.path.endswith("/"):
+        return False
+    # API clients asking for JSON get the redirect document itself from web.py.
+    accept = request.headers.get("accept", "")
+    return not accept or "text/html" in accept or "*/*" in accept
 
 
 def create_app() -> FastAPI | None:

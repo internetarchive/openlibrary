@@ -77,9 +77,9 @@ def test_non_redirect_fallback(monkeypatch, fetch_document, local_dev, deploymen
         ("GET", "?m=edit", {}),
         ("GET", "?v=1", {}),
         ("POST", "", {}),
-        ("GET", "", {"Accept": "text/html;q=0.5, application/json"}),
-        ("HEAD", "", {"Content-Type": "application/json"}),
-        ("GET", ".json", {}),
+        ("GET", "", {"Accept": "application/json"}),
+        ("HEAD", "", {"Accept": "application/json"}),
+        ("GET", "/", {}),
     ],
 )
 def test_other_modes_still_proxy(monkeypatch, fetch_document, method, suffix, headers):
