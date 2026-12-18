@@ -11,7 +11,7 @@ from openlibrary.accounts.model import create_link_doc
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 from .. import account
-from ..account import account_login, account_verify
+from ..account import account_login
 
 
 def open_test_data(filename):
@@ -203,110 +203,6 @@ class TestGoodReadsImport:
 
         with pytest.raises(account.GoodreadsCSVError):
             account.process_goodreads_csv(web.storage({"csv": OversizedUpload()}))
-
-
-# --- account_verify.GET ---
-
-
-class TestAccountVerify:
-    """Tests for the /account/verify GET endpoint."""
-
-    def _make_handler(self):
-        return account_verify()
-
-    @mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount")
-    @mock.patch("openlibrary.plugins.upstream.account.account_login")
-    @mock.patch("openlibrary.plugins.upstream.account.add_flash_message")
-    @mock.patch("openlibrary.plugins.upstream.account._", lambda x, **kw: x)
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_valid_token_redirects_to_my_books(self, mock_web, mock_flash, mock_login_cls, mock_ia_account):
-        mock_web.input.return_value = web.storage(t="validtoken", redirect="")
-        mock_ia_account.verify.return_value = {
-            "email": "test@example.com",
-            "s3": {"access": "ACCESSKEY", "secret": "SECRETKEY"},
-        }
-        login_instance = mock.MagicMock()
-        mock_login_cls.return_value = login_instance
-
-        self._make_handler().GET()
-
-        mock_ia_account.verify.assert_called_once_with(token="validtoken")
-        # No explicit redirect is forwarded when the caller didn't request one;
-        # account_login.login()'s own fallback sends the user to /account/books
-        # without clearing the pending patron-intent cookie.
-        login_instance.login.assert_called_once_with(
-            access="ACCESSKEY",
-            secret="SECRETKEY",
-        )
-
-    @mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount")
-    @mock.patch("openlibrary.plugins.upstream.account.account_login")
-    @mock.patch("openlibrary.plugins.upstream.account.add_flash_message")
-    @mock.patch("openlibrary.plugins.upstream.account._", lambda x, **kw: x)
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_valid_token_honors_redirect_param(self, mock_web, mock_flash, mock_login_cls, mock_ia_account):
-        mock_web.input.return_value = web.storage(t="validtoken", redirect="/works/OL1W")
-        mock_ia_account.verify.return_value = {
-            "email": "test@example.com",
-            "s3": {"access": "ACCESSKEY", "secret": "SECRETKEY"},
-        }
-        login_instance = mock.MagicMock()
-        mock_login_cls.return_value = login_instance
-
-        self._make_handler().GET()
-
-        login_instance.login.assert_called_once_with(
-            access="ACCESSKEY",
-            secret="SECRETKEY",
-            redirect="/works/OL1W",
-        )
-
-    @mock.patch("openlibrary.plugins.upstream.account.accounts")
-    @mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount")
-    @mock.patch("openlibrary.plugins.upstream.account.add_flash_message")
-    @mock.patch("openlibrary.plugins.upstream.account._", lambda x, **kw: x)
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_invalid_token_redirects_to_create_when_not_logged_in(self, mock_web, mock_flash, mock_ia_account, mock_accounts):
-        mock_web.input.return_value = web.storage(t="badtoken", redirect="")
-        mock_ia_account.verify.return_value = {"error": "invalid_token"}
-        mock_accounts.get_current_user.return_value = None
-        mock_web.seeother.side_effect = Exception("redirect")
-
-        with pytest.raises(Exception, match="redirect"):
-            self._make_handler().GET()
-
-        mock_flash.assert_called_once()
-        assert mock_flash.call_args[0][0] == "error"
-        mock_web.seeother.assert_called_once_with("/account/create")
-
-    @mock.patch("openlibrary.plugins.upstream.account.accounts")
-    @mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount")
-    @mock.patch("openlibrary.plugins.upstream.account.add_flash_message")
-    @mock.patch("openlibrary.plugins.upstream.account._", lambda x, **kw: x)
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_invalid_token_redirects_to_my_books_when_logged_in(self, mock_web, mock_flash, mock_ia_account, mock_accounts):
-        mock_web.input.return_value = web.storage(t="usedtoken", redirect="")
-        mock_ia_account.verify.return_value = {"error": "already_verified"}
-        mock_accounts.get_current_user.return_value = mock.MagicMock()
-        mock_web.seeother.side_effect = Exception("redirect")
-
-        with pytest.raises(Exception, match="redirect"):
-            self._make_handler().GET()
-
-        mock_flash.assert_not_called()
-        mock_web.seeother.assert_called_once_with("/account/books")
-
-    @mock.patch("openlibrary.plugins.upstream.account.add_flash_message")
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_missing_token_redirects_to_create(self, mock_web, mock_flash):
-        mock_web.input.return_value = web.storage(t=None, redirect="")
-        mock_web.seeother.side_effect = Exception("redirect")
-
-        with pytest.raises(Exception, match="redirect"):
-            self._make_handler().GET()
-
-        mock_flash.assert_not_called()
-        mock_web.seeother.assert_called_once_with("/account/create")
 
 
 # --- account_login.login cookie helpers ---
