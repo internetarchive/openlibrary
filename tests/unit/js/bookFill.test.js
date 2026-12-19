@@ -130,3 +130,19 @@ test('an Undo refused because the field changed since says so and keeps the valu
     expect(done.nextElementSibling.textContent).toBe('Someone has changed it since');
     expect(document.querySelector('.edition-omniline-item').textContent.trim()).toBe('Vintage');
 });
+
+test('a trigger in a shadow root opens the drawer, and its save is announced', async () => {
+    const calls = deferredFetch();
+    const host = document.body.appendChild(document.createElement('div'));
+    host.attachShadow({ mode: 'open' }).innerHTML = '<button data-book-fill="languages">Add</button>';
+    const heard = [];
+    document.addEventListener('ol-book-fill-change', event => heard.push(event.detail), { once: true });
+
+    host.shadowRoot.querySelector('button').click();
+    expect(calls[0].url).toContain('/languages');
+    calls[0].respond(panel('languages', receipt('languages', 'English')));
+    await flush();
+
+    expect(heard).toEqual([{ field: 'languages', outcome: 'saved', value: 'English' }]);
+    host.remove();
+});

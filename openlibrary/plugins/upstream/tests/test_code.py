@@ -5,11 +5,14 @@ from unittest.mock import Mock, patch
 
 import pytest
 import web
+from markupsafe import Markup
 
 from infogami.utils import delegate, macro
 from infogami.utils.app import modes
 from openlibrary.core import db, lending
+from openlibrary.core.jinja import get_jinja_env
 from openlibrary.plugins.upstream import code, recentchanges, utils
+from openlibrary.plugins.upstream.book_markup import BookMarkup
 
 
 def make_edition(key, ocaid=None, availability=None, **extra):
@@ -389,6 +392,86 @@ class TestViewModeRoutingIsolation:
         assert mock_prepare.call_args[0][0] is page
         assert mock_prepare.call_args[0][2] is fake_user
         mock_render.assert_called_once_with(page, fake_context)
+
+    @pytest.mark.parametrize(
+        ("path", "page", "expected"),
+        [
+            ("/works/OL1W", web.storage(key="/works/OL1W", type=web.storage(key="/type/work"), title="A <Work>"), {"work-key": "/works/OL1W", "edition-key": ""}),
+            (
+                "/books/OL1M",
+                web.storage(key="/books/OL1M", type=web.storage(key="/type/edition"), title="An Edition", works=[web.storage(key="/works/OL1W")]),
+                {"work-key": "/works/OL1W", "edition-key": "/books/OL1M"},
+            ),
+        ],
+    )
+    @pytest.mark.parametrize(("has_cookie", "user", "print_disabled"), [(True, Mock(), "1"), (True, None, ""), (False, Mock(), "")])
+    def test_next_param_renders_the_prototype(self, has_cookie, user, print_disabled, path, page, expected, monkeypatch, request_context_fixture):
+        request_context_fixture(lang="es", print_disabled=has_cookie)
+        monkeypatch.setitem(code.context, "user", user)
+        monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: "")
+        monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": "", "demo": "dune"}))
+        monkeypatch.setattr(web.ctx, "lang", "es", raising=False)
+        for name, value in {"host": "openlibrary.org", "path": path, "query": "?next"}.items():
+            monkeypatch.setattr(web.ctx, name, value, raising=False)
+        monkeypatch.delitem(code.context, "robots", raising=False)
+        monkeypatch.delitem(code.context, "bodyclass", raising=False)
+        monkeypatch.delitem(code.context, "cssfile", raising=False)
+        monkeypatch.delitem(code.context, "metatags", raising=False)
+        mock_component = Mock(return_value=Markup("<ol-book-page-next></ol-book-page-next>"))
+        markup = BookMarkup(title="A <Book>", description="About it", open_graph={"og:title": 'A "Book"'}, structured_data={"name": "</script>"})
+        with (
+            patch.object(code.book_markup, "build", return_value=markup) as mock_build,
+            patch.object(code.core.db, "get_version", return_value=page),
+            patch.object(code, "prepare_book_page") as mock_prepare,
+            patch.object(code, "vue_component_html", mock_component),
+            patch.object(code, "catalog_labels", return_value={"sources": {}}),
+        ):
+            result = code.view().GET(path)
+
+        mock_prepare.assert_not_called()
+        mock_component.assert_called_once_with(
+            "BookPageNext", {**expected, "lang": "es", "print-disabled": print_disabled, "demo": "dune", "catalog-labels": {"sources": {}}}
+        )
+        work, edition, url = mock_build.call_args.args
+        assert url == f"https://openlibrary.org{path}"
+        assert (work.key, edition.key if edition else "") == (expected["work-key"], expected["edition-key"])
+        assert "<ol-book-page-next>" in str(result)
+        assert "data-book-fill-drawer" in str(result)
+        assert '<script type="application/ld+json">{"name": "\\u003c/script\\u003e"}</script>' in str(result)
+        assert result.title == "A &lt;Book&gt;"
+        assert code.context["description"] == "About it"
+        assert [str(tag) for tag in code.context["metatags"]] == ['<meta property="og:title" content="A &quot;Book&quot;" />']
+        assert code.context["robots"] == "noindex,nofollow"
+        assert code.context["cssfile"] == "book-next"
+        assert code.context["bodyclass"] == ["full-width"]
+
+    def test_catalog_labels_name_and_link_identifiers(self):
+        config = web.storage(
+            identifiers=[web.storage(name="amazon", label="Amazon ID (ASIN)", url="https://www.amazon.com/gp/product/@@@"), web.storage(name="bare")],
+            classifications=[web.storage(name="lc_classifications", label="Library of Congress")],
+        )
+        with patch.object(code, "get_identifier_config", return_value=config), patch.object(code, "affiliate_id", return_value="tag-20"):
+            labels = code.catalog_labels()
+
+        assert labels["edition"]["amazon"] == {"label": "Amazon ID (ASIN)", "url": "https://www.amazon.com/gp/product/@@@?tag=tag-20"}
+        assert labels["edition"]["bare"] == {"label": "bare", "url": ""}
+        assert labels["classifications"] == {"lc_classifications": "Library of Congress"}
+        assert labels["sources"]["marc_loc_2016"] == "Library of Congress"
+        assert labels["partners"]["standard_ebooks"] == "Standard Ebooks"
+        assert "ocaid" not in labels["partners"]
+
+    def test_next_param_keeps_the_current_page_for_an_edition_without_a_work(self, monkeypatch):
+        monkeypatch.setattr(web, "input", lambda *a, **kw: web.storage({**kw, "next": ""}))
+        page = web.storage(key="/books/OL1M", type=web.storage(key="/type/edition"), title="Orphan", works=[])
+        mock_render = Mock(return_value="rendered")
+        monkeypatch.setattr(code.render, "viewpage", mock_render, raising=False)
+        with (
+            patch.object(code.core.db, "get_version", return_value=page),
+            patch.object(code, "prepare_book_page", return_value="book-page-context"),
+        ):
+            assert code.view().GET("/books/OL1M") == "rendered"
+
+        mock_render.assert_called_once_with(page, "book-page-context")
 
     def test_json_view_never_calls_prepare_book_page(self, monkeypatch):
         from infogami.plugins.api import code as api_code

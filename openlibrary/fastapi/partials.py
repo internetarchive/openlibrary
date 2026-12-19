@@ -8,6 +8,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, BeforeValidator
 
+from openlibrary.accounts import get_current_user
+from openlibrary.core import lending
 from openlibrary.core.env import get_ol_env
 from openlibrary.fastapi.auth import (
     AuthenticatedUser,
@@ -39,6 +41,8 @@ from openlibrary.plugins.openlibrary.partials import (
     SubjectRelatedPartial,
     WorkEditionsPartial,
 )
+from openlibrary.plugins.upstream import edition_actions
+from openlibrary.utils.request_context import site
 
 router = APIRouter()
 
@@ -246,6 +250,23 @@ async def reading_state_partial(
     """
     states = await ReadingStatePartial.generate_async(user.username, work_ids)
     return ReadingStateResponse(user_key=user.user_key, works={olid: ReadingStateEntry(**state) for olid, state in states.items()})
+
+
+@router.get("/partials/EditionActions.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
+def edition_actions_partial(
+    response: Response,
+    edition_id: Annotated[str, Query(pattern=r"^OL\d+M$", description="The edition's OLID, e.g. OL1M")],
+) -> edition_actions.EditionActions:
+    """
+    What the current reader, signed in or not, can do with one edition on the prototype book page:
+    read, borrow, return or wait for it, cite it, and fill in its empty fields.
+    """
+    edition = site.get().get(f"/books/{edition_id}")
+    if not edition or edition.type.key != "/type/edition":
+        raise HTTPException(status_code=404, detail="No such edition")
+    edition["availability"] = lending.get_availability("identifier", [edition.ocaid]).get(edition.ocaid) or {} if edition.ocaid else {}
+    response.headers["Cache-Control"] = "private, no-store"
+    return edition_actions.build(edition, get_current_user())
 
 
 @router.get("/partials/LazyCarousel.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)

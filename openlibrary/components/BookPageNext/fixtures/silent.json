@@ -1,0 +1,742 @@
+{
+    "id": "silent",
+    "demo": true,
+    "workKey": "/works/OL1884862W",
+    "title": "Silent Spring",
+    "author": "Rachel Carson",
+    "authorYears": "1907–1964",
+    "year": 1962,
+    "kindLine": "Nonfiction · Science · Environment",
+    "cover": 15265348,
+    "rating": {
+        "avg": 4.0,
+        "count": 19,
+        "dist": {
+            "1": 1,
+            "2": 1,
+            "3": 3,
+            "4": 6,
+            "5": 8
+        }
+    },
+    "counts": {
+        "want": 356,
+        "reading": 23,
+        "read": 28
+    },
+    "summary": {
+        "text": "Rachel Carson gathers the evidence that synthetic pesticides such as DDT, sprayed across farms, forests and suburbs after the Second World War, were moving through water, soil and food into wildlife and people. Written for general readers, it explains the science, documents the damage case by case, and argues for biological alternatives. It is widely credited with launching the modern environmental movement.",
+        "tag": "sample"
+    },
+    "tagGroups": [
+        {
+            "label": "Mood",
+            "items": ["Urgent", "Lyrical", "Sobering"]
+        },
+        {
+            "label": "Pace",
+            "items": ["Measured, case by case"]
+        },
+        {
+            "label": "Themes",
+            "items": ["Unintended consequences", "Science and the public", "Corporate power"]
+        }
+    ],
+    "tagsTag": "sample",
+    "badges": ["National Book Award finalist, 1963"],
+    "pages": 336,
+    "level": {
+        "lexile": 1340,
+        "time": "About 6½ hours"
+    },
+    "best": 8,
+    "bestWhy": "The 40th anniversary edition, in paperback.",
+    "route": {
+        "spa": {
+            "ed": 7,
+            "banner": "Tu navegador está en español. «La Primavera Silenciosa» (Crítica, 2001) está en el catálogo, pero aún no se ha digitalizado.",
+            "cta": "Avísame cuando se pueda leer",
+            "alt": "You can also follow the English edition below"
+        }
+    },
+    "listen": {
+        "title": "Audiobook, about 10½ hours",
+        "detail": "Your library has the audiobook.",
+        "action": "Find it",
+        "tag": "sample"
+    },
+    "libs": [
+        {
+            "name": "Oakland Public Library",
+            "detail": "1 copy on the shelf at the Main branch. Ebook in Libby: available now."
+        },
+        {
+            "name": "San Francisco Public Library",
+            "detail": "3 copies available."
+        },
+        {
+            "name": "Berkeley Public Library",
+            "detail": "1 copy at Central. Audiobook: available now."
+        }
+    ],
+    "langs": [
+        {
+            "code": "spa",
+            "name": "Español",
+            "count": 4
+        },
+        {
+            "code": "por",
+            "name": "Português",
+            "count": 1
+        },
+        {
+            "code": "ger",
+            "name": "Deutsch",
+            "count": 1
+        },
+        {
+            "code": "fre",
+            "name": "Français",
+            "count": 1
+        }
+    ],
+    "moreLangs": 1,
+    "taste": {
+        "mode": "locked",
+        "first": "There was once a town in the heart of America where all life seemed to live in harmony with its surroundings.",
+        "rest": [],
+        "epigraph": "",
+        "source": "First sentence, from the catalog record",
+        "cta": "Notify me when readable",
+        "tag": "catalog"
+    },
+    "contents": {
+        "groups": [
+            {
+                "label": "Chapters",
+                "rows": [
+                    {
+                        "idx": 0,
+                        "n": "1",
+                        "title": "A Fable for Tomorrow",
+                        "sum": "A parable of an American town where spring falls silent."
+                    },
+                    {
+                        "idx": 1,
+                        "n": "2",
+                        "title": "The Obligation to Endure",
+                        "sum": "Why a public kept in the dark has a right to know what is being sprayed."
+                    },
+                    {
+                        "idx": 2,
+                        "n": "3",
+                        "title": "Elixirs of Death",
+                        "sum": "A plain-language tour of the new synthetic pesticides and how they act."
+                    },
+                    {
+                        "idx": 3,
+                        "n": "4",
+                        "title": "Surface Waters and Underground Seas",
+                        "sum": "How chemicals travel through streams, lakes and groundwater."
+                    },
+                    {
+                        "idx": 4,
+                        "n": "5",
+                        "title": "Realms of the Soil",
+                        "sum": "What pesticides do to the living community in the soil."
+                    },
+                    {
+                        "idx": 5,
+                        "n": "6",
+                        "title": "Earth's Green Mantle",
+                        "sum": "Herbicides, roadsides and the plants that hold landscapes together."
+                    },
+                    {
+                        "idx": 6,
+                        "n": "7",
+                        "title": "Needless Havoc",
+                        "sum": "Spray campaigns that killed wildlife they were never aimed at."
+                    },
+                    {
+                        "idx": 7,
+                        "n": "8",
+                        "title": "And No Birds Sing",
+                        "sum": "Dying robins in towns sprayed against Dutch elm disease."
+                    },
+                    {
+                        "idx": 8,
+                        "n": "9",
+                        "title": "Rivers of Death",
+                        "sum": "Salmon streams and fisheries poisoned by forest and farm spraying."
+                    },
+                    {
+                        "idx": 9,
+                        "n": "10",
+                        "title": "Indiscriminately from the Skies",
+                        "sum": "Aerial spraying against gypsy moths and fire ants, and the people beneath it."
+                    },
+                    {
+                        "idx": 10,
+                        "n": "11",
+                        "title": "Beyond the Dreams of the Borgias",
+                        "sum": "Residues in everyday food and the limits of legal tolerances."
+                    },
+                    {
+                        "idx": 11,
+                        "n": "12",
+                        "title": "The Human Price",
+                        "sum": "The slow, cumulative toll on human health."
+                    },
+                    {
+                        "idx": 12,
+                        "n": "13",
+                        "title": "Through a Narrow Window",
+                        "sum": "What happens inside the cell: energy, chromosomes and mutation."
+                    },
+                    {
+                        "idx": 13,
+                        "n": "14",
+                        "title": "One in Every Four",
+                        "sum": "Pesticides and the rising rate of cancer."
+                    },
+                    {
+                        "idx": 14,
+                        "n": "15",
+                        "title": "Nature Fights Back",
+                        "sum": "How spraying upsets natural checks and breeds worse outbreaks."
+                    },
+                    {
+                        "idx": 15,
+                        "n": "16",
+                        "title": "The Rumblings of an Avalanche",
+                        "sum": "Insects evolve resistance faster than chemists invent poisons."
+                    },
+                    {
+                        "idx": 16,
+                        "n": "17",
+                        "title": "The Other Road",
+                        "sum": "Biological controls as the other road."
+                    }
+                ]
+            }
+        ],
+        "place": null,
+        "tag": "sample",
+        "note": "Section titles are from the book. The summaries are generated and need checking."
+    },
+    "search": {
+        "chips": ["DDT", "robins", "fire ant", "cancer"],
+        "default": "DDT"
+    },
+    "cast": {
+        "tabLabel": "Topics and places",
+        "h": "Topics",
+        "sub": "Where each subject is discussed, chapter by chapter",
+        "tag": "sample",
+        "placesH": "Places",
+        "placesSub": "The case studies, by chapter",
+        "rows": [
+            {
+                "id": "DDT",
+                "name": "DDT",
+                "role": "The insecticide at the centre of the book: persistent, and stored in body fat.",
+                "total": "",
+                "vals": [0, 2, 3, 2, 2, 1, 3, 3, 3, 3, 2, 2, 1, 2, 2, 3, 1],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "The Obligation to Endure, Elixirs of Death, Surface Waters and Underground Seas and more"
+                    }
+                ],
+                "withLine": ""
+            },
+            {
+                "id": "Dieldrin and aldrin",
+                "name": "Dieldrin and aldrin",
+                "role": "Still more toxic relatives of DDT, used in the mass spray campaigns.",
+                "total": "",
+                "vals": [0, 1, 3, 1, 2, 0, 3, 1, 1, 3, 1, 1, 0, 0, 1, 1, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Elixirs of Death, Realms of the Soil, Needless Havoc and more"
+                    }
+                ],
+                "withLine": ""
+            },
+            {
+                "id": "Organic phosphates",
+                "name": "Organic phosphates",
+                "role": "Parathion and malathion: fast-acting nerve poisons.",
+                "total": "",
+                "vals": [0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 1, 3, 1, 0, 0, 1, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Elixirs of Death, The Human Price"
+                    }
+                ],
+                "withLine": ""
+            },
+            {
+                "id": "Herbicides",
+                "name": "Herbicides",
+                "role": "2,4-D and other weed killers sprayed on roadsides and rangeland.",
+                "total": "",
+                "vals": [0, 0, 2, 1, 1, 3, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Elixirs of Death, Earth's Green Mantle"
+                    }
+                ],
+                "withLine": ""
+            },
+            {
+                "id": "Birds",
+                "name": "Birds",
+                "role": "Robins, eagles and the silence of the title.",
+                "total": "",
+                "vals": [1, 0, 0, 1, 0, 1, 3, 3, 0, 2, 0, 0, 0, 0, 1, 0, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Needless Havoc, And No Birds Sing, Indiscriminately from the Skies"
+                    }
+                ],
+                "withLine": ""
+            },
+            {
+                "id": "Fish and rivers",
+                "name": "Fish and rivers",
+                "role": "Salmon, trout and the food chains of lakes and streams.",
+                "total": "",
+                "vals": [1, 0, 0, 3, 0, 0, 1, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Surface Waters and Underground Seas, Rivers of Death"
+                    }
+                ],
+                "withLine": ""
+            },
+            {
+                "id": "Cancer",
+                "name": "Cancer",
+                "role": "The case that some pesticides are carcinogens.",
+                "total": "",
+                "vals": [0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 0, 0, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Through a Narrow Window, One in Every Four"
+                    }
+                ],
+                "withLine": ""
+            },
+            {
+                "id": "Biological control",
+                "name": "Biological control",
+                "role": "Predators, parasites and sterile insects as alternatives.",
+                "total": "",
+                "vals": [0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 3, 1, 3],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Nature Fights Back, The Other Road"
+                    }
+                ],
+                "withLine": ""
+            }
+        ],
+        "graph": null,
+        "graphNote": "",
+        "places": [
+            {
+                "name": "Clear Lake, California",
+                "role": "Gnat spraying that killed the lake's grebes.",
+                "total": "",
+                "vals": [0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            },
+            {
+                "name": "Sheldon, Illinois",
+                "role": "A Japanese beetle campaign that emptied the town of wildlife.",
+                "total": "",
+                "vals": [0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            },
+            {
+                "name": "East Lansing, Michigan",
+                "role": "Robins dying on a sprayed university campus.",
+                "total": "",
+                "vals": [0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            },
+            {
+                "name": "Miramichi River, New Brunswick",
+                "role": "Salmon lost after forests were sprayed for budworm.",
+                "total": "",
+                "vals": [0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0]
+            },
+            {
+                "name": "Long Island, New York",
+                "role": "Residents sue over aerial spraying for gypsy moth.",
+                "total": "",
+                "vals": [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0]
+            }
+        ],
+        "mode": "levels",
+        "breaks": [],
+        "labels": [
+            "A Fable for Tomorrow",
+            "The Obligation to Endure",
+            "Elixirs of Death",
+            "Surface Waters and Underground Seas",
+            "Realms of the Soil",
+            "Earth's Green Mantle",
+            "Needless Havoc",
+            "And No Birds Sing",
+            "Rivers of Death",
+            "Indiscriminately from the Skies",
+            "Beyond the Dreams of the Borgias",
+            "The Human Price",
+            "Through a Narrow Window",
+            "One in Every Four",
+            "Nature Fights Back",
+            "The Rumblings of an Avalanche",
+            "The Other Road"
+        ],
+        "unitNote": "17 chapters, left to right."
+    },
+    "editions": {
+        "total": 57,
+        "nlang": 6,
+        "scanned": 7,
+        "since": 1962,
+        "decades": [
+            [1960, 19],
+            [1970, 6],
+            [1980, 6],
+            [1990, 5],
+            [2000, 6],
+            [2010, 6],
+            [2020, 9]
+        ],
+        "list": [
+            {
+                "idx": 0,
+                "key": "OL5793610M",
+                "year": 1962,
+                "title": "Silent spring",
+                "publisher": "Houghton Mifflin",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 368,
+                "editionName": "",
+                "traits": ["First edition", "Illustrated"],
+                "ocaid": null,
+                "cover": 9961581,
+                "isbn": null,
+                "avail": "none"
+            },
+            {
+                "idx": 1,
+                "key": "OL24219692M",
+                "year": 1962,
+                "title": "Silent spring.",
+                "publisher": "Fawcett",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 304,
+                "editionName": "",
+                "traits": [],
+                "ocaid": "silentspring00cars",
+                "cover": 6562581,
+                "isbn": null,
+                "avail": "pd"
+            },
+            {
+                "idx": 2,
+                "key": "OL16219687M",
+                "year": 1963,
+                "title": "Silent spring",
+                "publisher": "Hamish Hamilton",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 304,
+                "editionName": "",
+                "traits": ["First UK edition"],
+                "ocaid": null,
+                "cover": 6673995,
+                "isbn": "0241905931",
+                "avail": "none"
+            },
+            {
+                "idx": 3,
+                "key": "OL47118702M",
+                "year": 1970,
+                "title": "Der stumme Frühling",
+                "publisher": "Deutscher Taschenbuch Verlag",
+                "lang": "ger",
+                "langName": "Deutsch",
+                "format": "Taschenbuch",
+                "pages": 345,
+                "editionName": "2. Auflage",
+                "traits": [],
+                "ocaid": null,
+                "cover": 13501702,
+                "isbn": null,
+                "avail": "none"
+            },
+            {
+                "idx": 4,
+                "key": "OL2485651M",
+                "year": 1987,
+                "title": "Silent spring",
+                "publisher": "Houghton Mifflin Co.",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 368,
+                "editionName": "25th anniversary ed.",
+                "traits": ["Anniversary edition"],
+                "ocaid": "silentspring0000cars_j8i1",
+                "cover": 11959283,
+                "isbn": "0395453895",
+                "avail": "pd"
+            },
+            {
+                "idx": 5,
+                "key": "OL834171M",
+                "year": 1994,
+                "title": "Silent spring",
+                "publisher": "Houghton Mifflin",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 368,
+                "editionName": "",
+                "traits": [],
+                "ocaid": "silentspring00cars_11",
+                "cover": 3825693,
+                "isbn": "0395683300",
+                "avail": "pd"
+            },
+            {
+                "idx": 6,
+                "key": "OL1009641M",
+                "year": 1997,
+                "title": "Silent spring",
+                "publisher": "G.K. Hall",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 437,
+                "editionName": "",
+                "traits": ["Large print"],
+                "ocaid": "silentspring00cars_2",
+                "cover": 535097,
+                "isbn": "0783880537",
+                "avail": "pd"
+            },
+            {
+                "idx": 7,
+                "key": "OL13323876M",
+                "year": 2001,
+                "title": "La Primavera Silenciosa",
+                "publisher": "Critica",
+                "lang": "spa",
+                "langName": "Español",
+                "format": "Hardcover",
+                "pages": 264,
+                "editionName": "",
+                "traits": [],
+                "ocaid": null,
+                "cover": 5273786,
+                "isbn": "9788484321651",
+                "avail": "none"
+            },
+            {
+                "idx": 8,
+                "key": "OL3670355M",
+                "year": 2002,
+                "title": "Silent Spring",
+                "publisher": "Houghton Mifflin",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Paperback",
+                "pages": 378,
+                "editionName": "40th anniversary ed., 1st Mariner Books ed.",
+                "traits": ["Anniversary edition"],
+                "ocaid": "silentspring00cars_0",
+                "cover": 15265348,
+                "isbn": "9780618249060",
+                "avail": "pd"
+            },
+            {
+                "idx": 9,
+                "key": "OL27779634M",
+                "year": 2018,
+                "title": "Silent Spring",
+                "publisher": "Dreamscape Media",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Audio cd",
+                "pages": null,
+                "editionName": "",
+                "traits": ["Audiobook"],
+                "ocaid": null,
+                "cover": 9185344,
+                "isbn": "9781974930302",
+                "avail": "none"
+            },
+            {
+                "idx": 10,
+                "key": "OL44510457M",
+                "year": 2020,
+                "title": "Printemps silencieux",
+                "publisher": "Wildproject",
+                "lang": "fre",
+                "langName": "Français",
+                "format": "",
+                "pages": 352,
+                "editionName": "",
+                "traits": [],
+                "ocaid": null,
+                "cover": 13109157,
+                "isbn": "9782918490999",
+                "avail": "none"
+            }
+        ],
+        "handPicked": true,
+        "note": "Decade counts come from every catalog record for this work."
+    },
+    "honours": [
+        {
+            "year": "1962",
+            "type": "Milestone",
+            "text": "Serialised in The New Yorker in June, three months before the book appeared."
+        },
+        {
+            "year": "1962",
+            "type": "Bestseller",
+            "text": "A Book-of-the-Month Club selection; 31 weeks on the New York Times bestseller list."
+        },
+        {
+            "year": "1963",
+            "type": "Award",
+            "text": "Finalist for the National Book Award for Nonfiction."
+        },
+        {
+            "year": "1963",
+            "type": "Milestone",
+            "text": "The President's Science Advisory Committee report largely upheld Carson's findings."
+        }
+    ],
+    "reviews": [
+        {
+            "who": "Peter Matthiessen",
+            "where": "Read from the cover of the 2002 edition",
+            "quote": "The cornerstone of the new environmentalism . . . well crafted, fearless, and succinct.",
+            "stance": "Praise"
+        },
+        {
+            "who": "Time",
+            "where": "Review, 1962",
+            "quote": "Unfair, one-sided, and hysterically overemphatic.",
+            "stance": "Critical"
+        },
+        {
+            "who": "President's Science Advisory Committee",
+            "where": "Report, 1963",
+            "quote": "Credited the book with making the public aware of the toxicity of pesticides.",
+            "stance": "Official response"
+        }
+    ],
+    "quotes": {
+        "items": [
+            {
+                "q": "In nature nothing exists alone.",
+                "loc": "Chapter 4"
+            },
+            {
+                "q": "The “control of nature” is a phrase conceived in arrogance.",
+                "loc": "Chapter 17"
+            },
+            {
+                "q": "The obligation to endure gives us the right to know.",
+                "loc": "Chapter 2, quoting Jean Rostand"
+            }
+        ],
+        "tag": "sample",
+        "note": "Sample passages. In production these would be ranked by reader highlights and citations."
+    },
+    "recs": {
+        "tag": "sample",
+        "items": [
+            {
+                "key": "/works/OL3528858W",
+                "title": "A Sand County Almanac",
+                "author": "Aldo Leopold",
+                "year": 1949,
+                "cover": 10934389,
+                "rating": 4.0,
+                "access": "borrowable",
+                "why": "The founding text of American conservation writing, a decade earlier."
+            },
+            {
+                "key": "/works/OL1884867W",
+                "title": "The Sea Around Us",
+                "author": "Rachel Carson",
+                "year": 1950,
+                "cover": 125545,
+                "rating": 3.3,
+                "access": "borrowable",
+                "why": "Carson's own bestseller about the oceans; the same lyrical science."
+            },
+            {
+                "key": "/works/OL16820830W",
+                "title": "The Sixth Extinction",
+                "author": "Elizabeth Kolbert",
+                "year": 2014,
+                "cover": 7910870,
+                "rating": 4.0,
+                "access": "borrowable",
+                "why": "The modern successor: a reporter follows the extinction crisis in the field."
+            },
+            {
+                "key": "/works/OL16819897W",
+                "title": "Braiding Sweetgrass",
+                "author": "Robin Wall Kimmerer",
+                "year": 2013,
+                "cover": 7281575,
+                "rating": 4.5,
+                "access": "printdisabled",
+                "why": "A botanist joins plant science and Indigenous knowledge."
+            }
+        ]
+    },
+    "series": [],
+    "adaptations": [
+        {
+            "year": "1962",
+            "type": "Magazine",
+            "title": "The New Yorker serial",
+            "note": "Three instalments, June 1962"
+        },
+        {
+            "year": "1963",
+            "type": "TV",
+            "title": "The Silent Spring of Rachel Carson",
+            "note": "CBS Reports documentary"
+        },
+        {
+            "year": "2017",
+            "type": "TV",
+            "title": "Rachel Carson",
+            "note": "American Experience documentary on PBS"
+        }
+    ]
+}
