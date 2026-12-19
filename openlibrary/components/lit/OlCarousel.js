@@ -35,6 +35,8 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  *                                        page change, use {page} and {total} as placeholders
  *                                        (default: "Page {page} of {total}")
  * @prop {Boolean} showIndicators - When present, shows the page indicator bar (default: false)
+ * @prop {Boolean} noDrag - When present, mouse pointers don't grab the rail, so text in the items
+ *                         can be selected; arrows, indicators, wheel, touch and trackpad still scroll
  *
  * @fires ol-carousel-page-change - Fired once the scroller settles on a new page. detail:
  *     { page: Number, previousPage: Number, totalPages: Number } — previousPage lets
@@ -100,6 +102,7 @@ export class OlCarousel extends LitElement {
         labelGoToPage: { type: String, attribute: 'label-go-to-page' },
         labelPageAnnouncement: { type: String, attribute: 'label-page-announcement' },
         showIndicators: { type: Boolean, attribute: 'show-indicators' },
+        noDrag: { type: Boolean, attribute: 'no-drag', reflect: true },
         _page: { type: Number, state: true },
         _totalPages: { type: Number, state: true },
         _columns: { type: Number, state: true },
@@ -196,6 +199,10 @@ export class OlCarousel extends LitElement {
             scrollbar-width: none;
             /* Mouse pointers can grab the rail; links keep their own cursor. */
             cursor: grab;
+        }
+
+        :host([no-drag]) .viewport {
+            cursor: auto;
         }
 
         /* Mid-drag: we drive scrollLeft per pointer frame, so the browser
@@ -421,6 +428,7 @@ export class OlCarousel extends LitElement {
         this.labelGoToPage = _('Go to page {page} of {total}');
         this.labelPageAnnouncement = _('Page {page} of {total}');
         this.showIndicators = false;
+        this.noDrag = false;
         this._page = 0;
         this._totalPages = 1;
         this._columns = 6;
@@ -887,7 +895,7 @@ export class OlCarousel extends LitElement {
     // for mouse pointers by driving scrollLeft from pointer deltas.
 
     _onDragPointerDown(e) {
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        if (this.noDrag || e.pointerType !== 'mouse' || e.button !== 0) return;
         if (this._totalPages <= 1) return;
         const scroller = this._scroller;
         if (!scroller) return;

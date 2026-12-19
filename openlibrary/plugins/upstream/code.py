@@ -6,6 +6,7 @@ import json
 import os.path
 import random
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -175,6 +176,22 @@ class change_photo(change_cover):
 
 
 del delegate.modes["change_cover"]  # delete change_cover mode added by openlibrary plugin
+
+
+class book_page_mockup(delegate.page):
+    """Experimental book page rendered entirely client-side from openlibrary.org data.
+
+    /mockup/works/OL…W or /mockup/books/OL…M loads static/mockups/book_<v>.{js,css} (?v=, default v1);
+    /mockup/ lists a reader's already-read shelf (?user=) to browse from.
+    """
+
+    path = r"/mockup(?:/((?:works|books)/OL\d+[WM]))?(?:/.*)?"
+
+    def GET(self, key=None):
+        name = web.input(v="v1").v
+        name = name if name.isidentifier() else "v1"
+        # Cache-bust the static js/css so edits show on reload
+        return render_template("mockups/shell", f"/{key}" if key else None, name, int(time.time()))
 
 
 class components_test(delegate.page):
