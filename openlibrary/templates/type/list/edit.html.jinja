@@ -1,0 +1,97 @@
+{# Edit or create a list. Takes `lst` (List or ListRecord), `new`, `seeds`
+   (a list of {key, position, notes} dicts), and `comment`. #}
+{% set key = lst.key or '' %}
+{% set comment = comment or '' %}
+{% macro seed_field(i, seed) %}
+    <li class="mia__input ac-input">
+        <div class="seed--controls">
+            <div class="mia__reorder mia__index">≡ #{{ i + 1 }}</div>
+            <button class="mia__move" type="button">{{ _("Move...") }}</button>
+            <button class="mia__remove" type="button">{{ _("Remove") }}</button>
+        </div>
+        <div class="mia__main">
+            <input class="ac-input__value"
+                   name="seeds--{{ i }}--thing--key"
+                   type="hidden"
+                   value="{{ seed.key }}" />
+            <input class="ac-input__visible"
+                   value="{{ seed.key.split('/')[-1] }}"
+                   placeholder="{{ _('Search for a book') }}"
+                   {% if seed.key %}type="hidden"{% endif %} />
+            <div class="ac-input__preview">
+                {% if seed.key %}
+                    {% if seed.key.startswith('/works/') or seed.key.startswith('/books/') %}
+                        <div class="lazy-thing-preview"
+                             data-key="{{ seed.key }}"
+                             data-render-fn="render_lazy_work_preview"></div>
+                    {% elif seed.key.startswith('/authors/') %}
+                        <div class="lazy-thing-preview"
+                             data-key="{{ seed.key }}"
+                             data-render-fn="render_lazy_author_preview"></div>
+                    {% else %}
+                        {{ seed.key }}
+                    {% endif %}
+                {% endif %}
+            </div>
+            <div class="floating-label le__position">
+                <span class="floating-label__text">{{ _("Position (optional), e.g. 1, 2, 1-7") }}</span>
+                <input class="floating-label__input"
+                       name="seeds--{{ i }}--position"
+                       placeholder="{{ _('Position (optional), e.g. 1, 2, 1-7') }}"
+                       value="{{ seed.position or '' }}" />
+            </div>
+            <div class="floating-label le__notes">
+                <span class="floating-label__text">{{ _("Notes (optional)") }}</span>
+                <textarea class="floating-label__input"
+                          name="seeds--{{ i }}--notes"
+                          placeholder="{{ _('Notes (optional)') }}">{{ seed.notes or '' }}</textarea>
+            </div>
+        </div>
+    </li>
+{% endmacro %}
+<div id="contentHead">
+    {% if not new %}
+        {% with key=key %}
+            {% include "databarEdit.html.jinja" %}
+        {% endwith %}
+    {% endif %}
+    <h1>{{ _("Edit List") if not new else _("Create a list") }}</h1>
+</div>
+<div id="contentBody">
+    <form method="post" id="list-edit" class="olform list-edit--list">
+        {% if not new %}
+            <input required type="hidden" name="key" value="{{ lst.key }}" />
+        {% endif %}
+        <div class="floating-label">
+            <span class="floating-label__text">{{ _("List Name") }}</span>
+            <input class="floating-label__input"
+                   required
+                   placeholder="{{ _('List Name') }}"
+                   name="name"
+                   value="{{ lst.name or '' }}" />
+        </div>
+        <div>
+            <textarea placeholder="{{ _('Description (optional)') }}"
+                      name="description"
+                      id="list-description">{{ lst.description or '' }}</textarea>
+            <ol-markdown-editor target-id="list-description">
+            </ol-markdown-editor>
+        </div>
+        <hr />
+        <ol class="list-edit__items multi-input-autocomplete multi-input-autocomplete--seeds">
+            {% for seed in seeds %}
+                {{ seed_field(loop.index0, seed) }}
+            {% endfor %}
+            <a href="#" class="mia__add">{{ _("Add another book") }}</a>
+        </ol>
+        <hr />
+        <div class="formElement bottom">
+            {% if new %}
+                <button type="submit" class="larger">{{ _("Create new list") }}</button>
+                <a href="#" class="cancel go-back-link">{{ _("Cancel") }}</a>
+            {% else %}
+                {% include "EditButtons.html.jinja" %}
+            {% endif %}
+        </div>
+    </form>
+</div>
