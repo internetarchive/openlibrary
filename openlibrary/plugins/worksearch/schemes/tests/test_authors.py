@@ -1,6 +1,6 @@
 import pytest
 
-from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme, expand_partial_date_to_solr_range
+from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme, expand_partial_date_to_solr_range, uninvert_name
 
 
 @pytest.mark.parametrize(
@@ -57,3 +57,43 @@ def test_expand_partial_date_to_solr_range(value, expected):
 )
 def test_date_field_transform(query, expected):
     assert AuthorSearchScheme(lang="en").process_user_query(query) == expected
+
+
+@pytest.mark.parametrize(
+    ("q", "expected"),
+    [
+        ("King, Stephen", "Stephen King"),
+        ("King,Stephen", "Stephen King"),
+        ("King, Steph*", "Steph* King"),
+        ("Dickens, Charles", "Charles Dickens"),
+        ("Dickens, Charles John Huffam", "Charles John Huffam Dickens"),
+        ("García Márquez, Gabriel", "Gabriel García Márquez"),
+        ("O'Brien, Flann", "Flann O'Brien"),
+        ("Stephen King", None),
+        ("King, Stephen, 1947-", None),
+        ("name:King, Stephen", None),
+        ('King, "Stephen"', None),
+        ("King,", None),
+        ("Martin Luther King, Jr.", None),
+        ("Kurt Vonnegut, Jr", None),
+        ("Sammy Davis, jr*", None),
+        ("Henry Ford, II", None),
+    ],
+)
+def test_uninvert_name(q, expected):
+    assert uninvert_name(q) == expected
+
+
+@pytest.mark.parametrize(
+    ("user_q", "solr_q"),
+    [
+        ("Dickens, Charles", "Charles Dickens"),
+        ("King, Steph*", "Steph* King"),
+        ("Stephen King", "Stephen King"),
+        ("name:King, Stephen", "name:(King, Stephen)"),
+    ],
+)
+def test_q_to_solr_params_uninverts_names(user_q, solr_q):
+    scheme = AuthorSearchScheme(lang="en")
+    params = dict(scheme.q_to_solr_params(scheme.process_user_query(user_q), set(), []))
+    assert params["q"] == solr_q

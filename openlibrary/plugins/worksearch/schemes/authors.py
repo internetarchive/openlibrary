@@ -81,13 +81,37 @@ class AuthorSearchScheme(SearchScheme):
         solr_internals_params: SolrInternalsParams | None = None,
     ) -> list[tuple[str, str]]:
         return [
-            ("q", q),
+            # pf boosts the words in the order typed, so "Dickens, Charles" would rank
+            # records named "Dickens, Charles ..." above the author
+            ("q", uninvert_name(q) or q),
             ("q.op", "AND"),
             ("defType", "edismax"),
             ("qf", "name alternate_names"),
             ("pf", "name^10 alternate_names^10"),
             ("bf", "min(work_count,20)"),
         ]
+
+
+_NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
+
+
+def uninvert_name(q: str) -> str | None:
+    """The "First Last" form of a plain "Last, First" query, or None if the
+    query isn't one. A trailing ``*`` stays on the first name. "First Last, Jr."
+    isn't an inverted name, so it is left alone.
+
+    >>> uninvert_name("King, Stephen")
+    'Stephen King'
+    >>> uninvert_name("King, Steph*")
+    'Steph* King'
+    >>> uninvert_name("name:King, Stephen") is None
+    True
+    >>> uninvert_name("Martin Luther King, Jr.") is None
+    True
+    """
+    if (m := re.fullmatch(r"([^\W\d_][\w.' -]*?)\s*,\s*([^\W\d_][\w.' -]*?\*?)", q.strip())) and m.group(2).rstrip("*.").casefold() not in _NAME_SUFFIXES:
+        return f"{m.group(2)} {m.group(1)}"
+    return None
 
 
 def expand_partial_date_to_solr_range(value: str) -> tuple[str, str] | None:
