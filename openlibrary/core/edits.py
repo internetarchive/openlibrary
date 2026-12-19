@@ -1,10 +1,12 @@
 import datetime as dt
 import json
 from types import MappingProxyType
-from typing import Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
-from psycopg.errors import UniqueViolation
 from psycopg.types.json import Json
+
+if TYPE_CHECKING:
+    from psycopg import AsyncConnection
 
 from infogami.utils.view import public
 from openlibrary.core import cache
@@ -25,6 +27,52 @@ def get_status_for_view(status_code: int) -> str:
     if status_code == CommunityEditsQueue.STATUS["MERGED"]:
         return _("Merged")
     return _("Unknown")
+
+
+def rewrite_comment_usernames(comments: dict | None, old_username: str, new_username: str) -> tuple[dict | None, int]:
+    """Reattribute each comment authored by ``old_username`` to ``new_username``.
+
+    Mutates and returns the ``{"comments": [...]}`` blob and the number of
+    individual comments changed.
+    """
+    if not comments:
+        return comments, 0
+    items = comments.get("comments")
+    if not isinstance(items, list):
+        return comments, 0
+    changed = 0
+    for comment in items:
+        if isinstance(comment, dict) and comment.get("username") == old_username:
+            comment["username"] = new_username
+            changed += 1
+    return comments, changed
+
+
+async def reattribute_comment_usernames(conn: AsyncConnection[Any], old_username: str, new_username: str) -> int:
+    """Rewrite comment authorships in ``community_edits_queue`` on ``conn``.
+
+    Runs on the caller's connection so it can join a larger transaction (the
+    atomic rename) or stand alone (anonymize). Returns the number of rows whose
+    ``comments`` blob changed.
+    """
+    # Only rows whose comments member is a JSON array (so a legacy/malformed blob
+    # can't make the rewrite error out) and whose text contains the old name at
+    # all -- the LIKE is a cheap prefilter to skip a full scan; the exact
+    # per-comment match still happens in Python, so an over-match is harmless.
+    cursor = await conn.execute(
+        "SELECT id, comments FROM community_edits_queue WHERE json_typeof(comments -> 'comments') = 'array' AND comments::text LIKE %(like)s",
+        {"like": f"%{old_username}%"},
+    )
+    changed = 0
+    for row in await cursor.fetchall():
+        comments, n = rewrite_comment_usernames(row["comments"], old_username, new_username)
+        if n:
+            await conn.execute(
+                "UPDATE community_edits_queue SET comments = %(comments)s WHERE id = %(id)s",
+                {"comments": Json(comments), "id": row["id"]},
+            )
+            changed += 1
+    return changed
 
 
 ApiMode = Literal["all", "open", "closed"]
@@ -260,24 +308,6 @@ class CommunityEditsQueue:
                 where_clause = status_query
 
         return where_clause
-
-    @classmethod
-    async def update_submitter_name(cls, submitter: str, new_username: str, _test: bool = False) -> int:
-        """Update request submitters, optionally rolling back for dry-run counts."""
-        rows_changed = 0
-        async with connection() as conn:
-            try:
-                cursor = await conn.execute(
-                    f"UPDATE {cls.TABLENAME} SET submitter = %(new_username)s WHERE submitter = %(submitter)s",
-                    {"submitter": submitter, "new_username": new_username},
-                )
-                rows_changed = cursor.rowcount
-            except UniqueViolation:
-                await conn.rollback()
-                return 0
-            if _test:
-                await conn.rollback()
-        return rows_changed
 
     @classmethod
     async def submit_request(
