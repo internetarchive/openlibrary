@@ -25,10 +25,16 @@
 ^GET /people/[^/]+/followers$
 ^GET /people/[^/]+/following$
 ^GET /people/[^/]+/follows\.json$
+^GET /people/[^/]+/lists$
+^GET /people/[^/]+/lists/[^/]+/edit$
 ^GET /people/[^/]+/lists/[^/]+/editions\.json$
+^GET /people/[^/]+/lists/[^/]+/embed$
+^GET /people/[^/]+/lists/[^/]+/feeds/updates\.atom$
+^GET /people/[^/]+/lists/[^/]+/preview\.png$
 ^GET /people/[^/]+/lists/[^/]+/seeds\.json$
 ^GET /people/[^/]+/lists/[^/]+/subjects\.json$
 ^GET /people/[^/]+/lists/[^/]+\.json$
+^GET /people/[^/]+/lists/add$
 ^GET /people/[^/]+/lists\.json$
 ^GET /people/[^/]+/series/[^/]+/seeds\.json$
 ^GET /publishers/.+\.json$
@@ -57,6 +63,10 @@
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
+^HEAD /people/[^/]+/lists$
+^HEAD /people/[^/]+/lists/[^/]+/edit$
+^HEAD /people/[^/]+/lists/[^/]+/embed$
+^HEAD /people/[^/]+/lists/add$
 ^HEAD /publishers/[^/]+$
 ^HEAD /show-marc/.+$
 ^HEAD /show-records/.+:[^/]+:[^/]+$
@@ -74,7 +84,9 @@
 ^POST /lists/[^/]+/seeds\.json$
 ^POST /people/[^/]+/follows\.json$
 ^POST /people/[^/]+/lists/[^/]+/delete\.json$
+^POST /people/[^/]+/lists/[^/]+/edit$
 ^POST /people/[^/]+/lists/[^/]+/seeds\.json$
+^POST /people/[^/]+/lists/add$
 ^POST /people/[^/]+/lists\.json$
 ^POST /people/[^/]+/series/[^/]+/seeds\.json$
 ^POST /series/[^/]+/seeds\.json$

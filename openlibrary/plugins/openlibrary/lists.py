@@ -136,27 +136,14 @@ class ListRecord:
                 yield {"thing": {"key": seed}}
 
     @staticmethod
-    def from_input():
-        DEFAULTS = {
+    def from_mapping(i: dict) -> ListRecord:
+        DEFAULTS: dict = {
             "key": None,
             "name": "",
             "description": "",
             "seeds": [],
         }
-        if data := web.data():
-            # If the requests has data, parse it and use it to populate the list
-            if web.ctx.env.get("CONTENT_TYPE") == "application/json":
-                i = {} | DEFAULTS | json.loads(data)
-            else:
-                form_data = {
-                    # By default all the values are lists
-                    k: v[0]
-                    for k, v in parse_qs(bytes.decode(data)).items()
-                }
-                i = {} | DEFAULTS | utils.unflatten(form_data)
-        else:
-            # Otherwise read from the query string
-            i = utils.unflatten(web.input(**DEFAULTS))
+        i = {} | DEFAULTS | i
 
         normalized_seeds = [
             ListRecord.normalize_input_seed(seed)
@@ -173,6 +160,30 @@ class ListRecord:
             seeds=normalized_seeds,
         )
 
+    @staticmethod
+    def from_input():
+        DEFAULTS = {
+            "key": None,
+            "name": "",
+            "description": "",
+            "seeds": [],
+        }
+        if data := web.data():
+            # If the requests has data, parse it and use it to populate the list
+            if web.ctx.env.get("CONTENT_TYPE") == "application/json":
+                i = json.loads(data)
+            else:
+                form_data = {
+                    # By default all the values are lists
+                    k: v[0]
+                    for k, v in parse_qs(bytes.decode(data)).items()
+                }
+                i = utils.unflatten(form_data)
+        else:
+            # Otherwise read from the query string
+            i = utils.unflatten(web.input(**DEFAULTS))
+        return ListRecord.from_mapping(i)
+
     def to_thing_json(self):
         return {
             "key": self.key,
@@ -181,6 +192,27 @@ class ListRecord:
             "description": self.description,
             "seeds": self.seeds,
         }
+
+
+def save_list_record(list_record: ListRecord, list_key: str, list_id: str | None, comment: str | None) -> str:
+    """Create or update a list, returning its key.
+
+    ``list_key`` is the list's key when editing, or the parent (``/people/x/lists``)
+    when creating. Raises ValueError for a missing name and SpamListError for spam.
+    """
+    if not list_record.name:
+        raise ValueError("A list name is required.")
+    if spamcheck.is_spam(list_record.to_thing_json()):
+        raise SpamListError("Something went wrong. Please try again later.")
+
+    if list_id:
+        list_record.key = list_key
+    else:
+        list_record.key = f"{list_key.rstrip('/')}/OL{site.get().seq.next_value('list')}L"
+        list_key = list_record.key
+
+    site.get().save_many([list_record.to_thing_json()], action="create-list", comment=comment or None)
+    return list_key
 
 
 class SpamListError(ValueError):

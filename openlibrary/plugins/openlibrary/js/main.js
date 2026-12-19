@@ -7,6 +7,7 @@ import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { initPendingActionBanner, queueAction } from './utils';
 import { initRecentValues } from './recent-values-boot.js';
+import './list-edit-globals.js';
 
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
