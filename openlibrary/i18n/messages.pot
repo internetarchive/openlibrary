@@ -1296,6 +1296,14 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: account/loans.html
+msgid "Available"
+msgstr ""
+
+#: account/loans.html
+msgid "Waiting"
+msgstr ""
+
+#: account/loans.html
 msgid "You have less than an hour to borrow it."
 msgstr ""
 
