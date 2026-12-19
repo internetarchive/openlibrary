@@ -10504,6 +10504,11 @@ msgid "Merge Works..."
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
+#, python-format
+msgid "Merge up to %(max)s works at a time (%(count)s selected)"
+msgstr ""
+
+#: ile/utils/SelectionManager/SelectionManager.js
 msgid "Merge Authors..."
 msgstr ""
 
