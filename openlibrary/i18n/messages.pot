@@ -5584,7 +5584,7 @@ msgstr ""
 msgid "Merge Works"
 msgstr ""
 
-#: merge_request_table/merge_request_stats.html.jinja
+#: merge_request_table/merge_request_stats.html.jinja stats/tasks.html.jinja
 msgid "All time"
 msgstr ""
 
@@ -10342,6 +10342,15 @@ msgstr ""
 #: openlibrary/views/loanstats.py tasks_stats.js
 #, python-format
 msgid "%(share)s of answers"
+msgstr ""
+
+#: tasks_stats.js
+#, python-format
+msgid "Since %(date)s"
+msgstr ""
+
+#: tasks_stats.js
+msgid "Counted for 7 or 28 days at a time only"
 msgstr ""
 
 #: team.js
