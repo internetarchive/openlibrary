@@ -55,8 +55,18 @@ $def remove_item_link():
 
 $def seed_meta_line(seed):
     <span class="meta">
-        <!-- FIXME: I18N using internal seed.type directly for display is not internationalizable -->
-        <span class="type small">$seed.type</span>
+        <span class="type small">
+            $if seed.type == "work":
+                $_("Work")
+            $elif seed.type == "edition":
+                $_("Edition")
+            $elif seed.type == "author":
+                $_("Author")
+            $elif seed.type == "subject":
+                $_("Subject")
+            $else:
+                $seed.type
+        </span>
     </span>
 
     $if sort == 'last_modified' and seed.last_update:

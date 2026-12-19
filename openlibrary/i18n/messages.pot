@@ -3186,7 +3186,7 @@ msgstr ""
 msgid "Required field"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
+#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja type/list/view_body.html
 msgid "Author"
 msgstr ""
 
@@ -6047,7 +6047,7 @@ msgstr ""
 msgid "ISBN"
 msgstr ""
 
-#: search/advancedsearch.html.jinja
+#: search/advancedsearch.html.jinja type/list/view_body.html
 msgid "Subject"
 msgstr ""
 
@@ -7372,6 +7372,14 @@ msgid "Remove this item?"
 msgstr ""
 
 #: type/list/view_body.html
+msgid "Work"
+msgstr ""
+
+#: type/list/view_body.html type/work/editions_datatable.html
+msgid "Edition"
+msgstr ""
+
+#: type/list/view_body.html
 #, python-format
 msgid "Edited <span>%(date)s</span>"
 msgstr ""
@@ -7697,10 +7705,6 @@ msgstr ""
 
 #: type/work/editions_datatable.html
 msgid "Search:"
-msgstr ""
-
-#: type/work/editions_datatable.html
-msgid "Edition"
 msgstr ""
 
 #: search-modal/constants.js type/work/editions_datatable.html
