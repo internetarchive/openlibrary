@@ -205,7 +205,7 @@ export default {
             if (this.selectedIdentifier === 'isni') {
                 this.inputValue = this.inputValue.replace(/\s/g, '');
             }
-            if (this.selectedIdentifier === 'instagram') {
+            if (['instagram', 'bluesky', 'twitter'].includes(this.selectedIdentifier)) {
                 this.inputValue = this.inputValue.replace(/^@/, '');
             }
             if (this.saveIdentifiersAsList) {
