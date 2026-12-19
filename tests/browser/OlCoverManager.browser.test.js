@@ -8,6 +8,7 @@ import { userEvent } from 'vitest/browser';
 import '../../openlibrary/components/lit/OLButton.js';
 import '../../openlibrary/components/lit/OlDialog.js';
 import '../../openlibrary/components/lit/OlCoverManager.js';
+import '../../openlibrary/components/lit/OlLightbox.js';
 
 const COVERSTORE = 'https://covers.openlibrary.org';
 
@@ -46,13 +47,14 @@ function seedEditionPage() {
     document.body.innerHTML = `
         <div class="coverMagic">
             <div class="SRPCover bookCover" style="display: block">
-                <a href="${COVERSTORE}/b/id/10-L.jpg" aria-controls="seeImage" class="coverLook">
-                    <img class="cover" src="${COVERSTORE}/b/id/10-M.jpg" srcset="${COVERSTORE}/b/id/10-L.jpg 2x" alt="">
-                </a>
+                <ol-lightbox src="${COVERSTORE}/b/id/10-L.jpg" alt="">
+                    <a href="${COVERSTORE}/b/id/10-L.jpg" class="coverLook">
+                        <img class="cover" src="${COVERSTORE}/b/id/10-M.jpg" srcset="${COVERSTORE}/b/id/10-L.jpg 2x" alt="">
+                    </a>
+                </ol-lightbox>
             </div>
             <div class="SRPCoverBlank" style="display: none"></div>
         </div>
-        <ol-dialog id="seeImage" label="Cover"><img class="cover cover-preview" src="${COVERSTORE}/b/id/10-L.jpg" alt=""></ol-dialog>
         <ol-button class="manageCovers" aria-controls="addImage-0"
             data-config='${JSON.stringify({ key: '/type/edition', url: COVERSTORE, selector: '.bookCover img' })}'>Manage</ol-button>
         <ol-dialog id="addImage-0" label="Manage covers" style="--ol-dialog-animation-duration: 0ms">
@@ -60,18 +62,19 @@ function seedEditionPage() {
         </ol-dialog>`;
 }
 
-/** The author page renders authors/infobox twice (mobile + desktop), each with its own photo, preview dialog, and manager. */
+/** The author page renders authors/infobox twice (mobile + desktop), each with its own photo lightbox and manager. */
 function seedAuthorPage() {
     const infobox = imagesId => `
         <div class="infobox">
             <div class="author coverMagic">
                 <div class="SRPCover bookCover">
-                    <a href="${COVERSTORE}/a/id/5-L.jpg" aria-controls="seeImage-${imagesId}" class="coverLook">
-                        <img class="cover" src="${COVERSTORE}/a/id/5-M.jpg" style="aspect-ratio: 0.75" alt="">
-                    </a>
+                    <ol-lightbox src="${COVERSTORE}/a/id/5-L.jpg" alt="">
+                        <a href="${COVERSTORE}/a/id/5-L.jpg" class="coverLook">
+                            <img class="cover" src="${COVERSTORE}/a/id/5-M.jpg" style="aspect-ratio: 0.75" alt="">
+                        </a>
+                    </ol-lightbox>
                 </div>
             </div>
-            <ol-dialog id="seeImage-${imagesId}" label="Ada"><img class="cover cover-preview" src="${COVERSTORE}/a/id/5-L.jpg" alt=""></ol-dialog>
             <ol-button class="manageCovers" aria-controls="addImage-${imagesId}"
                 data-config='${JSON.stringify({ key: '/type/author', url: COVERSTORE, selector: '.bookCover img' })}'>Manage</ol-button>
             <ol-dialog id="addImage-${imagesId}" label="Manage photos" style="--ol-dialog-animation-duration: 0ms">
@@ -133,7 +136,7 @@ test('choosing a real file sends it with Save, which puts it on the page at full
     // The firewall rejects some real filenames (#13286), so the file goes out under a neutral one.
     expect(save.init.body.get('files').name).toBe('image.png');
     expect(document.querySelector('.bookCover img').getAttribute('srcset')).toBe(`${COVERSTORE}/b/id/77-L.jpg 2x`);
-    expect(document.querySelector('#seeImage img').getAttribute('src')).toBe(`${COVERSTORE}/b/id/77-L.jpg`);
+    expect(document.querySelector('ol-lightbox').src).toBe(`${COVERSTORE}/b/id/77-L.jpg`);
     expect(document.querySelector('.coverLook').getAttribute('href')).toBe(`${COVERSTORE}/b/id/77-L.jpg`);
     await vi.waitFor(() => expect(document.getElementById('addImage-0').open).toBe(false));
 });
@@ -160,7 +163,7 @@ test('dragging a file over the dialog shows the drop target on the New slot, and
     expect(manager._selected).toBe('local:1');
 });
 
-test('saving an author photo updates both infobox copies and both preview dialogs', async () => {
+test('saving an author photo updates both infobox copies and both lightboxes', async () => {
     seedAuthorPage();
     const state = {
         key: '/authors/OL1A',
@@ -188,9 +191,11 @@ test('saving an author photo updates both infobox copies and both preview dialog
             expect(img.style.aspectRatio).toBe('');
         }
     });
-    for (const imagesId of ['mobile', 'desktop']) {
-        expect(document.querySelector(`#seeImage-${imagesId} img`).getAttribute('src')).toBe(`${COVERSTORE}/a/id/6-L.jpg`);
-        expect(document.querySelector(`.coverLook[aria-controls="seeImage-${imagesId}"]`).getAttribute('href')).toBe(`${COVERSTORE}/a/id/6-L.jpg`);
+    const lightboxes = document.querySelectorAll('ol-lightbox');
+    expect(lightboxes).toHaveLength(2);
+    for (const lightbox of lightboxes) {
+        expect(lightbox.src).toBe(`${COVERSTORE}/a/id/6-L.jpg`);
+        expect(lightbox.querySelector('.coverLook').getAttribute('href')).toBe(`${COVERSTORE}/a/id/6-L.jpg`);
     }
 });
 
