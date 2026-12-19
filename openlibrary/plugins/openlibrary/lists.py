@@ -927,91 +927,50 @@ class lists_embed(delegate.page):
         return render_template("type/list/embed", doc)
 
 
-class export(delegate.page):
-    path = r"((?:/people/[^/]+)?/(?:lists|series)/OL\d+L)/export"
+def get_list_exports(lst: List, raw: bool = False) -> dict[str, list]:
+    export_data = lst.get_export_list()
+    if "editions" in export_data:
+        export_data["editions"] = sorted(
+            export_data["editions"],
+            key=lambda doc: doc["last_modified"]["value"],
+            reverse=True,
+        )
+    if "works" in export_data:
+        export_data["works"] = sorted(
+            export_data["works"],
+            key=lambda doc: doc["last_modified"]["value"],
+            reverse=True,
+        )
+    if "authors" in export_data:
+        export_data["authors"] = sorted(
+            export_data["authors"],
+            key=lambda doc: doc["last_modified"]["value"],
+            reverse=True,
+        )
 
-    def GET(self, key):
-        lst = cast(List | None, site.get().get(key))
-        if not lst:
-            raise web.notfound()
-
-        format = web.input(format="html").format
-
-        if format == "html":
-            data = self.get_exports(lst)
-            html = render_template(
-                "lists/export_as_html",
-                lst,
-                data["editions"],
-                data["works"],
-                data["authors"],
-            )
-            return delegate.RawText(html)
-        elif format == "bibtex":
-            data = self.get_exports(lst)
-            html = render_template(
-                "lists/export_as_bibtex",
-                lst,
-                data["editions"],
-                data["works"],
-                data["authors"],
-            )
-            return delegate.RawText(html)
-        elif format == "json":
-            data = self.get_exports(lst, raw=True)
-            web.header("Content-Type", "application/json")
-            return delegate.RawText(json.dumps(data))
-        elif format == "yaml":
-            data = self.get_exports(lst, raw=True)
-            web.header("Content-Type", "application/yaml")
-            return delegate.RawText(formats.dump_yaml(data))
-        else:
-            raise web.notfound()
-
-    def get_exports(self, lst: List, raw: bool = False) -> dict[str, list]:
-        export_data = lst.get_export_list()
+    if not raw:
         if "editions" in export_data:
-            export_data["editions"] = sorted(
-                export_data["editions"],
-                key=lambda doc: doc["last_modified"]["value"],
-                reverse=True,
-            )
+            export_data["editions"] = [make_list_export_doc(e) for e in export_data["editions"]]
+            lst.preload_authors(export_data["editions"])
+        else:
+            export_data["editions"] = []
         if "works" in export_data:
-            export_data["works"] = sorted(
-                export_data["works"],
-                key=lambda doc: doc["last_modified"]["value"],
-                reverse=True,
-            )
+            export_data["works"] = [make_list_export_doc(e) for e in export_data["works"]]
+            lst.preload_authors(export_data["works"])
+        else:
+            export_data["works"] = []
         if "authors" in export_data:
-            export_data["authors"] = sorted(
-                export_data["authors"],
-                key=lambda doc: doc["last_modified"]["value"],
-                reverse=True,
-            )
+            export_data["authors"] = [make_list_export_doc(e) for e in export_data["authors"]]
+            lst.preload_authors(export_data["authors"])
+        else:
+            export_data["authors"] = []
+    return export_data
 
-        if not raw:
-            if "editions" in export_data:
-                export_data["editions"] = [self.make_doc(e) for e in export_data["editions"]]
-                lst.preload_authors(export_data["editions"])
-            else:
-                export_data["editions"] = []
-            if "works" in export_data:
-                export_data["works"] = [self.make_doc(e) for e in export_data["works"]]
-                lst.preload_authors(export_data["works"])
-            else:
-                export_data["works"] = []
-            if "authors" in export_data:
-                export_data["authors"] = [self.make_doc(e) for e in export_data["authors"]]
-                lst.preload_authors(export_data["authors"])
-            else:
-                export_data["authors"] = []
-        return export_data
 
-    def make_doc(self, rawdata):
-        _site = site.get()
-        data = _site._process_dict(common.parse_query(rawdata))
-        doc = client.create_thing(_site, data["key"], data)
-        return doc
+def make_list_export_doc(rawdata):
+    _site = site.get()
+    data = _site._process_dict(common.parse_query(rawdata))
+    return client.create_thing(_site, data["key"], data)
 
 
 class feeds(delegate.page):

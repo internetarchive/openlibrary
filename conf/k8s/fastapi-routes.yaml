@@ -89,6 +89,8 @@ fastapiRoutes:
     - GET /internal/account/migration
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
+    - GET /lists/{list_id}/export
+    - GET /lists/{list_id}/{title}/export
     - GET /lists/{olid}/editions.json
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
@@ -112,9 +114,13 @@ fastapiRoutes:
     - GET POST /people/{username}/lists.json
     - GET /people/{username}/lists/{list_id}.json
     - POST /people/{username}/lists/{list_id}/delete.json
+    - GET /people/{username}/lists/{list_id}/export
+    - GET /people/{username}/lists/{list_id}/{title}/export
     - GET /people/{username}/lists/{olid}/editions.json
     - GET POST /people/{username}/lists/{olid}/seeds.json
     - GET /people/{username}/lists/{olid}/subjects.json
+    - GET /people/{username}/series/{list_id}/export
+    - GET /people/{username}/series/{list_id}/{title}/export
     - GET POST /people/{username}/series/{olid}/seeds.json
     - GET /prices.json
     - GET /publishers/{key:path}.json
@@ -127,6 +133,8 @@ fastapiRoutes:
     - GET /search/lists.json
     - GET POST /search/status.json
     - GET /series/{list_id}.json
+    - GET /series/{list_id}/export
+    - GET /series/{list_id}/{title}/export
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
