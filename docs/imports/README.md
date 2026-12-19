@@ -218,7 +218,9 @@ Both fail → `BookImportError("not-differentiable")`. Common for pre-ISBN publi
 | `openlibrary/catalog/marc/parse.py` | `read_edition()` — MARC record → OL edition dict |
 | `openlibrary/schemata/import.schema.json` | Canonical JSON schema (`additionalProperties: false`) |
 | `openlibrary/plugins/openlibrary/config/edition/identifiers.yml` | Registered identifier types |
-| `scripts/manage-imports.py` | ImportBot: multiprocessing pool consuming the batch queue |
+| `scripts/import_worker.py` | ImportBot: imports the queue's pending rows, see [importbot.md](importbot.md) |
+| `openlibrary/core/import_queue.py` | Claiming pending `import_item` rows with row locks |
+| `scripts/manage-imports.py` | Manual import commands, and `import-all`, the loop `import_worker.py` is to replace |
 | `compose.near-prod.yaml` | Adds `importbot` service for local testing |
 | `openlibrary-bots/sources/itan/` | Reference source adapter implementation |
 
