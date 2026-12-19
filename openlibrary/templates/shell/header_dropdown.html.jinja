@@ -12,12 +12,7 @@ shell/header.html.jinja -- macros take explicit arguments, unlike
             {% set tracker_value = (track_prefix ~ '|' ~ link.track) if (track_prefix and link.get('track')) else '' %}
             <a href="{{ link.href }}"
                {%- if props.get('link-class') %} class="{{ props.get('link-class') }}"{% endif %}
-               {%- if tracker_value %} data-ol-link-track="{{ tracker_value }}"{% endif -%}>
-                {% if props.get('icon') %}
-                    {{ icon(props.icon, size="sm", extra_class="ol-button-static__icon") }}
-                {% endif %}
-                {{ props.label }}
-            </a>
+               {%- if tracker_value %} data-ol-link-track="{{ tracker_value }}"{% endif -%}>{{ props.label }}</a>
         {% else %}
             <details>
                 <summary>
