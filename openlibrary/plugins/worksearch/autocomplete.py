@@ -177,11 +177,12 @@ class authors_autocomplete(autocomplete):
         q = i.q.strip()
         if not q:
             return to_json([])
+        limit = max(1, min(safeint(i.limit, 5), self.max_limit))
         if olid := find_olid_in_string(q):
             if olid.endswith(self.olid_suffix):
                 return super().direct_get(fq)
             if olid[-1] in "WM":
-                return to_json(self.authors_of(olid_to_key(olid), limit=max(1, min(safeint(i.limit, 5), self.max_limit))))
+                return to_json(self.authors_of(olid_to_key(olid), limit=limit))
 
         # Ranked like the main author search (/search/authors.json), weighted more towards work_count.
         # Deferred: code.py imports this module during its setup()
@@ -191,7 +192,7 @@ class authors_autocomplete(autocomplete):
             run_solr_query_async(
                 AuthorSearchScheme(),
                 {"q": add_prefix_to_last_word(q)},
-                rows=max(1, min(safeint(i.limit, 5), self.max_limit)),
+                rows=limit,
                 fields=self.fl,
                 facet=False,
                 spellcheck_count=0,
@@ -207,6 +208,9 @@ class authors_autocomplete(autocomplete):
     def authors_of(self, key: str, limit: int) -> list[dict]:
         """The authors of the work or edition `key`, so pasting a book's URL suggests who wrote it."""
         thing = site.get().get(key)
+        # A merged work or edition is left behind as a redirect to the record it was merged into
+        if thing and thing.type.key == "/type/redirect":
+            thing = site.get().get(thing.location)
         if not thing or thing.type.key not in ("/type/work", "/type/edition"):
             return []
         authors = list({a.key: a for a in thing.get_authors()}.values())[:limit]

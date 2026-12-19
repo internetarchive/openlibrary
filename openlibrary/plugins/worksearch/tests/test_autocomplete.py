@@ -290,7 +290,14 @@ class _FakeThing(web.storage):
 
 @pytest.mark.parametrize(
     "q",
-    ["OL82548W", "https://openlibrary.org/works/OL82548W/Harry_Potter", "OL27306068M", "https://openlibrary.org/books/OL27306068M/x/edit"],
+    [
+        "OL82548W",
+        "https://openlibrary.org/works/OL82548W/Harry_Potter",
+        "OL27306068M",
+        "https://openlibrary.org/books/OL27306068M/x/edit",
+        # Merged into OL82548W
+        "OL1W",
+    ],
 )
 def test_authors_autocomplete_work_or_edition_olid(q):
     rowling = _FakeThing(key="/authors/OL23919A", name="J. K. Rowling")
@@ -299,6 +306,7 @@ def test_authors_autocomplete_work_or_edition_olid(q):
         "/works/OL82548W": _FakeThing(type=web.storage(key="/type/work"), authors=[rowling, unindexed]),
         # An edition's authors include its work's, so the same author can appear twice
         "/books/OL27306068M": _FakeThing(type=web.storage(key="/type/edition"), authors=[rowling, unindexed, rowling]),
+        "/works/OL1W": _FakeThing(type=web.storage(key="/type/redirect"), location="/works/OL82548W"),
     }
     ac = authors_autocomplete()
     with (
