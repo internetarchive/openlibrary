@@ -18,6 +18,7 @@ STATE: dict = {
         {"id": "suggestion:archive-cover", "kind": "archive_cover", "suggestion": "archive-cover", "thumb": "cover_w360.jpg"},
         {"id": "suggestion:edition-70", "kind": "edition", "suggestion": "edition-70", "thumb": "70-M.jpg", "details": ["Penguin", "1994"]},
     ],
+    "edition": {"title": "Kabitā", "authors": ["Sachi Rautroy"], "publishers": ["Penguin"], "year": "1994", "format": None, "languages": ["Odia"]},
 }
 
 
