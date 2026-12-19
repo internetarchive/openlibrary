@@ -7,6 +7,7 @@ from markupsafe import Markup
 
 from infogami.utils import macro
 from openlibrary.core.jinja import get_jinja_env
+from openlibrary.plugins.worksearch import results
 from openlibrary.plugins.worksearch.results import build_search_result_row
 
 
@@ -178,3 +179,71 @@ def test_the_shelf_button_carries_the_readers_state(render_row, monkeypatch, lay
     assert (button.find_parent(class_="bookcover") is not None) is on_cover
     assert button["user-key"] == "/people/reader"
     assert (button["shelf"], button["rating"]) == ("2", "4")
+
+
+def _solr_doc(**edition) -> web.storage:
+    return web.storage(key="/works/OL1W", title="A Book", editions=[web.storage(key="/books/OL2M", title="A Book", **edition)], availability={})
+
+
+def test_learn_more_opens_the_edition_the_row_shows(render_row):
+    item = BeautifulSoup(render_row(_solr_doc(), cta=True), "lxml").select_one("li.searchResultItem")
+
+    learn_more = item.select_one('[data-ol-link-track="CTAClick|LearnMore"]')
+    assert learn_more["href"] == item.select_one(".booktitle a")["href"] == "/works/OL1W/A_Book?edition=key%3A/books/OL2M"
+
+
+@pytest.fixture
+def languages(monkeypatch):
+    names = {
+        "/languages/eng": "English",
+        "/languages/tur": "Turkish",
+        "/languages/fre": "French",
+        "/languages/ger": "German",
+        "/languages/und": "Undetermined",
+    }
+    monkeypatch.setattr(results, "convert_iso_to_marc", {"en": "eng", "fr": "fre"}.get)
+    monkeypatch.setattr(results, "get_language", names.get)
+    monkeypatch.setattr(results, "get_language_name", lambda key, user_lang: names[key])
+
+
+@pytest.mark.parametrize(
+    ("lang", "edition", "language_filter", "expected"),
+    [
+        ("en", {"ebook_access": "borrowable", "language": ["tur"]}, [], "Turkish"),
+        ("en", {"ebook_access": "public", "language": ["tur", "fre", "ger"]}, [], "Turkish, French, …"),
+        ("en", {"ebook_access": "borrowable", "language": ["tur", "eng"]}, [], None),
+        ("fr", {"ebook_access": "borrowable", "language": ["eng"]}, [], "English"),
+        ("en", {"ebook_access": "printdisabled", "language": ["tur"]}, [], None),
+        ("en", {"ebook_access": "no_ebook", "language": ["tur"]}, [], None),
+        ("en", {"ebook_access": "borrowable"}, [], None),
+        ("en", {"ebook_access": "borrowable", "language": ["und"]}, [], None),
+        ("en", {"ebook_access": "borrowable", "language": ["xyz"]}, [], None),
+        ("en", {"ebook_access": "borrowable", "language": ["tur"]}, ["tur"], None),
+        ("en", {"ebook_access": "borrowable", "language": ["eng"]}, ["eng", "tur"], "English"),
+        ("en", {"ebook_access": "borrowable", "language": ["tur"]}, None, None),
+    ],
+)
+def test_names_the_language_of_a_readable_copy(request_context_fixture, languages, lang, edition, language_filter, expected):
+    request_context_fixture(lang=lang)
+
+    row = build_search_result_row(_solr_doc(**edition), user=None, cta=False, language_filter=language_filter)
+
+    assert row.readable_languages == expected
+
+
+def test_a_print_disabled_reader_can_read_print_disabled_copies(request_context_fixture, languages):
+    request_context_fixture(lang="en", print_disabled=True)
+
+    row = build_search_result_row(_solr_doc(ebook_access="printdisabled", language=["tur"]), user=None, cta=False, language_filter=[])
+
+    assert row.readable_languages == "Turkish"
+
+
+def test_the_language_label_sits_by_the_button(request_context_fixture, languages):
+    request_context_fixture(lang="en")
+    row = build_search_result_row(_solr_doc(ebook_access="borrowable", language=["tur"]), user=None, language_filter=[])
+    template = get_jinja_env().from_string('{% from "SearchResultsWork.html.jinja" import search_result %}{{ search_result(row) }}')
+
+    label = BeautifulSoup(template.render(row=row), "lxml").select_one(".searchResultItemCTA .searchResultItemCTA__language")
+
+    assert label.get_text() == "Readable in Turkish"

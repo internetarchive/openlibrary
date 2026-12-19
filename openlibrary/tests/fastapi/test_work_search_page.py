@@ -296,6 +296,7 @@ def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch,
         show_librarian_extras=False,
         reading_states={},
         user=reader,
+        language_filter=["fre"],
         debug=True,
     )
 
@@ -307,4 +308,5 @@ def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch,
     assert kwargs["highlighting"] == {"title": ["<em>x</em>"]}
     assert kwargs["debug"] is True
     assert kwargs["seq_index"] == 0
+    assert kwargs["language_filter"] == ["fre"]
     assert kwargs["user"] is reader

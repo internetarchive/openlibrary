@@ -9,6 +9,14 @@
   text-align: center;
   font-family: var(--font-family-body);
 }
+.searchResultItemCTA__language {
+  margin: 0 0 var(--spacing-2xs);
+  font-size: var(--font-size-label-medium);
+  line-height: var(--line-height-control);
+  color: var(--color-text-muted);
+  text-align: center;
+  text-wrap: balance;
+}
 .searchResultItem > .searchResultItemCTA {
   padding: 0;
 }

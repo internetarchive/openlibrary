@@ -221,7 +221,7 @@ def _carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | N
     return LoanStatus.build(
         book,
         user=user,
-        work_key=work_key,
+        learn_more_url=work_key,
         listen=False,
         analytics_override="BookCarousel|{action}Click|%s" % key,
         in_carousel=True,
