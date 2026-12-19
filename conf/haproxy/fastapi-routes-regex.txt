@@ -66,6 +66,7 @@
 ^HEAD /show-records/ia:[^/]+$
 ^HEAD /tasks/admin/[^/]+$
 ^HEAD /trending/[^/]+$
+^POST /admin/people/[^/]+$
 ^POST /authors/[^/]+/photos\.json$
 ^POST /books/[^/]+/[^/]+/borrow$
 ^POST /books/[^/]+/covers\.json$
