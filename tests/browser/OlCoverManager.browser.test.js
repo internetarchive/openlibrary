@@ -138,6 +138,44 @@ test('choosing a real file sends it with Save, which puts it on the page at full
     await vi.waitFor(() => expect(document.getElementById('addImage-0').open).toBe(false));
 });
 
+test('a book showing only its scan can still get an uploaded cover', async () => {
+    seedEditionPage();
+    const scan = {
+        id: 'suggestion:archive-cover',
+        kind: 'archive_cover',
+        suggestion: 'archive-cover',
+        thumb: URL.createObjectURL(await imageFile('scan', 'image/png'))
+    };
+    stubFetch({
+        'GET /books/OL1M/covers.json': { key: '/books/OL1M', current: null, suggested: scan.id, items: [scan] },
+        'POST /books/OL1M/covers.json': { cover_id: 77 }
+    });
+    const manager = await openManager('addImage-0');
+    // Nothing is picked for the user; picking the scan must not take Upload away.
+    expect(manager._selected).toBeNull();
+    expect(q(manager, '.slot.new .upload')).not.toBeNull();
+    await userEvent.click(q(manager, '.row .option'));
+    await manager.updateComplete;
+
+    const input = q(manager, 'input[type="file"]');
+    const opened = new Promise(resolve =>
+        input.addEventListener('click', e => {
+            e.preventDefault();
+            resolve();
+        })
+    );
+    await userEvent.click(q(manager, '.list-head .upload'));
+    await opened;
+    await userEvent.upload(input, await imageFile('mine.png', 'image/png'));
+    await vi.waitFor(() => expect(manager._selected).toBe('local:1'));
+    await manager.updateComplete;
+    await userEvent.click(saveButton(manager));
+
+    await vi.waitFor(() => expect(document.querySelector('.bookCover img').getAttribute('src')).toBe(`${COVERSTORE}/b/id/77-M.jpg`));
+    const save = calls.find(c => c.route === 'POST /books/OL1M/covers.json');
+    expect([...save.init.body].filter(([name]) => name !== 'files')).toEqual([['upload', '0']]);
+});
+
 test('dragging a file over the dialog shows the drop target on the New slot, and dropping it adds it', async () => {
     seedEditionPage();
     stubFetch({ 'GET /books/OL1M/covers.json': EDITION_STATE });

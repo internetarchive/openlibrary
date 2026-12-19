@@ -390,7 +390,18 @@ export class OlCoverManager extends LitElement {
 
             /* The list side: a heading, then one row per image. */
             .list-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: var(--spacing-sm);
                 margin-bottom: var(--spacing-xs);
+            }
+
+            /* Taller than the heading beside it; pulled up so the rows don't shift when it appears on a pick. */
+            .list-head .buttons {
+                flex-wrap: wrap;
+                justify-content: flex-end;
+                margin-top: calc(-1 * var(--spacing-md));
             }
 
             .list-head .overline {
@@ -961,7 +972,7 @@ export class OlCoverManager extends LitElement {
             if (!response.ok) throw new Error(response.statusText);
             const data = await response.json();
             this._data = data;
-            this._selected = data.current ?? data.suggested ?? null;
+            this._selected = data.current ?? null;
             if (this._dialog) this._dialog.label = this._t(data.current ? 'titleChange' : 'titleAdd');
             await this._checkSuggestions(data);
             if (this._data !== data) return;
@@ -1229,18 +1240,19 @@ export class OlCoverManager extends LitElement {
         if (this._selected === null) this._selected = this._fallbackSelection();
     }
 
-    /** After the picked image is removed: the current cover (or the suggested scan) if it stays, else the first image left, else none (no cover). */
+    /** After the picked image is removed: the current cover if it stays, else the first image left, else none (no cover). */
     _fallbackSelection() {
         const left = this._items.filter(item => !this._removed.has(item.id));
-        const current = left.find(item => item.id === (this._data.current ?? this._data.suggested));
+        const current = left.find(item => item.id === this._data.current);
         return (current ?? left.find(item => item.image_id || item.session))?.id ?? null;
     }
 
     _hide(item) {
         // A scan page that doesn't exist (many items have no title page) 404s; drop its row.
         // Only suggestions not copied in yet: an image with an id is on the record and must stay removable.
-        if (item.kind === 'upload' || item.image_id || item.id === this._selected) return;
+        if (item.kind === 'upload' || item.image_id) return;
         this._hidden = new Set(this._hidden).add(item.id);
+        if (this._selected === item.id) this._selected = this._fallbackSelection();
     }
 
     async _save() {
@@ -1384,7 +1396,7 @@ export class OlCoverManager extends LitElement {
         return html`<span class="title-long">${title}</span><span class="title-short">${shortTitle}</span>`;
     }
 
-    /** Current and New at one size. The New slot is empty, and the way to upload, until something is picked. */
+    /** Current and New at one size. The New slot is empty, and holds the upload buttons, until something is picked. */
     _renderCompare(current, picked) {
         return html`<section class="compare">
             <div class="pair">
@@ -1405,10 +1417,7 @@ export class OlCoverManager extends LitElement {
                                 ? html`<img src=${picked.preview ?? picked.thumb} alt="" />`
                                 : html`<div class="slot-empty">
                                       <p class="hint-pointer">${this._t('dropImage')}<br />${this._t('pasteShortcut', { shortcut: PASTE_SHORTCUT })}</p>
-                                      <ol-button variant="secondary" size="small" @click=${this._openPicker}>
-                                          <ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('upload')}
-                                      </ol-button>
-                                      ${this._renderPasteButton('small')}
+                                      ${this._renderUploadButtons()}
                                   </div>`
                         }
                         ${this._dragging ? html`<div class="drop-target">${this._t('dropHere')}</div>` : nothing}
@@ -1431,6 +1440,13 @@ export class OlCoverManager extends LitElement {
             return picked && picked.id === this._data.suggested ? html`<p class="slot-note">${this._t('scanNotSaved')}</p>` : nothing;
         }
         return html`<p class="slot-note error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._fileError}</p>`;
+    }
+
+    _renderUploadButtons() {
+        return html`<ol-button class="upload" variant="secondary" size="small" @click=${this._openPicker}>
+                <ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('upload')}
+            </ol-button>
+            ${this._renderPasteButton('small')}`;
     }
 
     /** Touch has no paste shortcut, so it gets a button that reads the clipboard. */
@@ -1509,9 +1525,13 @@ export class OlCoverManager extends LitElement {
         </li>`;
     }
 
-    _renderList() {
+    /** @param {boolean} canUpload - Whether to offer Upload here, because a picked image fills the New slot that otherwise holds it. */
+    _renderList(canUpload) {
         return html`<div class="panel">
-            <div class="list-head"><h3 class="overline" id="images-heading">${this._t('images')}</h3></div>
+            <div class="list-head">
+                <h3 class="overline" id="images-heading">${this._t('images')}</h3>
+                ${canUpload ? html`<div class="buttons">${this._renderUploadButtons()}</div>` : nothing}
+            </div>
             <div role="radiogroup" aria-labelledby="images-heading">
                 <ul class="options">
                     ${repeat(
@@ -1660,7 +1680,7 @@ export class OlCoverManager extends LitElement {
         const current = items.find(item => item.id === this._data.current);
         const picked = shown && shown !== current ? shown : null;
         return html`
-            <div class="layout">${this._renderCompare(current, picked)} ${this._renderList()}</div>
+            <div class="layout">${this._renderCompare(current, picked)} ${this._renderList(Boolean(picked))}</div>
             ${input} ${this._renderFooter()}
         `;
     }
