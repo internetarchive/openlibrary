@@ -124,6 +124,8 @@ POST /account/login
 POST /account/login.json
 POST /account/login/otp/issue
 POST /account/logout
+POST /account/otp/issue
+POST /account/otp/redeem
 POST /api/link
 POST /api/unlink
 POST /authors/merge.json
