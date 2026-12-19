@@ -1,0 +1,90 @@
+{# Takes `notes`, `user`, `num_found`, `page`, and `results_per_page`. #}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+<div class="my-observations">
+    <div class="list-container">
+        {% if notes %}
+            {% for entry in notes %}
+                {% set work_id = entry.work_id %}
+                <li class="main-list-item">
+                    <div class="work-section">
+                        <span class="imageLg">
+                            <a href="{{ entry.work_key }}">
+                                <img src="{{ entry.work_details['cover_url'] }}"
+                                     alt="{{ _('Cover of: %(title)s', title=entry.work_details['title']) }}" />
+                            </a>
+                        </span>
+                        <span>
+                            <h3 itemprop="name" class="booktitle">
+                                <a itemprop="url" href="{{ entry.work_key }}" class="results">{{ entry.work_details['title'] }}</a>
+                            </h3>
+                            {% if entry.work_details['authors'] %}
+                                {{ _("By:") }} {{ entry.work_details['authors'] | join(", ") }}
+                            {% else %}
+                                {{ _("Unknown author") }}
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div id="{{ work_id }}-notes">
+                        <ul class="notes-list">
+                            {% for k, note in entry.notes | dictsort %}
+                                <li class="notes-list-item">
+                                    {% if k not in entry.editions %}
+                                        <div class="book-info">
+                                            <div class="title">{{ _("My notes for this work") }}</div>
+                                        </div>
+                                    {% else %}
+                                        {% set edition = entry.editions[k] %}
+                                        <div class="book-info">
+                                            <div class="title">
+                                                {% if edition.title %}
+                                                    {% set edition_link %}<a href="{{ edition.url() }}">{{ edition.title }}</a>{% endset %}
+                                                {% else %}
+                                                    {% set edition_link %}<a href="{{ edition.url() }}"><em>{{ _("Title Missing") }}</em></a>{% endset %}
+                                                {% endif %}
+                                                {{ _('My notes for an edition of %(title)s', title=edition_link) | safe }}
+                                                {% if edition.title %}<br>{% endif %}
+                                                <div class="published">
+                                                    {% if edition.publishers and edition.publish_date %}
+                                                        {{ edition.publish_date }}, {{ edition.publishers | join(", ") }}
+                                                    {% elif edition.publish_date %}
+                                                        {{ edition.publish_date }}
+                                                    {% elif edition.publishers %}
+                                                        <em>{{ _("Publish date unknown") }}</em>, {{ edition.publishers | join(", ") }}
+                                                    {% else %}
+                                                        <em>{{ _("Publisher unknown") }}</em>
+                                                    {% endif %}
+                                                </div>
+                                                <div>
+                                                    {{ edition.physical_format.replace('[', '').replace(']', '') }}
+                                                    {% if edition.languages %}
+                                                        {{ _('in %(language)s', language=edition.languages | map(attribute='name') | join(', ')) }}
+                                                    {% endif %}
+                                                    {% if edition.edition_name %}
+                                                        - {{ edition.edition_name }}
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                    <div class="book-note"
+                                         data-work-id="{{ work_id }}"
+                                         data-edition-id="{{ k }}">
+                                        <textarea class="notes-textarea" rows="10">{{ note }}</textarea>
+                                        <div class="note-page-buttons">
+                                            <button class="delete-note-button cta-btn cta-btn--delete" type="button">{{ _("Delete Note") }}</button>
+                                            <button class="update-note-link-button cta-btn cta-btn--shell" type="button">{{ _("Save Note") }}</button>
+                                        </div>
+                                    </div>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </li>
+            {% endfor %}
+        {% else %}
+            {{ _("No notes found.") }}
+            <br>
+        {% endif %}
+    </div>
+    {{ ol_pagination(page, ((num_found / results_per_page) | round(0, 'ceil')) | int) }}
+</div>

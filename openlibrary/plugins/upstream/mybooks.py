@@ -67,6 +67,120 @@ class avatar(delegate.page):
         raise web.seeother(url)
 
 
+def build_mybooks_docs(mb: Any, s3_cookie: str | None = None) -> dict[str, Any]:
+    # Marshal loans into homogeneous data that carousel can render
+
+    docs: dict[str, Any] = {"loans": [], "want-to-read": [], "currently-reading": [], "already-read": [], "stopped-reading": []}
+
+    if mb.me:
+        myloans = get_loans_of_user(mb.me.key)
+
+        # Dictionary mapping dedup_key -> (book, timestamp, is_active)
+        merged_books: dict[str, tuple[Any, float, bool]] = {}
+
+        # Resolve books independently of loans: batch-fetch the unique loan
+        # book keys, then keep fetching /type/redirect targets in batches
+        # (up to 5 hops). Nothing is fetched inside the loan loop below.
+        book_keys = list(dict.fromkeys(loan["book"] for loan in myloans if loan.get("book")))
+        fetched_keys = set(book_keys)
+        book_map: dict[str, Any] = {}
+        if book_keys:
+            book_map.update({b.key: b for b in site.get().get_many(book_keys)})
+
+        for _ in range(5):
+            redirect_locations = {
+                book.location
+                for book in book_map.values()
+                if getattr(getattr(book, "type", None), "key", None) == "/type/redirect" and book.location not in fetched_keys
+            }
+            if not redirect_locations:
+                break
+            fetched_keys.update(redirect_locations)
+            book_map.update({b.key: b for b in site.get().get_many(list(redirect_locations))})
+
+        # Process loans in one loop, following redirect chains through book_map.
+        for loan in myloans:
+            book_key = loan.get("book")
+            if not book_key:
+                continue
+            book = book_map.get(book_key)
+            if not book:
+                continue
+            for _ in range(5):
+                if book and getattr(getattr(book, "type", None), "key", None) == "/type/redirect":
+                    book = book_map.get(book.location)
+                else:
+                    break
+            if book:
+                book.loan = loan
+                works = getattr(book, "works", None)
+                work_key = works[0].key if works and len(works) > 0 else book.key
+                loaned_at = loan.get("loaned_at") or 0.0
+                merged_books[work_key] = (book, float(loaned_at), True)
+
+        # Ownership gate, not just "is logged in": mb.username comes from the
+        # URL, while mb.me is the session. get_loan_history_data() resolves S3
+        # credentials for whichever username it is handed, so this must run
+        # only on the patron's own page. The carousel is already rendered for
+        # owners only, but that guard lives in the template -- keep the fetch
+        # itself gated too rather than relying on the view layer.
+        history_books = []
+        if mb.is_my_page:
+            try:
+                history_data = get_loan_history_data(mb.username, page=1, s3_cookie=s3_cookie)
+                history_books = [doc for doc in history_data.get("docs", []) if not doc.get("ia_only")]
+            except Exception:
+                # Deliberately non-fatal: My Books must still render its
+                # active loans and every other shelf if IA is unreachable.
+                # But log it -- swallowing this silently makes a missing
+                # history section indistinguishable from an empty one, with
+                # nothing in the logs to tell them apart.
+                logger.exception("Failed to fetch loan history for %s; rendering without it", mb.username)
+
+        for book in history_books:
+            works = getattr(book, "works", None)
+            work_key = works[0].key if works and len(works) > 0 else book.key
+            updatedate = book.get("last_loan_date") or ""
+            try:
+                timestamp = datetime.fromisoformat(updatedate.replace(" ", "T")).timestamp()
+            except ValueError:
+                timestamp = 0.0
+
+            # Add history record only if no active loan exists for this book
+            if work_key not in merged_books:
+                merged_books[work_key] = (book, timestamp, False)
+
+        # Sort: active loans first (is_active=True > False), then by timestamp desc.
+        # This ensures a currently-borrowed book always ranks above a recently-returned one.
+        total_results = len(merged_books)
+        sorted_entries = sorted(merged_books.values(), key=lambda x: (x[2], x[1]), reverse=True)
+        final_books = [entry[0] for entry in sorted_entries[:18]]
+
+        docs["loans"] = web.Storage({"docs": final_books, "total_results": total_results})
+
+    if mb.me or mb.is_public:
+        want_to_read = mb.readlog.get_works("want-to-read", limit=6)
+        currently_reading = mb.readlog.get_works("currently-reading", limit=6)
+        already_read = mb.readlog.get_works("already-read", limit=6)
+        stopped_reading = mb.readlog.get_works("stopped-reading", limit=6)
+        works = want_to_read.docs + currently_reading.docs + already_read.docs + stopped_reading.docs
+
+        def get_edition(solr_doc: web.Storage | dict) -> dict | None:
+            editions_raw = cast(dict | list[dict], solr_doc.get("editions"))
+            if isinstance(editions_raw, dict):
+                editions = editions_raw.get("docs", [])
+            else:
+                editions = editions_raw or []
+
+            return editions[0] if editions else None
+
+        add_availability([get_edition(doc) or doc for doc in works if doc.get("title")])
+
+        docs |= {"want-to-read": want_to_read, "currently-reading": currently_reading, "already-read": already_read, "stopped-reading": stopped_reading}
+
+    return docs
+
+
 class mybooks_home(delegate.page):
     path = "/people/([^/]+)/books"
 
@@ -83,116 +197,7 @@ class mybooks_home(delegate.page):
         return mb.render(header_title=_("My Books") if mb.is_my_page else _("Books"), template=template)
 
     def render_template(self, mb: MyBooksTemplate) -> TemplateResult:
-        # Marshal loans into homogeneous data that carousel can render
-
-        docs: dict[str, Any] = {"loans": [], "want-to-read": [], "currently-reading": [], "already-read": [], "stopped-reading": []}
-
-        if mb.me:
-            myloans = get_loans_of_user(mb.me.key)
-
-            # Dictionary mapping dedup_key -> (book, timestamp, is_active)
-            merged_books: dict[str, tuple[Any, float, bool]] = {}
-
-            # Resolve books independently of loans: batch-fetch the unique loan
-            # book keys, then keep fetching /type/redirect targets in batches
-            # (up to 5 hops). Nothing is fetched inside the loan loop below.
-            book_keys = list(dict.fromkeys(loan["book"] for loan in myloans if loan.get("book")))
-            fetched_keys = set(book_keys)
-            book_map: dict[str, Any] = {}
-            if book_keys:
-                book_map.update({b.key: b for b in site.get().get_many(book_keys)})
-
-            for _ in range(5):
-                redirect_locations = {
-                    book.location
-                    for book in book_map.values()
-                    if getattr(getattr(book, "type", None), "key", None) == "/type/redirect" and book.location not in fetched_keys
-                }
-                if not redirect_locations:
-                    break
-                fetched_keys.update(redirect_locations)
-                book_map.update({b.key: b for b in site.get().get_many(list(redirect_locations))})
-
-            # Process loans in one loop, following redirect chains through book_map.
-            for loan in myloans:
-                book_key = loan.get("book")
-                if not book_key:
-                    continue
-                book = book_map.get(book_key)
-                if not book:
-                    continue
-                for _ in range(5):
-                    if book and getattr(getattr(book, "type", None), "key", None) == "/type/redirect":
-                        book = book_map.get(book.location)
-                    else:
-                        break
-                if book:
-                    book.loan = loan
-                    works = getattr(book, "works", None)
-                    work_key = works[0].key if works and len(works) > 0 else book.key
-                    loaned_at = loan.get("loaned_at") or 0.0
-                    merged_books[work_key] = (book, float(loaned_at), True)
-
-            # Ownership gate, not just "is logged in": mb.username comes from the
-            # URL, while mb.me is the session. get_loan_history_data() resolves S3
-            # credentials for whichever username it is handed, so this must run
-            # only on the patron's own page. The carousel is already rendered for
-            # owners only, but that guard lives in the template -- keep the fetch
-            # itself gated too rather than relying on the view layer.
-            history_books = []
-            if mb.is_my_page:
-                try:
-                    history_data = get_loan_history_data(mb.username, page=1, s3_cookie=web.cookies().get("s3"))
-                    history_books = [doc for doc in history_data.get("docs", []) if not doc.get("ia_only")]
-                except Exception:
-                    # Deliberately non-fatal: My Books must still render its
-                    # active loans and every other shelf if IA is unreachable.
-                    # But log it -- swallowing this silently makes a missing
-                    # history section indistinguishable from an empty one, with
-                    # nothing in the logs to tell them apart.
-                    logger.exception("Failed to fetch loan history for %s; rendering without it", mb.username)
-
-            for book in history_books:
-                works = getattr(book, "works", None)
-                work_key = works[0].key if works and len(works) > 0 else book.key
-                updatedate = book.get("last_loan_date") or ""
-                try:
-                    timestamp = datetime.fromisoformat(updatedate.replace(" ", "T")).timestamp()
-                except ValueError:
-                    timestamp = 0.0
-
-                # Add history record only if no active loan exists for this book
-                if work_key not in merged_books:
-                    merged_books[work_key] = (book, timestamp, False)
-
-            # Sort: active loans first (is_active=True > False), then by timestamp desc.
-            # This ensures a currently-borrowed book always ranks above a recently-returned one.
-            total_results = len(merged_books)
-            sorted_entries = sorted(merged_books.values(), key=lambda x: (x[2], x[1]), reverse=True)
-            final_books = [entry[0] for entry in sorted_entries[:18]]
-
-            docs["loans"] = web.Storage({"docs": final_books, "total_results": total_results})
-
-        if mb.me or mb.is_public:
-            want_to_read = mb.readlog.get_works("want-to-read", limit=6)
-            currently_reading = mb.readlog.get_works("currently-reading", limit=6)
-            already_read = mb.readlog.get_works("already-read", limit=6)
-            stopped_reading = mb.readlog.get_works("stopped-reading", limit=6)
-            works = want_to_read.docs + currently_reading.docs + already_read.docs + stopped_reading.docs
-
-            def get_edition(solr_doc: web.Storage | dict) -> dict | None:
-                editions_raw = cast(dict | list[dict], solr_doc.get("editions"))
-                if isinstance(editions_raw, dict):
-                    editions = editions_raw.get("docs", [])
-                else:
-                    editions = editions_raw or []
-
-                return editions[0] if editions else None
-
-            add_availability([get_edition(doc) or doc for doc in works if doc.get("title")])
-
-            docs |= {"want-to-read": want_to_read, "currently-reading": currently_reading, "already-read": already_read, "stopped-reading": stopped_reading}
-
+        docs = build_mybooks_docs(mb, web.cookies().get("s3"))
         return render["account/mybooks"](
             mb.user,
             docs,
