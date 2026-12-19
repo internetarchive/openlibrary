@@ -47,6 +47,10 @@ HTTP_TIMEOUT = (10, 60)
 MAX_CONSECUTIVE_LOOKUP_ERRORS = 20
 PROGRESS_LOG_EVERY = 500
 
+# Counters first bumped at the end of a pallet. A Workflow runs each pallet as its own process, all pushing the
+# same series; starting each at 0 is what lets `increase()` see a new process instead of a larger total.
+PALLET_COUNTERS = ("records", "pallets_done", "incomplete", "added", "already_present")
+
 
 def format_date(date: str, only_year: bool) -> str:
     """
@@ -254,6 +258,8 @@ def main(ol_config: str | None = None, dates: str | None = None, dry_run: bool =
         return
 
     with JobMetrics("import-promise-items") as metrics:
+        for name in PALLET_COUNTERS:
+            metrics.inc(name, 0)
         identifiers = find_promise_ids(dates)
         metrics.set("promise_items", len(identifiers))
 
