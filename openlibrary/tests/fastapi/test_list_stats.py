@@ -12,7 +12,7 @@ from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import list_stats
 from openlibrary.fastapi.list_stats import pages
 
-TODAY = dt.date.today()
+TODAY = dt.datetime.now(dt.UTC).date()
 
 
 def count_docs(days: int, **values) -> list[dict]:

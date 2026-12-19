@@ -114,7 +114,7 @@ class MergeStatsData:
     @classmethod
     async def read(cls, form: MergeStatsForm) -> MergeStatsData:
         days = STATS_RANGES[form.range]
-        since = dt.date.today() - dt.timedelta(days=days) if days else None
+        since = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=days) if days else None
         role = form.GROUPS[form.group]
         rows = await CommunityEditsQueue.get_stats(role, since=since, sort=form.sort, order=form.order, limit=PAGE_SIZE, page=form.page)
         total = await CommunityEditsQueue.get_stats_count(role, since=since)

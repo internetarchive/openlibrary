@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from openlibrary.core import async_cache
@@ -11,7 +11,7 @@ from openlibrary.fastapi.stats import MAX_DAYS
 
 
 def test_series_line_up_with_one_entry_per_calendar_day(fastapi_client):
-    today = date.today()
+    today = datetime.now(UTC).date()
     yesterday = today - timedelta(days=1)
     # The day before yesterday was never gathered; yesterday has the daily keys, today only some.
     docs = {
@@ -49,7 +49,7 @@ def test_all_stats_series_share_the_async_cache(fastapi_client):
             for name in ("tasks", "lists", "series", "readinglog"):
                 response = fastapi_client.get(f"/stats/{name}.json", params={"days": 1})
                 assert response.status_code == 200
-                assert response.json()["dates"] == [date.today().isoformat()]
+                assert response.json()["dates"] == [datetime.now(UTC).date().isoformat()]
             read_docs.assert_awaited_once_with(MAX_DAYS)
     finally:
         asyncio.run(async_cache.cache.clear())

@@ -3,7 +3,7 @@
 import calendar
 import json
 import random
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import requests
 
@@ -181,7 +181,7 @@ class VisitorStats(Stats):
 def read_count_docs(site, ndays: int) -> list[dict]:
     """The daily count docs `scripts/store_counts.py` writes, oldest first, for the last `ndays` up to today. Days with no
     doc are left out. Takes the current site (`site.get()`) for both FastAPI and web.py callers."""
-    today = date.today()
+    today = datetime.now(UTC).date()
     dates = [today - timedelta(days=i) for i in reversed(range(ndays))]
     docs = [site.store.get(d.strftime("counts-%Y-%m-%d")) for d in dates]
     return [d for d in docs if d]
@@ -189,7 +189,7 @@ def read_count_docs(site, ndays: int) -> list[dict]:
 
 async def read_count_docs_by_day(ndays: int) -> dict[str, dict]:
     """Read the public daily count documents in one awaited store query."""
-    today = date.today()
+    today = datetime.now(UTC).date()
     keys = [f"counts-{today - timedelta(days=i):%Y-%m-%d}" for i in reversed(range(ndays))]
     rows = await fetch_all("SELECT key, id, json FROM store WHERE key = ANY(%(keys)s) ORDER BY key", {"keys": keys})
     # Infobase's store.get() adds these metadata fields to the stored JSON.
@@ -308,7 +308,7 @@ def mock_get_stats(ndays=30):
         "authors": 1_500,
         "subjects": 500,
     }
-    today = date.today()
+    today = datetime.now(UTC).date()
     days = [today - timedelta(days=n) for n in range(ndays, 0, -1)]
     docs = [{"_key": day.strftime("counts-%Y-%m-%d")} for day in days]
     for key, scale in daily_scale.items():
