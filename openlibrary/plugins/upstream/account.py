@@ -383,32 +383,6 @@ class account_logout(delegate.page):
         return infogami_logout().POST()
 
 
-class account_verify(delegate.page):
-    path = "/account/verify"
-
-    def GET(self):
-        i = web.input(t=None, redirect="")
-        if not i.t:
-            raise web.seeother("/account/create")
-        r = InternetArchiveAccount.verify(token=i.t)
-        if "error" in r:
-            stats.increment("ol.account.verify.fail")
-            if accounts.get_current_user():
-                raise web.seeother("/account/books")
-            add_flash_message(
-                "error",
-                _("Verification failed. The link may be invalid or expired. Please try registering again."),
-            )
-            raise web.seeother("/account/create")
-        add_flash_message("success", _("Your email has been verified. You are now logged in."))
-        stats.increment("ol.account.verify.success")
-        web.setcookie("ol_activation", "1", expires=300)
-        kwargs = {"access": r["s3"]["access"], "secret": r["s3"]["secret"]}
-        if i.redirect:
-            kwargs["redirect"] = i.redirect
-        return account_login().login(**kwargs)
-
-
 class account_privacy(delegate.page):
     path = "/account/privacy"
 
