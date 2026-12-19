@@ -208,8 +208,11 @@ class authors_autocomplete(autocomplete):
     def authors_of(self, key: str, limit: int) -> list[dict]:
         """The authors of the work or edition `key`, so pasting a book's URL suggests who wrote it."""
         thing = site.get().get(key)
-        # A merged work or edition is left behind as a redirect to the record it was merged into
-        if thing and thing.type.key == "/type/redirect":
+        # A merged work or edition is left behind as a redirect to the record it was merged into,
+        # which may itself have been merged since; capped so a redirect cycle can't hang the request
+        for _ in range(5):
+            if not thing or thing.type.key != "/type/redirect":
+                break
             thing = site.get().get(thing.location)
         if not thing or thing.type.key not in ("/type/work", "/type/edition"):
             return []

@@ -297,6 +297,8 @@ class _FakeThing(web.storage):
         "https://openlibrary.org/books/OL27306068M/x/edit",
         # Merged into OL82548W
         "OL1W",
+        # Merged into OL1W, which was then merged into OL82548W
+        "OL2W",
     ],
 )
 def test_authors_autocomplete_work_or_edition_olid(q):
@@ -307,6 +309,7 @@ def test_authors_autocomplete_work_or_edition_olid(q):
         # An edition's authors include its work's, so the same author can appear twice
         "/books/OL27306068M": _FakeThing(type=web.storage(key="/type/edition"), authors=[rowling, unindexed, rowling]),
         "/works/OL1W": _FakeThing(type=web.storage(key="/type/redirect"), location="/works/OL82548W"),
+        "/works/OL2W": _FakeThing(type=web.storage(key="/type/redirect"), location="/works/OL1W"),
     }
     ac = authors_autocomplete()
     with (
@@ -332,7 +335,16 @@ def test_authors_autocomplete_work_or_edition_olid(q):
     ]
 
 
-@pytest.mark.parametrize("thing", [None, _FakeThing(type=web.storage(key="/type/work"), authors=[]), _FakeThing(type=web.storage(key="/type/delete"))])
+@pytest.mark.parametrize(
+    "thing",
+    [
+        None,
+        _FakeThing(type=web.storage(key="/type/work"), authors=[]),
+        _FakeThing(type=web.storage(key="/type/delete")),
+        # Every lookup returns this redirect again, i.e. a redirect cycle
+        _FakeThing(type=web.storage(key="/type/redirect"), location="/works/OL82548W"),
+    ],
+)
 def test_authors_autocomplete_work_olid_without_authors(thing):
     ac = authors_autocomplete()
     with (
