@@ -66,6 +66,17 @@ class TestValkeyCache:
         cache.valkey_cache.set("k", value)
         assert in_valkey("k") == {"t": [1, 2], "n": None}
 
+    @pytest.mark.parametrize("value", [0, False, "", [], {}], ids=repr)
+    def test_falsy_values_round_trip(self, value):
+        cache.valkey_cache.set("k", value)
+        result = in_valkey("k")
+        assert result == value
+        assert type(result) is type(value)
+
+    def test_an_empty_stored_value_is_a_miss(self):
+        async_bridge.run(cache.valkey_cache.backend.set("k", ""))
+        assert in_valkey("k") is None
+
     def test_set_expires(self):
         cache.valkey_cache.set("k", 1, expires=300)
         assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("k")) <= 300
