@@ -90,6 +90,25 @@ def test_a_chapter_keeps_a_space_before_the_match(render_row):
     assert BeautifulSoup(html, "lxml").select_one(".srw__chapter span").get_text() == "Part One. Whale"
 
 
+@pytest.mark.parametrize(
+    ("pagenum", "href"),
+    [
+        ("12", "https://archive.org/details/abook00/page/12"),
+        ("n11", "https://archive.org/details/abook00/page/n11"),
+        ("xii", None),
+        ("n", None),
+    ],
+)
+def test_a_chapter_links_to_its_archive_org_page(render_row, pagenum, href):
+    doc = web.storage(
+        key="/books/OL1M", title="A Book", ia=["abook00"], editions={"docs": [{"key": "/books/OL1M", "title": "A Book", "ia": ["abook00"]}]}, availability={}
+    )
+
+    html = render_row(doc, highlighting={"chapter": [f"OL1M | Part One.|<em>Whale</em>|{pagenum}"]})
+
+    assert BeautifulSoup(html, "lxml").select_one(".srw__chapter").get("href") == href
+
+
 def test_series_without_a_position_and_caller_html_slots(render_row):
     doc = web.storage(
         key="/works/OL1W",
