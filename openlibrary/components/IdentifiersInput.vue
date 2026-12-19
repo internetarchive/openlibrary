@@ -205,6 +205,9 @@ export default {
             if (this.selectedIdentifier === 'isni') {
                 this.inputValue = this.inputValue.replace(/\s/g, '');
             }
+            if (this.selectedIdentifier === 'instagram') {
+                this.inputValue = this.inputValue.replace(/^@/, '');
+            }
             if (this.saveIdentifiersAsList) {
                 // collect id values of matching type, or empty array if none present
                 const existingIds = this.assignedIdentifiers[this.selectedIdentifier] ?? [];

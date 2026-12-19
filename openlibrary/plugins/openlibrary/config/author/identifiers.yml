@@ -27,6 +27,11 @@ identifiers:
     notes: Should be something like nm0393654
     url: https://www.imdb.com/name/@@@
     website: https://www.imdb.com/
+-   label: Instagram
+    name: instagram
+    notes: Username without the leading @, e.g. nasa (1-30 letters, digits, periods or underscores)
+    url: https://www.instagram.com/@@@/
+    website: https://www.instagram.com/
 -   label: Internet Speculative Fiction Database
     name: isfdb
     notes: Should be a number
