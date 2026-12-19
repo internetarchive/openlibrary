@@ -1,5 +1,6 @@
 import itertools
 import json
+import re
 from collections.abc import Iterable
 
 import web
@@ -7,6 +8,7 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import safeint
 from openlibrary.plugins.upstream import utils
+from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils import (
     find_olid_in_string,
@@ -158,7 +160,10 @@ class authors_autocomplete(autocomplete):
     fl = "key,name,alternate_names,birth_date,death_date,work_count,top_work,top_subjects"
     olid_suffix = "A"
     request_label = "AUTHOR_AUTOCOMPLETE"
-    query = 'name:({q}*) OR alternate_names:({q}*) OR name:"{q}"^2 OR alternate_names:"{q}"^2'
+    max_limit = 50
+    # Multiplies the whole score, on top of the search's capped additive work_count boost, so a bare
+    # surname ("dickens") or a name shared with work-less duplicate records still puts the well-known author first
+    work_count_boost = "log(sum(work_count,2))"
 
     def doc_wrap(self, doc: dict):
         if "top_work" in doc:
@@ -166,6 +171,79 @@ class authors_autocomplete(autocomplete):
         else:
             doc["works"] = []
         doc["subjects"] = doc.pop("top_subjects", [])
+
+    def direct_get(self, fq: Iterable[str] | None = None):
+        i = web.input(q="", limit=5)
+        q = i.q.strip()
+        if not q:
+            return to_json([])
+        if olid := find_olid_in_string(q):
+            if olid.endswith(self.olid_suffix):
+                return super().direct_get(fq)
+            if olid[-1] in "WM":
+                return to_json(self.authors_of(olid_to_key(olid), limit=max(1, min(safeint(i.limit, 5), self.max_limit))))
+
+        # Ranked like the main author search (/search/authors.json), weighted more towards work_count.
+        # Deferred: code.py imports this module during its setup()
+        from openlibrary.plugins.worksearch.code import run_solr_query_async
+
+        resp = async_bridge.run(
+            run_solr_query_async(
+                AuthorSearchScheme(),
+                {"q": add_prefix_to_last_word(q)},
+                rows=max(1, min(safeint(i.limit, 5), self.max_limit)),
+                fields=self.fl,
+                facet=False,
+                spellcheck_count=0,
+                extra_params=[("boost", self.work_count_boost)],
+                request_label=self.request_label,
+            )
+        )
+        docs = resp.docs or []
+        for d in docs:
+            self.doc_wrap(d)
+        return to_json(docs)
+
+    def authors_of(self, key: str, limit: int) -> list[dict]:
+        """The authors of the work or edition `key`, so pasting a book's URL suggests who wrote it."""
+        thing = site.get().get(key)
+        if not thing or thing.type.key not in ("/type/work", "/type/edition"):
+            return []
+        authors = list({a.key: a for a in thing.get_authors()}.values())[:limit]
+        if not authors:
+            return []
+        keys = " OR ".join(f'"{a.key}"' for a in authors)
+        solr_docs = get_solr().select(f"key:({keys})", fq=self.fq, fl=self.fl, rows=len(authors), request_label=self.request_label)["docs"]
+        by_key = {d["key"]: d for d in solr_docs}
+        docs = [by_key.get(a.key) or a.as_fake_solr_record() for a in authors]
+        for d in docs:
+            self.doc_wrap(d)
+        return docs
+
+
+_SINGLE_CHAR_TOKEN_SCRIPTS = re.compile("[\u3040-\u309f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]")
+
+
+def add_prefix_to_last_word(q: str) -> str:
+    """Make the last word of a plain-text query also match words it is the start
+    of, so a name being typed ("stephen ki") finds its author. Words containing
+    query syntax or punctuation are left alone: "jean-paul*" would match nothing.
+    So are Han and Hiragana words, which Solr indexes one character per token,
+    so "村上春樹*" would match nothing either. A single letter is only expanded
+    after another word, which keeps the number of matching terms down.
+
+    >>> add_prefix_to_last_word("stephen ki")
+    'stephen ki*'
+    >>> add_prefix_to_last_word("stephen k")
+    'stephen k*'
+    >>> add_prefix_to_last_word('name:king')
+    'name:king'
+    """
+    head, _, last = q.rpartition(" ")
+    min_len = 1 if head.strip() else 2
+    if re.fullmatch(rf"[^\W_]{{{min_len},}}", last) and not _SINGLE_CHAR_TOKEN_SCRIPTS.search(last):
+        return f"{head} {last}*" if head else f"{last}*"
+    return q
 
 
 class series_autocomplete(autocomplete):
