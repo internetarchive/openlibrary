@@ -1,0 +1,1632 @@
+// Client-side book page mockup. Everything is fetched in the browser straight from
+// openlibrary.org and archive.org (both send CORS headers), so it works for any book
+// on prod without importing anything into the local dev database.
+// Served by the /mockup route (openlibrary/plugins/upstream/code.py → templates/mockups/shell.html).
+
+// Carry this module's cache-busting query onto its imports so edits to them show on reload too
+const bust = new URL(import.meta.url).search;
+const { fetchBestDescription } = await import(`./services/descriptions.js${bust}`);
+const { loadScan } = await import(`./services/scans.js${bust}`);
+const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
+const { fetchAuthorProfile, flagEmoji } = await import(`./services/authors.js${bust}`);
+const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
+const { fetchPraise } = await import(`./services/praise.js${bust}`);
+const { fetchRankings, findGenreQueries } = await import(`./services/rankings.js${bust}`);
+const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
+const { fetchEditions, fetchEditionOrder, fetchEditionAccess, slimEdition } = await import(`./services/editions.js${bust}`);
+const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = await import(`./services/context.js${bust}`);
+const { computeDivisiveness } = await import(`./services/divisiveness.js${bust}`);
+await import(`./components/timeline.js${bust}`);
+const { fetchDdcClass, fetchLccClass } = await import(`./services/classifications.js${bust}`);
+
+const OL = 'https://openlibrary.org';
+const root = document.getElementById('mk-root');
+
+/** @param {unknown} s */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** @param {string} url */
+async function getJSON(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${r.status} fetching ${url}`);
+    return r.json();
+}
+
+/** @param {string|{value:string}|undefined} v - OL text fields come as either a string or {type, value} */
+const textOf = v => (typeof v === 'string' ? v : v?.value || '');
+
+/** @param {number|undefined} id @param {string} size */
+const coverUrl = (id, size = 'L') => (id && id > 0 ? `https://covers.openlibrary.org/b/id/${id}-${size}.jpg` : null);
+
+/** @param {string} key - e.g. /works/OL1W; links stay inside the mockup */
+/** Whose reading log stands for "you": ?user=, else a reader with a public, well-stocked shelf. */
+const READER = new URLSearchParams(location.search).get('user') || 'ScarTissue';
+const mockupHref = key => `/mockup${key}${location.search}`;
+
+/** @param {string} s */
+const extractYear = s => (String(s || '').match(/\d{4}/) || [])[0];
+
+/** Tiny markdown subset for descriptions: paragraphs, line breaks, links, bold, italics. @param {string} md */
+function renderMarkdown(md) {
+    return esc(md.trim())
+        .split(/\n\s*\n/)
+        .map(
+            para =>
+                `<p>${para
+                    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>')
+                    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+                    .replace(/(^|\W)[*_]([^*_]+)[*_](?=\W|$)/g, '$1<i>$2</i>')
+                    .replace(/\n/g, '<br>')}</p>`
+        )
+        .join('');
+}
+
+// ---------------------------------------------------------------------------------------------
+// Data loading
+
+/**
+ * Load everything the page needs for a /works or /books key.
+ * @param {string} key
+ */
+async function loadBook(key) {
+    let edition = null;
+    let work;
+    if (key.startsWith('/books/')) {
+        edition = await getJSON(`${OL}${key}.json`);
+        const workKey = edition.works?.[0]?.key;
+        work = workKey ? await getJSON(`${OL}${workKey}.json`) : edition;
+    } else {
+        work = await getJSON(`${OL}${key}.json`);
+    }
+    if (work.type?.key === '/type/redirect') {
+        location.replace(mockupHref(work.location));
+        return null;
+    }
+
+    const searchFields = [
+        'key',
+        'first_publish_year',
+        'number_of_pages_median',
+        'edition_count',
+        'ebook_access',
+        'lending_edition_s',
+        'cover_edition_key',
+        'ia',
+        'ratings_average',
+        'ratings_count',
+        'ratings_count_1',
+        'ratings_count_2',
+        'ratings_count_3',
+        'ratings_count_4',
+        'ratings_count_5',
+        'want_to_read_count',
+        'currently_reading_count',
+        'already_read_count',
+        'ddc_sort',
+        'lcc_sort',
+        'author_key',
+        'author_name'
+    ].join(',');
+    const [solr, editionsResp] = await Promise.all([
+        getJSON(`${OL}/search.json?q=key:${encodeURIComponent(work.key)}&fields=${searchFields}`)
+            .then(d => d.docs?.[0] || {})
+            .catch(() => ({})),
+        getJSON(`${OL}${work.key}/editions.json?limit=24`).catch(() => ({ entries: [], size: 0 }))
+    ]);
+
+    // The lending edition, else one with a scan, else the cover edition, else one with a cover, else any
+    if (!edition) {
+        const entries = editionsResp.entries || [];
+        const fetchEdition = olid => olid && getJSON(`${OL}/books/${olid}.json`).catch(() => null);
+        const scanEditionKey = async () => {
+            if (!solr.ia?.length) return null;
+            const d = await getJSON(`${OL}/search.json?q=ia:${encodeURIComponent(solr.ia[0])}&fields=key,editions,editions.key`).catch(() => null);
+            return d?.docs?.[0]?.editions?.docs?.[0]?.key?.split('/').pop();
+        };
+        edition =
+            (await fetchEdition(solr.lending_edition_s)) ||
+            entries.find(e => e.ocaid) ||
+            (await fetchEdition(await scanEditionKey())) ||
+            (await fetchEdition(solr.cover_edition_key)) ||
+            entries.find(e => e.covers?.some(id => id > 0)) ||
+            entries[0] ||
+            work;
+    }
+
+    // Like the real page: the work's authors, falling back to the edition's only when the work has none
+    const workAuthorKeys = (work.authors || []).map(a => a.author?.key || a.key).filter(Boolean);
+    const authorKeys = [...new Set(workAuthorKeys.length ? workAuthorKeys : (edition.authors || []).map(a => a.key).filter(Boolean))].slice(0, 5);
+    const [authors, series] = await Promise.all([
+        Promise.all(authorKeys.map(k => getJSON(`${OL}${k}.json`).catch(() => null))).then(a => a.filter(Boolean)),
+        loadSeries(work)
+    ]);
+
+    return { work, edition, editions: editionsResp.entries || [], editionCount: solr.edition_count || editionsResp.size, solr, authors, series };
+}
+
+/**
+ * The work's series with their names, e.g. [{key: '/series/OL326107L', name: 'The Inheritance Cycle', position: '1'}].
+ * @param {any} work
+ * @returns {Promise<{key: string, name: string, position?: string}[]>}
+ */
+async function loadSeries(work) {
+    const refs = (work.series || []).filter(s => s.series?.key);
+    const series = await Promise.all(
+        refs.map(async s => {
+            const doc = await getJSON(`${OL}${s.series.key}.json`).catch(() => null);
+            return doc?.name ? { key: s.series.key, name: doc.name, position: s.position || undefined } : null;
+        })
+    );
+    return series.filter(Boolean);
+}
+
+/** Decode a possibly-gzipped JSON response. @param {Response} resp */
+async function readMaybeGzippedJSON(resp) {
+    const buf = await resp.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+        return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    }
+    return JSON.parse(new TextDecoder().decode(buf));
+}
+
+/**
+ * A handful of non-blank pages of a public scan: title page, contents, then text-heavy pages
+ * spread through the book. Blankness comes from per-page OCR text length in the hOCR page index.
+ * @param {string} ocaid
+ * @param {{server: string, dir: string}} scan - from loadScan
+ * @param {number} bodyPages
+ */
+async function loadPagePreviews(ocaid, scan, bodyPages = 6) {
+    const { server, dir } = scan;
+    const params = new URLSearchParams({ id: ocaid, itemPath: dir, server, format: 'json', subPrefix: ocaid });
+    const [jsia, pageIndex] = await Promise.all([
+        getJSON(`https://${server}/BookReader/BookReaderJSIA.php?${params}`),
+        fetch(`https://archive.org/download/${ocaid}/${ocaid}_hocr_pageindex.json.gz`).then(readMaybeGzippedJSON)
+    ]);
+    const pages = jsia.data.brOptions.data.flat();
+    // One [text_start, text_end, hocr_start, hocr_end] entry per leaf, indexed by leafNum
+    const chars = pg => (pageIndex[pg.leafNum] ? pageIndex[pg.leafNum][1] - pageIndex[pg.leafNum][0] : 0);
+
+    const chosen = ['Title', 'Contents'].map(type => pages.findIndex(pg => pg.pageType === type && chars(pg) > 0)).filter(n => n >= 0);
+    const after = chosen.length ? Math.max(...chosen) : 0;
+    const body = pages.map((pg, n) => n).filter(n => n > after && pages[n].pageType === 'Normal' && chars(pages[n]) > 400);
+    const step = Math.max(1, Math.floor(body.length / bodyPages));
+    chosen.push(...body.filter((_, i) => i % step === 0).slice(0, bodyPages));
+
+    return chosen.map(n => ({
+        img: `${pages[n].uri}&scale=8&rotate=0`,
+        href: `https://archive.org/details/${ocaid}/page/n${n}?ref=ol&view=theater`,
+        ocaid,
+        page: n,
+        type: pages[n].pageType
+    }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rendering
+
+const ICON_EYE =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const ICON_SEARCH =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+
+/** @param {number} avg */
+function renderStars(avg) {
+    const full = Math.round(avg);
+    return `<span class="mk-stars" aria-hidden="true">${'★'.repeat(full)}${'☆'.repeat(5 - full)}</span>`;
+}
+
+/** @param {string} ocaid */
+function renderSearchInside(ocaid) {
+    return `
+      <form class="mk-search-inside" action="https://archive.org/details/${esc(ocaid)}" method="get" role="search" data-mk-preview="${esc(ocaid)}">
+        ${ICON_SEARCH}
+        <input type="search" name="q" placeholder="Search inside" aria-label="Search inside this book">
+        <input type="hidden" name="ref" value="ol">
+        <input type="hidden" name="view" value="theater">
+      </form>`;
+}
+
+/** @param {{img:string, href:string, ocaid:string, page:number, type:string}[]} previews */
+function renderPeek(previews) {
+    return `
+      <div class="mk-peek">
+        <div class="mk-peek-strip">
+          ${previews.map(pv => `<a href="${esc(pv.href)}" title="${esc(pv.type)}" data-mk-preview="${esc(pv.ocaid)}" data-page="${pv.page}"><img src="${esc(pv.img)}" alt="" loading="lazy"></a>`).join('')}
+        </div>
+        ${renderPreviewButton(previews[0].ocaid)}
+      </div>`;
+}
+
+/** The glassy Preview pill; positions itself at the bottom centre of its (relative) container. @param {string} ocaid */
+function renderPreviewButton(ocaid) {
+    return `<a class="mk-peek-btn" href="https://archive.org/details/${esc(ocaid)}?ref=ol&view=theater" data-mk-preview="${esc(ocaid)}">${ICON_EYE} Preview</a>`;
+}
+
+/** Scans borrowed from another edition, by ocaid, so the preview dialog can say whose pages they are. */
+const previewEditions = new Map();
+
+/** The page's one preview dialog, like the main site's #bookPreview. */
+function getPreviewDialog() {
+    let dialog = document.getElementById('mk-preview');
+    if (!dialog) {
+        document.body.insertAdjacentHTML(
+            'beforeend',
+            `
+          <ol-dialog id="mk-preview" class="mk-preview-dialog" label="Preview Book" width="large">
+            <div slot="header" class="mk-preview-header">
+              <h2>Preview Book</h2>
+              <a class="mk-preview-ia" href="#" rel="noopener" target="_blank">View on Internet Archive</a>
+              <button type="button" class="mk-preview-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </div>
+            <div class="mk-preview-content">
+              <div class="mk-preview-banner" hidden></div>
+              <iframe title="Book Preview" allowfullscreen></iframe>
+            </div>
+          </ol-dialog>`
+        );
+        dialog = document.getElementById('mk-preview');
+        dialog.querySelector('.mk-preview-close').addEventListener('click', () => {
+            dialog.open = false;
+        });
+        // Stop the reader (and any audio) when the dialog closes
+        dialog.addEventListener('ol-after-close', () => {
+            dialog.querySelector('iframe').src = 'about:blank';
+        });
+    }
+    return dialog;
+}
+
+/**
+ * @param {string} ocaid
+ * @param {object} [opts]
+ * @param {string} [opts.page] - leaf number to open at
+ * @param {string} [opts.pageLabel] - printed page number to open at (instead of page)
+ * @param {string} [opts.query] - search inside the book for this
+ * @param {string} [opts.text] - BookReader text-highlight spec, as in archive.org's ?text= links
+ */
+function openPreview(ocaid, { page, pageLabel, query, text } = {}) {
+    const dialog = getPreviewDialog();
+    const pagePath = page ? `/page/n${encodeURIComponent(page)}` : pageLabel ? `/page/${encodeURIComponent(pageLabel)}` : '';
+    const path = `${encodeURIComponent(ocaid)}${pagePath}`;
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (text) params.set('text', text);
+    const extra = params.size ? `&${params}` : '';
+    dialog.querySelector('iframe').src = `https://archive.org/details/${path}?view=theater&wrapper=false${extra}`;
+    dialog.querySelector('.mk-preview-ia').href = `https://archive.org/details/${path}?ref=ol${extra}`;
+
+    const banner = dialog.querySelector('.mk-preview-banner');
+    const other = previewEditions.get(ocaid);
+    banner.hidden = !other;
+    if (other) {
+        const label = [extractYear(other.publish_date), (other.publishers || [])[0]].filter(Boolean).join(', ');
+        const link = `<a href="${esc(mockupHref(other.key))}">${label ? `${esc(label)} edition` : 'another edition'}</a>`;
+        banner.innerHTML = `${ICON_EYE}<span>Preview from ${label ? 'the ' : ''}${link}</span>`;
+    }
+    dialog.open = true;
+}
+
+document.addEventListener('click', event => {
+    const trigger = event.target.closest('a[data-mk-preview]');
+    if (!trigger || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    openPreview(trigger.dataset.mkPreview, { page: trigger.dataset.page });
+});
+
+document.addEventListener('submit', event => {
+    const form = event.target.closest('form.mk-search-inside[data-mk-preview]');
+    if (!form) return;
+    event.preventDefault();
+    const query = form.querySelector('input[name="q"]').value.trim();
+    openPreview(form.dataset.mkPreview, { query: query || undefined });
+});
+
+/** @param {string|undefined} ocaid @param {string} access */
+function renderPrimaryAction(ocaid, access) {
+    if (access === 'public') return `<a class="mk-btn mk-btn--primary" href="https://archive.org/details/${esc(ocaid)}?ref=ol&view=theater">Read</a>`;
+    if (access === 'borrow') return `<a class="mk-btn mk-btn--primary" href="${OL}/borrow/ia/${esc(ocaid)}?ref=ol">Borrow</a>`;
+    return '<span class="mk-btn mk-btn--muted">Not in library</span>';
+}
+
+/** @param {any} data - from loadBook */
+function renderPage(data) {
+    const { work, edition, editions, editionCount, solr, authors, series } = data;
+    const title = edition.title || work.title || '';
+    const subtitle = edition.subtitle || '';
+    const cover = coverUrl(edition.covers?.[0]) || coverUrl(work.covers?.[0]);
+    const firstYear = solr.first_publish_year || extractYear(work.first_publish_date) || extractYear(edition.publish_date);
+    const subjects = work.subjects || [];
+    const ocaid = edition.ocaid;
+
+    document.title = `${title} | Open Library (mockup)`;
+
+    const meta = [
+        firstYear && `First published ${esc(firstYear)}`,
+        editionCount && `${editionCount} edition${editionCount === 1 ? '' : 's'}`,
+        solr.number_of_pages_median && `${solr.number_of_pages_median} pages`
+    ]
+        .filter(Boolean)
+        .join(' · ');
+
+    const stats = [
+        solr.ratings_count && renderRating(solr),
+        solr.want_to_read_count && `${solr.want_to_read_count.toLocaleString()} want to read`,
+        solr.currently_reading_count && `${solr.currently_reading_count.toLocaleString()} reading`,
+        solr.already_read_count && `${solr.already_read_count.toLocaleString()} have read`
+    ]
+        .filter(Boolean)
+        .map(s => `<span>${s}</span>`)
+        .join('');
+
+    root.innerHTML = `
+      <div class="mk-hero">
+        <div class="mk-cover">
+          <div class="mk-cover-frame">
+            ${cover ? `<img src="${esc(cover)}" alt="Cover of ${esc(title)}">` : '<div class="mk-nocover">No cover</div>'}
+          </div>
+          ${ocaid ? renderSearchInside(ocaid) : ''}
+          <div class="mk-peek-slot"></div>
+        </div>
+        <div>
+          ${
+              series.length
+                  ? `
+            <div class="mk-series">${series.map(s => `<a href="${OL}${esc(s.key)}">${esc(s.name)}${s.position ? `: Book ${esc(s.position)}` : ''}</a>`).join('<span aria-hidden="true"> · </span>')}</div>`
+                  : ''
+          }
+          <h1>${esc(title)}</h1>
+          ${subtitle ? `<p class="mk-subtitle">${esc(subtitle)}</p>` : ''}
+          ${authors.length ? `<p class="mk-byline">by ${authors.map(a => `<a href="${OL}${esc(a.key)}">${esc(a.name)}</a>`).join(', ')}</p>` : ''}
+          ${meta ? `<div class="mk-meta">${meta}</div>` : ''}
+          ${stats ? `<div class="mk-stats">${stats}</div>` : ''}
+          <div class="mk-rankings-slot"></div>
+          <div class="mk-actions">
+            <span class="mk-action-primary">${ocaid ? '<span class="mk-btn mk-btn--muted mk-skel">&nbsp;</span>' : renderPrimaryAction(null, 'none')}</span>
+            <ol-shelf-button variant="split" work-key="${esc(work.key)}" book-title="${esc(title)}"${edition.key?.startsWith('/books/') ? ` edition-key="${esc(edition.key.split('/').pop())}"` : ''}></ol-shelf-button>
+          </div>
+          <div class="mk-blurb-slot" aria-busy="true">
+            ${[100, 96, 98, 92, 60].map(w => `<div class="mk-skel mk-skel-line" style="width: ${w}%"></div>`).join('')}
+          </div>
+          <div class="mk-tags-slot"></div>
+        </div>
+      </div>
+
+      <section class="mk-section mk-rankings-section" hidden></section>
+      <section class="mk-section mk-praise" hidden></section>
+      <section class="mk-section mk-snippets" hidden></section>
+
+      ${
+          authors.length
+              ? `
+        <section class="mk-section mk-authors" aria-busy="true">
+          <h2>About the author${authors.length > 1 ? 's' : ''}</h2>
+          <div class="mk-author-grid">
+            ${authors
+                .slice(0, 3)
+                .map(
+                    () => `
+              <div class="mk-author-card">
+                <div class="mk-author-photo mk-skel"></div>
+                <div class="mk-author-body">
+                  <div class="mk-skel mk-skel-line" style="width: 45%; height: 18px"></div>
+                  <div class="mk-skel mk-skel-line" style="width: 85%"></div>
+                  <div class="mk-skel mk-skel-line" style="width: 60%"></div>
+                </div>
+              </div>`
+                )
+                .join('')}
+          </div>
+        </section>`
+              : ''
+      }
+
+      ${
+          subjects.length
+              ? `
+        <section class="mk-section">
+          <h2>Subjects</h2>
+          <ul class="mk-chips">
+            ${subjects
+                .slice(0, 30)
+                .map(s => `<li><a href="${OL}/subjects/${encodeURIComponent(s.toLowerCase().replace(/\s+/g, '_'))}">${esc(s)}</a></li>`)
+                .join('')}
+          </ul>
+        </section>`
+              : ''
+      }
+
+      <section class="mk-section mk-timeline-section mk-context-section" hidden>
+        <h2>Work in context</h2>
+        <div class="mk-timeline-toolbar">
+          <ul class="mk-timeline-legend"></ul>
+        </div>
+        <mk-timeline no-year-bars view-years="40"></mk-timeline>
+      </section>
+
+      <section class="mk-section mk-timeline-section mk-editions-timeline" hidden>
+        <h2>Editions through time</h2>
+        <div class="mk-timeline-toolbar">
+          <ol-menu-popover class="mk-timeline-color" label="Color by" value="cover" aria-label="Color editions by"
+                           items='[{"value": "cover", "label": "Has cover"}, {"value": "language", "label": "Language"}, {"value": "access", "label": "Ebook access"}]'></ol-menu-popover>
+          <ul class="mk-timeline-legend"></ul>
+        </div>
+        <mk-timeline></mk-timeline>
+        <p class="mk-timeline-hint">Pinch or ctrl+scroll to zoom · drag or scroll sideways to pan</p>
+      </section>
+
+      ${
+          editions.length
+              ? `
+        <section class="mk-section mk-editions-section" data-view="${esc(getEditionsView())}">
+          <h2>Editions</h2>
+          <div class="mk-editions-toolbar">
+            <ol-segmented-control value="${esc(getEditionsView())}" accessible-label="View as">
+              <ol-segment value="grid" label="Grid"><ol-icon name="layout-grid"></ol-icon></ol-segment>
+              <ol-segment value="list" label="List"><ol-icon name="list"></ol-icon></ol-segment>
+            </ol-segmented-control>
+            <ol-menu-popover class="mk-editions-sort" label="Sort by" value="default" aria-label="Sort editions"
+                             items='[{"value": "default", "label": "Default"}, {"value": "new", "label": "Newest first"}, {"value": "old", "label": "Oldest first"}]'></ol-menu-popover>
+          </div>
+          <div class="mk-editions-body">${renderEditionsBody(editions.map(slimEdition), edition.key)}</div>
+        </section>`
+              : ''
+      }
+
+      <footer class="mk-page-footer">
+        <label><input type="checkbox" class="mk-use-mockup"${usesMockupEverywhere() ? ' checked' : ''}> Use this new book page for every book</label>
+        <a href="${esc(classicHref(root.dataset.key))}">See the current book page</a>
+      </footer>`;
+}
+
+/** Cookie that has the server send every work and edition page here (see code.py's view.GET). */
+const MOCKUP_COOKIE = 'ol_mockup_book_page';
+
+function usesMockupEverywhere() {
+    return document.cookie.split('; ').includes(`${MOCKUP_COOKIE}=1`);
+}
+
+/** @param {boolean} on */
+function setUsesMockupEverywhere(on) {
+    document.cookie = `${MOCKUP_COOKIE}=${on ? '1' : ''}; path=/; max-age=${on ? 365 * 24 * 60 * 60 : 0}; SameSite=Lax`;
+}
+
+/**
+ * The regular page for a work or edition, kept from redirecting back here. Leaves out ?v=, which
+ * picks the mockup's variant here but a revision there.
+ * @param {string} key
+ */
+function classicHref(key) {
+    const params = new URLSearchParams(location.search);
+    params.delete('v');
+    const rest = params.toString();
+    return `${key}?${rest ? `${rest}&` : ''}classic`;
+}
+
+const EDITIONS_VIEW_KEY = 'mk:editions-view';
+
+/** @returns {'grid'|'list'} */
+function getEditionsView() {
+    try {
+        return localStorage.getItem(EDITIONS_VIEW_KEY) === 'list' ? 'list' : 'grid';
+    } catch {
+        return 'grid';
+    }
+}
+
+/** The editions' requested sort: '' for the default order. @returns {''|'new'|'old'} */
+function getEditionsSort() {
+    return root.querySelector('.mk-editions-section')?.dataset.sort || '';
+}
+
+/** @param {import('./services/editions.js').SlimEdition[]} editions @param {string} currentKey */
+function renderEditionsBody(editions, currentKey) {
+    return renderEditionsGrid(editions, currentKey) + renderEditionsTable(editions, currentKey);
+}
+
+/**
+ * Re-render the editions in a publish-date order: every edition of the work, ordered by
+ * /search/editions.json; editions search doesn't know about (yet) go last. '' restores the
+ * page's default first batch.
+ * @param {any} data - from loadBook
+ * @param {''|'new'|'old'} sort
+ */
+async function sortEditions(data, sort) {
+    const section = root.querySelector('.mk-editions-section');
+    const body = section.querySelector('.mk-editions-body');
+    section.dataset.sort = sort;
+    section.querySelector('.mk-editions-sort').value = sort || 'default';
+    section.querySelectorAll('.mk-sort-btn').forEach(b => {
+        b.dataset.sort = sort;
+    });
+    if (!sort) {
+        body.innerHTML = renderEditionsBody(data.editions.map(slimEdition), data.edition.key);
+        return;
+    }
+    section.setAttribute('aria-busy', 'true');
+    try {
+        const [all, order] = await Promise.all([fetchEditions(data.work.key), fetchEditionOrder(data.work.key, sort)]);
+        const rank = new Map(order.map((k, i) => [k, i]));
+        const sorted = [...all].sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+        // A newer choice may have landed while this one loaded
+        if (getEditionsSort() === sort) body.innerHTML = renderEditionsBody(sorted, data.edition.key);
+    } catch (e) {
+        console.warn('sorting editions failed', e);
+    } finally {
+        section.removeAttribute('aria-busy');
+    }
+}
+
+/** @param {any} data - from loadBook */
+function setUpEditionsSort(data) {
+    const section = root.querySelector('.mk-editions-section');
+    if (!section) return;
+    section.querySelector('.mk-editions-sort').addEventListener('ol-menu-popover-select', e => {
+        const sort = e.detail.value === 'default' ? '' : e.detail.value;
+        if (sort !== getEditionsSort()) sortEditions(data, sort);
+    });
+    // The table's Published header cycles newest → oldest → default
+    section.addEventListener('click', e => {
+        const btn = e.target.closest('.mk-sort-btn');
+        if (!btn) return;
+        const next = { '': 'new', new: 'old', old: '' }[btn.dataset.sort || ''];
+        sortEditions(data, next);
+    });
+}
+
+/** Switch the editions section between views when the toggle changes, remembering the choice. */
+function setUpEditionsToggle() {
+    const section = root.querySelector('.mk-editions-section');
+    section?.querySelector('ol-segmented-control').addEventListener('ol-segmented-control-change', e => {
+        section.dataset.view = e.detail.value;
+        try {
+            localStorage.setItem(EDITIONS_VIEW_KEY, e.detail.value);
+        } catch {
+            // storage disabled
+        }
+    });
+}
+
+/** @param {import('./services/editions.js').SlimEdition[]} editions @param {string} currentKey */
+function renderEditionsGrid(editions, currentKey) {
+    return `
+      <ul class="mk-editions">
+        ${editions
+            .map(e => {
+                const c = coverUrl(e.cover, 'M');
+                const sub = [e.publish_date, (e.publishers || []).join(', ')].filter(Boolean).join(' · ');
+                return `
+            <li class="${e.key === currentKey ? 'mk-current' : ''}">
+              <a href="${esc(mockupHref(e.key))}">
+                <div class="mk-ed-cover">${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div>
+                <div>${esc(e.title)}</div>
+                <div class="mk-ed-meta">${esc(sub)}</div>
+              </a>
+            </li>`;
+            })
+            .join('')}
+      </ul>`;
+}
+
+/** MARC (ISO 639-2/B) codes that differ from the ISO 639-2/T codes Intl knows. */
+const MARC_TO_ISO = {
+    fre: 'fra',
+    ger: 'deu',
+    chi: 'zho',
+    dut: 'nld',
+    cze: 'ces',
+    gre: 'ell',
+    per: 'fas',
+    rum: 'ron',
+    slo: 'slk',
+    wel: 'cym',
+    arm: 'hye',
+    baq: 'eus',
+    bur: 'mya',
+    geo: 'kat',
+    ice: 'isl',
+    mac: 'mkd',
+    mao: 'mri',
+    may: 'msa',
+    alb: 'sqi',
+    tib: 'bod'
+};
+const languageNames = new Intl.DisplayNames([navigator.language || 'en'], { type: 'language', fallback: 'code' });
+
+/** @param {string} key - e.g. /languages/fre */
+function languageName(key) {
+    const code = key.split('/').pop();
+    try {
+        return languageNames.of(MARC_TO_ISO[code] || code);
+    } catch {
+        return code;
+    }
+}
+
+/** @param {import('./services/editions.js').SlimEdition[]} editions @param {string} currentKey */
+function renderEditionsTable(editions, currentKey) {
+    const sort = getEditionsSort();
+    return `
+      <div class="mk-editions-table-wrap">
+        <table class="mk-editions-table">
+          <thead>
+            <tr><th></th><th>Title</th><th aria-sort="${{ new: 'descending', old: 'ascending' }[sort] || 'none'}"><button type="button" class="mk-sort-btn" data-sort="${sort}">Published</button></th><th>Publisher</th><th>Language</th><th>Format</th><th class="mk-num">Pages</th><th>ISBN</th><th></th></tr>
+          </thead>
+          <tbody>
+            ${editions
+                .map(e => {
+                    const c = coverUrl(e.cover, 'S');
+                    const langs = (e.languages || []).map(languageName).join(', ');
+                    return `
+              <tr class="${e.key === currentKey ? 'mk-current' : ''}">
+                <td class="mk-ed-thumb"><div>${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div></td>
+                <td class="mk-ed-title">
+                  <a href="${esc(mockupHref(e.key))}">${esc(e.title)}</a>${e.subtitle ? `<div class="mk-ed-meta">${esc(e.subtitle)}</div>` : ''}
+                  <div class="mk-ed-summary">${esc([e.publish_date, (e.publishers || [])[0], langs, e.physical_format, e.number_of_pages && `${e.number_of_pages} pages`].filter(Boolean).join(' · '))}</div>
+                </td>
+                <td class="mk-ed-col">${esc(e.publish_date || '')}</td>
+                <td class="mk-ed-col">${esc((e.publishers || []).join(', '))}</td>
+                <td class="mk-ed-col">${esc(langs)}</td>
+                <td class="mk-ed-col">${esc(e.physical_format || '')}</td>
+                <td class="mk-ed-col mk-num">${e.number_of_pages || ''}</td>
+                <td class="mk-ed-col mk-ed-isbn">${esc(e.isbn || '')}</td>
+                <td class="mk-ed-action">${e.ocaid ? `<a class="mk-ed-scan" href="https://archive.org/details/${esc(e.ocaid)}?ref=ol" data-mk-preview="${esc(e.ocaid)}" title="Preview this edition">${ICON_EYE}</a>` : ''}</td>
+              </tr>`;
+                })
+                .join('')}
+          </tbody>
+        </table>
+      </div>`;
+}
+
+/**
+ * Fill in the description from the description service; says where it came from when it isn't
+ * the edition being shown.
+ * @param {any} work @param {any} edition
+ */
+async function renderDescription(work, edition) {
+    const slot = root.querySelector('.mk-blurb-slot');
+    const best = await fetchBestDescription(work, edition).catch(e => {
+        console.warn('description failed', e);
+        return null;
+    });
+    slot.removeAttribute('aria-busy');
+    if (!best) {
+        slot.innerHTML = '';
+        return;
+    }
+    let note = '';
+    if (best.source === 'other-edition') {
+        const ed = best.from;
+        const label = [extractYear(ed.publish_date), (ed.publishers || [])[0]].filter(Boolean).join(', ');
+        note = `<p class="mk-blurb-source">From ${label ? 'the ' : ''}<a href="${esc(mockupHref(ed.key))}">${label ? `${esc(label)} edition` : 'another edition'}</a></p>`;
+    }
+    slot.innerHTML = `<ol-read-more class="mk-blurb" max-height="180px" style="min-height: 221px">${renderMarkdown(best.text)}${note}</ol-read-more>`;
+    setUpReadMoreFade(slot.querySelector('ol-read-more'));
+}
+
+/**
+ * The component fades with a solid colour, which can't match the gradient page background, so
+ * fade with a mask instead (.mk-clamped); that needs to know when the content is clamped, which is
+ * internal state the component doesn't reflect.
+ * @param {any} readMore - an <ol-read-more>
+ */
+function setUpReadMoreFade(readMore) {
+    const syncClamped = async () => {
+        await readMore.updateComplete;
+        readMore.classList.toggle('mk-clamped', !readMore._expanded && !readMore._unnecessary);
+    };
+    readMore.addEventListener('click', syncClamped);
+    customElements.whenDefined('ol-read-more').then(() => requestAnimationFrame(syncClamped));
+}
+
+/** @param {import('./services/praise.js').PraiseAuthor} a */
+function renderPraisePerson(a) {
+    const initials = a.name
+        .split(/\s+/)
+        .map(w => w[0])
+        .slice(0, 2)
+        .join('');
+    const name = a.author?.key ? `<a href="${OL}${esc(a.author.key)}">${esc(a.name)}</a>` : esc(a.name);
+    return `
+      <div class="mk-praise-person"${a.author?.key ? ` data-author-key="${esc(a.author.key)}"` : ''}>
+        <div class="mk-praise-photo mk-author-initials" aria-hidden="true">${esc(initials)}</div>
+        <div>
+          <span class="mk-praise-who">${name}</span>
+          <span class="mk-praise-cred">${a.description ? esc(a.description) : ''}</span>
+        </div>
+      </div>`;
+}
+
+/** @param {import('./services/praise.js').Praise} p */
+function renderPraiseCard(p) {
+    const source = p.source ? (p.source.url ? `<a href="${esc(p.source.url)}" rel="noopener">${esc(p.source.name)}</a>` : esc(p.source.name)) : '';
+    const year = p.date ? extractYear(p.date) : '';
+    return `
+      <figure class="mk-praise-card mk-praise-card--${esc(p.kind || 'blurb')}">
+        <figcaption>
+          ${(p.authors || []).map(renderPraisePerson).join('')}
+          ${source || year ? `<span class="mk-praise-source">${[source, esc(year || '')].filter(Boolean).join(', ')}</span>` : ''}
+        </figcaption>
+        <blockquote>${p.quotes.map(q => `<p>${esc(q)}</p>`).join('')}</blockquote>
+        ${p.link ? `<a class="mk-praise-link" href="${esc(p.link)}" rel="noopener">Read the full review</a>` : ''}
+      </figure>`;
+}
+
+/**
+ * Fill in each linked person's photo and byline from their Open Library author record.
+ * A credential given in the praise itself wins over the byline.
+ * @param {HTMLElement} section
+ */
+async function renderPraisePeople(section) {
+    for (const el of section.querySelectorAll('.mk-praise-person[data-author-key]')) {
+        const profile = await getJSON(`${OL}${el.dataset.authorKey}.json`)
+            .then(author => fetchAuthorProfile(author))
+            .catch(e => {
+                console.warn('praise author failed', el.dataset.authorKey, e);
+                return null;
+            });
+        if (!profile) continue;
+        if (profile.photo) el.querySelector('.mk-praise-photo').outerHTML = `<img class="mk-praise-photo" src="${esc(profile.photo)}" alt="" loading="lazy">`;
+        const cred = el.querySelector('.mk-praise-cred');
+        if (!cred.textContent && profile.byline) cred.textContent = capitalize(profile.byline);
+    }
+}
+
+/** @param {any} work */
+async function renderSnippets(work) {
+    const snippets = await fetchSnippets(work).catch(e => {
+        console.warn('snippets failed', e);
+        return [];
+    });
+    if (!snippets.length) return;
+    const section = root.querySelector('.mk-snippets');
+    section.innerHTML = `
+      <h2>Popular passages</h2>
+      <ol-carousel class="mk-snippets-carousel" label="Popular passages" gap="24" peek="0" show-indicators no-drag
+                   breakpoints='[[560, 1], [900, 2], [null, 3]]'>
+        ${snippets
+            .map(
+                sn => `
+          <figure class="mk-snippet" data-text="${esc(sn.text)}"${sn.link ? ` data-link="${esc(sn.link)}"` : ''}>
+            <blockquote><mark>${esc(sn.text)}</mark></blockquote>
+            ${sn.page || sn.count ? `<figcaption>${[sn.page && `p. ${esc(sn.page)}`, sn.count && `${sn.count.toLocaleString()} readers`].filter(Boolean).join(' · ')}</figcaption>` : ''}
+          </figure>`
+            )
+            .join('')}
+      </ol-carousel>`;
+    section.hidden = false;
+    for (const fig of section.querySelectorAll('.mk-snippet[data-link]')) {
+        const target = parseScanLink(fig.dataset.link);
+        if (target) renderSnippetFind(fig, fig.dataset.link, () => openPreview(target.ocaid, target));
+    }
+}
+
+/**
+ * An archive.org scan link, e.g. https://archive.org/details/<ocaid>/page/46?text=…
+ * @param {string} url
+ * @returns {{ocaid: string, pageLabel?: string, text?: string}|null}
+ */
+function parseScanLink(url) {
+    const u = new URL(url);
+    const m = u.hostname === 'archive.org' && u.pathname.match(/^\/details\/([^/]+)(?:\/page\/([^/]+))?/);
+    if (!m) return null;
+    return { ocaid: m[1], pageLabel: m[2], text: u.searchParams.get('text') || undefined };
+}
+
+/**
+ * A "Find in book" link: a plain click opens the preview dialog, a modified one follows the link.
+ * @param {HTMLElement} fig
+ * @param {string} href - the passage on archive.org
+ * @param {() => void} onClick
+ */
+function renderSnippetFind(fig, href, onClick) {
+    fig.insertAdjacentHTML('beforeend', `<a class="mk-snippet-find" href="${esc(href)}" rel="noopener">${ICON_SEARCH} Find in book</a>`);
+    fig.querySelector('.mk-snippet-find').addEventListener('click', e => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        onClick();
+    });
+}
+
+/**
+ * A search phrase for finding a passage in the scan: its opening words.
+ * @param {string} text
+ */
+function snippetQuery(text) {
+    const words = text.replace(/[—–-]+/g, ' ').match(/[\p{L}\p{N}']+/gu) || [];
+    return `"${words.slice(0, 7).join(' ')}"`;
+}
+
+/** Add "Find in book" to passages without a link of their own, searching the given scan. @param {string} ocaid */
+function renderSnippetLinks(ocaid) {
+    for (const fig of root.querySelectorAll('.mk-snippet:not([data-link])')) {
+        const query = snippetQuery(fig.dataset.text);
+        renderSnippetFind(fig, `https://archive.org/details/${encodeURIComponent(ocaid)}?${new URLSearchParams({ q: query })}`, () =>
+            openPreview(ocaid, { query })
+        );
+    }
+}
+
+/** @param {any} work @param {string} title */
+async function renderPraise(work, title) {
+    const praise = await fetchPraise(work).catch(e => {
+        console.warn('praise failed', e);
+        return [];
+    });
+    if (!praise.length) return;
+    const section = root.querySelector('.mk-praise');
+    section.innerHTML = `
+      <h2>Praise for <i>${esc(title)}</i></h2>
+      <ol-carousel class="mk-praise-carousel" label="Praise" gap="32" peek="0" show-indicators no-drag
+                   breakpoints='[[560, 1], [900, 2], [null, 3]]'>
+        ${praise.map(renderPraiseCard).join('')}
+      </ol-carousel>`;
+    section.hidden = false;
+    renderPraisePeople(section);
+}
+
+const ICON_RISING =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>';
+const ICON_TROPHY =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+
+const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Big counts compact ("2.1M", "95K"); small ones in full ("5,054"). @param {number} n */
+const formatCount = n => (n >= 10000 ? compactNumber.format(n) : n.toLocaleString());
+
+/**
+ * Podium tiers: top 3 gold, top 10 silver, the rest bronze. Rising is momentum, not an award, so
+ * it's green whatever the rank.
+ * @param {{rank: number, sort?: string}} r
+ */
+/**
+ * The size of the set a card's ranking is within, e.g. "of 5,064 books". The heading already
+ * names it ("in Sci-Fi"), so it only says "books" unless the heading has no scope of its own
+ * ("Most divisive" → "of 333 books with 100+ ratings").
+ * @param {import('./services/rankings.js').Ranking} r
+ */
+function describeSet(r) {
+    return `of ${formatCount(r.total)} ${r.scope ? 'books' : r.noun}`;
+}
+
+const rankTier = r =>
+    r.sort === 'trending' ? 'mk-rising' : r.sort === 'divisive' ? 'mk-split' : r.rank <= 3 ? 'mk-gold' : r.rank <= 10 ? 'mk-silver' : 'mk-bronze';
+
+/**
+ * Genre rankings with the same kind and rank, merged into one: "#1 Rising in Fantasy, Sci-Fi and
+ * Romance". Others pass through.
+ * @param {import('./services/rankings.js').Ranking[]} rankings
+ * @returns {{rank: number, sort: string, label: string, scope: string, of: string, href: string}[]}
+ */
+function groupRankings(rankings) {
+    const groups = [];
+    const genreGroups = new Map();
+    for (const r of rankings) {
+        if (r.type !== 'genre') {
+            groups.push({ rank: r.rank, sort: r.sort, label: r.label, scope: r.scope, of: describeSet(r), href: r.href });
+            continue;
+        }
+        const id = `${r.sort}#${r.rank}`;
+        if (!genreGroups.has(id)) {
+            const group = { rank: r.rank, sort: r.sort, label: r.label, members: [], href: r.href };
+            genreGroups.set(id, group);
+            groups.push(group);
+        }
+        genreGroups.get(id).members.push(r);
+    }
+    const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
+    return groups.map(g =>
+        g.members
+            ? {
+                  rank: g.rank,
+                  sort: g.sort,
+                  label: g.label,
+                  scope: `in ${listFormat.format(g.members.map(m => m.name))}`,
+                  of: g.members.length === 1 ? describeSet(g.members[0]) : `in ${g.members.length} genres`,
+                  href: g.href
+              }
+            : g
+    );
+}
+
+/** Every ranking, in the page's main flow. @param {import('./services/rankings.js').Ranking[]} rankings */
+function renderRankingsSection(rankings) {
+    const section = root.querySelector('.mk-rankings-section');
+    section.innerHTML = `
+      <h2>Rankings</h2>
+      <ul class="mk-rank-grid">
+        ${groupRankings(rankings)
+            .map(
+                r => `
+          <li>
+            <a class="mk-rank-card ${rankTier(r)}" href="${esc(r.href)}">
+              <span class="mk-rank-medal">#${r.rank}</span>
+              <span class="mk-rank-text">
+                <span class="mk-rank-label">${esc([r.label, r.scope].filter(Boolean).join(' '))}</span>
+                <span class="mk-rank-of">${esc(r.of)}</span>
+              </span>
+            </a>
+          </li>`
+            )
+            .join('')}
+      </ul>`;
+    section.hidden = false;
+}
+
+/**
+ * The work's star rating, with a "Divisive" chip for ratings split between love and hate, and the
+ * breakdown by star on hover or focus.
+ * @param {any} solr - the work's search doc, with ratings_count_1..5
+ */
+function renderRating(solr) {
+    const counts = readStarCounts(solr);
+    const { isDivisive } = computeDivisiveness(counts);
+    const max = Math.max(...counts);
+    const total = counts.reduce((a, b) => a + b, 0);
+    const bars = total
+        ? counts
+              .map(
+                  (c, i) => `
+        <li><span class="mk-hist-star">${i + 1}★</span>
+          <span class="mk-hist-bar"><span style="width: ${((100 * c) / max).toFixed(1)}%"></span></span>
+          <span class="mk-hist-pct">${Math.round((100 * c) / total)}%</span></li>`
+              )
+              .reverse()
+              .join('')
+        : '';
+    const tip =
+        bars &&
+        `
+      <span class="mk-rating-tip" id="mk-rating-tip" role="tooltip">
+        <span class="mk-rating-tip-title">${isDivisive ? 'Readers are split: lots of 5★ and lots of 1★' : `${total.toLocaleString()} ratings`}</span>
+        <ul class="mk-hist">${bars}</ul>
+      </span>`;
+    return `<span class="mk-rating${isDivisive ? ' mk-rating--divisive' : ''}"${tip ? ' tabindex="0" aria-describedby="mk-rating-tip"' : ''}>
+      ${renderStars(solr.ratings_average)} <span class="mk-stars-avg">${solr.ratings_average.toFixed(1)}</span> (${solr.ratings_count.toLocaleString()} ratings)
+      ${isDivisive ? `<span class="mk-divisive">${ICON_SPLIT}Divisive</span>` : ''}${tip}</span>`;
+}
+
+/**
+ * Ratings per star, [1★, 2★, 3★, 4★, 5★].
+ * @param {any} solr - the work's search doc
+ */
+function readStarCounts(solr) {
+    return [1, 2, 3, 4, 5].map(star => solr[`ratings_count_${star}`] || 0);
+}
+
+/** Two arrows pointing apart. */
+const ICON_SPLIT =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-7M12 14 6 5M12 14l6-9M6 5v4M6 5h4M18 5v4M18 5h-4"/></svg>';
+
+/**
+ * Up to three badges for under the title, varied: at most one per scope (not both "most read" and
+ * "top rated from the 1960s"), one genre ranking per kind, and one rising badge, the most general
+ * (site-wide over a genre, a big genre over a small one).
+ * @param {import('./services/rankings.js').Ranking[]} rankings - in display order
+ */
+function pickBadges(rankings) {
+    const rising = rankings.filter(r => r.headline && r.sort === 'trending');
+    const broadestRising = rising.reduce((best, r) => (!best || r.total > best.total ? r : best), null);
+    const scopes = new Set();
+    const genreKinds = new Set();
+    return rankings
+        .filter(r => {
+            if (!r.headline) return false;
+            if (r.sort === 'trending' && r !== broadestRising) return false;
+            const scope = `${r.type}:${r.scope || r.sort}`;
+            if (scopes.has(scope)) return false;
+            if (r.type === 'genre' && genreKinds.has(r.sort)) return false;
+            scopes.add(scope);
+            if (r.type === 'genre') genreKinds.add(r.sort);
+            return true;
+        })
+        .slice(0, 3);
+}
+
+/**
+ * Badges for where the work ranks in its genres, among its authors' works, and in its decade.
+ * @param {any} work
+ * @param {any} solr - the work's search doc
+ * @param {Promise<import('./services/classifications.js').Classification[]>} classes
+ */
+async function renderRankings(work, solr, classes) {
+    if (!work.key?.startsWith('/works/')) return;
+    const authors = (solr.author_key || []).map((key, i) => ({ key, name: solr.author_name?.[i] || key }));
+    const rankings = await Promise.all([fetchWorkTags(work), classes])
+        .then(([tags, found]) =>
+            fetchRankings(work.key, tags, {
+                firstPublishYear: solr.first_publish_year,
+                classes: found,
+                authors,
+                isDivisive: computeDivisiveness(readStarCounts(solr)).isDivisive
+            })
+        )
+        .catch(e => {
+            console.warn('rankings failed', e);
+            return [];
+        });
+    if (!rankings.length) return;
+    renderRankingsSection(rankings);
+    root.querySelector('.mk-rankings-slot').innerHTML = `
+      <ul class="mk-rankings">
+        ${pickBadges(rankings)
+            .map(
+                r => `
+          <li><a class="mk-ranking ${rankTier(r)}" href="${esc(r.href)}" title="#${r.rank} of ${formatCount(r.total)} ${esc(r.noun)}">
+            ${r.sort === 'trending' ? ICON_RISING : r.sort === 'divisive' ? ICON_SPLIT : ICON_TROPHY}<b>#${r.rank}</b> ${esc([r.label, r.scope].filter(Boolean).join(' '))}
+          </a></li>`
+            )
+            .join('')}
+      </ul>`;
+}
+
+/**
+ * The work's literary form, genre and subgenre tags, and its Dewey and LCC classes.
+ * @param {any} work
+ * @param {Promise<import('./services/classifications.js').Classification[]>} classes
+ */
+async function renderTags(work, classes) {
+    const [{ literaryForms, genres, subgenres }, found] = await Promise.all([
+        fetchWorkTags(work).catch(e => {
+            console.warn('tags failed', e);
+            return { literaryForms: [], genres: [], subgenres: [] };
+        }),
+        classes
+    ]);
+    if (!genres.length && !subgenres.length && !found.length) return;
+    const schemeNames = { DDC: 'Dewey', LCC: 'Library of Congress' };
+    /** @param {import('./services/tags.js').Tag} t @param {string} cls */
+    const chip = (t, cls) => `<li><a class="${cls}" href="${OL}${esc(t.key)}"${t.description ? ` title="${esc(t.description)}"` : ''}>${esc(t.name)}</a></li>`;
+    root.querySelector('.mk-tags-slot').innerHTML = `
+      <ul class="mk-tags" aria-label="Genres">
+        ${literaryForms.map(t => `<li class="mk-tag-form"${t.description ? ` title="${esc(t.description)}"` : ''}>${esc(t.name)}</li>`).join('')}
+        ${genres.map(t => chip(t, 'mk-tag')).join('')}
+        ${subgenres.map(t => chip(t, 'mk-tag mk-tag--sub')).join('')}
+        ${found
+            .map(
+                c => `<li><a class="mk-tag mk-tag--class" href="${OL}/search?${new URLSearchParams({ q: `${c.field}:${c.query}` })}"
+              title="${schemeNames[c.scheme]} ${esc(c.code)}: ${esc(c.path.join(' › '))}"><span class="mk-tag-class-code">${esc(c.code)}</span>${esc(c.shortName)}</a></li>`
+            )
+            .join('')}
+      </ul>`;
+}
+
+/** Monochrome 24px icons for author links, keyed by link label. */
+const LINK_ICONS = {
+    Wikipedia:
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="17.5" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-size="17" fill="currentColor">W</text></svg>',
+    Website:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>',
+    Instagram:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none"/></svg>',
+    X: '<svg class="mk-icon-x" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg>',
+    Bluesky:
+        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 10.8C10.6 8 7 3.4 4.6 3.9 2.7 4.3 3 8.6 4.2 10.6c.8 1.3 2.4 1.8 4 1.6-2.6.6-3.8 2.3-2.4 4 2.3 2.8 4.8.6 6.2-3 1.4 3.6 3.9 5.8 6.2 3 1.4-1.7.2-3.4-2.4-4 1.6.2 3.2-.3 4-1.6C21 8.6 21.3 4.3 19.4 3.9 17 3.4 13.4 8 12 10.8z"/></svg>',
+    Mastodon:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5c0 3.5-2.5 5-6.5 5.3-1.6.1-3.4-.1-4.7-.6.2 1.6 1.6 2.4 3.6 2.6 1.4.1 2.6-.1 3.4-.4v1.8c-4.5 1.6-9.3.4-9.8-4.4C5.6 14.6 5 10 5 8c0-3.2 2.1-4.6 4.6-4.9 1.6-.2 3.2-.2 4.8 0C17.9 3.4 20 4.8 20 8z"/><path d="M8.5 13.5V9a1.8 1.8 0 0 1 3.5-.6 1.8 1.8 0 0 1 3.5.6v4.5"/></svg>',
+    Facebook:
+        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21z"/></svg>',
+    YouTube:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg>',
+    TikTok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5M14 3c.4 2.6 2.2 4.4 5 4.6"/></svg>',
+    Goodreads:
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="16.5" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-size="17" font-weight="700" fill="currentColor">g</text></svg>'
+};
+
+/** @param {string} s */
+const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** @param {import('./services/authors.js').Country[]} countries */
+function renderFlags(countries) {
+    if (!countries.length) return '';
+    const describe = c => (c.born ? `Born in ${c.name}${c.citizen ? ' · Citizen' : ''}` : `Citizen of ${c.name}`);
+    return `<span class="mk-author-flags">${countries.map(c => `<span class="mk-author-flag" title="${esc(describe(c))}" role="img" aria-label="${esc(describe(c))}">${flagEmoji(c.code)}</span>`).join('')}</span>`;
+}
+
+/** @param {import('./services/authors.js').AuthorProfile} a */
+function renderAuthorCard(a) {
+    const initials = a.name
+        .split(/\s+/)
+        .map(w => w[0])
+        .slice(0, 2)
+        .join('');
+    return `
+      <article class="mk-author-card">
+        ${
+            a.photo
+                ? `<img class="mk-author-photo" src="${esc(a.photo)}" alt="" loading="lazy">`
+                : `<div class="mk-author-photo mk-author-initials" aria-hidden="true">${esc(initials)}</div>`
+        }
+        <div class="mk-author-body">
+          <h3 class="mk-author-name"><a href="${OL}${esc(a.key)}">${esc(a.name)}</a>${renderFlags(a.countries)}</h3>
+          ${a.dates ? `<div class="mk-author-dates">${esc(a.dates)}</div>` : ''}
+          ${a.byline ? `<p class="mk-author-byline">${esc(capitalize(a.byline))}</p>` : ''}
+          ${
+              a.wikipedia || a.links.length
+                  ? `
+            <div class="mk-author-links">
+              ${a.wikipedia ? `<a class="mk-author-wiki" href="${esc(a.wikipedia)}" rel="noopener">${LINK_ICONS.Wikipedia}<span>Wikipedia</span></a>` : ''}
+              ${a.links.map(l => `<a class="mk-author-social" href="${esc(l.url)}" rel="noopener" title="${esc(l.label)}" aria-label="${esc(`${a.name} on ${l.label}`)}">${LINK_ICONS[l.label] || esc(l.label[0])}</a>`).join('')}
+            </div>`
+                  : ''
+          }
+        </div>
+      </article>`;
+}
+
+/** Fill in the author cards (independently of the rest of the page). @param {any[]} authors - OL author records */
+async function renderAuthors(authors) {
+    const section = root.querySelector('.mk-authors');
+    if (!section) return;
+    const profiles = await Promise.all(
+        authors.slice(0, 3).map(a =>
+            fetchAuthorProfile(a).catch(e => {
+                console.warn('author profile failed', a.key, e);
+                return { key: a.key, name: a.name || 'Unknown author', links: [] };
+            })
+        )
+    );
+    section.removeAttribute('aria-busy');
+    section.querySelector('.mk-author-grid').innerHTML = profiles.map(renderAuthorCard).join('');
+}
+
+/** Fade the strip's edges only on a side with more to scroll to. @param {HTMLElement} strip */
+function setUpStripFades(strip) {
+    const update = () => {
+        const maxScroll = strip.scrollWidth - strip.clientWidth;
+        strip.style.setProperty('--fade-l', strip.scrollLeft > 1 ? '24px' : '0px');
+        strip.style.setProperty('--fade-r', strip.scrollLeft < maxScroll - 1 ? '24px' : '0px');
+    };
+    strip.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    strip.querySelectorAll('img').forEach(img => img.addEventListener('load', update));
+    update();
+}
+
+/** Preview link (as plain text) just below the cover. @param {string} ocaid */
+function renderPreviewBelow(ocaid) {
+    return `<div class="mk-preview-below">${renderPreviewButton(ocaid)}</div>`;
+}
+
+/**
+ * Fill in the scan-dependent parts (primary action, page previews) once archive.org answers.
+ * @param {string} ocaid
+ * @returns {Promise<boolean>} whether the edition has a preview
+ */
+async function renderScanParts(ocaid) {
+    const scan = await loadScan(ocaid);
+    const { access } = scan;
+    root.querySelector('.mk-action-primary').innerHTML = renderPrimaryAction(ocaid, access);
+    if (access === 'none') return false;
+    // Page thumbnails only load for public scans; otherwise the Preview pill sits just below the cover
+    const previews =
+        access === 'public'
+            ? await loadPagePreviews(ocaid, scan).catch(e => {
+                  console.warn('page previews failed', e);
+                  return [];
+              })
+            : [];
+    if (!previews.length) {
+        root.querySelector('.mk-cover-frame').insertAdjacentHTML('afterend', renderPreviewBelow(ocaid));
+        return true;
+    }
+    const slot = root.querySelector('.mk-peek-slot');
+    slot.innerHTML = renderPeek(previews);
+    setUpStripFades(slot.querySelector('.mk-peek-strip'));
+    return true;
+}
+
+/**
+ * When the shown edition has no preview, offer Preview and Search inside from another edition in
+ * the same language.
+ * @param {any} work @param {any} edition
+ */
+async function renderOtherEditionPreview(work, edition) {
+    const found = await findPreviewEdition(work, edition).catch(e => {
+        console.warn('preview edition search failed', e);
+        return null;
+    });
+    if (!found) return null;
+    const { ocaid } = found.edition;
+    previewEditions.set(ocaid, found.edition);
+    root.querySelector('.mk-search-inside')?.remove();
+    root.querySelector('.mk-cover-frame').insertAdjacentHTML('afterend', renderPreviewBelow(ocaid) + renderSearchInside(ocaid));
+    return ocaid;
+}
+
+/** /mockup/ with no key: a reader's already-read shelf to browse into the mockup. */
+async function renderShelf() {
+    const user = READER;
+    root.innerHTML = '<div class="mk-loading">Loading shelf…</div>';
+    const data = await getJSON(`${OL}/people/${encodeURIComponent(user)}/books/already-read.json?limit=500`);
+    const entries = data.reading_log_entries || [];
+    document.title = `Already read by ${user} | Open Library (mockup)`;
+    root.innerHTML = `
+      <div class="mk-shelf">
+        <h1>Already read by ${esc(user)} <small style="color: var(--mk-muted); font-weight: 400">(${entries.length})</small></h1>
+        <ul class="mk-editions">
+          ${entries
+              .map(e => {
+                  const c = coverUrl(e.work.cover_id, 'M');
+                  return `
+              <li><a href="${esc(mockupHref(e.logged_edition || e.work.key))}">
+                ${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}
+                <div>${esc(e.work.title)}</div>
+                <div class="mk-ed-meta">${esc((e.work.author_names || []).join(', '))}</div>
+              </a></li>`;
+              })
+              .join('')}
+        </ul>
+      </div>`;
+}
+
+/**
+ * When an edition came out, as a fractional year and how unsure that is, from publish_date's many
+ * shapes: "1965", "June 1984", "Aug 01, 1990", "1990-08-01".
+ * @param {string} [s]
+ * @returns {{time: number, span: number} | null}
+ */
+function parsePublishDate(s) {
+    const year = s?.match(/\b(1[4-9]\d\d|20\d\d)\b/)?.[1];
+    if (!year) return null;
+    const rest = s.replace(year, '');
+    const hasMonth = /jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{4}-\d{1,2}/i.test(s);
+    const date = new Date(s);
+    if (hasMonth && !Number.isNaN(date.getTime()) && date.getFullYear() === Number(year)) {
+        const dayOfYear = (date.getTime() - new Date(Number(year), 0, 1).getTime()) / 864e5;
+        const hasDay = /\b\d{1,2}\b/.test(rest.replace(/\d{4}-\d{1,2}(?!-)/, '')) || /\d{4}-\d{1,2}-\d{1,2}/.test(s);
+        return { time: Number(year) + dayOfYear / 365.25, span: hasDay ? 1 / 365 : 1 / 12 };
+    }
+    return { time: Number(year), span: 1 };
+}
+
+/**
+ * Every edition of the work as a dot on a zoomable timeline, with a few covers called out.
+ * @param {any} work
+ */
+async function renderTimeline(work) {
+    if (!work.key?.startsWith('/works/')) return;
+    const editions = await fetchEditions(work.key).catch(() => []);
+    const thisYear = new Date().getFullYear();
+    const items = editions.flatMap(e => {
+        const when = parsePublishDate(e.publish_date);
+        if (!when || when.time > thisYear + 1) return [];
+        const label = [e.publish_date, (e.publishers || [])[0], e.physical_format].filter(Boolean).join(' · ');
+        return [
+            {
+                key: e.key,
+                ...when,
+                label,
+                image: e.cover ? `https://covers.openlibrary.org/b/id/${e.cover}-M.jpg` : undefined,
+                href: mockupHref(e.key)
+            }
+        ];
+    });
+    if (items.length < 2) return;
+    const section = root.querySelector('.mk-editions-timeline');
+    section.hidden = false;
+    const timeline = section.querySelector('mk-timeline');
+    timeline.items = items;
+    const byKey = new Map(editions.map(e => [e.key, e]));
+    /** @param {string} mode */
+    let colorMode = 'cover';
+    const colorTimeline = async mode => {
+        colorMode = mode;
+        let scheme;
+        if (mode === 'language') scheme = colorByLanguage(editions);
+        else if (mode === 'access') {
+            const access = await fetchEditionAccess(work.key).catch(() => ({}));
+            if (colorMode !== mode) return;
+            scheme = colorByAccess(access);
+        } else scheme = colorByCover();
+        const { colorOf, legend } = scheme;
+        timeline.colorBy = item => colorOf(byKey.get(item.key));
+        timeline.highlight = null;
+        renderLegend(legendEl, legend);
+    };
+    const legendEl = section.querySelector('.mk-timeline-legend');
+    connectLegend(legendEl, timeline);
+    colorTimeline('cover');
+    section.querySelector('.mk-timeline-color').addEventListener('ol-menu-popover-select', e => colorTimeline(e.detail.value));
+}
+
+/**
+ * @param {HTMLElement} legendEl
+ * @param {{label: string, color: string}[]} legend
+ */
+function renderLegend(legendEl, legend) {
+    legendEl.innerHTML = legend
+        .map(({ label, color }) => `<li tabindex="0" data-color="${esc(color)}"><span class="mk-swatch" style="background: ${color}"></span>${esc(label)}</li>`)
+        .join('');
+}
+
+/**
+ * Hovering (or focusing) a legend entry highlights the timeline's items of its colour, plus any
+ * pinned one. Pinching
+ * (or scrolling sideways) over the legend drives the timeline, so a highlight can be kept while
+ * zooming.
+ * @param {HTMLElement} legendEl
+ * @param {any} timeline - an <mk-timeline>
+ */
+function connectLegend(legendEl, timeline) {
+    /** @param {Event} e */
+    const highlightFrom = e => {
+        const color = /** @type {HTMLElement} */ (e.target).closest?.('li')?.dataset.color;
+        // A pinned item (this book) stays in view whatever's highlighted
+        timeline.highlight = color ? item => item.pinned || timeline.colorBy(item) === color : null;
+    };
+    legendEl.addEventListener('mouseover', highlightFrom);
+    legendEl.addEventListener('focusin', highlightFrom);
+    legendEl.addEventListener('mouseleave', () => {
+        timeline.highlight = null;
+    });
+    legendEl.addEventListener('focusout', () => {
+        timeline.highlight = null;
+    });
+    legendEl.addEventListener('wheel', e => timeline.handleWheel(e), { passive: false });
+}
+
+/** How many of the authors' most read works to show in context (500 is about all of them). */
+const AUTHOR_TOP_N = 500;
+/** How many of each decade's most read works in the genres (or classes) to show in context. */
+const GENRE_DECADE_TOP_N = 10;
+/** How many of each decade's most read works to show in context. */
+const DECADE_TOP_N = 5;
+/** At most this many decades of most read works, the ones nearest the work. */
+const MAX_DECADES = 25;
+
+/**
+ * The work on a timeline among the rest of its series, its authors' other works, the most read
+ * works in its genres and classes, and the most read works of the decades around them, each in a
+ * lane of its own, with its authors' lifespans as bars.
+ * @param {any} work
+ * @param {any} edition - the edition shown, whose cover stands for the work
+ * @param {any} solr - the work's search.json doc
+ * @param {Promise<import('./services/classifications.js').Classification[]>} classes
+ * @param {any[]} authorRecords - the work's /authors/ records
+ * @param {{key: string, name: string}[]} series - from loadSeries
+ */
+async function renderContext(work, edition, solr, classes, authorRecords, series) {
+    const seriesIds = series.map(s => s.key.split('/').pop());
+    const seriesWorks = fetchSeriesWorks(seriesIds).catch(() => []);
+    const readWorks = fetchReadWorks(READER).catch(() => []);
+    const genres = Promise.all([fetchWorkTags(work).catch(() => ({})), classes]).then(([tags, found]) => {
+        // Dewey and LCC classes only stand in for genre tags when there are none
+        const queries = findGenreQueries(tags, found);
+        return queries.some(g => !g.isClass) ? queries.filter(g => !g.isClass) : queries;
+    });
+    const year = solr.first_publish_year;
+    const authorKeys = solr.author_key || [];
+    const authorWorks = (await fetchAuthorWorks(authorKeys, AUTHOR_TOP_N).catch(() => [])).filter(w => w.first_publish_year);
+    // A stray far-too-early date (a misattributed or misdated work) would stretch the whole range
+    const sortedYears = authorWorks.map(w => w.first_publish_year).sort((a, b) => a - b);
+    const earliest = Math.min(year || Infinity, (sortedYears[Math.floor(sortedYears.length / 10)] ?? Infinity) - 20);
+    const byAuthor = authorWorks.filter(w => w.first_publish_year >= earliest);
+    const years = [year, ...byAuthor.map(w => w.first_publish_year)].filter(Boolean);
+    if (!years.length) return;
+    const thisYear = new Date().getFullYear();
+    const first = Math.floor(Math.min(...years) / 10) * 10 - 10;
+    const last = Math.min(thisYear, Math.max(...years) + 10);
+    let decades = [];
+    for (let d = first; d <= last; d += 10) decades.push(d);
+    const centre = year || (first + last) / 2;
+    decades = decades.sort((a, b) => Math.abs(a + 5 - centre) - Math.abs(b + 5 - centre)).slice(0, MAX_DECADES);
+    const genreTops = genres.then(gs => (gs.length ? fetchDecadeTops(decades, GENRE_DECADE_TOP_N, `(${gs.map(g => g.q).join(' OR ')})`) : new Map()));
+    const [tops, genreList, genreDecadeTops, inSeries, read] = await Promise.all([
+        fetchDecadeTops(decades, DECADE_TOP_N),
+        genres,
+        genreTops,
+        seriesWorks,
+        readWorks
+    ]);
+
+    const THIS_COLOR = GROUP_COLORS[0];
+    const AUTHOR_COLOR = GROUP_COLORS[1];
+    const SERIES_COLOR = GROUP_COLORS[4];
+    const GENRE_COLOR = GROUP_COLORS[2];
+    const DECADE_COLOR = GROUP_COLORS[3];
+    const READ_COLOR = GROUP_COLORS[5];
+    // Lanes top to bottom (2 is the authors' lifespans). This book goes with the rest of its series,
+    // if it's in one, else with its authors' works. The genres' and decades' most read and the
+    // reader's books share the bottom lane, with their images in the row under the axis; the rest
+    // go above.
+    const LANES = new Map([
+        [THIS_COLOR, inSeries.length ? 0 : 1],
+        [SERIES_COLOR, 0],
+        [AUTHOR_COLOR, 1],
+        [GENRE_COLOR, 3],
+        [DECADE_COLOR, 3],
+        [READ_COLOR, 3]
+    ]);
+    const BELOW = new Set([GENRE_COLOR, DECADE_COLOR, READ_COLOR]);
+    /** @type {Map<string, {item: any, color: string}>} */
+    const entries = new Map();
+    /**
+     * @param {import('./services/context.js').ContextWork} w
+     * @param {string} color
+     * @param {string} [note]
+     */
+    const add = (w, color, note) => {
+        if (!w.first_publish_year || entries.has(w.key)) return;
+        const label = [w.title, (w.author_name || []).join(', '), w.first_publish_year, note].filter(Boolean).join(' · ');
+        entries.set(w.key, {
+            color,
+            item: {
+                key: w.key,
+                time: w.first_publish_year,
+                span: 1,
+                label,
+                image: w.cover_i ? `https://covers.openlibrary.org/b/id/${w.cover_i}-M.jpg` : undefined,
+                href: mockupHref(w.key),
+                pinned: color === THIS_COLOR,
+                lane: LANES.get(color),
+                row: BELOW.has(color) ? 'below' : 'above'
+            }
+        });
+    };
+    add(
+        {
+            key: work.key,
+            title: work.title,
+            author_name: solr.author_name,
+            first_publish_year: year,
+            cover_i: [...(edition.covers || []), ...(work.covers || [])].find(c => c > 0)
+        },
+        THIS_COLOR,
+        'this book'
+    );
+    for (const w of inSeries) {
+        const i = series.findIndex((_, j) => w.series_key?.includes(seriesIds[j]));
+        const s = series[Math.max(0, i)];
+        const position = i >= 0 ? w.series_position?.[w.series_key.indexOf(seriesIds[i])] : undefined;
+        add(w, SERIES_COLOR, position ? `book ${position} of ${s.name}` : `in ${s.name}`);
+    }
+    for (const w of byAuthor) add(w, AUTHOR_COLOR);
+    // Books the reader has read, within the years the decades span
+    const readHere = read.filter(w => w.first_publish_year >= first && w.first_publish_year < last + 10);
+    for (const w of readHere) add(w, READ_COLOR, `read by ${READER}`);
+    const genreNames = genreList.map(g => g.name).join(', ');
+    for (const [d, docs] of genreDecadeTops) {
+        docs.forEach((w, i) => add(w, GENRE_COLOR, `#${i + 1} most read in ${genreNames} of the ${d}s`));
+    }
+    for (const [d, docs] of tops) {
+        docs.forEach((w, i) => add(w, DECADE_COLOR, `#${i + 1} most read of the ${d}s`));
+    }
+    if (entries.size < 2) return;
+    const lifespans = authorRecords.flatMap(a => {
+        const born = Number(extractYear(a.birth_date));
+        if (!born) return [];
+        const died = Number(extractYear(a.death_date));
+        return [
+            {
+                key: a.key,
+                time: born,
+                end: died || thisYear + 1,
+                ongoing: !died,
+                label: `${a.name} · ${born}–${died || ''}`,
+                href: `${OL}${a.key}`,
+                lane: 2
+            }
+        ];
+    });
+
+    const section = root.querySelector('.mk-context-section');
+    section.hidden = false;
+    const timeline = section.querySelector('mk-timeline');
+    timeline.items = [...entries.values()].map(e => e.item).concat(lifespans);
+    timeline.colorBy = item => (item.end != null ? AUTHOR_COLOR : entries.get(item.key)?.color || OTHER_COLOR);
+    const authors = (solr.author_name || []).join(', ');
+    const legendEl = section.querySelector('.mk-timeline-legend');
+    renderLegend(legendEl, [
+        { label: 'This book', color: THIS_COLOR },
+        ...(inSeries.length ? [{ label: `In ${series.map(s => s.name).join(', ')}`, color: SERIES_COLOR }] : []),
+        ...(byAuthor.length ? [{ label: `By ${authors}`, color: AUTHOR_COLOR }] : []),
+        ...(genreList.length ? [{ label: `Most read in ${genreList.map(g => g.name).join(', ')}`, color: GENRE_COLOR }] : []),
+        { label: 'Most read of their decade', color: DECADE_COLOR },
+        ...(readHere.length ? [{ label: "Books you've read", color: READ_COLOR }] : [])
+    ]);
+    connectLegend(legendEl, timeline);
+}
+
+/** Colours for the timeline's "Color by" groups, most common group first. */
+const GROUP_COLORS = ['#b0413e', '#2f6f9f', '#3f8f5a', '#c58b1c', '#7a4fa0', '#2a9d9a', '#c0607d', '#7d7a2e'];
+const OTHER_COLOR = 'rgba(61, 61, 66, .55)';
+
+/**
+ * Timeline colours by whether an edition has a cover.
+ * @returns {{colorOf: (e: any) => string, legend: {label: string, color: string}[]}}
+ */
+function colorByCover() {
+    return {
+        colorOf: e => (e?.cover ? GROUP_COLORS[0] : OTHER_COLOR),
+        legend: [
+            { label: 'Has cover', color: GROUP_COLORS[0] },
+            { label: 'No cover', color: OTHER_COLOR }
+        ]
+    };
+}
+
+const ACCESS_LEVELS = [
+    { value: 'public', label: 'Public', color: '#3f8f5a' },
+    { value: 'borrowable', label: 'Borrowable', color: '#2f6f9f' },
+    { value: 'printdisabled', label: 'Preview only', color: '#c58b1c' }
+];
+
+/**
+ * Timeline colours by an edition's ebook access level.
+ * @param {Record<string, string>} access - edition key → ebook_access, without the no-ebook ones
+ * @returns {{colorOf: (e: any) => string, legend: {label: string, color: string}[]}}
+ */
+function colorByAccess(access) {
+    const colors = new Map(ACCESS_LEVELS.map(l => [l.value, l.color]));
+    const counts = new Map();
+    for (const level of Object.values(access)) counts.set(level, (counts.get(level) || 0) + 1);
+    return {
+        colorOf: e => colors.get(access[e?.key]) || OTHER_COLOR,
+        legend: [
+            ...ACCESS_LEVELS.filter(l => counts.get(l.value)).map(l => ({ label: `${l.label} (${counts.get(l.value).toLocaleString()})`, color: l.color })),
+            { label: 'No ebook', color: OTHER_COLOR }
+        ]
+    };
+}
+
+/**
+ * Timeline colours by an edition's (first) language: the most common get their own colour, the
+ * rest share one.
+ * @param {import('./services/editions.js').SlimEdition[]} editions
+ * @returns {{colorOf: (e: any) => string, legend: {label: string, color: string}[]}}
+ */
+function colorByLanguage(editions) {
+    const counts = new Map();
+    for (const e of editions) {
+        const lang = e.languages[0] || '';
+        counts.set(lang, (counts.get(lang) || 0) + 1);
+    }
+    const top = [...counts]
+        .filter(([lang]) => lang)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, GROUP_COLORS.length);
+    const colors = new Map(top.map(([lang], i) => [lang, GROUP_COLORS[i]]));
+    const others = [...counts.keys()].some(lang => !colors.has(lang));
+    return {
+        colorOf: e => colors.get(e?.languages[0]) || OTHER_COLOR,
+        legend: [
+            ...top.map(([lang, n]) => ({ label: `${languageName(lang)} (${n.toLocaleString()})`, color: colors.get(lang) })),
+            ...(others ? [{ label: 'Other or unknown', color: OTHER_COLOR }] : [])
+        ]
+    };
+}
+
+async function main() {
+    const key = root.dataset.key;
+    if (!key) return renderShelf();
+    root.innerHTML = '<div class="mk-loading">Loading from openlibrary.org…</div>';
+    const data = await loadBook(key);
+    if (!data) return;
+    renderPage(data);
+    root.querySelector('.mk-use-mockup').addEventListener('change', e => setUsesMockupEverywhere(e.target.checked));
+    setUpEditionsToggle();
+    setUpEditionsSort(data);
+    renderDescription(data.work, data.edition);
+    const classes = Promise.all([fetchDdcClass(data.solr.ddc_sort), fetchLccClass(data.solr.lcc_sort)])
+        .then(found => found.filter(Boolean))
+        .catch(() => []);
+    renderTags(data.work, classes);
+    renderRankings(data.work, data.solr, classes);
+    renderPraise(data.work, data.work.title || data.edition.title);
+    const snippetsRendered = renderSnippets(data.work);
+    renderAuthors(data.authors);
+    renderTimeline(data.work);
+    renderContext(data.work, data.edition, data.solr, classes, data.authors, data.series);
+    const hasPreview = data.edition.ocaid ? await renderScanParts(data.edition.ocaid) : false;
+    const previewOcaid = hasPreview ? data.edition.ocaid : await renderOtherEditionPreview(data.work, data.edition);
+    if (previewOcaid) snippetsRendered.then(() => renderSnippetLinks(previewOcaid));
+}
+
+main().catch(e => {
+    console.error(e);
+    root.innerHTML = `<div class="mk-loading">Couldn't load this book: ${esc(e.message)}</div>`;
+});

@@ -6,6 +6,7 @@ import json
 import os.path
 import random
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -175,6 +176,42 @@ class change_photo(change_cover):
 
 
 del delegate.modes["change_cover"]  # delete change_cover mode added by openlibrary plugin
+
+
+# Set by the /mockup page's footer toggle: send work and edition pages to the mockup instead
+MOCKUP_BOOK_PAGE_COOKIE = "ol_mockup_book_page"
+
+
+def redirect_to_book_page_mockup():
+    """Send a work or edition page to /mockup/<key> for readers who opted in; ?classic, a revision
+    (?v=) or another mode (?m=) shows the regular page."""
+    # ReadableUrlProcessor has already cut the title slug off the path by now
+    if web.ctx.method != "GET" or not re.fullmatch(r"/(works|books)/OL\d+[WM]", web.ctx.path):
+        return
+    if web.cookies().get(MOCKUP_BOOK_PAGE_COOKIE) != "1":
+        return
+    i = web.input(v=None, m=None, classic=None)
+    if i.v is None and i.m is None and i.classic is None:
+        raise web.seeother(f"/mockup{web.ctx.path}{web.ctx.query}")
+
+
+delegate.app.add_processor(web.loadhook(redirect_to_book_page_mockup))
+
+
+class book_page_mockup(delegate.page):
+    """Experimental book page rendered entirely client-side from openlibrary.org data.
+
+    /mockup/works/OL…W or /mockup/books/OL…M loads static/mockups/book_<v>.{js,css} (?v=, default v1);
+    /mockup/ lists a reader's already-read shelf (?user=) to browse from.
+    """
+
+    path = r"/mockup(?:/((?:works|books)/OL\d+[WM]))?(?:/.*)?"
+
+    def GET(self, key=None):
+        name = web.input(v="v1").v
+        name = name if name.isidentifier() else "v1"
+        # Cache-bust the static js/css so edits show on reload
+        return render_template("mockups/shell", f"/{key}" if key else None, name, int(time.time()))
 
 
 class components_test(delegate.page):
