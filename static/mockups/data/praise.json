@@ -1,0 +1,202 @@
+{
+  "_comment": "Pre-loaded `praise` for works, standing in for a field on the work record until one exists. Keyed by work key.",
+  "/works/OL24471954W": [
+    {
+      "kind": "blurb",
+      "quotes": [
+        "A fearless origin story that shows women how to be absolutely fucking awesome at all times. Having Katherine Ryan as the new voice in your head might well be the next stage in women's evolution. If she can't be your best friend, this book is the next best option"
+      ],
+      "authors": [
+        {
+          "name": "Caitlin Moran",
+          "author": {
+            "key": "/authors/OL2786335A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "Katherine is one of the smartest, funniest voices in comedy … an icon of our time. This book is absolutely hilarious, deeply insightful and truly original. You will love and devour The Audacity"
+      ],
+      "authors": [
+        {
+          "name": "Lou Sanders",
+          "author": {
+            "key": "/authors/OL2990002A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "Like Katherine Ryan herself, The Audacity is hilarious, sharp and brilliantly honest"
+      ],
+      "authors": [
+        {
+          "name": "Josh Widdicombe",
+          "author": {
+            "key": "/authors/OL8614081A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "Outrageously brilliant! Katherine's straight-talking, no-nonsense book is the honesty we all need. I'm buying this for all my friends"
+      ],
+      "authors": [
+        {
+          "name": "Laura Whitmore",
+          "author": {
+            "key": "/authors/OL6409435A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "Like Katherine, this book is witty as hell, sharp as a razor and yet still sensitive, insightful and kind"
+      ],
+      "authors": [
+        {
+          "name": "Tom Allen",
+          "author": {
+            "key": "/authors/OL748114A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "I am in love with Katherine's writing. The Audacity is exhilarating - fierce, funny and brilliantly written, but there is so much tenderness, honesty and generosity too. I loved every joke but was also deeply moved by its frankness, and the story of contemporary womanhood. It's a book I want to give to every woman I love"
+      ],
+      "authors": [
+        {
+          "name": "Daisy Buchanan",
+          "author": {
+            "key": "/authors/OL6603787A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "Massively recommend … I laughed, cried a little and ended up feeling proud to be a strange, small-town sister"
+      ],
+      "authors": [
+        {
+          "name": "Scarlett Moffatt",
+          "author": {
+            "key": "/authors/OL7938388A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "There is nothing more powerful and dick shrivelling than an audaciously liberated woman living her truth. If there was a North Star for uncompromising confidence, it would be Katherine. This book feels like a hilarious and comforting hug from your best friend"
+      ],
+      "authors": [
+        {
+          "name": "Grace Campbell",
+          "author": {
+            "key": "/authors/OL3906141A"
+          }
+        }
+      ]
+    }
+  ],
+  "/works/OL1037811W": [
+    {
+      "kind": "blurb",
+      "quotes": [
+        "There is something that everybody can extract from this book … The book is worthy of being read by every Indian …"
+      ],
+      "authors": [
+        {
+          "name": "M S Mukunda"
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "Which book would you make compulsory reading? … APJ Abdul Kalam's Wings of Fire."
+      ],
+      "authors": [
+        {
+          "name": "M V Kamath",
+          "author": {
+            "key": "/authors/OL374758A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "… a book worth its weight in gold."
+      ],
+      "authors": [
+        {
+          "name": "Bhawani-Prasad Chattopadhyay"
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "Nothing could be more inspiring in my life than reading your autobiography."
+      ],
+      "authors": [
+        {
+          "name": "Rajesh Pant"
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "… a warm and intensely personal, deeply passionate story of a common boat-owner's son who has become India's most distinguished living technocrat. … the book is “all-Kalam” in feel … Kalam's personal story is a valuable document that … Indians can be world beaters … with no foreign training or degree. For this upbeat message alone, his autobiography is worth a 100 management tomes."
+      ],
+      "authors": [
+        {
+          "name": "Anand Parthasarathy"
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "This autobiographical account is the most inspiring one I have read in recent years."
+      ],
+      "authors": [
+        {
+          "name": "Gangan Prathap",
+          "author": {
+            "key": "/authors/OL9696561A"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "blurb",
+      "quotes": [
+        "… I strongly suggest that one read this book."
+      ],
+      "authors": [
+        {
+          "name": "Pratap Ravindran"
+        }
+      ]
+    }
+  ]
+}
