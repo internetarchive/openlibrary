@@ -123,6 +123,7 @@ POST /account/email/forgot-ia
 POST /account/login
 POST /account/login.json
 POST /account/login/otp/issue
+POST /account/login/otp/redeem
 POST /account/logout
 POST /account/otp/issue
 POST /account/otp/redeem
