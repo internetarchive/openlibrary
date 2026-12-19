@@ -32,8 +32,10 @@ export function showProviderBorrowResult(result, win = window, scr = screen) {
         // the Borrow click's user activation expired during the OAuth round
         // trip, so a popup opened here would be blocked.
         // provider_borrow_popup.js must NOT close this window.
-        // `issuer` is f-stringed into this URL from config and the
-        // stored-grant path never calls discover(), so nothing else vets it.
+        // `read_url` is Open Library's own mediated reader URL, built from
+        // the redirect-URI config -- not the node issuer -- so nothing else
+        // vets it. The node never sees the Open Library access token: it
+        // only sees the single-use ticket the browser redeems here.
         const read = result.dataset.readUrl;
         if (!/^https?:\/\//i.test(read)) {
             if (opener) win.close();
