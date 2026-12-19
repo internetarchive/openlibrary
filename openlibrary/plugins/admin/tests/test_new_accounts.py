@@ -440,7 +440,7 @@ class TestTemplate:
     @pytest.fixture
     def render(self, site, render_template, monkeypatch):
         monkeypatch.setitem(web.template.Template.globals, "request", web.storage(path="/admin/new-accounts"))
-        return lambda **kwargs: render_jinja_template("admin/new_accounts.html.jinja", report=build_report(site, now=NOW, **kwargs))
+        return lambda **kwargs: render_jinja_template("admin/new_accounts.html.jinja", report=build_report(site, now=NOW, **kwargs), unfinished=[])
 
     def test_empty(self, render):
         html = render()
@@ -588,7 +588,7 @@ class TestNewAccountsView:
     def test_block_and_revert_many(self, site, request_as, monkeypatch):
         for name in ("one", "two"):
             signup(site, name, NOW - timedelta(hours=1))
-        revert = Mock(return_value=(4, 2))
+        revert = Mock(return_value=admin_code.RevertProgress(reverted=4, deleted=2))
         monkeypatch.setattr(admin_code, "revert_all_user_edits", revert)
 
         with pytest.raises(web.SeeOther):
@@ -597,6 +597,32 @@ class TestNewAccountsView:
         assert site.store["account/one"]["status"] == site.store["account/two"]["status"] == "blocked"
         assert [call.args[0].username for call in revert.call_args_list] == ["one", "two"]
         admin_code.add_flash_message.assert_called_once_with("info", "Blocked 2 accounts. Reverted 8 edits and deleted 4 records.")
+
+    def test_unfinished_accounts_are_listed_with_a_way_to_continue(self, site, request_as, render_template, monkeypatch):
+        monkeypatch.setitem(web.template.Template.globals, "request", web.storage(path="/admin/new-accounts"))
+        for name in ("small", "large"):
+            signup(site, name, NOW - timedelta(hours=1))
+        progress = {"small": admin_code.RevertProgress(reverted=1), "large": admin_code.RevertProgress(reverted=90, deleted=10, next_offset=100)}
+        monkeypatch.setattr(admin_code, "revert_all_user_edits", lambda account, time_budget: progress[account.username])
+
+        with pytest.raises(web.SeeOther):
+            request_as(
+                "/people/admin",
+                method="POST",
+                fullpath="/admin/new-accounts?days=3&unfinished=earlier:200",
+                username=["small", "large"],
+                action="block_account_and_revert",
+            )
+
+        admin_code.add_flash_message.assert_called_once_with("info", "Blocked 2 accounts. Reverted 91 edits and deleted 10 records.")
+        assert [value for name, value in web.ctx.headers if name == "Location"] == ["http://localhost/admin/new-accounts?days=3&unfinished=large:100"]
+
+        html = request_as("/people/admin", unfinished=["large:100", "waiting:0", "bad", "<b>:x"])["__body__"]
+        assert '<a href="/admin/people/large?revert_offset=100">large</a>' in html
+        assert '<a href="/admin/people/waiting">waiting</a>' in html
+        assert "3 blocked accounts still have edits to revert" in html
+        assert "<b>" not in html
+        assert "Ran out of time" not in request_as("/people/admin")["__body__"]
 
     def test_mark_trusted(self, site, request_as):
         signup(site, "author", NOW - timedelta(hours=1))

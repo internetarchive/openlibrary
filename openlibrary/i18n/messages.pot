@@ -2312,6 +2312,13 @@ msgstr ""
 
 #: admin/new_accounts.html.jinja
 #, python-format
+msgid "Ran out of time: %(count)d blocked account still has edits to revert. Open it to continue:"
+msgid_plural "Ran out of time: %(count)d blocked accounts still have edits to revert. Open each one to continue:"
+msgstr[0] ""
+msgstr[1] ""
+
+#: admin/new_accounts.html.jinja
+#, python-format
 msgid "Accounts under %(age)s old in the newest %(count)s edits, back to %(time)s. Blocked and trusted accounts move to Reviewed. Times are in UTC."
 msgstr ""
 
@@ -2814,6 +2821,14 @@ msgstr ""
 #: admin/people/view.html
 #, python-format
 msgid "Activated on <span class=\"time\">%(date)s</span> from <a href=\"/admin/ip/%(ip)s\">%(ip)s</a>."
+msgstr ""
+
+#: admin/people/view.html
+msgid "continue reverting edits"
+msgstr ""
+
+#: admin/people/view.html
+msgid "revert all edits"
 msgstr ""
 
 #: admin/people/view.html
