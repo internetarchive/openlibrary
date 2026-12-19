@@ -472,7 +472,36 @@ function renderPage(data) {
           <div class="mk-editions-body">${renderEditionsBody(editions.map(slimEdition), edition.key)}</div>
         </section>`
               : ''
-      }`;
+      }
+
+      <footer class="mk-page-footer">
+        <label><input type="checkbox" class="mk-use-mockup"${usesMockupEverywhere() ? ' checked' : ''}> Use this new book page for every book</label>
+        <a href="${esc(classicHref(root.dataset.key))}">See the current book page</a>
+      </footer>`;
+}
+
+/** Cookie that has the server send every work and edition page here (see code.py's view.GET). */
+const MOCKUP_COOKIE = 'ol_mockup_book_page';
+
+function usesMockupEverywhere() {
+    return document.cookie.split('; ').includes(`${MOCKUP_COOKIE}=1`);
+}
+
+/** @param {boolean} on */
+function setUsesMockupEverywhere(on) {
+    document.cookie = `${MOCKUP_COOKIE}=${on ? '1' : ''}; path=/; max-age=${on ? 365 * 24 * 60 * 60 : 0}; SameSite=Lax`;
+}
+
+/**
+ * The regular page for a work or edition, kept from redirecting back here. Leaves out ?v=, which
+ * picks the mockup's variant here but a revision there.
+ * @param {string} key
+ */
+function classicHref(key) {
+    const params = new URLSearchParams(location.search);
+    params.delete('v');
+    const rest = params.toString();
+    return `${key}?${rest ? `${rest}&` : ''}classic`;
 }
 
 const EDITIONS_VIEW_KEY = 'mk:editions-view';
@@ -1578,6 +1607,7 @@ async function main() {
     const data = await loadBook(key);
     if (!data) return;
     renderPage(data);
+    root.querySelector('.mk-use-mockup').addEventListener('change', e => setUsesMockupEverywhere(e.target.checked));
     setUpEditionsToggle();
     setUpEditionsSort(data);
     renderDescription(data.work, data.edition);

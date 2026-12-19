@@ -60,6 +60,9 @@ from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.plugins.upstream.code")
 
+# Set by the /mockup page's footer toggle: send work and edition pages to the mockup instead
+MOCKUP_BOOK_PAGE_COOKIE = "ol_mockup_book_page"
+
 
 class history(delegate.mode):
     """Overwrite ?m=history to remove IP"""
@@ -141,9 +144,13 @@ class view(core.view):
         if not path.startswith(("/works/", "/books/")):
             return core.view.GET(self, path)
 
-        i = web.input(v=None)
+        i = web.input(v=None, classic=None)
         if i.v is not None and safeint(i.v, None) is None:
             raise web.seeother(web.changequery(v=None))
+        if i.v is None and i.classic is None and web.cookies().get(MOCKUP_BOOK_PAGE_COOKIE) == "1":
+            # Opted in (from the mockup page's footer) to the experimental book page; ?classic opts out
+            # for one view
+            raise web.seeother(f"/mockup{path}{web.ctx.query}")
 
         p = core.db.get_version(path, i.v)
         if p is None or p.type.key not in ("/type/work", "/type/edition"):

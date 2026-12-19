@@ -5,7 +5,7 @@
 const OL = 'https://openlibrary.org';
 /** The divisive sort is only deployed on testing so far. */
 const TESTING = 'https://testing.openlibrary.org';
-const CACHE_PREFIX = 'mk:ranking:v4:';
+const CACHE_PREFIX = 'mk:ranking:v5:';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 /** How deep each top list goes; a work further down isn't ranked. */
 const DEPTH = 100;
@@ -20,7 +20,8 @@ const { MIN_RATINGS } = await import(`./divisiveness.js${new URL(import.meta.url
  * work out of the list unless its z-score says it really is up.
  */
 const READ = { sort: 'already_read', label: 'Most read', ttl: CACHE_TTL_MS };
-const RATED = { sort: 'rating', label: 'Top rated', ttl: CACHE_TTL_MS };
+// A handful of 5-star ratings would top the list, so only works with enough ratings count
+const RATED = { sort: 'rating', label: 'Top rated', ttl: CACHE_TTL_MS, filter: 'ratings_count:[10 TO *]' };
 const RISING = { sort: 'trending', label: 'Rising', ttl: 60 * 60 * 1000, scoreField: 'trending_z_score', minScore: 2 };
 const DIVISIVE = { sort: 'divisive', label: 'Most divisive', ttl: CACHE_TTL_MS, origin: TESTING };
 
@@ -61,10 +62,12 @@ const memo = new Map();
 const TAG_FIELDS = { genres: 'genre_key', subgenres: 'subgenre_key' };
 
 /**
- * @param {string} q
- * @param {{sort: string, ttl: number, scoreField?: string, minScore?: number, origin?: string}} kind
+ * @param {string} setQ - the set of works ranked
+ * @param {{sort: string, ttl: number, scoreField?: string, minScore?: number, origin?: string, filter?: string}} kind -
+ *     filter narrows the set to the works this sort can rank fairly
  */
-function fetchTopList(q, { sort, ttl, scoreField, minScore = -Infinity, origin = OL }) {
+function fetchTopList(setQ, { sort, ttl, scoreField, minScore = -Infinity, origin = OL, filter }) {
+    const q = filter ? `(${setQ}) AND ${filter}` : setQ;
     const id = `${q}|${sort}`;
     if (!memo.has(id)) {
         let cached;
@@ -237,7 +240,7 @@ export async function fetchRankings(workKey, tags, { firstPublishYear, classes, 
                 const rank = list ? list.keys.indexOf(workKey) + 1 : 0;
                 const maxRank = typeof scope.maxRank === 'function' ? scope.maxRank(list.total) : scope.maxRank;
                 if (!rank || rank > maxRank || list.total < (scope.minTotal || 0)) return null;
-                const href = `${kind.origin || OL}/search?${new URLSearchParams({ q: scope.q, sort: kind.sort })}`;
+                const href = `${kind.origin || OL}/search?${new URLSearchParams({ q: kind.filter ? `(${scope.q}) AND ${kind.filter}` : scope.q, sort: kind.sort })}`;
                 return {
                     rank,
                     label: kind.label,

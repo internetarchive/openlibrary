@@ -1416,3 +1416,24 @@ body {
 .mk-praise-photo.mk-author-initials {
   font-size: 13px;
 }
+
+.mk-page-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--mk-line);
+  font-size: 13px;
+  color: var(--mk-muted);
+}
+.mk-page-footer label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.mk-page-footer a {
+  color: inherit;
+}
