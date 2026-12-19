@@ -467,12 +467,14 @@ test('visual edits preserve the new wiki source after switching back from source
     expect(target.value).toBe(editedSource.replace('An introduction.', 'Updated: An introduction.'));
 });
 
-test('copying the Nebula Awards wiki body and pasting into source view preserves its headings, links and macros', async () => {
-    const original = nebulaAwardsRevision56.trimEnd();
-    const headings = original.match(/<h2\b[^>]*>.*?<\/h2>/g);
+test('copying the Nebula Awards wiki body and pasting into source view preserves its HTML blocks, links and macros', async () => {
+    // The fixture adds one final newline to the otherwise exact revision 56 body.
+    const original = nebulaAwardsRevision56.replace(/\n$/, '');
+    const htmlBlocks = original.match(/^<[^>\n]+>.*$/gm);
     const links = original.match(/\[[^\]]+\]\([^)]+\)/g);
-    const macros = original.match(/\{\{[\s\S]*?\}\}/g);
-    expect(headings).toHaveLength(11);
+    const macros = original.match(/\{\{QueryCarousel\([\s\S]*?\)\}\}/g);
+    expect(original.match(/<h2\b[^>]*>.*?<\/h2>/g)).toHaveLength(11);
+    expect(htmlBlocks).toHaveLength(15);
     expect(links).toHaveLength(12);
     expect(macros).toHaveLength(9);
 
@@ -493,9 +495,9 @@ test('copying the Nebula Awards wiki body and pasting into source view preserves
     const pasted = sourceTextarea(el).value;
     expect(onPaste).toHaveBeenCalledExactlyOnceWith(pasted);
     expect(target.value).toBe(pasted);
-    expect(pasted.match(/<h2\b[^>]*>.*?<\/h2>/g)).toEqual(headings);
+    expect(pasted.match(/^<[^>\n]+>.*$/gm)).toEqual(htmlBlocks);
     expect(pasted.match(/\[[^\]]+\]\([^)]+\)/g)).toEqual(links);
-    expect(pasted.match(/\{\{[\s\S]*?\}\}/g)).toEqual(macros);
+    expect(pasted.match(/\{\{QueryCarousel\([\s\S]*?\)\}\}/g)).toEqual(macros);
     expect(pasted.replace(/\s+/g, ' ').trim()).toBe(original.replace(/\s+/g, ' ').trim());
 });
 
