@@ -37,7 +37,13 @@ function splitBlocks(md, src, env) {
         const defs = rest.slice(lead.length).trimEnd();
         blocks.push({ tokens, text, gap: lead }, { tokens: null, text: defs, gap: rest.slice(lead.length + defs.length) });
     });
-    return { head: lines.slice(0, groups[0].map[0]).map(l => `${l}\n`).join(''), blocks };
+    return {
+        head: lines
+            .slice(0, groups[0].map[0])
+            .map(l => `${l}\n`)
+            .join(''),
+        blocks
+    };
 }
 
 /** The editor node for a block, or null if editing it visually would change how it displays. */
@@ -69,7 +75,15 @@ export function loadMarkdown(editor, src) {
     }));
     const { state, view } = editor;
     const tr = state.tr.setMeta('addToHistory', false).setMeta('preventUpdate', true);
-    view.dispatch(entries.length ? tr.replaceWith(0, state.doc.content.size, entries.map(e => e.node)) : tr.delete(0, state.doc.content.size));
+    view.dispatch(
+        entries.length
+            ? tr.replaceWith(
+                  0,
+                  state.doc.content.size,
+                  entries.map(e => e.node)
+              )
+            : tr.delete(0, state.doc.content.size)
+    );
     return { head, entries, byNode: new Map(entries.map(e => [e.node, e])) };
 }
 
@@ -79,12 +93,14 @@ export function getMarkdown(editor, { head, entries, byNode }) {
     // StarterKit keeps an empty paragraph at the end to type into.
     while (nodes.length && nodes.at(-1).type.name === 'paragraph' && !nodes.at(-1).childCount) nodes.pop();
 
+    // Reserve identity matches so an earlier equivalent node cannot consume an untouched block's source.
+    const reserved = new Set(nodes.map(node => byNode.get(node)).filter(Boolean));
     const used = new Set();
     let cursor = 0;
     const blocks = nodes.map(node => {
         let entry = byNode.get(node);
         // Undo rebuilds a node that is equal to the original but not the same object.
-        if (!entry || used.has(entry)) entry = entries.find(e => e.index >= cursor && !used.has(e) && e.node.eq(node));
+        if (!entry || used.has(entry)) entry = entries.find(e => e.index >= cursor && !used.has(e) && !reserved.has(e) && e.node.eq(node));
         if (!entry) return { text: serialize(editor, node) };
         used.add(entry);
         cursor = entry.index + 1;
