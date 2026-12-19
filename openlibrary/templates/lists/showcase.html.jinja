@@ -1,0 +1,47 @@
+{# djlint:off H021 #}
+{# Takes `lists` (cards with url, title, count, covers), `username`, and `icon_sprite`. #}
+{% macro list_card(card) %}
+    <a class="list-card" href="{{ card.url }}">
+        <div class="list-card__covers">
+            {% for img_url in card.covers %}
+                <img src="{{ img_url or '/static/images/icons/avatar_book-sm.png' }}"
+                     loading="lazy"
+                     width="80"
+                     alt="{{ _('Cover of: %(title)s', title=card.title) }}" />
+            {% endfor %}
+        </div>
+        <div class="list-card__name-tag">
+            <div class="list-card__title">{{ card.title }}</div>
+            <div class="list-card__num-books">{{ ngettext('%(count)d book', '%(count)d books', card.count, count=card.count) }}</div>
+        </div>
+    </a>
+{% endmacro %}
+<div class="carousel-section">
+    {% set displayed_lists = 5 %}
+    <div class="carousel-section-header carousel-section-header--inline">
+        <h2 class="home-h2">
+            {% if lists | length > displayed_lists %}
+                {{ _('My Lists (%(count)d)', count=lists | length) }}
+            {% else %}
+                <a href="/people/{{ username }}/lists">{{ _('My Lists (%(count)d)', count=lists | length) }}</a>
+            {% endif %}
+        </h2>
+        {% if lists | length > displayed_lists %}
+            <a class="carousel-see-all" href="/people/{{ username }}/lists">
+                {{ _("See all") }}
+                <svg class="ol-icon ol-icon--sm" focusable="false" aria-hidden="true">
+                    <use href="{{ icon_sprite }}#icon-chevron-right"></use>
+                </svg>
+            </a>
+        {% endif %}
+    </div>
+    {% if lists %}
+        <ol-carousel class="carousel--native" label="{{ _('My Lists') }}" label-previous="{{ _('Previous page') }}" label-next="{{ _('Next page') }}" label-pages="{{ _('Carousel pages') }}" label-go-to-page="{{ _('Go to page {page} of {total}') }}" label-page-announcement="{{ _('Page {page} of {total}') }}" breakpoints="[[400, 1], [600, 2], [840, 3], [1080, 4], [null, 5]]">
+            {% for card in lists[:displayed_lists] %}
+                {{ list_card(card) }}
+            {% endfor %}
+        </ol-carousel>
+    {% else %}
+        <p>{{ _("You have no lists.") }}</p>
+    {% endif %}
+</div>
