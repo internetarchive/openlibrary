@@ -60,6 +60,7 @@ fastapiRoutes:
     - POST /account/login
     - POST /account/login.json
     - POST /account/login/otp/issue
+    - POST /account/login/otp/redeem
     - POST /account/otp/issue
     - POST /account/otp/redeem
     - GET /account/validate
