@@ -178,3 +178,18 @@ def test_the_shelf_button_carries_the_readers_state(render_row, monkeypatch, lay
     assert (button.find_parent(class_="bookcover") is not None) is on_cover
     assert button["user-key"] == "/people/reader"
     assert (button["shelf"], button["rating"]) == ("2", "4")
+
+
+@pytest.mark.parametrize(("languages", "expected"), [(["spa"], "es"), (["eng", "spa"], None)])
+def test_title_lang(render_row, monkeypatch, languages, expected):
+    monkeypatch.setattr("openlibrary.plugins.worksearch.results.get_lang_tag", lambda langs, text=None: "es" if langs == ["spa"] else None)
+    doc = web.storage(
+        key="/works/OL1W",
+        title="Cien años de soledad",
+        editions={"docs": [{"key": "/books/OL1M", "title": "Cien años de soledad", "language": languages}]},
+        availability={},
+    )
+
+    title = BeautifulSoup(render_row(doc), "lxml").select_one("h3.booktitle")
+
+    assert title.get("lang") == expected

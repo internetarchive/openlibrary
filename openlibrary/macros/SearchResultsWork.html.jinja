@@ -78,7 +78,9 @@
                             {% if row.series.position %}<span class="bookseries__position">{{ _('Book %(position)s', position=row.series.position) }}</span>{% endif %}
                         </span>
                     {% endif %}
-                    <h3 itemprop="name" class="booktitle">
+                    <h3 itemprop="name"
+                        class="booktitle"
+                        {% if row.title_lang %} lang="{{ row.title_lang }}"{% endif %}>
                         <a itemprop="url" href="{{ row.work_edition_url }}" class="results">{{ row.full_title }}</a>
                     </h3>
                 </div>
