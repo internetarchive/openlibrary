@@ -19,12 +19,15 @@ not just what's convenient to construct.
 import importlib.util
 import os
 import pathlib
+import re
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import pytest
 import requests
 
 MOCKSERVICES_URL = os.environ.get("MOCKSERVICES_URL", "http://mockservices:8090")
+MAILPIT_URL = os.environ.get("MAILPIT_URL", "http://mockservices:8025")
 MOCKSERVICES_MAIN = pathlib.Path(__file__).parents[1] / "main.py"
 
 
@@ -139,19 +142,21 @@ class TestXauthn:
         assert body["s3"]["access"]
         assert body["s3"]["secret"]
 
-    def test_create(self):
+    def test_signup_email_verifies_the_account(self):
+        name = f"newbie{uuid4().hex[:8]}"
+        email = f"{name}@example.com"
         resp = _post(
             "/services/xauthn/",
             params={"op": "create"},
-            json={"email": "new@example.com", "screenname": "newbie", "password": "test"},
+            json={"email": email, "screenname": name, "password": "test"},
         )
-        body = resp.json()
-        assert body["success"] is True
-        assert body["values"]["screenname"] == "newbie"
+        assert resp.json()["values"]["screenname"] == name
 
-    def test_activate(self):
-        resp = _post("/services/xauthn/", params={"op": "activate"}, json={"token": "abc"})
-        body = resp.json()
+        messages = requests.get(f"{MAILPIT_URL}/api/v1/search", params={"query": f"to:{email}"}, timeout=5).json()["messages"]
+        text = requests.get(f"{MAILPIT_URL}/api/v1/message/{messages[0]['ID']}", timeout=5).json()["Text"]
+        token = re.search(r"/account/verify\?t=(\S+)", text)[1]
+
+        body = _post("/services/xauthn/", params={"op": "activate"}, json={"token": token}).json()
         assert body["success"] is True
         assert body["values"]["token"]
 
