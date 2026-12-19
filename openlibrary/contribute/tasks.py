@@ -2,11 +2,15 @@
 
 A work field (the literary form, the genres) is still keyed by the edition, so the initiative list and the task
 URLs stay one shape; its answer saves to the edition's work.
+
+A tag check (``tag_checks``) is a work field with nothing empty: it is open while the work carries a tag nobody has confirmed.
 """
 
 import re
 from dataclasses import dataclass
 
+from openlibrary.contribute import tag_checks
+from openlibrary.contribute.tag_checks import DICTIONARY
 from openlibrary.core.tags import GENRES, LITERARY_FORMS, is_nonfiction, work_tag_keys
 
 # The fields on offer, most valuable first. Four weights match a same-named Edition Scorecard
@@ -29,10 +33,11 @@ POINTS = {
     "publish_date": 10,
     LITERARY_FORMS: 10,
     GENRES: 10,
+    DICTIONARY: 10,
     "publishers": 2,
 }
 # Fields that live on the work rather than the edition.
-WORK_FIELDS = frozenset({LITERARY_FORMS, GENRES})
+WORK_FIELDS = frozenset({LITERARY_FORMS, GENRES, DICTIONARY})
 # ISBNs began in 1970; an edition published before then has none to find.
 FIRST_ISBN_YEAR = 1970
 # A field asked on another field's page when both are open: the form is the lead, the genres follow a "fiction".
@@ -63,6 +68,8 @@ def is_missing(edition, fld: str, work=None) -> bool:
     if fld in WORK_FIELDS:
         # An orphan edition has no work to put the answer on, so it has no such task.
         work = work if work is not None else work_of(edition)
+        if fld in tag_checks.CHECKS:
+            return work is not None and tag_checks.is_open(work, fld)
         if work is None or work_tag_keys(work, fld):
             return False
         # The genre vocabulary describes fiction, so a nonfiction work has no genre to fill in.
