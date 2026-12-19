@@ -22,7 +22,7 @@ import { OLHardBreak } from './hard-break.js';
  * @param {boolean} [options.transformCopiedText] - Transform copied text to markdown when pasting
  * @returns {Editor}
  */
-export function createEditor({ element, content, placeholder, onUpdate, onTransaction, enableCode = false, transformCopiedText = false }) {
+export function createEditor({ element, content, placeholder, onUpdate, onTransaction, enableCode = false, transformCopiedText = false, sourceBlockLabel = 'HTML' }) {
     return new Editor({
         element,
         extensions: [
@@ -46,7 +46,7 @@ export function createEditor({ element, content, placeholder, onUpdate, onTransa
                 inline: true,
                 allowBase64: false
             }),
-            HtmlBlock,
+            HtmlBlock.configure({ label : sourceBlockLabel }),
             Placeholder.configure({ placeholder })
         ],
         content,

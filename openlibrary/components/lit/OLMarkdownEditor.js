@@ -524,6 +524,7 @@ export class OLMarkdownEditor extends LitElement {
             placeholder: this.placeholder || _('Write something...'),
             enableCode: this.enableCode,
             transformCopiedText: this.preserveSource,
+            sourceBlockLabel: this.preserveSource ? _('Source') : 'HTML',
             onUpdate: ({ editor }) => {
                 let markdownOutput = editor.storage.markdown.getMarkdown();
 
