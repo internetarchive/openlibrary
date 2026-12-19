@@ -245,7 +245,9 @@
         <li>{{ _("Community project progress is counted nightly.") }}</li>
         <li>{{ _("Edit and editor totals start on the day they were first counted, so longer ranges may begin partway through.") }}</li>
         <li>
-            {{ _("Opening a task, or the drawer on a book's page, isn't counted here. See the %(link_start)sTaskForm and BookFill events in Matomo%(link_end)s.", link_start='<a href="' ~ (page.matomo_events_url | e) ~ '">', link_end="</a>") | safe }}
+            {{ _("Opening a task, or the drawer on a book's page, isn't counted here. See the <a href='%(url)s'>TaskForm and BookFill events in Matomo</a>.",
+                url=page.matomo_events_url) | safe
+            }}
         </li>
     </ul>
 </div>

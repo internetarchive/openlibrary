@@ -6843,7 +6843,7 @@ msgstr ""
 
 #: stats/tasks.html.jinja
 #, python-format
-msgid "Opening a task, or the drawer on a book's page, isn't counted here. See the %(link_start)sTaskForm and BookFill events in Matomo%(link_end)s."
+msgid "Opening a task, or the drawer on a book's page, isn't counted here. See the <a href='%(url)s'>TaskForm and BookFill events in Matomo</a>."
 msgstr ""
 
 #: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py subjects/notfound.html type/author/view.html type/list/view_body.html
