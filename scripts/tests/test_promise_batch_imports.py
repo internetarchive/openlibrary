@@ -11,9 +11,11 @@ sys.modules["_init_path"] = MagicMock()
 
 from ..promise_batch_imports import (
     MAX_CONSECUTIVE_LOOKUP_ERRORS,
+    PALLET_COUNTERS,
     batch_import,
     find_promise_ids,
     format_date,
+    main,
     map_book_to_olbook,
     stage_incomplete_records_for_import,
     write_pallet_dates,
@@ -133,3 +135,16 @@ def test_write_pallet_dates(tmp_path):
     with patch("scripts.promise_batch_imports.find_promise_ids", return_value=ids):
         write_pallet_dates(None, str(out))
     assert json.loads(out.read_text()) == ["2026-12-17", "2026-12-16"]
+
+
+def test_main_starts_the_pallet_counters_at_zero_before_any_work():
+    calls = []
+    with (
+        patch("scripts.promise_batch_imports.JobMetrics") as JobMetrics,
+        patch("scripts.promise_batch_imports.find_promise_ids", side_effect=lambda dates: calls.append("find") or []),
+        patch("scripts.promise_batch_imports.load_config"),
+    ):
+        metrics = JobMetrics.return_value.__enter__.return_value
+        metrics.inc.side_effect = lambda name, n: calls.append((name, n))
+        main(dates="2026-12-17")
+    assert calls == [*((name, 0) for name in PALLET_COUNTERS), "find"]
