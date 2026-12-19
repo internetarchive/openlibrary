@@ -9181,6 +9181,10 @@ msgstr[1] ""
 msgid "Write something..."
 msgstr ""
 
+#: lit/OLMarkdownEditor.js openlibrary/fastapi/show_records.py
+msgid "Source"
+msgstr ""
+
 #: lit/OLMarkdownEditor.js
 msgid "Heading 1"
 msgstr ""
@@ -12032,10 +12036,6 @@ msgstr ""
 
 #: openlibrary/fastapi/show_records.py
 msgid "Record ID"
-msgstr ""
-
-#: openlibrary/fastapi/show_records.py
-msgid "Source"
 msgstr ""
 
 #: openlibrary/fastapi/show_records.py
