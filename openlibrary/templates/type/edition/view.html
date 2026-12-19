@@ -271,7 +271,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
       <a id="editions-list" name="editions-list" class="section-anchor"></a>
       <div class="tab-section">
         $ component_times['EditionsTable'] = time()
-        $:render_template("type/work/editions_datatable", work, editions=editions, edition=edition, editions_limit=editions_limit, lending_state=lending_state)
+        $:render_template("type/work/editions_datatable", work, editions=editions, edition=edition, editions_limit=editions_limit, lending_state=lending_state, editions_total=book_page_context.editions_total, editions_ebooks_only=book_page_context.editions_ebooks_only, mode=book_page_context.editions_mode)
         $ component_times['EditionsTable'] = time() - component_times['EditionsTable']
       </div>
 

@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, BeforeValidator
+from pydantic import BaseModel, BeforeValidator, Field
 
 from openlibrary.core.env import get_ol_env
 from openlibrary.fastapi.auth import (
@@ -38,7 +38,9 @@ from openlibrary.plugins.openlibrary.partials import (
     SubjectPublishingHistoryPartial,
     SubjectRelatedPartial,
     WorkEditionsPartial,
+    WorkEditionsTablePartial,
 )
+from openlibrary.utils.solr import SolrUnavailableError
 
 router = APIRouter()
 
@@ -180,6 +182,8 @@ async def my_books_dropper_lists_partial(
 
 MAX_READING_STATE_WORKS = 100
 WORK_OLID = re.compile(r"^OL\d+W$")
+EDITION_OLID = re.compile(r"^OL\d+M$")
+WORK_EDITIONS_TABLE_SORTS = Literal["ebook_access desc,new", "ebook_access asc,new", "new", "old"]
 
 
 def parse_work_olids(v: str | list[str]) -> list[str]:
@@ -198,8 +202,56 @@ def parse_work_olid(v: str) -> str:
     return olid
 
 
+def parse_optional_edition_olid(v: str | None) -> str | None:
+    """Optional edition OLID; blank becomes None, anything else not matching OL123M is a 422."""
+    if not v or not (olid := v.strip()):
+        return None
+    if not EDITION_OLID.match(olid):
+        raise ValueError(f"Not an edition OLID: {v}")
+    return olid
+
+
 class WorkEditionsResponse(BaseModel):
     editions: list[str]
+
+
+class WorkEditionsTableParams(BaseModel):
+    work_id: Annotated[str, BeforeValidator(parse_work_olid), Field(description="A work OLID, e.g. OL1W")]
+    q: Annotated[str, Field(max_length=200, description="Edition search filter")] = ""
+    offset: Annotated[int, Field(ge=0, le=50000, description="Zero-based row offset")] = 0
+    limit: Annotated[int, Field(ge=1, le=100, description="Page size (1..100)")] = 10
+    ebooks_only: Annotated[bool, Field(description="Filter to readable/borrowable editions")] = False
+    sort: Annotated[WORK_EDITIONS_TABLE_SORTS, Field(description="Solr sort key")] = "ebook_access desc,new"
+    selected_edition: Annotated[str | None, BeforeValidator(parse_optional_edition_olid), Field(description="Optional highlighted edition OLID")] = None
+    redirect_to: Annotated[str, Field(max_length=500, description="Safe relative path for return forms")] = ""
+
+
+class WorkEditionsTableResponse(BaseModel):
+    rows: str
+    num_found: int
+
+
+@router.get("/partials/WorkEditionsTable.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
+def work_editions_table_partial(
+    params: Annotated[WorkEditionsTableParams, Query()],
+    user: Annotated[AuthenticatedUser | None, Depends(get_authenticated_user)] = None,
+) -> WorkEditionsTableResponse:
+    """Render one paginated, filtered, and sorted slice of a work's editions table."""
+    try:
+        data = WorkEditionsTablePartial.generate(
+            params.work_id,
+            q=params.q,
+            offset=params.offset,
+            limit=params.limit,
+            ebooks_only=params.ebooks_only,
+            sort=params.sort,
+            selected_edition=params.selected_edition,
+            redirect_to=params.redirect_to,
+            auth_user=user,
+        )
+    except (RuntimeError, SolrUnavailableError) as err:
+        raise HTTPException(status_code=503, detail="Editions search temporarily unavailable") from err
+    return WorkEditionsTableResponse(**data)
 
 
 @router.get("/partials/WorkEditions.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
