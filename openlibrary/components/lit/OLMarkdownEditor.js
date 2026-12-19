@@ -523,6 +523,7 @@ export class OLMarkdownEditor extends LitElement {
             content: initialContent,
             placeholder: this.placeholder || _('Write something...'),
             enableCode: this.enableCode,
+            transformCopiedText: this.preserveSource,
             onUpdate: ({ editor }) => {
                 let markdownOutput = editor.storage.markdown.getMarkdown();
 
