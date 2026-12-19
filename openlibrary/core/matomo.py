@@ -20,6 +20,7 @@ import datetime as dt
 import logging
 import os
 import time
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass, field
 
 import requests
@@ -31,14 +32,19 @@ logger = logging.getLogger("openlibrary.matomo")
 DEFAULT_MATOMO_URL = "https://matomo.archive.org"
 DEFAULT_SITE_ID = 6
 
-# A loop guard, not the operative limit: `if not batch` and `if not fresh`
-# already terminate against any well-behaved server. `budget_seconds` is the
-# bound an operator should actually tune.
+# A loop guard, not the operative limit: an empty page already ends the fetch
+# against any well-behaved server. `budget_seconds` is the bound an operator
+# should actually tune.
 MAX_PAGES = 200
 
 # Matomo's own raw-log retention is finite, so a longer request is far more
 # likely to be a mistake than an intent.
 MAX_WINDOW = dt.timedelta(days=7)
+
+# How far back a fixed window may start. Re-scoring a past day only works while
+# Matomo still holds that day's raw visit log; past its retention the fetch
+# quietly comes back empty, so a far-off date is refused rather than "scored".
+MAX_LOOKBACK = dt.timedelta(days=30)
 
 
 class MatomoError(Exception):
@@ -51,6 +57,10 @@ class MatomoMethodNotAllowed(MatomoError):
     Distinct so that a caller handling "Matomo is flaky" cannot accidentally
     swallow a programming error.
     """
+
+
+class MatomoWindowError(ValueError):
+    """The requested window cannot be fetched faithfully: unfinished, too long, or too old."""
 
 
 @dataclass(frozen=True)
@@ -71,6 +81,34 @@ class VisitFetch:
 
     def __len__(self) -> int:
         return len(self.visits)
+
+
+class VisitStream:
+    """Visits yielded page by page, so a day of them never has to sit in memory.
+
+    Iterate it once. ``truncated_reason`` is only meaningful after iteration
+    has finished, because truncation is discovered by the pages themselves.
+    """
+
+    def __init__(self, pages: Generator[dict, None, str | None]) -> None:
+        self._pages = pages
+        self._started = False
+        self._finished = False
+        self.truncated_reason: str | None = None
+
+    def __iter__(self) -> Iterator[dict]:
+        # An exhausted generator returns None, which would erase the reason.
+        if self._started:
+            raise RuntimeError("A VisitStream can only be iterated once")
+        self._started = True
+        self.truncated_reason = yield from self._pages
+        self._finished = True
+
+    @property
+    def truncated(self) -> bool:
+        if not self._finished:
+            raise RuntimeError("Whether a VisitStream was truncated is only known once it has been read to the end")
+        return self.truncated_reason is not None
 
 
 class MatomoClient:
@@ -153,9 +191,9 @@ class MatomoClient:
         """
         now = dt.datetime.now(dt.UTC)
         if since > now:
-            raise ValueError(f"`since` is in the future ({since.isoformat()})")
+            raise MatomoWindowError(f"`since` is in the future ({since.isoformat()})")
         if (now - since) > MAX_WINDOW:
-            raise ValueError(f"Windows longer than {MAX_WINDOW.days} days are not supported; asked for {(now - since).days} days")
+            raise MatomoWindowError(f"Windows longer than {MAX_WINDOW.days} days are not supported; asked for {(now - since).days} days")
 
         day = dt.timedelta(days=1)
         return int(since.timestamp()), f"{(since - day).date().isoformat()},{(now + day).date().isoformat()}"
@@ -175,30 +213,73 @@ class MatomoClient:
         treat it as approximate rather than a hard deadline.
         """
         since_timestamp, date_range = self._window(since)
-        visits: list[dict] = []
+        pages = self._paginate(date_range, since_timestamp, page_size, budget_seconds, MAX_PAGES)
+        stream = VisitStream(pages)
+        visits = list(stream)
+        return VisitFetch(visits, truncated_reason=stream.truncated_reason)
+
+    def iter_visits_between(
+        self,
+        start: dt.datetime,
+        end: dt.datetime,
+        page_size: int = 500,
+        budget_seconds: int = 1800,
+        max_pages: int = 1000,
+    ) -> VisitStream:
+        """Stream every visit with activity at or after ``start``, for a window that has ended.
+
+        Unlike :meth:`get_visits_since`, the window is fixed, so re-running it
+        returns the same visits. Matomo has no upper bound on a visit's time, so
+        visits that began at or after ``end`` can also be yielded; the caller
+        decides which window each visit belongs to, by when it started.
+
+        The defaults are sized for one day of openlibrary.org (~50k visits).
+        """
+        now = dt.datetime.now(dt.UTC)
+        if start >= end:
+            raise MatomoWindowError(f"`start` ({start.isoformat()}) must be before `end` ({end.isoformat()})")
+        if end > now:
+            raise MatomoWindowError(f"`end` is in the future ({end.isoformat()}); only a window that has ended can be fetched")
+        if (end - start) > MAX_WINDOW:
+            raise MatomoWindowError(f"Windows longer than {MAX_WINDOW.days} days are not supported")
+        if (now - start) > MAX_LOOKBACK:
+            raise MatomoWindowError(f"Windows starting more than {MAX_LOOKBACK.days} days ago are not supported; Matomo may no longer hold their raw visits")
+
+        # Matomo reads these dates in the site's timezone, and every visit is
+        # paged through newest first. Starting a day early catches sites behind
+        # UTC (`minTimestamp` trims the excess for free); ending on `end`'s date
+        # still reaches past `end` for sites ahead of UTC, without paging a
+        # whole extra day when an older window is re-scored.
+        date_range = f"{(start - dt.timedelta(days=1)).date().isoformat()},{end.date().isoformat()}"
+        return VisitStream(self._paginate(date_range, int(start.timestamp()), page_size, budget_seconds, max_pages))
+
+    def _paginate(self, date_range: str, min_timestamp: int, page_size: int, budget_seconds: int, max_pages: int) -> Generator[dict, None, str | None]:
+        """Yield each visit in the range once; return why the fetch stopped early, or None."""
         seen: set[str] = set()
         # Rows the server has served, including duplicates. The offset must
-        # track this rather than len(visits): dedupe makes the two diverge, and
-        # offsetting by the deduped count re-requests rows already consumed.
+        # track this rather than the visits yielded: dedupe makes the two
+        # diverge, and offsetting by the deduped count re-requests rows already
+        # consumed.
         consumed = 0
+        yielded = 0
         deadline = time.monotonic() + budget_seconds
 
-        for page in range(MAX_PAGES):
-            if time.monotonic() > deadline:
-                return self._truncated(visits, f"exceeded the {budget_seconds}s budget after {page} pages")
+        for page in range(max_pages):
+            if time.monotonic() >= deadline:
+                return self._truncated(yielded, f"exceeded the {budget_seconds}s budget after {page} pages")
 
             batch = self._post(
                 "Live.getLastVisitsDetails",
                 period="range",
                 date=date_range,
-                minTimestamp=since_timestamp,
+                minTimestamp=min_timestamp,
                 filter_limit=page_size,
                 # Offset by rows consumed, not page x page_size: Matomo enforces
                 # server-side row caps, so a page can come back short.
                 filter_offset=consumed,
             )
             if not batch:
-                break
+                return None
             consumed += len(batch)
 
             # The feed is live and newest-first, so visits arriving mid-fetch
@@ -206,15 +287,15 @@ class MatomoClient:
             # all-duplicate page therefore means the window moved, NOT that the
             # feed ended -- breaking here silently dropped everything past the
             # shift, with no truncation reported.
-            fresh = [visit for visit in batch if str(visit.get("idVisit", "")) not in seen]
-            seen.update(str(visit.get("idVisit", "")) for visit in batch)
-            visits.extend(fresh)
-        else:
-            return self._truncated(visits, f"hit the {MAX_PAGES}-page cap")
-
-        return VisitFetch(visits)
+            for visit in batch:
+                visit_id = str(visit.get("idVisit", ""))
+                if visit_id not in seen:
+                    seen.add(visit_id)
+                    yielded += 1
+                    yield visit
+        return self._truncated(yielded, f"hit the {max_pages}-page cap")
 
     @staticmethod
-    def _truncated(visits: list[dict], reason: str) -> VisitFetch:
-        logger.warning("Matomo fetch truncated after %d visits: %s", len(visits), reason)
-        return VisitFetch(visits, truncated_reason=reason)
+    def _truncated(visit_count: int, reason: str) -> str:
+        logger.warning("Matomo fetch truncated after %d visits: %s", visit_count, reason)
+        return reason

@@ -279,6 +279,8 @@ stats.ol.retention.total_score.hourly
 stats.ol.retention.per_patron.hourly
 ```
 
+**Dashboard:** [retention-dashboard.md](retention-dashboard.md): Grafana panels for the daily series, read from Graphite only.
+
 **P_τ counts unique patrons, not visits** — keyed on `userId` when present, `visitorId` otherwise.
 An earlier draft counted visits, which inflates P_τ for anyone with multiple sessions in the hour.
 
