@@ -1,0 +1,47 @@
+{# Takes `editions`, `works`, `authors`, `bibtex_authors`, and `texsafe`. #}
+{% for e in editions %}
+    @Book{{ ('{' ~ e.key.split("/")[-1] ) | safe }},
+    title: {{ ('{' ~ texsafe(e.get('title') or '') ~ '}') | safe }},
+    {% if bibtex_authors.get(e.key) %}
+        author: {{ ('{' ~ bibtex_authors[e.key] ~ '}') | safe }},
+    {% endif %}
+    {% if e.get('publishers') %}
+        publisher: {{ ('{' ~ texsafe(e.get('publishers')[0]) ~ '}') | safe }},
+    {% endif %}
+    {% set year = e.get_publish_year() %}
+    {% if year %}
+        year: {{ ('{' ~ texsafe(year) ~ '}') | safe }},
+    {% endif %}
+    {% if e.get('publish_places') %}
+        place: {{ ('{' ~ texsafe(e.get('publish_places')[0]) ~ '}') | safe }},
+    {% endif %}
+    }
+{% endfor %}
+{% for e in works %}
+    @Work{{ ('{' ~ e.key.split("/")[-1] ) | safe }},
+    title: {{ ('{' ~ texsafe(e.get('title') or '') ~ '}') | safe }},
+    {% if bibtex_authors.get(e.key) %}
+        author: {{ ('{' ~ bibtex_authors[e.key] ~ '}') | safe }},
+    {% endif %}
+    {% if e.get('publishers') %}
+        publisher: {{ ('{' ~ texsafe(e.get('publishers')[0]) ~ '}') | safe }},
+    {% endif %}
+    {% set year = e.get('first_publish_year') %}
+    {% if year %}
+        first_publish_year: {{ ('{' ~ texsafe(year) ~ '}') | safe }}
+    {% endif %}
+    }
+{% endfor %}
+{% for e in authors %}
+    @Author{{ ('{' ~ e.key.split("/")[-1] ) | safe }},
+    name: {{ ('{' ~ texsafe(e.get('name') or '') ~ '}') | safe }},
+    {% set birth_date = e.get('birth_date') %}
+    {% if birth_date %}
+        birth_date: {{ ('{' ~ texsafe(birth_date) ~ '}') | safe }},
+    {% endif %}
+    {% set death_date = e.get('death_date') %}
+    {% if death_date %}
+        death_date: {{ ('{' ~ texsafe(death_date) ~ '}') | safe }},
+    {% endif %}
+    }
+{% endfor %}

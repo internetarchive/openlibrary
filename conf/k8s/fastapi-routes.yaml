@@ -112,9 +112,13 @@ fastapiRoutes:
     - GET POST /people/{username}/lists.json
     - GET /people/{username}/lists/{list_id}.json
     - POST /people/{username}/lists/{list_id}/delete.json
+    - GET /people/{username}/lists/{list_id}/export
+    - GET /people/{username}/lists/{list_id}/{title}/export
     - GET /people/{username}/lists/{olid}/editions.json
     - GET POST /people/{username}/lists/{olid}/seeds.json
     - GET /people/{username}/lists/{olid}/subjects.json
+    - GET /people/{username}/series/{list_id}/export
+    - GET /people/{username}/series/{list_id}/{title}/export
     - GET POST /people/{username}/series/{olid}/seeds.json
     - GET /prices.json
     - GET /publishers/{key:path}.json
