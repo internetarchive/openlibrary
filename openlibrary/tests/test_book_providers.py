@@ -8,7 +8,7 @@ emitted nothing for `borrow` before this, which for Lenny is half the catalogue
 """
 
 import logging
-from typing import Final
+from typing import TYPE_CHECKING, Final
 from unittest.mock import Mock, patch
 
 import pytest
@@ -23,11 +23,15 @@ from openlibrary.book_providers import (
     EbookAccess,
     LennyProvider,
     ProviderReadButton,
+    get_best_edition,
     get_book_provider,
 )
 from openlibrary.core.acquisitions import Acquisition as StoredAcquisition
 from openlibrary.core.db import _get_db, get_db
 from openlibrary.core.jinja import render_jinja_macro
+
+if TYPE_CHECKING:
+    from openlibrary.plugins.upstream.models import Edition
 
 ACQUISITIONS_DDL: Final = """
 CREATE TABLE acquisitions (
@@ -575,3 +579,207 @@ def test_provider_edition_lookup_uses_current_site(mock_site, monkeypatch, legac
     provider = book_providers.ProjectGutenbergProvider()
     assert provider.get_olids("123") == ["/books/OL1M"]
     lookup.assert_called_once_with({"type": "/type/edition", provider.db_selector: "123"})
+
+
+@pytest.fixture
+def make_edition(mock_site):
+    """Build a real ``Edition`` model for testing ``get_best_edition``."""
+
+    def _make(
+        key: str,
+        languages: list[str] | None = None,
+        availability_status: str = "error",
+        is_printdisabled: bool = False,
+        ocaid: str | None = None,
+        **extra,
+    ) -> Edition:
+        data: dict = {
+            "key": key,
+            "type": {"key": "/type/edition"},
+        }
+        if languages is not None:
+            data["languages"] = [{"key": f"/languages/{lang}"} for lang in languages]
+        if ocaid is not None:
+            data["ocaid"] = ocaid
+        data.update(extra)
+        ed = mock_site.new(key, data)
+        ed.availability = {
+            "status": availability_status,
+            "identifier": ocaid,
+            "is_printdisabled": is_printdisabled,
+        }
+        return ed
+
+    return _make
+
+
+@pytest.fixture
+def iso_to_marc(monkeypatch):
+    mapping = {"en": "eng", "fr": "fre", "de": "ger", "ja": "jpn"}
+    monkeypatch.setattr(book_providers, "convert_iso_to_marc", mapping.get)
+
+
+class TestGetBestEditionAvailabilityBoosting:
+    def test_prefers_borrowable_over_unavailable(self, make_edition):
+        unavailable = make_edition("/books/OL1M", availability_status="error")
+        borrowable = make_edition("/books/OL2M", availability_status="borrow_available")
+
+        edition, _ = get_best_edition([unavailable, borrowable])
+        assert edition is borrowable
+
+    def test_prefers_open_over_unavailable(self, make_edition):
+        unavailable = make_edition("/books/OL1M", availability_status="error")
+        open_ed = make_edition("/books/OL2M", availability_status="open")
+
+        edition, _ = get_best_edition([unavailable, open_ed])
+        assert edition is open_ed
+
+    def test_prefers_checked_out_over_printdisabled_and_error(self, make_edition):
+        error_ed = make_edition("/books/OL1M", availability_status="error")
+        printdisabled_ed = make_edition("/books/OL2M", availability_status="error", is_printdisabled=True)
+        checked_out = make_edition("/books/OL3M", availability_status="borrow_unavailable", is_printdisabled=True)
+
+        edition, _ = get_best_edition([error_ed, printdisabled_ed, checked_out])
+        assert edition is checked_out
+
+    def test_prefers_printdisabled_over_error(self, make_edition):
+        error_ed = make_edition("/books/OL1M", availability_status="error")
+        printdisabled_ed = make_edition("/books/OL2M", availability_status="error", is_printdisabled=True)
+
+        edition, _ = get_best_edition([error_ed, printdisabled_ed])
+        assert edition is printdisabled_ed
+
+    def test_falls_back_when_no_borrowable_exists(self, make_edition):
+        """Should still return something even if nothing is borrowable."""
+        ed1 = make_edition("/books/OL1M", availability_status="error")
+        ed2 = make_edition("/books/OL2M", availability_status="error")
+
+        edition, _ = get_best_edition([ed1, ed2])
+        assert edition is not None
+
+    def test_returns_none_for_empty_list(self):
+        edition, provider = get_best_edition([])
+        assert edition is None
+        assert provider is None
+
+
+@pytest.mark.usefixtures("iso_to_marc")
+class TestGetBestEditionLanguageBoosting:
+    def test_prefers_matching_language(self, make_edition):
+        english = make_edition("/books/OL1M", languages=["eng"])
+        french = make_edition("/books/OL2M", languages=["fre"])
+
+        edition, _ = get_best_edition([french, english], user_lang="en")
+        assert edition is english
+
+    def test_matches_iso_2_letter_lang_to_marc(self, make_edition):
+        """2-letter ISO user_lang ('fr') should match 3-letter MARC edition language ('fre')."""
+        english = make_edition("/books/OL1M", languages=["eng"])
+        french = make_edition("/books/OL2M", languages=["fre"])
+
+        edition, _ = get_best_edition([english, french], user_lang="fr")
+        assert edition is french
+
+    def test_falls_back_to_english_before_other_languages(self, make_edition):
+        """A reader whose language is absent gets English rather than falling through to field count."""
+        persian = make_edition(
+            "/books/OL1M",
+            languages=["fas"],
+            title="Persian",
+            publishers=["P"],
+            number_of_pages=300,
+        )
+        czech = make_edition(
+            "/books/OL2M",
+            languages=["cze"],
+            title="Czech",
+            publishers=["P"],
+            number_of_pages=300,
+        )
+        english = make_edition("/books/OL3M", languages=["eng"])
+
+        edition, _ = get_best_edition([persian, czech, english], user_lang="ja")
+        assert edition is english
+
+    def test_falls_back_to_other_language_when_neither_user_lang_nor_english_exists(self, make_edition):
+        """Should still return something if neither user_lang nor English is present."""
+        french = make_edition("/books/OL1M", languages=["fre"])
+        german = make_edition("/books/OL2M", languages=["ger"])
+
+        edition, _ = get_best_edition([french, german], user_lang="ja")
+        assert edition is not None
+
+    def test_unrecognized_or_none_user_lang_defaults_to_english(self, make_edition):
+        """When user_lang is None or unknown to convert_iso_to_marc, English is preferred."""
+        french = make_edition("/books/OL1M", languages=["fre"])
+        english = make_edition("/books/OL2M", languages=["eng"])
+
+        assert get_best_edition([french, english], user_lang=None)[0] is english
+        assert get_best_edition([french, english], user_lang="xx")[0] is english
+
+    def test_handles_edition_without_languages(self, make_edition):
+        no_lang = make_edition("/books/OL1M", languages=None)
+        english = make_edition("/books/OL2M", languages=["eng"])
+
+        edition, _ = get_best_edition([no_lang, english], user_lang="en")
+        assert edition is english
+
+
+@pytest.mark.usefixtures("iso_to_marc")
+class TestGetBestEditionCombined:
+    def test_borrowable_same_language_wins(self, make_edition):
+        unavailable_english = make_edition("/books/OL1M", languages=["eng"], availability_status="error")
+        borrowable_french = make_edition("/books/OL2M", languages=["fre"], availability_status="borrow_available")
+        borrowable_english = make_edition("/books/OL3M", languages=["eng"], availability_status="borrow_available")
+
+        edition, _ = get_best_edition(
+            [unavailable_english, borrowable_french, borrowable_english],
+            user_lang="en",
+        )
+        assert edition is borrowable_english
+
+    def test_same_language_unavailable_beats_other_language_borrowable(self, make_edition):
+        """Language ranks higher than availability to preserve user readability."""
+        unavailable_english = make_edition("/books/OL1M", languages=["eng"], availability_status="error")
+        borrowable_french = make_edition("/books/OL2M", languages=["fre"], availability_status="borrow_available")
+
+        edition, _ = get_best_edition(
+            [unavailable_english, borrowable_french],
+            user_lang="en",
+        )
+        assert edition is unavailable_english
+
+    def test_english_fallback_beats_other_language_borrowable(self, make_edition):
+        """English fallback (tier 1) also outranks availability of an unrelated language (tier 2)."""
+        unavailable_english = make_edition("/books/OL1M", languages=["eng"], availability_status="error")
+        borrowable_persian = make_edition("/books/OL2M", languages=["fas"], availability_status="borrow_available")
+
+        edition, _ = get_best_edition(
+            [borrowable_persian, unavailable_english],
+            user_lang="ja",
+        )
+        assert edition is unavailable_english
+
+    def test_provider_rank_and_field_count_tiebreak(self, make_edition):
+        non_ia_rich = make_edition(
+            "/books/OL1M",
+            languages=["eng"],
+            availability_status="open",
+            title="Rich",
+            publishers=["P"],
+            number_of_pages=300,
+        )
+        ia_sparse = make_edition("/books/OL2M", languages=["eng"], availability_status="open", ocaid="ia1")
+        ia_rich = make_edition(
+            "/books/OL3M",
+            languages=["eng"],
+            availability_status="open",
+            ocaid="ia2",
+            title="Rich IA",
+            publishers=["P"],
+        )
+
+        edition, provider = get_best_edition([non_ia_rich, ia_sparse, ia_rich], user_lang="en")
+        assert edition is ia_rich
+        assert provider is not None
+        assert provider.short_name == "ia"

@@ -13,7 +13,7 @@ from web import uniq
 
 from openlibrary.app import render_template
 from openlibrary.core.provider_loans import get_provider_loan
-from openlibrary.plugins.upstream.utils import get_coverstore_public_url
+from openlibrary.plugins.upstream.utils import convert_iso_to_marc, get_coverstore_public_url
 from openlibrary.utils import OrderedEnum, multisort_best
 from openlibrary.utils.request_context import get_provider_pref, site
 
@@ -1101,7 +1101,20 @@ def get_acquisitions(solr_edition: dict, edition: Edition) -> list[Acquisition]:
 
 def get_best_edition(
     editions: list[Edition],
+    user_lang: str | None = None,
 ) -> tuple[Edition | None, AbstractBookProvider | None]:
+    """Select the best edition to surface on a work/edition page.
+
+    Ranking criteria (in order of priority):
+    1. Language — reader's language (``user_lang``), then English, then everything else.
+    2. Availability — ``borrow_available``/``open``, then ``borrow_unavailable``,
+       then print-disabled scans (``is_printdisabled``), then ``error``/print-only.
+    3. Provider rank — prefer IA editions over other providers.
+    4. Field count — prefer editions with more metadata.
+    """
+    if not editions:
+        return None, None
+
     provider_order = get_provider_order(True)
 
     # Map provider name to position/ranking
@@ -1109,15 +1122,38 @@ def get_best_edition(
 
     # Here, we prefer the ia editions
     augmented_editions = [(edition, get_book_provider(edition)) for edition in editions]
+    target_lang = (convert_iso_to_marc(user_lang) if user_lang else None) or "eng"
+
+    def availability_rank(rec: tuple[Edition, AbstractBookProvider | None]) -> int:
+        avail = rec[0].get("availability") or {}
+        status = avail.get("status")
+        if status in ("borrow_available", "open"):
+            return 0
+        if status == "borrow_unavailable":
+            return 1
+        if avail.get("is_printdisabled"):
+            return 2
+        return 3
+
+    def language_rank(rec: tuple[Edition, AbstractBookProvider | None]) -> int:
+        edition_langs = {lang.key.split("/")[-1] for lang in rec[0].languages or [] if lang and lang.key}
+        if target_lang in edition_langs:
+            return 0
+        if "eng" in edition_langs:
+            return 1
+        return 2
 
     best = multisort_best(
         augmented_editions,
         [
+            # Prefer editions in the user's language, falling back to English
+            ("min", language_rank),
+            # Prefer currently borrowable or open editions
+            ("min", availability_rank),
             # Prefer the providers closest to the top of the list
             ("min", lambda rec: provider_rank_lookup.get(rec[1], float("inf"))),
             # Prefer the editions with the most fields
             ("max", lambda rec: len(dict(rec[0]))),
-            # TODO: Language would go in this queue somewhere
         ],
     )
 
