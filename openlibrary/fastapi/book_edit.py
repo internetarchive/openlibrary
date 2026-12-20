@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import web
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from markupsafe import Markup
 
@@ -205,7 +205,7 @@ def _edit_get(request: Request, is_edition: bool, olid: str) -> Response:
     work, edition = _get_work_or_edition(is_edition, olid, _revision(request.query_params.get("v")))
     key = f"/books/OL{olid}M" if is_edition else f"/works/OL{olid}W"
     if not work:
-        return RedirectResponse(key, status_code=status.HTTP_303_SEE_OTHER)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if not site.get().can_write(key):
         return _permission_denied(request, key)
     canonical = (edition or work).url(suffix="/edit")
@@ -225,9 +225,8 @@ def _form_data(form) -> dict:
 
 async def _edit_post(request: Request, is_edition: bool, olid: str, client_ip: str) -> Response:
     work, edition = _get_work_or_edition(is_edition, olid, _revision(request.query_params.get("v")))
-    key = f"/books/OL{olid}M" if is_edition else f"/works/OL{olid}W"
     if not work:
-        return RedirectResponse(key, status_code=status.HTTP_303_SEE_OTHER)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     form = await request.form()
     data = _form_data(form)
