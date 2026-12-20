@@ -76,11 +76,11 @@ plurals = {f + "s": f for f in ("publisher", "author")}
 DID_YOU_MEAN_MAX_NUM_FOUND = 9
 """Maximum original hit count for which a did-you-mean is offered."""
 
-default_spellcheck_count = 10
+default_spellcheck_count = 0
+"""Implicit spellcheck count; callers must pass a positive count to opt in."""
+
 if hasattr(config, "plugin_worksearch"):
     solr_select_url = config.plugin_worksearch.get("solr_base_url", "localhost") + "/select"
-
-    default_spellcheck_count = config.plugin_worksearch.get("spellcheck_count", 10)
 
 
 def compute_work_search_html_fields(sort: str | None, sfw: bool) -> list[str]:

@@ -77,7 +77,6 @@ class Settings(YamlFileSettings):
     # The same in every environment. A nested YAML value, or infobase.yml's, still beats the nested
     # ones: see copy_settings_to_infogami_config.
     errorlog: str = "/var/log/openlibrary/ol-errors"
-    plugin_worksearch__spellcheck_count: int = 3
     admin__nagios_url: str = "http://monitor.us.archive.org/cgi-bin/nagios3/status.cgi?hostgroup=24.openlibrary&style=detail"
     sentry__profiles_sample_rate: float = 0.05
     amazon_creators_api__id: str = "internetarchi-20"
@@ -203,7 +202,7 @@ def copy_settings(settings: BaseSettings, root: dict) -> None:
     """Set each setting that isn't None in root, a config loaded from the same YAML file.
 
     Each replaces the config's value, except a nested field's default, which only fills a gap: the
-    settings read only top-level YAML keys, so a nested YAML value such as plugin_worksearch.spellcheck_count
+    settings read only top-level YAML keys, so a nested YAML value such as infobase.cache.type
     is already in the config and must win over the default. (A top-level default does replace the
     config's, which may be the config's own default, e.g. infogami's from_address.)
     """

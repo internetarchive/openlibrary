@@ -207,9 +207,9 @@ def test_prepare_solr_query_params_author_facet_filters_by_author_key(param):
     assert 'author_key:"OL26320A"' in fqs
 
 
-def _spellcheck_q(param: dict) -> str | None:
+def _spellcheck_q(param: dict, spellcheck_count: int = 3) -> str | None:
     """Return the `spellcheck.q` param OL would send for `param`, if any."""
-    params, _ = _prepare_solr_query_params(WorkSearchScheme(), param)
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), param, spellcheck_count=spellcheck_count)
     values = [v for k, v in params if k == "spellcheck.q"]
     assert len(values) <= 1, "spellcheck.q must not be sent more than once"
     return values[0] if values else None
@@ -233,7 +233,7 @@ def test_prepare_solr_query_params_spellcheck_q_excludes_structured_terms():
     `userWorkQuery` merges free text with structured clauses, so reusing it
     would feed `author_name` / `author_alternative_name` back in as
     spellcheck candidates -- the same class of bug as spellchecking `q`."""
-    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "tolkien ring", "author": "J. R. R."})
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "tolkien ring", "author": "J. R. R."}, spellcheck_count=3)
     d = dict(params)
     assert d["spellcheck.q"] == "tolkien ring"
     # The structured terms are still in the search query, just not spellchecked.
@@ -258,14 +258,20 @@ def test_prepare_solr_query_params_no_spellcheck_q_without_free_text():
 def test_prepare_solr_query_params_normal_q_unchanged_by_spellcheck_q():
     """Adding spellcheck.q must not perturb the actual search: `q` stays the
     edismax wrapper and `userWorkQuery` still carries the processed text."""
-    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "harry potter"})
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "harry potter"}, spellcheck_count=3)
     d = dict(params)
     assert "{!edismax" in d["q"]
     assert d["userWorkQuery"] == "harry potter"
-    # Spellcheck is requested as before, plus the new spellcheck.q.
+    # An explicit opt-in requests spellcheck, plus the new spellcheck.q.
     assert d["spellcheck"] == "true"
-    assert d["spellcheck.count"] == 10
+    assert d["spellcheck.count"] == 3
     assert d["spellcheck.q"] == "harry potter"
+
+
+def test_prepare_solr_query_params_omitted_count_disables_spellcheck():
+    """Spellchecking is opt-in; callers that omit a count get no spellcheck params."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "harry potter"})
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
 
 
 @pytest.mark.parametrize("q", ["othelloo author:foobar", "title:othello", "(foo OR author:bar)", "*:*"])

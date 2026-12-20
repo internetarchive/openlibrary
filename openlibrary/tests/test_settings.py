@@ -171,7 +171,7 @@ def test_nested_default_fills_a_gap(monkeypatch, copy_env_to_config):
 
     copy_env_to_config()
 
-    assert config.plugin_worksearch == {"solr_base_url": "http://solr", "spellcheck_count": 3}
+    assert config.plugin_worksearch == {"solr_base_url": "http://solr"}
     assert config.infobase == {
         "account_bot": "/people/AccountBot",
         "user_root": "/people/",
@@ -183,20 +183,20 @@ def test_nested_default_fills_a_gap(monkeypatch, copy_env_to_config):
 
 
 def test_nested_yaml_value_beats_default(monkeypatch, copy_env_to_config):
-    monkeypatch.setattr(config, "plugin_worksearch", web.storage(spellcheck_count=5), raising=False)
+    monkeypatch.setattr(config, "infobase", web.storage(cache={"type": "from-yaml"}), raising=False)
 
     copy_env_to_config()
 
-    assert config.plugin_worksearch.spellcheck_count == 5
+    assert config.infobase.cache["type"] == "from-yaml"
 
 
 def test_env_var_beats_nested_yaml_value(monkeypatch, copy_env_to_config):
-    monkeypatch.setattr(config, "plugin_worksearch", web.storage(spellcheck_count=5), raising=False)
-    monkeypatch.setenv("OL_PLUGIN_WORKSEARCH__SPELLCHECK_COUNT", "7")
+    monkeypatch.setattr(config, "infobase", web.storage(cache={"type": "from-yaml"}), raising=False)
+    monkeypatch.setenv("OL_INFOBASE__CACHE__TYPE", "from-env")
 
     copy_env_to_config()
 
-    assert config.plugin_worksearch.spellcheck_count == 7
+    assert config.infobase.cache["type"] == "from-env"
 
 
 def test_default_leaves_a_non_mapping_parent(monkeypatch, copy_env_to_config):
