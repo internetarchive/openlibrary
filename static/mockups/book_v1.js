@@ -1334,6 +1334,9 @@ function groupRankings(rankings) {
     );
 }
 
+/** Rankings shown before "Show more" where the grid is three across: the full-width top one and a row of three. */
+const WIDE_RANKINGS_SHOWN = 4;
+
 /** How far past the work's own rank a card's carousel runs, and the fewest books it shows. */
 const RANK_CAROUSEL_AFTER = 10;
 const RANK_CAROUSEL_MIN = 20;
@@ -1373,14 +1376,20 @@ function renderRankingsSection(rankings, badges, workKey) {
     const isBadged = g => g.sources.some(r => badges.includes(r));
     const all = groupRankings(rankings);
     const groups = [...all.filter(isBadged), ...all.filter(g => !isBadged(g))];
+    // Where the grid is three across, the top one and a full row of three show however many are badged
+    const isFill = (g, i) => !isBadged(g) && i < WIDE_RANKINGS_SHOWN;
     const extra = groups.filter(g => !isBadged(g)).length;
+    const wideExtra = groups.filter((g, i) => !isBadged(g) && !isFill(g, i)).length;
+    const renderMoreLabel = () => `
+        <span class="mk-rank-more-narrow">Show ${extra} more</span>
+        <span class="mk-rank-more-wide">Show ${wideExtra} more</span>`;
     section.innerHTML = `
       <h2>Rankings</h2>
       <ul class="mk-rank-grid">
         ${groups
             .map(
                 (r, i) => `
-          <li class="mk-rank-card ${rankTier(r)}${i === 0 ? ' mk-rank-open' : ''}${isBadged(r) ? '' : ' mk-rank-extra'}" data-index="${i}">
+          <li class="mk-rank-card ${rankTier(r)}${i === 0 ? ' mk-rank-open' : ''}${isBadged(r) ? '' : ' mk-rank-extra'}${isFill(r, i) ? ' mk-rank-fill' : ''}" data-index="${i}">
             <div class="mk-rank-head">
               <button type="button" class="mk-rank-toggle" aria-expanded="${i === 0}">
                 <span class="mk-rank-medal">#${r.rank}</span>
@@ -1396,12 +1405,17 @@ function renderRankingsSection(rankings, badges, workKey) {
             )
             .join('')}
       </ul>
-      ${extra ? `<button type="button" class="mk-rank-show-more" aria-expanded="false">Show ${extra} more</button>` : ''}`;
+      ${extra ? `<button type="button" class="mk-rank-show-more${wideExtra ? '' : ' mk-rank-narrow-only'}" aria-expanded="false">${renderMoreLabel()}</button>` : ''}`;
     section.querySelector('.mk-rank-show-more')?.addEventListener('click', e => {
         const button = /** @type {HTMLElement} */ (e.currentTarget);
+        const top = button.getBoundingClientRect().top;
         const expanded = section.querySelector('.mk-rank-grid').classList.toggle('mk-rank-all');
+        // Collapsing pulls the button up out of view; scroll with it so it stays under the pointer
+        // (scroll anchoring can't: it never anchors to a sticky element, and the cards in view vanish)
+        if (!expanded) window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: 'instant' });
         button.setAttribute('aria-expanded', String(expanded));
-        button.textContent = expanded ? 'Show less' : `Show ${extra} more`;
+        button.innerHTML = expanded ? 'Show less' : renderMoreLabel();
+        button.classList.toggle('mk-rank-narrow-only', !expanded && !wideExtra);
     });
     // Each card's books load as it nears the screen
     const observer = new IntersectionObserver(
