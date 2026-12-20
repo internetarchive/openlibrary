@@ -221,7 +221,7 @@ export async function fetchAuthorProfile(author, lang = browserLang) {
 
 /**
  * @typedef {object} AuthorTopWorks
- * @property {{key: string, title: string, cover_i?: number}[]} works - most read first; each is the
+ * @property {{key: string, workKey: string, title: string, cover_i?: number}[]} works - most read first; each is the
  *     edition search picked for the browser's language (falling back to the work's cover)
  * @property {number} total - the author's work count
  */
@@ -245,7 +245,8 @@ export async function fetchAuthorTopWorks(authorKey, limit = 10) {
     const data = await r.json();
     const works = data.docs.map(work => {
         const edition = work.editions?.docs?.[0];
-        return edition ? { key: edition.key, title: edition.title || work.title, cover_i: edition.cover_i || work.cover_i } : work;
+        const shown = edition ? { key: edition.key, title: edition.title || work.title, cover_i: edition.cover_i || work.cover_i } : work;
+        return { ...shown, workKey: work.key };
     });
     return { works, total: data.numFound };
 }
