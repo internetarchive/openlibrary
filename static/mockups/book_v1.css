@@ -983,7 +983,6 @@ body {
   padding: 18px 4px 8px;
   font-size: 15px;
   color: var(--mk-ink);
-  background: none;
 }
 .mk-editions-table tbody tr.mk-ed-group-head:hover,
 .mk-editions-table tbody tr.mk-ed-more-row:hover {
@@ -1022,8 +1021,44 @@ body {
 .mk-editions-carousel .mk-ed-card a > .mk-ed-meta {
   -webkit-line-clamp: 2;
 }
+/* clip, not auto: a scroll container would keep the sticky headers from sticking to the page */
 .mk-editions-table-wrap {
-  overflow-x: auto;
+  overflow-x: clip;
+  --mk-thead-h: 30px;
+}
+/* The site's header bar sticks to the top at these widths (header-bar.css); stick below it */
+.mk-editions-section {
+  --mk-sticky-top: 0px;
+}
+@media (max-width: 960px) {
+  .mk-editions-section {
+    --mk-sticky-top: 53px;
+  }
+}
+/* Column headers, then group headings under them, stay in view while scrolling the editions */
+.mk-editions-table thead th,
+.mk-editions-table tr.mk-ed-group-head th,
+.mk-editions-grid-view .mk-ed-group-head {
+  position: sticky;
+  top: var(--mk-sticky-top);
+  z-index: 2;
+  background: color-mix(in srgb, var(--mk-bg) 94%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.mk-editions-table thead th {
+  height: var(--mk-thead-h);
+  box-sizing: border-box;
+  /* collapsed borders don't travel with a sticky cell */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--mk-line);
+}
+.mk-editions-table tr.mk-ed-group-head th {
+  top: calc(var(--mk-sticky-top) + var(--mk-thead-h));
+  z-index: 1;
+}
+.mk-editions-grid-view .mk-ed-group-head {
+  padding: 6px 0;
 }
 .mk-editions-table {
   width: 100%;
@@ -1098,6 +1133,22 @@ body {
   .mk-editions-table thead,
   .mk-editions-table .mk-ed-col {
     display: none;
+  }
+  /* Rows are blocks here, so a heading cell can't outlast its own row: stick the row instead,
+     with nothing above it, as the column headers are hidden */
+  .mk-editions-table tr.mk-ed-group-head {
+    position: sticky;
+    top: var(--mk-sticky-top);
+    z-index: 1;
+    background: color-mix(in srgb, var(--mk-bg) 94%, transparent);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .mk-editions-table tr.mk-ed-group-head th {
+    position: static;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .mk-editions-table,
   .mk-editions-table tbody {
