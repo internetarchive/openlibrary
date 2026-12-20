@@ -1343,16 +1343,13 @@ body {
   width: 26px;
   color: #3a3a3f !important;
 }
-/* Most read works: a row of covers on a line of their own below the author's info */
+/* Most read works: a carousel of covers on a line of its own below the author's info */
 .mk-author-card {
-  position: relative;
   flex-wrap: wrap;
 }
 .mk-author-works {
   flex-basis: 100%;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
+  min-width: 0;
 }
 .mk-author-works img,
 .mk-author-works .mk-nocover {
@@ -1368,10 +1365,15 @@ body {
 .mk-author-works a:hover .mk-nocover {
   transform: translateY(-3px);
 }
-.mk-peek-btn.mk-author-more {
-  left: auto;
-  right: 12px;
-  bottom: 12px;
+.mk-author-all {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2/3;
+  border-radius: 3px;
+  background: var(--mk-line);
+}
+.mk-author-all .mk-peek-btn {
+  position: static;
   transform: none;
 }
 @media (max-width: 720px) {

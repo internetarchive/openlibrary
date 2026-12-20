@@ -232,7 +232,7 @@ export async function fetchAuthorProfile(author, lang = browserLang) {
  * @param {number} [limit]
  * @returns {Promise<AuthorTopWorks>}
  */
-export async function fetchAuthorTopWorks(authorKey, limit = 5) {
+export async function fetchAuthorTopWorks(authorKey, limit = 10) {
     const params = new URLSearchParams({
         q: `author_key:${authorKey.split('/').pop()}`,
         sort: 'readinglog',
