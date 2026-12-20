@@ -131,6 +131,18 @@ def test_query_reaches_solr(client):
     assert solr.call_args.kwargs == {"rows": 20, "page": 2, "sort": "old", "solr_internals_params": None}
 
 
+def test_search_skips_did_you_mean_without_spellcheck(client):
+    with ExitStack() as stack:
+        patched_search(stack, _response(num_found=0))
+        did_you_mean = stack.enter_context(patch("openlibrary.fastapi.work_search.find_did_you_mean_async", new_callable=AsyncMock))
+        render_body = stack.enter_context(patch("openlibrary.fastapi.work_search.render_work_search_body", return_value="rendered"))
+        response = client.get("/search?q=tolkien")
+
+    assert response.status_code == 200
+    did_you_mean.assert_not_awaited()
+    assert render_body.call_args.args[0].did_you_mean is None
+
+
 def test_only_has_fulltext_clears_the_query(client):
     with ExitStack() as stack:
         solr, _ = patched_search(stack, _response())

@@ -96,11 +96,16 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     is_admin = bool(user and user.is_super_librarian and reader and reader.is_admin())
 
     # Solr's spelling correction, offered only when this search found nothing.
-    did_you_mean = await find_did_you_mean_async(
-        param,
-        search_response.spellcheck,
-        search_response.num_found,
-        solr_editions=req_context.get().solr_editions,
+    spellcheck = search_response.spellcheck
+    did_you_mean = (
+        await find_did_you_mean_async(
+            param,
+            spellcheck,
+            search_response.num_found,
+            solr_editions=req_context.get().solr_editions,
+        )
+        if spellcheck
+        else None
     )
 
     body = render_work_search_body(

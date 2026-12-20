@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from unittest.mock import patch
 
 import pytest
@@ -8,13 +9,13 @@ from openlibrary.plugins.worksearch import code
 from openlibrary.plugins.worksearch.code import (
     DidYouMean,
     SearchResponse,
+    SpellCheckResult,
     _prepare_solr_query_params,
-    _primary_correction,
-    build_corrected_query,
     did_you_mean_link,
     did_you_mean_search_url,
     find_did_you_mean_async,
     get_doc,
+    iter_spellcheck_alternating_pairs,
     process_facet,
 )
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
@@ -184,7 +185,6 @@ def test_prepare_solr_query_params_language_mirrored_into_editions_fq():
     name first so the editions.fq `split(":", 1)` still resolves `language`."""
     editions_fq = _editions_fq_for({"q": "1984", "language": ["eng", "spa"]})
     assert 'language:("eng" OR "spa")' in editions_fq
-
 
 
 @pytest.mark.parametrize(
@@ -542,7 +542,7 @@ class TestRunWorkSearch:
 
 def _spellcheck(payload: dict):
     """Parse a Solr spellcheck payload the way the pipeline would."""
-    return SearchResponse.parse_spellcheck(payload)
+    return SpellCheckResult.from_dict(payload)
 
 
 _ONE_TYPO = {
@@ -561,10 +561,88 @@ _TWO_TYPOS = {
 }
 
 
+def test_spellcheck_result_from_dict_parses_suggestions_and_collations():
+    """Normal Solr payloads parse into typed suggestions/collations and keep raw."""
+    raw = {
+        "suggestions": [
+            "telivision",
+            {"startOffset": 0, "endOffset": 10, "suggestion": [{"word": "television", "freq": 310}]},
+        ],
+        "collations": [
+            "collation",
+            {"collationQuery": "television", "hits": 7, "misspellingsAndCorrections": ["telivision", "television"]},
+        ],
+        "correctlySpelled": False,
+    }
+    result = SpellCheckResult.from_dict(raw)
+
+    assert result is not None
+    assert result.suggestions[0] == code.SpellCheckSuggestion(
+        original_token="telivision",
+        suggestions=["television"],
+        start_offset=0,
+        end_offset=10,
+        original_freq=None,
+    )
+    assert result.collations[0].collation_query == "television"
+    assert result.collations[0].hits == 7
+    assert result.collations[0].misspellings_and_corrections == ["telivision", "television"]
+    assert result.correctly_spelled is False
+    assert result.raw == raw
+
+
+def test_spellcheck_result_from_dict_returns_none_for_missing_or_empty():
+    """Missing/empty spellcheck payloads are not actionable."""
+    assert SpellCheckResult.from_dict(None) is None
+    assert SpellCheckResult.from_dict({}) is None
+    assert SpellCheckResult.from_dict({"correctlySpelled": True, "suggestions": []}) is None
+
+
+def test_iter_spellcheck_alternating_pairs_ignores_malformed_entries():
+    """Malformed flat Solr entries are skipped without crashing."""
+    entries = [
+        42,
+        "telivision",
+        "ignored-extra-token",
+        {"startOffset": 0, "suggestion": ["television"]},
+        {"suggestion": ["orphan"]},
+        "trailing",
+    ]
+    assert list(iter_spellcheck_alternating_pairs(entries)) == [
+        ("ignored-extra-token", {"startOffset": 0, "suggestion": ["television"]}),
+        (None, {"suggestion": ["orphan"]}),
+    ]
+
+
+@pytest.mark.parametrize("entries", [None, 42, "not a spellcheck list", {}])
+def test_iter_spellcheck_alternating_pairs_ignores_malformed_top_level_inputs(entries):
+    assert list(iter_spellcheck_alternating_pairs(entries)) == []
+
+
+def test_spellcheck_suggestion_from_dict_ignores_malformed_entries():
+    suggestion = code.SpellCheckSuggestion.from_dict(
+        "industril",
+        {"startOffset": 0, "endOffset": 9, "suggestion": [{"word": "industrial"}, {"freq": 1}, {"word": 123}, "television", None]},
+    )
+
+    assert suggestion.original_token == "industril"
+    assert suggestion.suggestions == ["industrial", "television"]
+
+
+def test_spellcheck_collation_from_dict_handles_malformed_container():
+    collation = code.SpellCheckCollation.from_dict(
+        "collation",
+        {"collationQuery": "television", "hits": 7, "misspellingsAndCorrections": "bad"},
+    )
+
+    assert collation.collation_query == "television"
+    assert collation.misspellings_and_corrections == []
+
+
 def test_build_corrected_query_applies_every_correction():
     """One pass over the query fixes every misspelled token Solr flagged."""
-    assert build_corrected_query("industril applications", _spellcheck(_ONE_TYPO)) == "industrial applications"
-    assert build_corrected_query("competiton polciy", _spellcheck(_TWO_TYPOS)) == "competition policy"
+    assert _spellcheck(_ONE_TYPO).build_corrected_query("industril applications") == "industrial applications"
+    assert _spellcheck(_TWO_TYPOS).build_corrected_query("competiton polciy") == "competition policy"
 
 
 def test_build_corrected_query_without_offsets_replaces_whole_words_only():
@@ -573,23 +651,23 @@ def test_build_corrected_query_without_offsets_replaces_whole_words_only():
     Substring matches must survive: correcting `cat` may not wreck `concatenate`.
     """
     sc = _spellcheck({"suggestions": ["cat", {"suggestion": ["cart"]}]})
-    assert build_corrected_query("concatenate cat catalogue", sc) == "concatenate cart catalogue"
+    assert sc.build_corrected_query("concatenate cat catalogue") == "concatenate cart catalogue"
 
 
 def test_build_corrected_query_returns_none_when_nothing_to_do():
     """Never return the query unchanged -- that would look like a usable suggestion."""
-    assert build_corrected_query("harry potter", None) is None
-    assert build_corrected_query("harry potter", _spellcheck({"suggestions": []})) is None
-    assert build_corrected_query("", _spellcheck(_ONE_TYPO)) is None
+    assert _spellcheck(_ONE_TYPO).build_corrected_query("") is None
     # A "correction" identical to the original token is not a correction.
     same = _spellcheck({"suggestions": ["potter", {"startOffset": 6, "endOffset": 12, "suggestion": ["potter"]}]})
-    assert build_corrected_query("harry potter", same) is None
+    assert same.build_corrected_query("harry potter") is None
 
 
 def test_primary_correction_is_solrs_top_ranked():
     sc = _spellcheck(_TWO_TYPOS)
-    assert _primary_correction(sc) == ("competiton", "competition")
-    assert _primary_correction(_spellcheck({"suggestions": []})) is None
+    assert sc.primary_correction() == ("competiton", "competition")
+    no_usable = SpellCheckResult.from_dict({"suggestions": ["competiton", {"suggestion": []}]})
+    assert no_usable is not None
+    assert no_usable.primary_correction() is None
 
 
 class _StubSolr:
@@ -616,20 +694,14 @@ async def _run_dym(param, spellcheck, num_found, main_num_found=0):
         return await find_did_you_mean_async(param, spellcheck, main_num_found), stub
 
 
-@pytest.mark.asyncio
-async def test_dym_no_spellcheck_data_never_validates():
-    """No spellcheck section -> no candidate, and crucially no extra Solr query."""
-    dym, stub = await _run_dym({"q": "industril applications"}, None, 99)
-    assert dym is None
-    assert stub.calls == []
+def test_dym_no_spellcheck_data_never_validates():
+    """No spellcheck section means no result to validate, so callers skip DYM."""
+    assert SpellCheckResult.from_dict(None) is None
 
 
-@pytest.mark.asyncio
-async def test_dym_correct_query_never_becomes_a_candidate():
-    """A correctly-spelled query yields Solr's empty suggestion list, not a DYM."""
-    dym, stub = await _run_dym({"q": "competition policy"}, _spellcheck({"suggestions": []}), 99)
-    assert dym is None
-    assert stub.calls == []
+def test_dym_correct_query_never_becomes_a_candidate():
+    """A correctly-spelled query yields no actionable spellcheck result."""
+    assert SpellCheckResult.from_dict({"correctlySpelled": True, "suggestions": []}) is None
 
 
 @pytest.mark.asyncio
@@ -827,8 +899,8 @@ def test_did_you_mean_link_escapes_the_corrected_query():
 
 
 def _run_search_page(monkeypatch, *, q, num_found, spellcheck, dym):
-    """Drive search.GET() and return what render.work_search was handed."""
-    render_kwargs = {}
+    """Drive the current web.py search.GET() and capture what the shared renderer is handed."""
+    captured = {}
 
     def fake_input(**defaults):
         if "q2" in defaults:
@@ -848,28 +920,49 @@ def _run_search_page(monkeypatch, *, q, num_found, spellcheck, dym):
         spellcheck=spellcheck,
     )
 
-    def fake_render_work_search(*a, **kw):
-        render_kwargs.update(kw)
+    def fake_render_work_search_body(page_data):
+        captured["page_data"] = page_data
         return "rendered"
+
+    async def fake_run_work_search_async(*_a, **_kw):
+        return search_response, [], None
+
+    class _Settings:
+        expose_solr_internals_params = False
 
     def run():
         with (
-            patch.object(code, "run_solr_query", return_value=search_response),
-            patch.object(code, "add_availability", return_value=[]),
+            patch.object(code, "_run_work_search_async", side_effect=fake_run_work_search_async),
             patch.object(code, "find_did_you_mean", return_value=dym) as mock_dym,
+            patch.object(code, "render_work_search_body", side_effect=fake_render_work_search_body),
+            patch.object(code, "get_settings", return_value=_Settings()),
+            patch.object(code, "get_current_user", return_value=None),
+            patch.object(code, "get_remembered_layout", return_value="default"),
+            patch.object(code, "sort_menu", return_value=[]),
+            patch("openlibrary.plugins.upstream.mybooks.get_reading_states", return_value={}),
+            patch("openlibrary.plugins.openlibrary.librarian_dashboard.get_quality_criteria", return_value=[]),
+            patch("openlibrary.fastapi.search.SearchNav.from_query", return_value=web.storage()),
         ):
-            monkeypatch.setattr(code.render, "work_search", fake_render_work_search, raising=False)
-            result = code.search().GET()
+            old_path = getattr(web.ctx, "path", None)
+            web.ctx.path = "/search"
+            try:
+                result = code.search().GET()
+            finally:
+                if old_path is None:
+                    with contextlib.suppress(Exception):
+                        del web.ctx.path
+                else:
+                    web.ctx.path = old_path
             return result, mock_dym
 
     result, mock_dym = _with_req_context(run)
-    return result, render_kwargs, mock_dym
+    return result, captured["page_data"], mock_dym
 
 
 def test_search_offers_a_did_you_mean_on_a_zero_result_search(monkeypatch):
     """The wiring: /search asks for a candidate only because it found nothing."""
     dym = _a_dym()
-    result, render_kwargs, mock_dym = _run_search_page(
+    result, page_data, mock_dym = _run_search_page(
         monkeypatch,
         q="industril applications",
         num_found=0,
@@ -877,15 +970,15 @@ def test_search_offers_a_did_you_mean_on_a_zero_result_search(monkeypatch):
         dym=dym,
     )
 
-    assert result == "rendered"
+    assert str(result) == "rendered"
     # The search's own num_found is what gates the decision, so it must be passed.
     assert mock_dym.call_args.args[2] == 0
-    assert render_kwargs["did_you_mean"] is dym
+    assert page_data.did_you_mean is dym
 
 
 def test_search_offers_no_did_you_mean_when_it_found_results(monkeypatch):
     """A populated results page must render exactly as it did before Phase 5."""
-    _, render_kwargs, _ = _run_search_page(
+    _, page_data, _ = _run_search_page(
         monkeypatch,
         q="industril applications",
         num_found=17,
@@ -893,12 +986,12 @@ def test_search_offers_no_did_you_mean_when_it_found_results(monkeypatch):
         dym=None,
     )
 
-    assert render_kwargs["did_you_mean"] is None
+    assert page_data.did_you_mean is None
 
 
 def test_search_offers_no_did_you_mean_without_a_correction(monkeypatch):
     """Zero results but nothing to suggest -> the page is untouched."""
-    _, render_kwargs, _ = _run_search_page(
+    _, page_data, _ = _run_search_page(
         monkeypatch,
         q="industril applications",
         num_found=0,
@@ -906,4 +999,19 @@ def test_search_offers_no_did_you_mean_without_a_correction(monkeypatch):
         dym=None,
     )
 
-    assert render_kwargs["did_you_mean"] is None
+    assert page_data.did_you_mean is None
+
+
+def test_search_skips_did_you_mean_when_spellcheck_is_missing(monkeypatch):
+    """No spellcheck payload means there is nothing to validate, so no DYM call."""
+    result, page_data, mock_dym = _run_search_page(
+        monkeypatch,
+        q="industril applications",
+        num_found=0,
+        spellcheck=None,
+        dym=None,
+    )
+
+    assert str(result) == "rendered"
+    mock_dym.assert_not_called()
+    assert page_data.did_you_mean is None
