@@ -19,8 +19,9 @@ const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = 
 const { computeDivisiveness } = await import(`./services/divisiveness.js${bust}`);
 await import(`./components/timeline.js${bust}`);
 const { fetchDdcClass, fetchLccClass } = await import(`./services/classifications.js${bust}`);
-const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, countWorks, fetchSimilarWorks, findRelatedSubjects, findSpecificSubjects, findSpecificValues } =
-    await import(`./services/similar.js${bust}`);
+const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, countWorks, countWorksBatch, fetchSimilarWorks, findRelatedSubjects } = await import(
+    `./services/similar.js${bust}`
+);
 
 const OL = 'https://openlibrary.org';
 const root = document.getElementById('mk-root');
@@ -2480,14 +2481,39 @@ const SIMILAR_MAX_SET = 100000;
  */
 
 /**
- * Every pair of a list's items, in order.
- * @template T
- * @param {T[]} items
- * @returns {[T, T][]}
+ * @typedef {object} SimilarFeature
+ * @property {'author'|'subject'|'genre'|'person'|'place'|'time'|'class'|'era'} kind
+ * @property {string} label - heading of its own carousel, e.g. "Set in" or "Dewey 618"
+ * @property {string} name - e.g. "Boston"
+ * @property {string} q - search.json query for works with it
+ * @property {number} [count] - works with it under the section's filters
  */
-function listPairs(items) {
-    return items.flatMap((a, i) => items.slice(i + 1).map(b => /** @type {[T, T]} */ ([a, b])));
+
+/** How a feature's kind reads in a pair's heading, in the order a pair names them. */
+const FEATURE_KIND_NAMES = { author: 'Author', subject: 'Subject', genre: 'Genre', person: 'Person', place: 'Place', time: 'Time', class: 'Class', era: 'Era' };
+const FEATURE_KINDS = Object.keys(FEATURE_KIND_NAMES);
+/** Kinds whose features pair with each other; two eras, classes or places mostly restate one another. */
+const SELF_PAIRING_KINDS = ['subject', 'genre'];
+/** Rarest features whose pairs are counted: their pairs (at most 91) fit one batch count. */
+const SIMILAR_PAIRED = 14;
+/** Fewest works a pair needs: enough to fill a carousel after earlier ones take their share. */
+const SIMILAR_PAIR_MIN = 12;
+/** Works below which a feature or pair is rare enough: among those, more books (surviving de-duplication better) come first. */
+const SIMILAR_RARE = 100;
+/** Share of its smaller feature's works above which a pair adds nothing, its features meaning the same (often a subject and its translation). */
+const SIMILAR_REDUNDANT = 0.8;
+
+/**
+ * Order by rarity, all under SIMILAR_RARE being rare enough, among which bigger sets come first.
+ * @param {{count: number}} m
+ * @param {{count: number}} n
+ */
+function compareRarity(m, n) {
+    return Math.max(m.count, SIMILAR_RARE) - Math.max(n.count, SIMILAR_RARE) || n.count - m.count;
 }
+/** Subjects about a book's cataloguing or audience rather than its content, or restating its genres and classes. */
+const SIMILAR_SKIPPED_SUBJECTS =
+    /fiction|literature|translations|language materials|juvenile|children|accelerated reader|pictorial works|^classics$|^history$/i;
 
 /**
  * Spans of first publication a work falls in, narrowest first: its year if this year or last,
@@ -2510,77 +2536,113 @@ function listEras(year) {
 }
 
 /**
- * The carousels to offer for a work, most telling first. Books sharing several of its traits are
- * more like it than books sharing one, so intersections lead: works sharing the most of its
- * subjects (as the site's "Available books like this one" finds them), its rarest subjects together,
- * subjects with a genre, place or person, pairs of genres, subjects or genres with an era, a place or class with a genre or
- * subject, place and time; then its Dewey and LCC classes, and single subjects, people, places and
- * genres last.
+ * Everything a work could share with others for "Similar to this": its authors, subjects (bar
+ * SIMILAR_SKIPPED_SUBJECTS), genres, people, places, time,
+ * Dewey and LCC classes, and publication eras.
  * @param {any} work
- * @param {number} [year] - its first publication
+ * @param {any} solr - the work's search doc
  * @param {import('./services/tags.js').WorkTags} tags
  * @param {import('./services/classifications.js').Classification[]} classes
- * @returns {Promise<SimilarRow[]>}
+ * @returns {SimilarFeature[]}
  */
-async function planSimilarRows(work, year, tags, classes) {
+function listSimilarFeatures(work, solr, tags, classes) {
     /** @param {string} s */
     const quote = s => `"${s.replaceAll('"', '')}"`;
-    const enough = { minWorks: SIMILAR_MIN_WORKS };
-    const subjects = findRelatedSubjects(work.subjects || []);
-    const genres = findGenreQueries(tags, []);
-    const [specific, people, places, rareClasses] = await Promise.all([
-        findSpecificSubjects(subjects),
-        findSpecificValues((work.subject_people || []).slice(0, 8), p => `person:${quote(p)}`, enough),
-        findSpecificValues((work.subject_places || []).slice(0, 8), p => `place:${quote(p)}`, enough),
-        findSpecificValues(classes, c => `${c.field}:${c.query}`, enough)
-    ]);
     const time = work.subject_times?.[0];
-    /** @type {(kind: string, name: string, q: string) => SimilarRow} */
-    const row = (kind, name, q) => ({ kind, name, q, sort: 'readinglog' });
-    const genreRows = genres.map(g => row('Genre', g.name, g.q));
-    const genrePairs = listPairs(genres).map(([a, b]) => row('Genres', `${a.name} · ${b.name}`, `${a.q} AND ${b.q}`));
-    const subjectRows = specific.slice(0, 6).map(s => row('Subject', s, buildSubjectQuery(s)));
-    // Pairs of the four rarest only: rarer pairs rarely share enough books
-    const subjectPairs = listPairs(specific.slice(0, 4)).map(([a, b]) => row('Subjects', `${a} · ${b}`, `${buildSubjectQuery(a)} AND ${buildSubjectQuery(b)}`));
-    const peopleRows = people.map(p => row('About', p, `person:${quote(p)}`));
-    const placeRows = places.map(p => row('Set in', p, `place:${quote(p)}`));
-    const top = specific.slice(0, 3);
-    const eras = listEras(year);
+    const genres = findGenreQueries(tags, []);
+    const genreNames = new Set(genres.map(g => g.name.toLowerCase()));
+    const authorNames = solr.author_name || [];
     return [
-        ...(subjects.length > 1 ? [{ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(quote).join(' OR ')})` }] : []),
-        ...(top.length === 3 ? [row('Subjects', top.join(' · '), top.map(buildSubjectQuery).join(' AND '))] : []),
-        ...subjectPairs,
-        ...genres.slice(0, 2).flatMap(g => specific.slice(0, 2).map(s => row('Genre & subject', `${g.name} · ${s}`, `${g.q} AND ${buildSubjectQuery(s)}`))),
-        ...genrePairs,
-        ...eras.slice(0, 2).flatMap(era => specific.slice(0, 2).map(s => row('Subject & era', `${s} · ${era.name}`, `${buildSubjectQuery(s)} AND ${era.q}`))),
-        ...eras.slice(0, 2).flatMap(era => genres.slice(0, 2).map(g => row('Genre & era', `${g.name} · ${era.name}`, `${g.q} AND ${era.q}`))),
-        ...places
-            .slice(0, 1)
-            .flatMap(p => specific.slice(0, 2).map(s => row('Place & subject', `${s} · ${p}`, `place:${quote(p)} AND ${buildSubjectQuery(s)}`))),
-        ...people
-            .slice(0, 1)
-            .flatMap(p => specific.slice(0, 2).map(s => row('Person & subject', `${p} · ${s}`, `person:${quote(p)} AND ${buildSubjectQuery(s)}`))),
-        ...places.slice(0, 1).flatMap(p => genres.slice(0, 2).map(g => row('Place & genre', `${g.name} · ${p}`, `place:${quote(p)} AND ${g.q}`))),
-        ...rareClasses
-            .slice(0, 1)
-            .flatMap(c => specific.slice(0, 2).map(s => row('Class & subject', `${c.shortName} · ${s}`, `${c.field}:${c.query} AND ${buildSubjectQuery(s)}`))),
-        ...rareClasses
-            .slice(0, 1)
-            .flatMap(c => genres.slice(0, 2).map(g => row('Class & genre', `${c.shortName} · ${g.name}`, `${c.field}:${c.query} AND ${g.q}`))),
-        ...(places[0] && time ? [row('Set in', `${places[0]}, ${time}`, `place:${quote(places[0])} AND time:${quote(time)}`)] : []),
-        ...rareClasses.map(c => row(`${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, c.shortName, `${c.field}:${c.query}`)),
-        ...subjectRows,
-        ...peopleRows,
-        ...placeRows,
-        ...genreRows
+        ...(solr.author_key || []).slice(0, 2).map((k, i) => ({ kind: 'author', label: 'By', name: authorNames[i] || k, q: `author_key:${k}` })),
+        ...findRelatedSubjects(work.subjects || [])
+            .filter(s => !SIMILAR_SKIPPED_SUBJECTS.test(s) && !genreNames.has(s.toLowerCase()))
+            .slice(0, 24)
+            .map(s => ({ kind: 'subject', label: 'Subject', name: s, q: buildSubjectQuery(s) })),
+        ...genres.map(g => ({ kind: 'genre', label: 'Genre', name: g.name, q: g.q })),
+        // One-word names are mostly characters' first names, which match unrelated books
+        ...(work.subject_people || [])
+            .filter(p => p.includes(' '))
+            .slice(0, 4)
+            .map(p => ({ kind: 'person', label: 'About', name: p, q: `person:${quote(p)}` })),
+        ...(work.subject_places || []).slice(0, 4).map(p => ({ kind: 'place', label: 'Set in', name: p, q: `place:${quote(p)}` })),
+        ...(time ? [{ kind: 'time', label: 'Set in', name: time, q: `time:${quote(time)}` }] : []),
+        ...classes.map(c => ({ kind: 'class', label: `${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, name: c.shortName, q: `${c.field}:${c.query}` })),
+        ...listEras(solr.first_publish_year).map(e => ({ kind: 'era', label: 'Published', name: e.name, q: e.q }))
     ];
 }
 
 /**
+ * The carousels to offer for a work, most telling first. Its features are counted under the
+ * section's filters, and those on too few books dropped. Books sharing several traits are more like
+ * it than books sharing one, so pairs lead: every pair with books enough to fill a carousel whose
+ * features don't just restate each other, rarest (so most alike) first, with each feature's pairs
+ * spread out so no one feature fills the section. Only pairs of the SIMILAR_PAIRED rarest features
+ * are counted, so pairs of two broad features go unshown. Before the pairs come works sharing the
+ * most of its subjects (as the site's "Available books like this one" finds them); single features
+ * follow, rarest first. See compareRarity for what rarest means.
+ * @param {any} work
+ * @param {SimilarFeature[]} features - from listSimilarFeatures
+ * @param {string} filters - query clauses every carousel adds
+ * @returns {Promise<SimilarRow[]>}
+ */
+async function planSimilarRows(work, features, filters) {
+    const counts = await countWorksBatch(features.map(f => `(${f.q}) ${filters}`));
+    const pool = features
+        .map((f, i) => ({ ...f, count: counts[i] ?? 0 }))
+        .filter(f => f.count >= SIMILAR_MIN_WORKS)
+        .sort(compareRarity);
+    /** @type {(a: SimilarFeature, b: SimilarFeature) => boolean} */
+    const canPair = (a, b) => a.kind !== b.kind || SELF_PAIRING_KINDS.includes(a.kind);
+    // A pair has no more works than its smaller feature
+    const candidates = listPairs(pool.filter(f => f.count >= SIMILAR_PAIR_MIN).slice(0, SIMILAR_PAIRED)).filter(([a, b]) => canPair(a, b));
+    const pairCounts = await countWorksBatch(candidates.map(([a, b]) => `(${a.q} AND ${b.q}) ${filters}`));
+    const pairs = candidates
+        .map(([a, b], i) => {
+            const [x, y] = [a, b].sort((m, n) => FEATURE_KINDS.indexOf(m.kind) - FEATURE_KINDS.indexOf(n.kind) || m.q.localeCompare(n.q));
+            return { a: x, b: y, count: pairCounts[i] ?? 0 };
+        })
+        .filter(p => p.count >= SIMILAR_PAIR_MIN && p.count < SIMILAR_REDUNDANT * Math.min(p.a.count, p.b.count));
+    // Rarest first, but a feature's later pairs wait until every feature has had a turn
+    const byCount = pairs.sort(compareRarity);
+    const ordered = [];
+    const uses = new Map();
+    for (let turns = 1; ordered.length < byCount.length; turns++) {
+        for (const p of byCount) {
+            if (ordered.includes(p) || (uses.get(p.a) || 0) >= turns || (uses.get(p.b) || 0) >= turns) continue;
+            ordered.push(p);
+            uses.set(p.a, (uses.get(p.a) || 0) + 1);
+            uses.set(p.b, (uses.get(p.b) || 0) + 1);
+        }
+    }
+    const subjects = findRelatedSubjects(work.subjects || []);
+    return [
+        ...(subjects.length > 1 ? [{ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(s => `"${s}"`).join(' OR ')})` }] : []),
+        ...ordered.map(({ a, b }) => ({
+            kind: a.kind === b.kind ? `${FEATURE_KIND_NAMES[a.kind]}s` : `${FEATURE_KIND_NAMES[a.kind]} & ${FEATURE_KIND_NAMES[b.kind].toLowerCase()}`,
+            name: `${a.name} · ${b.name}`,
+            q: `${a.q} AND ${b.q}`,
+            sort: 'readinglog'
+        })),
+        // The author section already shows each author's books
+        ...pool.filter(f => f.kind !== 'author').map(f => ({ kind: f.label, name: f.name, q: f.q, sort: 'readinglog' }))
+    ];
+}
+
+/**
+ * Every pair of a list's items, in order.
+ * @template T
+ * @param {T[]} items
+ * @returns {[T, T][]}
+ */
+function listPairs(items) {
+    return items.flatMap((a, i) => items.slice(i + 1).map(b => /** @type {[T, T]} */ ([a, b])));
+}
+
+/**
  * Fill in "Similar to this": carousels of books sharing this one's subjects, genres, setting or
- * class, planned once the section nears the screen. Where this book can't be read here, the section
- * moves up under the table of contents, since readable books like it are then the most useful thing
- * the page can offer.
+ * class, planned once the section nears the screen, and again when "Readable only" is toggled. Where
+ * this book can't be read here, the section moves up under the table of contents, since readable
+ * books like it are then the most useful thing the page can offer.
  * @param {any} work
  * @param {any} solr - the work's search doc
  * @param {Promise<import('./services/classifications.js').Classification[]>} classes
@@ -2604,19 +2666,21 @@ async function renderSimilar(work, solr, classes) {
         observer.observe(section);
     });
     const [tags, found] = await Promise.all([fetchWorkTags(work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] })), classes, near]);
-    const rows = await planSimilarRows(work, solr.first_publish_year, tags, found).catch(e => {
-        console.warn('similar rows failed', e);
-        return [];
-    });
-    if (!rows.length) {
-        section.hidden = true;
-        return;
-    }
-    const authorKeys = solr.author_key || [];
-    const exclude = [`-key:"${work.key}"`, authorKeys.length && `-author_key:(${authorKeys.join(' OR ')})`].filter(Boolean).join(' ');
+    const features = listSimilarFeatures(work, solr, tags, found);
+    let latest = 0;
+    /** @param {boolean} readable */
+    const show = async readable => {
+        const run = ++latest;
+        const filters = [LANGUAGE_FILTER, readable && READABLE_FILTER, `-key:"${work.key}"`].filter(Boolean).join(' ');
+        const rows = await planSimilarRows(work, features, filters).catch(e => {
+            console.warn('similar rows failed', e);
+            return [];
+        });
+        if (run === latest) showSimilarRows(section, rows, filters, readable);
+    };
     const toggle = section.querySelector('.mk-similar-readable');
-    toggle.addEventListener('ol-toggle-change', e => showSimilarRows(section, rows, exclude, e.detail.checked));
-    showSimilarRows(section, rows, exclude, toggle.hasAttribute('checked'));
+    toggle.addEventListener('ol-toggle-change', e => show(e.detail.checked));
+    show(toggle.hasAttribute('checked'));
 }
 
 /**
@@ -2626,16 +2690,24 @@ async function renderSimilar(work, solr, classes) {
  * them, so it can still be turned off.
  * @param {HTMLElement} section
  * @param {SimilarRow[]} rows
- * @param {string} exclude - query clauses leaving out this work and its authors' works
- * @param {boolean} readable - only books that can be read or borrowed
+ * @param {string} filters - query clauses every carousel adds
+ * @param {boolean} readable - whether filters keep only books that can be read or borrowed
  */
-function showSimilarRows(section, rows, exclude, readable) {
+function showSimilarRows(section, rows, filters, readable) {
     const container = section.querySelector('.mk-similar-rows');
-    const queries = rows.map(r => [`(${r.q})`, LANGUAGE_FILTER, readable && READABLE_FILTER, exclude].filter(Boolean).join(' '));
+    const queries = rows.map(r => `(${r.q}) ${filters}`);
     container.innerHTML = '<div class="mk-similar-list"></div><button type="button" class="mk-show-more" hidden>Show more carousels</button>';
     const list = container.querySelector('.mk-similar-list');
     const button = container.querySelector('.mk-show-more');
     section.hidden = false;
+    /** Shows why there's nothing, or hides the section when nothing could show */
+    const showEmpty = () => {
+        if (readable)
+            container.innerHTML =
+                '<p class="mk-similar-empty">No books like this one can be read or borrowed in your language yet. Turn off “Readable only” to see more.</p>';
+        else section.hidden = true;
+    };
+    if (!rows.length) return showEmpty();
     /** @type {string[][]} work keys of each carousel shown so far */
     const shown = [];
     let added = 0;
@@ -2659,11 +2731,7 @@ function showSimilarRows(section, rows, exclude, readable) {
             if (--unresolved) return;
             if (shown.length < wanted && added < rows.length) return addRows(SIMILAR_BATCH);
             button.hidden = added >= rows.length;
-            if (shown.length || added < rows.length) return;
-            if (readable)
-                container.innerHTML =
-                    '<p class="mk-similar-empty">No books like this one can be read or borrowed in your language yet. Turn off “Readable only” to see more.</p>';
-            else section.hidden = true;
+            if (!shown.length && added >= rows.length) showEmpty();
         });
     };
     /** @param {number} count - rows to add */
