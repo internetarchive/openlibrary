@@ -3,6 +3,8 @@
 fastapiRoutes:
   default:
     # Pages (SitePageRoute)
+    - GET HEAD /ISBN/{isbn:path}
+    - GET HEAD /ISBN/{isbn:path}.json
     - GET HEAD /about/team
     - GET HEAD POST /account/email/forgot-ia
     - GET HEAD /advancedsearch
@@ -11,6 +13,8 @@ fastapiRoutes:
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
     - GET HEAD /explore
+    - GET HEAD /isbn/{isbn:path}
+    - GET HEAD /isbn/{isbn:path}.json
     - GET HEAD /languages
     - GET HEAD /lists
     - GET HEAD /people/{username}/followers
