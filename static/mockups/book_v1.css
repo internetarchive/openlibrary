@@ -1472,6 +1472,113 @@ body {
 .mk-blurb-source a {
   color: inherit;
 }
+/* Inside this book (table of contents) */
+.mk-toc-source {
+  margin: -8px 0 14px;
+}
+.mk-toc {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 720px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.mk-toc-entry {
+  padding: 5px 0 5px calc(var(--depth) * 1.75em);
+}
+.mk-toc-part {
+  margin-top: 14px;
+}
+.mk-toc-part:first-child {
+  margin-top: 0;
+}
+/* Leader and page number sit on a wrapped title's last line, as in print */
+.mk-toc-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.mk-toc-label {
+  flex: none;
+  color: var(--mk-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mk-toc-numbered .mk-toc-label {
+  min-width: 2ch;
+  text-align: right;
+}
+.mk-toc-part > .mk-toc-line {
+  font-weight: 600;
+}
+.mk-toc-part > .mk-toc-line .mk-toc-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+.mk-toc-title {
+  min-width: 0;
+}
+.mk-toc-dots,
+.mk-toc-page {
+  align-self: last baseline;
+}
+.mk-toc-dots {
+  flex: 1 1 24px;
+  min-width: 24px;
+  border-bottom: 1px dotted color-mix(in srgb, var(--mk-muted) 55%, transparent);
+  transform: translateY(-4px);
+}
+.mk-toc-page {
+  flex: none;
+  color: var(--mk-muted);
+  font-variant-numeric: tabular-nums;
+}
+a.mk-toc-page {
+  color: var(--mk-muted);
+  text-decoration: none;
+}
+a.mk-toc-page:hover {
+  color: var(--mk-blue);
+  text-decoration: underline;
+}
+.mk-toc-subtitle,
+.mk-toc-authors,
+.mk-toc-desc {
+  font-size: 14px;
+  color: var(--mk-muted);
+}
+.mk-toc-subtitle {
+  font-style: italic;
+}
+.mk-toc-authors a {
+  color: inherit;
+}
+.mk-toc-desc {
+  margin: 2px 0 0;
+  max-width: 60ch;
+}
+.mk-toc-numbered > .mk-toc-subtitle,
+.mk-toc-numbered > .mk-toc-authors,
+.mk-toc-numbered > .mk-toc-desc {
+  padding-left: calc(2ch + 8px);
+}
+.mk-toc-toggle {
+  all: unset;
+  cursor: pointer;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mk-ink);
+}
+.mk-toc-toggle:hover {
+  text-decoration: underline;
+}
+.mk-toc-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 .mk-blurb-slot {
   max-width: 65ch;
 }
