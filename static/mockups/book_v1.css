@@ -7,9 +7,10 @@
   --mk-bg: #faf8f4;
   --mk-accent: #b8422e;
   --mk-blue: #0b62c4;
+  --mk-page-px: 24px;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 32px 24px 64px;
+  padding: 32px var(--mk-page-px) 64px;
   color: var(--mk-ink);
   font-size: 16px;
   line-height: 1.5;
@@ -46,6 +47,44 @@ body {
 
 .mk-cover-frame {
   position: relative;
+  isolation: isolate;
+  /* room for the page block below the cover */
+  margin-bottom: calc(var(--mk-thickness, 0px) * 0.84);
+}
+/* The page block seen past the cover's right and bottom edges, as if the book were turned a
+   little: two strips skewed so tan(40deg) · tan(50deg) = 1, starting from the same point 1px
+   inside the cover's corner, so they share their diagonal edge */
+.mk-cover-pages {
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 1px;
+  left: calc(100% - 1px);
+  width: var(--mk-thickness);
+  transform-origin: left top;
+  transform: skewY(40deg);
+  background:
+    linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.12),
+      transparent 40%,
+      rgba(0, 0, 0, 0.18)
+    ),
+    repeating-linear-gradient(to right, #f4efe3 0 1px, #ddd5c3 1px 2px);
+  border-radius: 0 2px 0 0;
+}
+.mk-cover-pages--bottom {
+  top: calc(100% - 1px);
+  bottom: auto;
+  left: 3px;
+  right: 1px;
+  width: auto;
+  height: calc(var(--mk-thickness) * 0.84);
+  transform: skewX(50deg);
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.32)),
+    repeating-linear-gradient(to bottom, #f4efe3 0 1px, #ddd5c3 1px 2px);
+  border-radius: 0 0 0 2px;
 }
 .mk-cover-frame > img {
   display: block;
@@ -2068,6 +2107,15 @@ body {
 }
 .mk-similar-books ol-carousel {
   --ol-carousel-viewport-padding: 8px;
+}
+/* On phones the rails run to the screen's edges so the edge fades do too; the inset lines the
+   first cover up with the page content at rest */
+@media (max-width: 767px) {
+  .mk-similar-books ol-carousel {
+    margin-inline: calc(-1 * var(--mk-page-px));
+    --ol-carousel-inset: var(--mk-page-px);
+    --ol-carousel-fade-color: var(--mk-page-light);
+  }
 }
 .mk-similar-books ol-carousel > * {
   align-self: flex-end;
