@@ -115,6 +115,11 @@ function fetchTopList(setQ, { sort, ttl, scoreField, minScore = -Infinity, origi
  * @property {number} [cover_width]
  * @property {number} [cover_height]
  * @property {string} [author]
+ * @property {number} [already_read_count]
+ * @property {number} [readinglog_count]
+ * @property {number} [ratings_average]
+ * @property {number[]} star_counts - ratings per star, [1★ … 5★]
+ * @property {number} [trending_score_hourly_sum] - reading log activity over the last 24 hours
  */
 
 /** @type {Map<string, Promise<RankedWork[]>>} */
@@ -130,7 +135,9 @@ export function fetchRankedWorks(keys) {
     if (!rankedWorksMemo.has(id)) {
         const params = new URLSearchParams({
             q: `key:(${keys.map(k => `"${k}"`).join(' OR ')})`,
-            fields: 'key,title,cover_i,cover_width,cover_height,editions,editions.key,editions.title,editions.cover_i,editions.cover_width,editions.cover_height,author_name',
+            fields:
+                'key,title,cover_i,cover_width,cover_height,editions,editions.key,editions.title,editions.cover_i,editions.cover_width,editions.cover_height,author_name,' +
+                'already_read_count,readinglog_count,ratings_average,ratings_count_1,ratings_count_2,ratings_count_3,ratings_count_4,ratings_count_5,trending_score_hourly_sum',
             limit: String(keys.length),
             lang: (navigator.language || 'en').split('-')[0]
         });
@@ -150,7 +157,12 @@ export function fetchRankedWorks(keys) {
                                 cover_i: cover.cover_i,
                                 cover_width: cover.cover_width,
                                 cover_height: cover.cover_height,
-                                author: work.author_name?.[0]
+                                author: work.author_name?.[0],
+                                already_read_count: work.already_read_count,
+                                readinglog_count: work.readinglog_count,
+                                ratings_average: work.ratings_average,
+                                star_counts: [1, 2, 3, 4, 5].map(n => work[`ratings_count_${n}`] || 0),
+                                trending_score_hourly_sum: work.trending_score_hourly_sum
                             }
                         ];
                     })

@@ -523,6 +523,9 @@ body {
     transform 0.15s,
     box-shadow 0.15s;
 }
+.mk-rank-card {
+  cursor: pointer;
+}
 .mk-rank-card:not(.mk-rank-open):hover {
   transform: translateY(-1px);
   box-shadow:
@@ -634,19 +637,26 @@ body {
 .mk-rank-book:hover .mk-pseudo-cover {
   transform: translateY(-3px);
 }
+.mk a.mk-rank-book {
+  text-decoration: none;
+  text-align: center;
+  color: var(--mk-ink);
+}
 .mk-rank-pos {
-  position: absolute;
-  left: 4px;
-  top: 4px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(29, 29, 31, 0.72);
-  color: #fff;
+  display: block;
+  margin-top: 6px;
   font:
-    700 11px/1.5 Georgia,
+    700 15px/1.2 Georgia,
     "Times New Roman",
     serif;
-  pointer-events: none;
+}
+.mk-rank-stat {
+  display: block;
+  min-height: 1.3em;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--mk-muted);
+  white-space: nowrap;
 }
 /* This work, ringed in its medal's colours */
 .mk-rank-current img,
@@ -655,30 +665,22 @@ body {
   outline-offset: 2px;
 }
 .mk-rank-current .mk-rank-pos {
-  background: var(--mk-rank-badge);
   color: var(--mk-rank-ring);
-  box-shadow: 0 0 0 1px var(--mk-rank-ring);
-  text-shadow: none;
 }
 .mk-gold {
   --mk-rank-ring: var(--mk-gold-ink);
-  --mk-rank-badge: var(--mk-gold);
 }
 .mk-silver {
   --mk-rank-ring: var(--mk-silver-ink);
-  --mk-rank-badge: var(--mk-silver);
 }
 .mk-bronze {
   --mk-rank-ring: var(--mk-bronze-ink);
-  --mk-rank-badge: var(--mk-bronze);
 }
 .mk-rising {
   --mk-rank-ring: var(--mk-rising-ink);
-  --mk-rank-badge: var(--mk-rising);
 }
 .mk-split {
   --mk-rank-ring: var(--mk-split-ink);
-  --mk-rank-badge: var(--mk-split);
 }
 .mk-rank-text {
   display: flex;
