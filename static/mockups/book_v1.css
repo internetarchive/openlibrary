@@ -1209,7 +1209,8 @@ body {
 }
 /* The site's header bar sticks to the top at these widths (header-bar.css); stick below it */
 .mk-editions-section {
-  --mk-sticky-top: 0;
+  /* stylelint-disable-next-line length-zero-no-unit -- it's added to a length in calc(), where a bare 0 is invalid */
+  --mk-sticky-top: 0px;
 }
 @media (max-width: 960px) {
   .mk-editions-section {
