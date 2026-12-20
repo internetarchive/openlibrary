@@ -771,7 +771,12 @@ class SpellCheckResult:
             # leaves other words containing it as a substring alone.
             corrected = query
             for token, word, _, _ in corrections:
-                corrected = re.sub(rf"\b{re.escape(token)}\b", word, corrected, flags=re.IGNORECASE)
+                corrected = re.sub(
+                    rf"\b{re.escape(token)}\b",
+                    lambda _match, word=word: word,
+                    corrected,
+                    flags=re.IGNORECASE,
+                )
 
         return corrected if corrected != query else None
 
@@ -1009,12 +1014,6 @@ async def find_did_you_mean_async(
 
 
 find_did_you_mean = async_bridge.wrap(find_did_you_mean_async, "find_did_you_mean")
-
-
-@public
-def did_you_mean_search_url(dym: DidYouMean, param: dict) -> str:
-    """A /search URL that re-runs the search with `dym`'s corrected query."""
-    return "/search?" + urllib.parse.urlencode(dym.query_params(param), doseq=True)
 
 
 def get_doc(doc: SolrDocument):

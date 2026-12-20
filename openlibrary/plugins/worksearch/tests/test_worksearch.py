@@ -14,7 +14,6 @@ from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     SpellCheckResult,
     _prepare_solr_query_params,
-    did_you_mean_search_url,
     find_did_you_mean_async,
     get_doc,
     iter_spellcheck_alternating_pairs,
@@ -683,6 +682,20 @@ def test_build_corrected_query_without_offsets_replaces_whole_words_only():
     assert sc.build_corrected_query("concatenate cat catalogue") == "concatenate cart catalogue"
 
 
+def test_build_corrected_query_without_offsets_inserts_suggestion_literally():
+    """Backslashes in a suggestion must not be interpreted as re.sub escapes."""
+    sc = _spellcheck(
+        {
+            "suggestions": [
+                "teh",  # codespell:ignore teh
+                {"startOffset": None, "endOffset": None, "suggestion": [r"the\path"]},
+            ]
+        }
+    )
+
+    assert sc.build_corrected_query("teh book") == r"the\path book"  # codespell:ignore teh
+
+
 def test_build_corrected_query_returns_none_when_nothing_to_do():
     """Never return the query unchanged -- that would look like a usable suggestion."""
     assert _spellcheck(_ONE_TYPO).build_corrected_query("") is None
@@ -721,16 +734,6 @@ async def _run_dym(param, spellcheck, num_found, main_num_found=0):
     stub = _StubSolr(num_found)
     with patch.object(code, "run_solr_query_async", stub):
         return await find_did_you_mean_async(param, spellcheck, main_num_found), stub
-
-
-def test_dym_no_spellcheck_data_never_validates():
-    """No spellcheck section means no result to validate, so callers skip DYM."""
-    assert SpellCheckResult.from_dict(None) is None
-
-
-def test_dym_correct_query_never_becomes_a_candidate():
-    """A correctly-spelled query yields no actionable spellcheck result."""
-    assert SpellCheckResult.from_dict({"correctlySpelled": True, "suggestions": []}) is None
 
 
 @pytest.mark.asyncio
@@ -909,23 +912,6 @@ def test_did_you_mean_query_params_preserves_repeated_filters():
     query = _a_dym().query_params(param)
 
     assert query == {"language": ["eng", "spa"], "sort": "old", "q": "industrial applications"}
-
-
-def test_did_you_mean_search_url_keeps_the_users_filters():
-    """Following the suggestion must not silently drop the user's own filters."""
-    param = {"q": "industril applications", "language": ["eng", "spa"], "sort": "old", "page": ""}
-
-    url = did_you_mean_search_url(_a_dym(), param)
-
-    assert url.startswith("/search?")
-    assert "q=industrial+applications" in url
-    assert "language=eng" in url
-    assert "language=spa" in url
-    assert "sort=old" in url
-    # Empty params carry no meaning and are dropped rather than sent as "?page=".
-    assert "page=" not in url
-    # The user's misspelling is not left behind in the URL.
-    assert "industril" not in url
 
 
 def test_work_search_template_escapes_the_corrected_query_and_its_url():

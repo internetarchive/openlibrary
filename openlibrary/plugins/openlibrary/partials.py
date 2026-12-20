@@ -624,7 +624,7 @@ class SearchFacetsPartial:
             rows=0,
             page=1,
             sort=sort,
-            spellcheck_count=3,
+            spellcheck_count=0,
             fields=compute_work_search_html_fields(sort, sfw),
             facet=True,
             highlight=False,
