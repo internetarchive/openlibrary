@@ -14,9 +14,8 @@ from infogami.utils import delegate
 from infogami.utils.context import context
 from infogami.utils.view import add_flash_message, public, render
 from openlibrary import accounts
-from openlibrary.accounts.model import Account, OpenLibraryAccount, clear_cookies
+from openlibrary.accounts.model import Account, OpenLibraryAccount
 from openlibrary.catalog.add_book import update_ia_metadata_for_ol_edition
-from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import (
     admin as admin_stats,
 )
@@ -30,7 +29,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.admin import new_accounts
 from openlibrary.plugins.openlibrary.pd import get_pd_dashboard_data
-from openlibrary.plugins.upstream import forms, spamcheck
+from openlibrary.plugins.upstream import spamcheck
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.admin")
@@ -222,126 +221,6 @@ class people_view:
                 return render_template("admin/people/view", account)
         else:
             raise web.notfound()
-
-    def POST(self, key):
-        user = accounts.find(username=key)
-        if not user:
-            raise web.notfound()
-
-        i = web.input(action=None, tag=None, bot=None, dry_run=None)
-        if i.action == "update_email":
-            return self.POST_update_email(user, i)
-        elif i.action == "update_password":
-            return self.POST_update_password(user, i)
-        elif i.action == "activate_account":
-            return self.POST_activate_account(user)
-        elif i.action == "block_account":
-            return self.POST_block_account(user)
-        elif i.action == "block_account_and_revert":
-            return self.POST_block_account_and_revert(user)
-        elif i.action == "unblock_account":
-            return self.POST_unblock_account(user)
-        elif i.action == "add_tag":
-            return self.POST_add_tag(user, i.tag)
-        elif i.action == "remove_tag":
-            return self.POST_remove_tag(user, i.tag)
-        elif i.action == "set_bot_flag":
-            return self.POST_set_bot_flag(user, i.bot)
-        elif i.action == "su":
-            return self.POST_su(user)
-        elif i.action == "anonymize_account":
-            test = bool(i.dry_run)
-            return self.POST_anonymize_account(user, test)
-        else:
-            raise web.seeother(web.ctx.path)
-
-    def POST_activate_account(self, user):
-        user.activate()
-        raise web.seeother(web.ctx.path)
-
-    def POST_block_account(self, account):
-        account.block()
-        raise web.seeother(web.ctx.path)
-
-    def POST_block_account_and_revert(self, account: Account):
-        account.block()
-        edit_count, deleted_count = revert_all_user_edits(account)
-        add_flash_message(
-            "info",
-            f"Blocked the account and reverted all {edit_count} edits. {deleted_count} records deleted.",
-        )
-        raise web.seeother(web.ctx.path)
-
-    def POST_unblock_account(self, account):
-        account.unblock()
-        raise web.seeother(web.ctx.path)
-
-    def POST_update_email(self, account, i):
-        user = account.get_user()
-        if not forms.vemail.valid(i.email):
-            return render_template("admin/people/view", user, i, {"email": forms.vemail.msg})
-
-        if not forms.email_not_already_used.valid(i.email):
-            return render_template(
-                "admin/people/view",
-                user,
-                i,
-                {"email": forms.email_not_already_used.msg},
-            )
-
-        account.update_email(i.email)
-
-        add_flash_message("info", "Email updated successfully!")
-        raise web.seeother(web.ctx.path)
-
-    def POST_update_password(self, account, i):
-        user = account.get_user()
-        if not forms.vpass.valid(i.password):
-            return render_template("admin/people/view", user, i, {"password": forms.vpass.msg})
-
-        account.update_password(i.password)
-
-        logger.info("updated password of %s", user.key)
-        add_flash_message("info", "Password updated successfully!")
-        raise web.seeother(web.ctx.path)
-
-    def POST_add_tag(self, account, tag):
-        account.add_tag(tag)
-        return delegate.RawText('{"ok": "true"}', content_type="application/json")
-
-    def POST_remove_tag(self, account, tag):
-        account.remove_tag(tag)
-        return delegate.RawText('{"ok": "true"}', content_type="application/json")
-
-    def POST_set_bot_flag(self, account, bot):
-        bot = (bot and bot.lower()) == "true"
-        account.set_bot_flag(bot)
-        raise web.seeother(web.ctx.path)
-
-    def POST_su(self, account):
-        raise web.forbidden("Temporarily disabled")
-        code = account.generate_login_code()
-        # Clear all existing admin cookies before logging in as another user
-        clear_cookies()
-        # SameSite=Lax must match the login path (_set_login_cookies): without
-        # it the impersonated session is set without the CSRF protection the
-        # rest of the auth flow relies on. See GHSA-wq89-ph2h-pp44.
-        web.setcookie(LOGIN_COOKIE_NAME, code, expires="", samesite="Lax")
-
-        return web.seeother("/")
-
-    def POST_anonymize_account(self, account, test):
-        results = account.anonymize_sync(test=test)
-        msg = (
-            f"Account anonymized. New username: {results['new_username']}. "
-            f"Notes deleted: {results['booknotes_count']}. "
-            f"Ratings updated: {results['ratings_count']}. "
-            f"Observations updated: {results['observations_count']}. "
-            f"Bookshelves updated: {results['bookshelves_count']}."
-            f"Merge requests updated: {results['merge_request_count']}"
-        )
-        add_flash_message("info", msg)
-        raise web.seeother(web.ctx.path)
 
 
 class people_edits:

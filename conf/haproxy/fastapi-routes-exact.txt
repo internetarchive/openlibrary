@@ -7,6 +7,7 @@ GET /account/loan-history.json
 GET /account/loans.json
 GET /account/validate
 GET /account/validate.json
+GET /account/verify
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
@@ -21,6 +22,7 @@ GET /docs/oauth2-redirect
 GET /explore
 GET /health
 GET /import/preview.json
+GET /internal/account/migration
 GET /languages
 GET /languages.json
 GET /lists
@@ -117,11 +119,15 @@ HEAD /tasks/faq
 HEAD /trending
 HEAD /verify_human
 POST /account/anonymize.json
+POST /account/audit
 POST /account/email/forgot-ia
 POST /account/login
 POST /account/login.json
 POST /account/login/otp/issue
+POST /account/login/otp/redeem
 POST /account/logout
+POST /account/otp/issue
+POST /account/otp/redeem
 POST /api/link
 POST /api/unlink
 POST /authors/merge.json

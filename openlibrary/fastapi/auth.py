@@ -254,3 +254,21 @@ async def require_maintainer(
 
 
 MaintainerDep = Annotated[AuthenticatedUser, Depends(require_maintainer)]
+
+
+def require_admin() -> None:
+    """Require membership in the /usergroup/admin group, as web.py's /admin pages do.
+
+    ``require_super_librarian_or_higher`` admits super-librarians; the admin
+    pages are narrower and check the admin usergroup itself. Anonymous and
+    signed-in non-admins both get 403, as ``render.permission_denied`` did.
+    """
+    user = get_current_user()
+    if not (user and user.is_admin()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions",
+        )
+
+
+AdminDep = Annotated[None, Depends(require_admin)]
