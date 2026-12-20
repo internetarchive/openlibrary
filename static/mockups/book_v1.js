@@ -1305,21 +1305,21 @@ function renderAuthorCard(a) {
 }
 
 /**
- * The author's most read works as a row of covers, with a glass pill to all their works.
+ * The author's most read works as a carousel of covers, ending in a link to all their works.
  * @param {string} authorKey
  * @param {import('./services/authors.js').AuthorTopWorks} top
  */
 function renderAuthorWorks(authorKey, top) {
     return `
-      <div class="mk-author-works">
+      <ol-carousel class="mk-author-works" label="Most read works" gap="8" breakpoints='[[400, 4], [null, 5]]'>
         ${top.works
             .map(w => {
                 const c = coverUrl(w.cover_i, 'M');
                 return `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${c ? `<img src="${esc(c)}" alt="${esc(w.title)}" loading="lazy">` : `<div class="mk-nocover" role="img" aria-label="${esc(w.title)}"></div>`}</a>`;
             })
             .join('')}
-      </div>
-      <a class="mk-peek-btn mk-author-more" href="${OL}${esc(authorKey)}">See ${top.total.toLocaleString()} Book${top.total === 1 ? '' : 's'}</a>`;
+        <a class="mk-author-all" href="${OL}${esc(authorKey)}" title="All ${top.total.toLocaleString()} works"><span class="mk-peek-btn">See all</span></a>
+      </ol-carousel>`;
 }
 
 /** Fill in the author cards (independently of the rest of the page). @param {any[]} authors - OL author records */
