@@ -900,6 +900,7 @@ body {
   font-size: 16.5px;
   line-height: 1.55;
   color: #2a2a2d;
+  hyphens: auto;
 }
 .mk-praise-card blockquote p {
   margin: 0 0 0.5em;
