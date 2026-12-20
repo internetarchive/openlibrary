@@ -74,10 +74,7 @@ body {
   border-radius: 0 2px 0 0;
 }
 .mk-cover-pages--bottom {
-  top: calc(100% - 1px);
-  bottom: auto;
-  left: 3px;
-  right: 1px;
+  inset: calc(100% - 1px) 1px auto 3px;
   width: auto;
   height: calc(var(--mk-thickness) * 0.84);
   transform: skewX(50deg);
