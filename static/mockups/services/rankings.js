@@ -5,7 +5,7 @@
 const OL = 'https://openlibrary.org';
 /** The divisive sort is only deployed on testing so far. */
 const TESTING = 'https://testing.openlibrary.org';
-const CACHE_PREFIX = 'mk:ranking:v5:';
+const CACHE_PREFIX = 'mk:ranking:v6:';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 /** How deep each top list goes; a work further down isn't ranked. */
 const DEPTH = 100;
@@ -19,7 +19,10 @@ const { MIN_RATINGS } = await import(`./divisiveness.js${new URL(import.meta.url
  * activity at all, so a small set's "#4 rising" can mean nothing happened; minScore keeps a
  * work out of the list unless its z-score says it really is up.
  */
-const READ = { sort: 'already_read', label: 'Most read', ttl: CACHE_TTL_MS };
+// A few already-read logs would top a small set, so only works read by more than 10 people count
+const READ = { sort: 'already_read', label: 'Most read', ttl: CACHE_TTL_MS, filter: 'already_read_count:[11 TO *]' };
+/** By readinglog_count: everyone with the work on any shelf (want to read, reading, read). */
+const POPULAR = { sort: 'readinglog', label: 'Most popular', ttl: CACHE_TTL_MS };
 // A handful of 5-star ratings would top the list, so only works with enough ratings count
 const RATED = { sort: 'rating', label: 'Top rated', ttl: CACHE_TTL_MS, filter: 'ratings_count:[10 TO *]' };
 const RISING = { sort: 'trending', label: 'Rising', ttl: 60 * 60 * 1000, scoreField: 'trending_z_score', minScore: 2 };
@@ -146,7 +149,7 @@ function scopesFor(tags, firstPublishYear, classes = [], authors = [], isDivisiv
             noun: `${g.name} books`,
             maxRank: 10,
             type: 'genre',
-            kinds: [READ, RATED, RISING],
+            kinds: [POPULAR, READ, RATED, RISING],
             name: g.name,
             minor: g.isClass && hasGenres
         });
@@ -161,7 +164,7 @@ function scopesFor(tags, firstPublishYear, classes = [], authors = [], isDivisiv
             maxRank: total => (total >= 40 ? 10 : 3),
             minTotal: 10,
             type: 'author',
-            kinds: [READ, RATED]
+            kinds: [POPULAR, READ, RATED]
         });
     }
     scopes.push({ q: '*:*', scope: '', noun: 'books', maxRank: DEPTH, type: 'site', kinds: [RISING] });
@@ -185,7 +188,7 @@ function scopesFor(tags, firstPublishYear, classes = [], authors = [], isDivisiv
             noun: `books from ${firstPublishYear}`,
             maxRank: 25,
             type: 'year',
-            kinds: [READ, RATED]
+            kinds: [POPULAR, READ, RATED]
         });
     }
     if (firstPublishYear) {
@@ -197,7 +200,7 @@ function scopesFor(tags, firstPublishYear, classes = [], authors = [], isDivisiv
             noun: `books from the ${decade}s`,
             maxRank: DEPTH,
             type: 'decade',
-            kinds: [READ, RATED],
+            kinds: [POPULAR, READ, RATED],
             minor: decade < 1900
         });
     }
@@ -211,7 +214,7 @@ function scopesFor(tags, firstPublishYear, classes = [], authors = [], isDivisiv
             noun: `books from the ${name}`,
             maxRank: DEPTH,
             type: 'century',
-            kinds: [READ, RATED]
+            kinds: [POPULAR, READ, RATED]
         });
     }
     return scopes;
