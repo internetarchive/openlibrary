@@ -504,18 +504,16 @@ body {
 .mk-rank-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  /* An opened card takes a row of its own; later cards fill the gap it leaves */
+  grid-auto-flow: dense;
   gap: 12px;
   list-style: none;
   padding: 0;
   margin: 0;
 }
-.mk a.mk-rank-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
+.mk-rank-card {
+  min-width: 0;
   border-radius: 12px;
-  text-decoration: none;
   color: var(--mk-ink);
   background: rgba(255, 255, 255, 0.6);
   box-shadow:
@@ -525,7 +523,7 @@ body {
     transform 0.15s,
     box-shadow 0.15s;
 }
-.mk a.mk-rank-card:hover {
+.mk-rank-card:not(.mk-rank-open):hover {
   transform: translateY(-1px);
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.06),
@@ -574,6 +572,113 @@ body {
   background: var(--mk-bronze);
   color: var(--mk-bronze-ink);
   border: 1px solid var(--mk-bronze-edge);
+}
+.mk-rank-head {
+  display: flex;
+  align-items: center;
+}
+.mk-rank-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mk a.mk-rank-more {
+  display: none;
+  margin-right: 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* Opened: the full row, with the ranked books below */
+.mk-rank-open {
+  grid-column: 1 / -1;
+}
+.mk .mk-rank-open a.mk-rank-more {
+  display: block;
+}
+.mk-rank-books {
+  min-height: 160px;
+  padding: 10px 0 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 0 0 12px 12px;
+}
+.mk-rank-books ol-carousel {
+  --ol-carousel-inset: 16px;
+  --ol-carousel-viewport-padding: 8px;
+}
+.mk-rank-books ol-carousel > * {
+  align-self: flex-end;
+}
+.mk-rank-book {
+  position: relative;
+  display: block;
+}
+.mk-rank-book img,
+.mk-rank-book .mk-pseudo-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: transform 0.2s ease;
+}
+.mk-rank-book:hover img,
+.mk-rank-book:hover .mk-pseudo-cover {
+  transform: translateY(-3px);
+}
+.mk-rank-pos {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(29, 29, 31, 0.72);
+  color: #fff;
+  font:
+    700 11px/1.5 Georgia,
+    "Times New Roman",
+    serif;
+  pointer-events: none;
+}
+/* This work, ringed in its medal's colours */
+.mk-rank-current img,
+.mk-rank-current .mk-pseudo-cover {
+  outline: 3px solid var(--mk-rank-ring);
+  outline-offset: 2px;
+}
+.mk-rank-current .mk-rank-pos {
+  background: var(--mk-rank-badge);
+  color: var(--mk-rank-ring);
+  box-shadow: 0 0 0 1px var(--mk-rank-ring);
+  text-shadow: none;
+}
+.mk-gold {
+  --mk-rank-ring: var(--mk-gold-ink);
+  --mk-rank-badge: var(--mk-gold);
+}
+.mk-silver {
+  --mk-rank-ring: var(--mk-silver-ink);
+  --mk-rank-badge: var(--mk-silver);
+}
+.mk-bronze {
+  --mk-rank-ring: var(--mk-bronze-ink);
+  --mk-rank-badge: var(--mk-bronze);
+}
+.mk-rising {
+  --mk-rank-ring: var(--mk-rising-ink);
+  --mk-rank-badge: var(--mk-rising);
+}
+.mk-split {
+  --mk-rank-ring: var(--mk-split-ink);
+  --mk-rank-badge: var(--mk-split);
 }
 .mk-rank-text {
   display: flex;
