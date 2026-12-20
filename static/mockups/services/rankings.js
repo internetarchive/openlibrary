@@ -179,7 +179,7 @@ export function fetchRankedWorks(keys) {
 }
 
 /** @param {number} n e.g. 21 → "21st" */
-function ordinal(n) {
+export function ordinal(n) {
     const suffix = { one: 'st', two: 'nd', few: 'rd', other: 'th' }[new Intl.PluralRules('en', { type: 'ordinal' }).select(n)];
     return `${n}${suffix}`;
 }

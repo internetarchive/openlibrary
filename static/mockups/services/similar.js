@@ -192,21 +192,21 @@ export function buildSubjectQuery(subject) {
 }
 
 /**
- * Of some values (subjects, places, people), those the fewest works share, rarest first: narrow
- * ones say most about a book. Values on fewer than minWorks works are left out, since they're
- * usually one cataloguer's idiosyncrasy, as are those on more than maxWorks, which say little.
- * @param {string[]} values
- * @param {(value: string) => string} buildQuery - search query for works with the value
+ * Of some values (subjects, places, people, classes), those the fewest works share, rarest first:
+ * narrow ones say most about a book. Values on fewer than minWorks works are left out, since
+ * they're usually one cataloguer's idiosyncrasy.
+ * @template T
+ * @param {T[]} values
+ * @param {(value: T) => string} buildQuery - search query for works with the value
  * @param {object} [opts]
  * @param {number} [opts.minWorks]
- * @param {number} [opts.maxWorks]
- * @returns {Promise<string[]>}
+ * @returns {Promise<T[]>}
  */
-export async function findSpecificValues(values, buildQuery, { minWorks = 100, maxWorks = Infinity } = {}) {
+export async function findSpecificValues(values, buildQuery, { minWorks = 100 } = {}) {
     const counts = await Promise.all(values.map(v => countWorks(buildQuery(v)).catch(() => 0)));
     return values
         .map((v, i) => ({ v, n: counts[i] }))
-        .filter(c => c.n >= minWorks && c.n <= maxWorks)
+        .filter(c => c.n >= minWorks)
         .sort((a, b) => a.n - b.n)
         .map(c => c.v);
 }

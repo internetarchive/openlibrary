@@ -12,7 +12,7 @@ const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
 const { fetchPraise } = await import(`./services/praise.js${bust}`);
-const { fetchRankedWorks, fetchRankings, findGenreQueries } = await import(`./services/rankings.js${bust}`);
+const { fetchRankedWorks, fetchRankings, findGenreQueries, ordinal } = await import(`./services/rankings.js${bust}`);
 const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
 const { fetchEditions, fetchEditionAccess, slimEdition } = await import(`./services/editions.js${bust}`);
 const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = await import(`./services/context.js${bust}`);
@@ -2468,7 +2468,7 @@ const SIMILAR_BATCH = 6;
 /** Carousels shown at first, and added by each "Show more carousels" (as far as there are any). */
 const SIMILAR_FIRST_SHOWN = 5;
 const SIMILAR_MORE_SHOWN = 4;
-/** Most works a "Similar to this" carousel may draw from: a bigger set (e.g. LCC PN, 400K works) says little about the book. */
+/** Most works a "Similar to this" carousel may draw from: a bigger set (e.g. LCC PN, 400K works) says little about the book. Applies to the carousel's whole query, so a broad feature can still narrow an intersection. */
 const SIMILAR_MAX_SET = 100000;
 
 /**
@@ -2490,30 +2490,49 @@ function listPairs(items) {
 }
 
 /**
+ * Spans of first publication a work falls in, narrowest first: its year if this year or last,
+ * its decade from 1900 on, and its century (calendar-style, 1900–1999 is the 20th) before the
+ * 21st, which its decades already cover.
+ * @param {number} [year]
+ * @returns {{name: string, q: string}[]}
+ */
+function listEras(year) {
+    if (!year) return [];
+    const thisYear = new Date().getFullYear();
+    const decade = Math.floor(year / 10) * 10;
+    const century = Math.floor(year / 100) * 100;
+    return [
+        ...(year === thisYear ? [{ name: 'This year', q: `first_publish_year:${year}` }] : []),
+        ...(year === thisYear - 1 ? [{ name: 'Last year', q: `first_publish_year:${year}` }] : []),
+        ...(decade >= 1900 ? [{ name: `${decade}s`, q: `first_publish_year:[${decade} TO ${decade + 9}]` }] : []),
+        ...(year > 0 && century < 2000 ? [{ name: `${ordinal(century / 100 + 1)} century`, q: `first_publish_year:[${century} TO ${century + 99}]` }] : [])
+    ];
+}
+
+/**
  * The carousels to offer for a work, most telling first. Books sharing several of its traits are
  * more like it than books sharing one, so intersections lead: works sharing the most of its
  * subjects (as the site's "Available books like this one" finds them), its rarest subjects together,
- * subjects with a genre, place or person, pairs of genres, a place or class with a genre or
+ * subjects with a genre, place or person, pairs of genres, subjects or genres with an era, a place or class with a genre or
  * subject, place and time; then its Dewey and LCC classes, and single subjects, people, places and
  * genres last.
  * @param {any} work
+ * @param {number} [year] - its first publication
  * @param {import('./services/tags.js').WorkTags} tags
  * @param {import('./services/classifications.js').Classification[]} classes
  * @returns {Promise<SimilarRow[]>}
  */
-async function planSimilarRows(work, tags, classes) {
+async function planSimilarRows(work, year, tags, classes) {
     /** @param {string} s */
     const quote = s => `"${s.replaceAll('"', '')}"`;
-    const narrow = { minWorks: SIMILAR_MIN_WORKS, maxWorks: SIMILAR_MAX_SET };
+    const enough = { minWorks: SIMILAR_MIN_WORKS };
     const subjects = findRelatedSubjects(work.subjects || []);
     const genres = findGenreQueries(tags, []);
-    const [specific, people, places, fitting] = await Promise.all([
+    const [specific, people, places, rareClasses] = await Promise.all([
         findSpecificSubjects(subjects),
-        findSpecificValues((work.subject_people || []).slice(0, 8), p => `person:${quote(p)}`, narrow),
-        findSpecificValues((work.subject_places || []).slice(0, 8), p => `place:${quote(p)}`, narrow),
-        Promise.all(classes.map(c => countWorks(`${c.field}:${c.query}`).catch(() => Infinity))).then(counts =>
-            classes.filter((c, i) => counts[i] <= SIMILAR_MAX_SET)
-        )
+        findSpecificValues((work.subject_people || []).slice(0, 8), p => `person:${quote(p)}`, enough),
+        findSpecificValues((work.subject_places || []).slice(0, 8), p => `place:${quote(p)}`, enough),
+        findSpecificValues(classes, c => `${c.field}:${c.query}`, enough)
     ]);
     const time = work.subject_times?.[0];
     /** @type {(kind: string, name: string, q: string) => SimilarRow} */
@@ -2526,12 +2545,15 @@ async function planSimilarRows(work, tags, classes) {
     const peopleRows = people.map(p => row('About', p, `person:${quote(p)}`));
     const placeRows = places.map(p => row('Set in', p, `place:${quote(p)}`));
     const top = specific.slice(0, 3);
+    const eras = listEras(year);
     return [
         ...(subjects.length > 1 ? [{ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(quote).join(' OR ')})` }] : []),
         ...(top.length === 3 ? [row('Subjects', top.join(' · '), top.map(buildSubjectQuery).join(' AND '))] : []),
         ...subjectPairs,
         ...genres.slice(0, 2).flatMap(g => specific.slice(0, 2).map(s => row('Genre & subject', `${g.name} · ${s}`, `${g.q} AND ${buildSubjectQuery(s)}`))),
         ...genrePairs,
+        ...eras.slice(0, 2).flatMap(era => specific.slice(0, 2).map(s => row('Subject & era', `${s} · ${era.name}`, `${buildSubjectQuery(s)} AND ${era.q}`))),
+        ...eras.slice(0, 2).flatMap(era => genres.slice(0, 2).map(g => row('Genre & era', `${g.name} · ${era.name}`, `${g.q} AND ${era.q}`))),
         ...places
             .slice(0, 1)
             .flatMap(p => specific.slice(0, 2).map(s => row('Place & subject', `${s} · ${p}`, `place:${quote(p)} AND ${buildSubjectQuery(s)}`))),
@@ -2539,14 +2561,14 @@ async function planSimilarRows(work, tags, classes) {
             .slice(0, 1)
             .flatMap(p => specific.slice(0, 2).map(s => row('Person & subject', `${p} · ${s}`, `person:${quote(p)} AND ${buildSubjectQuery(s)}`))),
         ...places.slice(0, 1).flatMap(p => genres.slice(0, 2).map(g => row('Place & genre', `${g.name} · ${p}`, `place:${quote(p)} AND ${g.q}`))),
-        ...fitting
+        ...rareClasses
             .slice(0, 1)
             .flatMap(c => specific.slice(0, 2).map(s => row('Class & subject', `${c.shortName} · ${s}`, `${c.field}:${c.query} AND ${buildSubjectQuery(s)}`))),
-        ...fitting
+        ...rareClasses
             .slice(0, 1)
             .flatMap(c => genres.slice(0, 2).map(g => row('Class & genre', `${c.shortName} · ${g.name}`, `${c.field}:${c.query} AND ${g.q}`))),
         ...(places[0] && time ? [row('Set in', `${places[0]}, ${time}`, `place:${quote(places[0])} AND time:${quote(time)}`)] : []),
-        ...fitting.map(c => row(`${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, c.shortName, `${c.field}:${c.query}`)),
+        ...rareClasses.map(c => row(`${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, c.shortName, `${c.field}:${c.query}`)),
         ...subjectRows,
         ...peopleRows,
         ...placeRows,
@@ -2582,7 +2604,7 @@ async function renderSimilar(work, solr, classes) {
         observer.observe(section);
     });
     const [tags, found] = await Promise.all([fetchWorkTags(work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] })), classes, near]);
-    const rows = await planSimilarRows(work, tags, found).catch(e => {
+    const rows = await planSimilarRows(work, solr.first_publish_year, tags, found).catch(e => {
         console.warn('similar rows failed', e);
         return [];
     });
@@ -2629,8 +2651,11 @@ function showSimilarRows(section, rows, exclude, readable) {
             console.warn('similar works failed', queries[i], e);
             return { works: [] };
         });
+        // Relevance-sorted carousels rank by likeness, so only the others need a narrow enough set
+        const total = rows[i].sort ? countWorks(rows[i].q).catch(() => 0) : 0;
         decided = decided.then(async () => {
-            showSimilarBooks(row, await fetched, shown);
+            if ((await total) > SIMILAR_MAX_SET) row.hidden = true;
+            else showSimilarBooks(row, await fetched, shown);
             if (--unresolved) return;
             if (shown.length < wanted && added < rows.length) return addRows(SIMILAR_BATCH);
             button.hidden = added >= rows.length;
