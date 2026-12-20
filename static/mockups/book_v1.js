@@ -800,7 +800,7 @@ function renderEditionsTable(editions, currentKey) {
       <div class="mk-editions-table-wrap">
         <table class="mk-editions-table">
           <thead>
-            <tr><th></th><th>Title</th><th aria-sort="${{ new: 'descending', old: 'ascending' }[sort] || 'none'}"><button type="button" class="mk-sort-btn" data-sort="${sort}">Published</button></th><th>Publisher</th><th>Language</th><th>Format</th><th class="mk-num">Pages</th><th>ISBN</th><th></th></tr>
+            <tr><th></th><th>Title</th><th aria-sort="${{ new: 'descending', old: 'ascending' }[sort] || 'none'}"><button type="button" class="mk-sort-btn" data-sort="${sort}">Published</button></th><th>Publisher</th><th>Language</th><th>ISBN</th><th></th></tr>
           </thead>
           <tbody>
             ${editions
@@ -812,13 +812,11 @@ function renderEditionsTable(editions, currentKey) {
                 <td class="mk-ed-thumb"><div>${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div></td>
                 <td class="mk-ed-title">
                   <a href="${esc(mockupHref(e.key))}">${esc(e.title)}</a>${e.subtitle ? `<div class="mk-ed-meta">${esc(e.subtitle)}</div>` : ''}
-                  <div class="mk-ed-summary">${esc([e.publish_date, (e.publishers || [])[0], langs, e.physical_format, e.number_of_pages && `${e.number_of_pages} pages`].filter(Boolean).join(' · '))}</div>
+                  <div class="mk-ed-summary">${esc([e.publish_date, (e.publishers || [])[0], langs].filter(Boolean).join(' · '))}</div>
                 </td>
                 <td class="mk-ed-col">${esc(e.publish_date || '')}</td>
                 <td class="mk-ed-col">${esc((e.publishers || []).join(', '))}</td>
                 <td class="mk-ed-col">${esc(langs)}</td>
-                <td class="mk-ed-col">${esc(e.physical_format || '')}</td>
-                <td class="mk-ed-col mk-num">${e.number_of_pages || ''}</td>
                 <td class="mk-ed-col mk-ed-isbn">${esc(e.isbn || '')}</td>
                 <td class="mk-ed-action">${e.ocaid ? `<a class="mk-ed-scan" href="https://archive.org/details/${esc(e.ocaid)}?ref=ol" data-mk-preview="${esc(e.ocaid)}" title="Preview this edition">${ICON_EYE}</a>` : ''}</td>
               </tr>`;
@@ -1447,7 +1445,7 @@ async function renderTimeline(work) {
         shown.flatMap(e => {
             const when = parsePublishDate(e.publish_date);
             if (!when || when.time > thisYear + 1) return [];
-            const label = [e.publish_date, (e.publishers || [])[0], e.physical_format].filter(Boolean).join(' · ');
+            const label = [e.publish_date, (e.publishers || [])[0]].filter(Boolean).join(' · ');
             return [
                 {
                     key: e.key,
