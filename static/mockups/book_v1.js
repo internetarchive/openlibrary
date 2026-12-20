@@ -19,9 +19,8 @@ const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = 
 const { computeDivisiveness } = await import(`./services/divisiveness.js${bust}`);
 await import(`./components/timeline.js${bust}`);
 const { fetchDdcClass, fetchLccClass } = await import(`./services/classifications.js${bust}`);
-const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, countWorks, countWorksBatch, fetchSimilarWorks, findRelatedSubjects } = await import(
-    `./services/similar.js${bust}`
-);
+const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, countWorks, countWorksBatch, fetchSimilarWorks, filterGenericSubjects, findRelatedSubjects } =
+    await import(`./services/similar.js${bust}`);
 
 const OL = 'https://openlibrary.org';
 const root = document.getElementById('mk-root');
@@ -2603,9 +2602,25 @@ const SIMILAR_REDUNDANT = 0.8;
 function compareRarity(m, n) {
     return Math.max(m.count, SIMILAR_RARE) - Math.max(n.count, SIMILAR_RARE) || n.count - m.count;
 }
-/** Subjects about a book's cataloguing or audience rather than its content, or restating its genres and classes. */
-const SIMILAR_SKIPPED_SUBJECTS =
-    /fiction|literature|translations|language materials|juvenile|children|accelerated reader|pictorial works|^classics$|^history$/i;
+/** Words of subjects about a book's form, audience or cataloguing rather than its content. */
+const SIMILAR_FILLER_WORDS = new Set(
+    (
+        "fiction literature juvenile children children's general in into from and for english american " +
+        'translations translation language materials accelerated reader pictorial works classics history stories ' +
+        'spanish french german ficción juvenil literatura'
+    ).split(' ')
+);
+/**
+ * Whether a subject is all filler words, e.g. "American fiction" but not "Fiction, suspense".
+ * @param {string} subject
+ */
+function isFillerSubject(subject) {
+    return subject
+        .toLowerCase()
+        .split(/[^\p{L}']+/u)
+        .filter(Boolean)
+        .every(w => SIMILAR_FILLER_WORDS.has(w));
+}
 
 /**
  * Spans of first publication a work falls in, narrowest first: its year if this year or last,
@@ -2629,7 +2644,7 @@ function listEras(year) {
 
 /**
  * Everything a work could share with others for "Similar to this": its audience if for children, its authors, subjects (bar
- * SIMILAR_SKIPPED_SUBJECTS), genres, people, places, time,
+ * isFillerSubject), genres, people, places, time,
  * Dewey and LCC classes, and publication eras.
  * @param {any} work
  * @param {any} solr - the work's search doc
@@ -2648,9 +2663,9 @@ function listSimilarFeatures(work, solr, tags, classes) {
         // For adults' books, juvenile fiction is filtered out of every carousel instead
         ...(isForChildren(work) ? [{ kind: 'audience', label: 'For', name: 'Children', q: JUVENILE_QUERY }] : []),
         ...(solr.author_key || []).slice(0, 2).map((k, i) => ({ kind: 'author', label: 'By', name: authorNames[i] || k, q: `author_key:${k}` })),
-        ...findRelatedSubjects(work.subjects || [])
-            .filter(s => !SIMILAR_SKIPPED_SUBJECTS.test(s) && !genreNames.has(s.toLowerCase()))
-            .slice(0, 24)
+        ...filterGenericSubjects(work.subjects || [])
+            .filter(s => !isFillerSubject(s) && !genreNames.has(s.toLowerCase()))
+            .slice(0, 40)
             .map(s => ({ kind: 'subject', label: 'Subject', name: s, q: buildSubjectQuery(s) })),
         ...genres.map(g => ({ kind: 'genre', label: 'Genre', name: g.name, q: g.q })),
         // One-word names are mostly characters' first names, which match unrelated books
@@ -2744,10 +2759,10 @@ function listSkippedValues(work, features) {
     const genreNames = new Set(features.filter(f => f.kind === 'genre').map(f => f.name.toLowerCase()));
     /** @param {string} s */
     const explainSubject = s => {
-        if (!findRelatedSubjects([s]).length) return 'not plain words, or generic';
-        if (SIMILAR_SKIPPED_SUBJECTS.test(s)) return 'matches SIMILAR_SKIPPED_SUBJECTS';
+        if (!filterGenericSubjects([s]).length) return 'generic';
+        if (isFillerSubject(s)) return 'only filler words';
         if (genreNames.has(s.toLowerCase())) return 'same as a genre';
-        return 'duplicate, or past the first 24';
+        return 'duplicate, or past the first 40';
     };
     return [
         ...[...new Set(work.subjects || [])].filter(s => !used.has(`subject|${s}`)).map(s => ({ kind: 'subject', value: s, reason: explainSubject(s) })),

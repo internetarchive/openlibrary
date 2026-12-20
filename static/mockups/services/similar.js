@@ -198,13 +198,33 @@ export async function countWorksBatch(queries) {
  * @param {string[]} subjects
  */
 export function findRelatedSubjects(subjects) {
-    return [...new Set(subjects)].filter(s => /^[a-z0-9 ]+$/i.test(s) && !GENERIC_SUBJECTS.has(s.toLowerCase().replaceAll(' ', '_')));
+    return filterGenericSubjects(subjects).filter(s => /^[a-z0-9 ]+$/i.test(s));
+}
+
+/**
+ * A work's subjects bar duplicates and catch-alls.
+ * @param {string[]} subjects
+ */
+export function filterGenericSubjects(subjects) {
+    return [...new Set(subjects)].filter(s => !GENERIC_SUBJECTS.has(toSubjectKey(s)));
+}
+
+/** Characters search drops from a subject's key (normalize_subject_name's _SUBJECT_CHARS_TO_DROP). */
+const SUBJECT_CHARS_TO_DROP = /[;/?:@&=+$,<>#%"{}|\\^[\]`\n\r]/g;
+
+/**
+ * A subject's key as search stores it in subject_key, e.g. "Change (Psychology)" → "change_(psychology)".
+ * @param {string} subject
+ */
+function toSubjectKey(subject) {
+    return subject.trim().toLowerCase().replace(SUBJECT_CHARS_TO_DROP, '').replaceAll(' ', '_');
 }
 
 /**
  * The query for works with exactly this subject, rather than any subject containing its words.
- * @param {string} subject - plain words, as findRelatedSubjects keeps
+ * @param {string} subject
  */
 export function buildSubjectQuery(subject) {
-    return `subject_key:${subject.toLowerCase().replaceAll(' ', '_')}`;
+    // Quoted, as keys keep characters like parentheses that search would otherwise parse
+    return `subject_key:"${toSubjectKey(subject)}"`;
 }
