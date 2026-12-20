@@ -528,6 +528,26 @@ body {
 .mk-rank-grid:not(.mk-rank-all) > .mk-rank-extra {
   display: none;
 }
+.mk-rank-more-wide {
+  display: none;
+}
+/* Three across (3 × 300px columns and their gaps): a row of three follows the top ranking, topped
+   up past the badged ones */
+.mk-rankings-section {
+  container: rankings / inline-size;
+}
+@container rankings (min-width: 924px) {
+  .mk-rank-grid:not(.mk-rank-all) > .mk-rank-fill {
+    display: block;
+  }
+  .mk-rank-more-narrow,
+  .mk-rank-show-more.mk-rank-narrow-only {
+    display: none;
+  }
+  .mk-rank-more-wide {
+    display: inline;
+  }
+}
 .mk-rank-show-more {
   all: unset;
   display: block;
@@ -540,6 +560,18 @@ body {
   color: var(--mk-ink);
   background: rgba(255, 255, 255, 0.6);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+/* "Show less" stays in reach at the bottom of the screen while the long list is open */
+.mk-rank-show-more[aria-expanded="true"] {
+  position: sticky;
+  bottom: 16px;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 4px 16px rgba(60, 40, 10, 0.12);
 }
 .mk-rank-show-more:hover {
   background: rgba(255, 255, 255, 0.9);
