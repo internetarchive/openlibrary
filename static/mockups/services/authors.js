@@ -218,3 +218,28 @@ export async function fetchAuthorProfile(author, lang = browserLang) {
 
     return { key: author.key, name: author.name || author.personal_name || 'Unknown author', dates, photo, byline, wikipedia, links, countries };
 }
+
+/**
+ * @typedef {object} AuthorTopWorks
+ * @property {{key: string, title: string, cover_i?: number}[]} works - most read first
+ * @property {number} total - the author's work count
+ */
+
+/**
+ * The author's most read works (by reading log count: want to read + currently reading + already read).
+ * @param {string} authorKey - e.g. /authors/OL21594A
+ * @param {number} [limit]
+ * @returns {Promise<AuthorTopWorks>}
+ */
+export async function fetchAuthorTopWorks(authorKey, limit = 5) {
+    const params = new URLSearchParams({
+        q: `author_key:${authorKey.split('/').pop()}`,
+        sort: 'readinglog',
+        fields: 'key,title,cover_i',
+        limit: String(limit)
+    });
+    const r = await fetch(`https://openlibrary.org/search.json?${params}`);
+    if (!r.ok) throw new Error(`${r.status} fetching top works for ${authorKey}`);
+    const data = await r.json();
+    return { works: data.docs, total: data.numFound };
+}

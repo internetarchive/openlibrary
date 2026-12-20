@@ -8,7 +8,7 @@ const bust = new URL(import.meta.url).search;
 const { fetchBestDescription } = await import(`./services/descriptions.js${bust}`);
 const { loadScan } = await import(`./services/scans.js${bust}`);
 const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
-const { fetchAuthorProfile, flagEmoji } = await import(`./services/authors.js${bust}`);
+const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
 const { fetchPraise } = await import(`./services/praise.js${bust}`);
 const { fetchRankings, findGenreQueries } = await import(`./services/rankings.js${bust}`);
@@ -1304,12 +1304,38 @@ function renderAuthorCard(a) {
       </article>`;
 }
 
+/**
+ * The author's most read works as a row of covers, with a glass pill to all their works.
+ * @param {string} authorKey
+ * @param {import('./services/authors.js').AuthorTopWorks} top
+ */
+function renderAuthorWorks(authorKey, top) {
+    return `
+      <div class="mk-author-works">
+        ${top.works
+            .map(w => {
+                const c = coverUrl(w.cover_i, 'M');
+                return `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${c ? `<img src="${esc(c)}" alt="${esc(w.title)}" loading="lazy">` : `<div class="mk-nocover" role="img" aria-label="${esc(w.title)}"></div>`}</a>`;
+            })
+            .join('')}
+      </div>
+      <a class="mk-peek-btn mk-author-more" href="${OL}${esc(authorKey)}">See ${top.total.toLocaleString()} Book${top.total === 1 ? '' : 's'}</a>`;
+}
+
 /** Fill in the author cards (independently of the rest of the page). @param {any[]} authors - OL author records */
 async function renderAuthors(authors) {
     const section = root.querySelector('.mk-authors');
     if (!section) return;
+    const shown = authors.slice(0, 3);
+    // Started alongside the profiles, but added to each card whenever they arrive so they never hold it up
+    const topWorks = shown.map(a =>
+        fetchAuthorTopWorks(a.key).catch(e => {
+            console.warn('author top works failed', a.key, e);
+            return null;
+        })
+    );
     const profiles = await Promise.all(
-        authors.slice(0, 3).map(a =>
+        shown.map(a =>
             fetchAuthorProfile(a).catch(e => {
                 console.warn('author profile failed', a.key, e);
                 return { key: a.key, name: a.name || 'Unknown author', links: [] };
@@ -1317,7 +1343,12 @@ async function renderAuthors(authors) {
         )
     );
     section.removeAttribute('aria-busy');
-    section.querySelector('.mk-author-grid').innerHTML = profiles.map(renderAuthorCard).join('');
+    const grid = section.querySelector('.mk-author-grid');
+    grid.innerHTML = profiles.map(renderAuthorCard).join('');
+    grid.querySelectorAll('.mk-author-card').forEach(async (card, i) => {
+        const top = await topWorks[i];
+        if (top?.works.length) card.insertAdjacentHTML('beforeend', renderAuthorWorks(shown[i].key, top));
+    });
 }
 
 /** Fade the strip's edges only on a side with more to scroll to. @param {HTMLElement} strip */
