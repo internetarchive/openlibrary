@@ -11,11 +11,14 @@
 ^GET /authors/OL[^/]+A/[^/]+$
 ^GET /authors/OL[^/]+A/[^/]+/edit$
 ^GET /authors/OL[^/]+A/[^/]+\.json$
+^GET /authors/OL[^/]+A/[^/]+\.rdf$
 ^GET /authors/OL[^/]+A/[^/]+\.yml$
 ^GET /authors/OL[^/]+A/edit$
 ^GET /authors/OL[^/]+A/lists\.json$
+^GET /authors/OL[^/]+A/photo$
 ^GET /authors/OL[^/]+A/works\.json$
 ^GET /authors/OL[^/]+A\.json$
+^GET /authors/OL[^/]+A\.rdf$
 ^GET /authors/OL[^/]+A\.yml$
 ^GET /authors/[^/]+/photos\.json$
 ^GET /books/OL[^/]+M/lists\.json$
@@ -66,6 +69,7 @@
 ^HEAD /authors/OL[^/]+A/[^/]+$
 ^HEAD /authors/OL[^/]+A/[^/]+/edit$
 ^HEAD /authors/OL[^/]+A/edit$
+^HEAD /authors/OL[^/]+A/photo$
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
@@ -80,6 +84,7 @@
 ^HEAD /trending/[^/]+$
 ^POST /admin/people/[^/]+$
 ^POST /authors/OL[^/]+A/[^/]+/edit$
+^POST /authors/OL[^/]+A/add-photo$
 ^POST /authors/OL[^/]+A/edit$
 ^POST /authors/[^/]+/photos\.json$
 ^POST /books/[^/]+/[^/]+/borrow$

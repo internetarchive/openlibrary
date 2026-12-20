@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from markupsafe import Markup
 
 from infogami.core.db import ValidationException
@@ -16,12 +16,14 @@ from openlibrary.core import formats
 from openlibrary.core.helpers import datestr, uniq
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
+from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
 from openlibrary.plugins.upstream import utils
 from openlibrary.plugins.upstream.addbook import encode_url_path, trim_doc, validate_links
+from openlibrary.plugins.upstream.covers import IMAGE_KINDS, image_validator, upload_to_coverstore
 from openlibrary.plugins.upstream.mybooks import get_reading_states, shelf_button_for
 from openlibrary.plugins.upstream.utils import (
     format_author_identifier_value,
@@ -35,7 +37,7 @@ from openlibrary.plugins.upstream.utils import (
 from openlibrary.plugins.worksearch.code import random_author_search_async
 from openlibrary.plugins.worksearch.results import build_search_result_row
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.utils.request_context import req_context, site
+from openlibrary.utils.request_context import req_context, site, web_ctx_ip
 
 pages = APIRouter(route_class=SitePageRoute)
 router = APIRouter()
@@ -462,3 +464,87 @@ async def author_edit_post(request: Request, author_id: str) -> Response:
 @pages.post("/authors/OL{author_id}A/{name}/edit")
 async def author_edit_post_named(request: Request, author_id: str, name: str) -> Response:
     return await _author_edit_POST(request, author_id, name)
+
+
+def _author_rdf(page) -> Response:
+    name = page.get("name") or ""
+    if page.get("enumeration"):
+        name += ", " + page.get("enumeration")
+    body = render_jinja_template(
+        "type/author/rdf.html.jinja",
+        author=page,
+        name=name,
+        agent_type=page.foaf_agent(),
+        auri="http://openlibrary.org" + page.key,
+        photos=[photo for photo in (page.get("photos") or []) if photo and photo > 0],
+    )
+    return Response(body, media_type="application/rdf+xml")
+
+
+def _author_rdf_data(request: Request, author_id: str, suffix: str = "") -> Response:
+    page = _author_or_404(author_id)
+    canonical = page.url() + suffix
+    if request.url.path != canonical:
+        url = request.url.replace(path=canonical)
+        return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
+    return _author_rdf(page)
+
+
+@pages.get("/authors/OL{author_id}A/photo")
+def author_photo(request: Request, author_id: str) -> Response:
+    page = _author_or_404(author_id)
+    if page.type.key != "/type/author":
+        return RedirectResponse(page.key, status_code=status.HTTP_303_SEE_OTHER)
+    body = render_jinja_template(
+        "covers/author_photo_manager.html.jinja",
+        author=page,
+        can_write=site.get().can_write(page.key),
+    )
+    return SitePage(body, page=PageMeta(title=_("Author photo")))
+
+
+@router.post("/authors/OL{author_id}A/add-photo")
+def author_add_photo(
+    author_id: str,
+    client_ip: ClientIpDep,
+    file: Annotated[UploadFile | None, File()] = None,
+    url: Annotated[str, Form()] = "",
+) -> Response:
+    page = _author_or_404(author_id)
+    user = accounts.get_current_user()
+    if user and user.is_read_only():
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patron not permitted to upload images")
+
+    olid = page.key.split("/")[-1]
+    data = None
+    if file is not None and (file_data := file.file) and file_data.read(1):
+        file_data.seek(0)
+        validator = image_validator()
+        try:
+            validator.validate_extension(file.filename)
+            validator.validate_size(file_data)
+            validator.validate_image(file_data)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        data = file_data
+
+    if url.strip() == "https://":
+        url = ""
+
+    result = upload_to_coverstore(IMAGE_KINDS["/type/author"].category, olid, data=data, source_url=url, author_key=user.key if user else None, ip=client_ip)
+    if not (coverid := result.get("id")):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result.get("message") or result.get("error") or "Upload failed")
+    with web_ctx_ip(client_ip):
+        kind = IMAGE_KINDS["/type/author"]
+        kind.save(page, [coverid] + [image.id for image in kind.images(page)], new_id=coverid, url=url or None)
+    return HTMLResponse("Saved!")
+
+
+@router.get("/authors/OL{author_id}A.rdf")
+def author_rdf(request: Request, author_id: str) -> Response:
+    return _author_rdf_data(request, author_id)
+
+
+@router.get("/authors/OL{author_id}A/{name}.rdf")
+def author_rdf_named(request: Request, author_id: str, name: str) -> Response:
+    return _author_rdf_data(request, author_id, ".rdf")

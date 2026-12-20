@@ -4888,6 +4888,23 @@ msgstr ""
 msgid "No changes have been made here yet."
 msgstr ""
 
+#: covers/author_photo_manager.html.jinja openlibrary/fastapi/authors.py
+msgid "Author photo"
+msgstr ""
+
+#: covers/author_photo_manager.html.jinja
+#, python-format
+msgid "Manage the photo for %(name)s."
+msgstr ""
+
+#: covers/author_photo_manager.html.jinja
+msgid "You do not have permission to change this photo."
+msgstr ""
+
+#: covers/author_photo_manager.html.jinja
+msgid "Back to the author page"
+msgstr ""
+
 #: covers/book_cover.html
 msgid "Pull up a bigger book cover"
 msgstr ""

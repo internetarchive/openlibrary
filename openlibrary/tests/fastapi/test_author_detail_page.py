@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from types import SimpleNamespace
 
 import pytest
@@ -24,11 +25,13 @@ class FakePage(dict):
             remote_ids={},
         )
         self.key = "/authors/OL1A"
-        self.last_modified = None
+        self.last_modified = dt.datetime(2026, 1, 1)
+        self.created = dt.datetime(2025, 1, 1)
         self.remote_ids = {}
         self.revision = 3
         self.versions = []
         self.saved = []
+        self.type = SimpleNamespace(key="/type/author")
 
     def dict(self):
         return dict(self)
@@ -53,6 +56,9 @@ class FakePage(dict):
 
     def get_most_recent_change(self):
         return None
+
+    def foaf_agent(self):
+        return "Person"
 
     def is_fake_record(self):
         return False
@@ -185,3 +191,22 @@ def test_saving_an_author_redirects(author_page):
 
     assert response.status_code == 303
     assert page.saved == [None]
+
+
+def test_the_rdf_format_returns_rdf(author_page):
+    _page, client = author_page
+
+    response = client.get("/authors/OL1A/Jane_Austen.rdf")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/rdf+xml")
+    assert "foaf:Person" in response.text
+
+
+def test_the_photo_page_renders(author_page):
+    _page, client = author_page
+
+    response = client.get("/authors/OL1A/photo")
+
+    assert response.status_code == 200
+    assert "ol-cover-manager" in response.text

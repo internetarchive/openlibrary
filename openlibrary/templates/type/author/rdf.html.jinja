@@ -1,0 +1,43 @@
+{# RDF for an author. Takes `author`, `name`, `agent_type`, `auri`, `photos`. #}
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:bio="http://purl.org/vocab/bio/0.1/" xmlns:rdg2="http://rdvocab.info/ElementsGr2/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:ov="http://open.vocab.org/terms/" xmlns:owl="http://www.w3.org/2002/07/owl#">
+<foaf:{{ agent_type }} rdf:about="{{ auri }}">
+<foaf:name>{{ name }}</foaf:name>
+{% for alternate in author.get('alternate_names', []) %}
+    <rdg2:variantNameForThePerson>{{ alternate }}</rdg2:variantNameForThePerson>
+{% endfor %}
+{% if author.get('bio') %}<rdg2:biographicalInformation>{{ author.get("bio") }}</rdg2:biographicalInformation>{% endif %}
+{% if author.get('title') %}<rdg2:titleOfThePerson>{{ author.get("title") }}</rdg2:titleOfThePerson>{% endif %}
+{% if author.get('birth_date') %}
+    <bio:event><bio:Birth><dcterms:date>{{ author.get("birth_date") }}</dcterms:date></bio:Birth></bio:event>
+{% endif %}
+{% if author.get('death_date') %}
+    <bio:event><bio:Death><dcterms:date>{{ author.get("death_date") }}</dcterms:date></bio:Death></bio:event>
+{% endif %}
+{% if 'isni' in author.remote_ids %}
+    <owl:sameAs rdf:resource="http://isni.org/isni/{{ author.remote_ids['isni'] }}" />
+{% endif %}
+{% if 'wikidata' in author.remote_ids %}
+    <owl:sameAs rdf:resource="http://www.wikidata.org/entity/{{ author.remote_ids['wikidata'] }}" />
+{% endif %}
+{% if 'viaf' in author.remote_ids %}
+    <owl:sameAs rdf:resource="http://viaf.org/viaf/{{ author.remote_ids['viaf'] }}" />
+{% endif %}
+{% if author.get('wikipedia') %}
+    <foaf:isPrimaryTopicOf>
+    <foaf:Document rdf:about="{{ author.get('wikipedia') }}"><rdfs:label>Wikipedia</rdfs:label></foaf:Document>
+    </foaf:isPrimaryTopicOf>
+{% endif %}
+{% for link in author.get('links', []) %}
+    <foaf:page><foaf:Document rdf:about="{{ link.get('url') }}"><rdfs:label>{{ link.get("title") }}</rdfs:label></foaf:Document></foaf:page>
+{% endfor %}
+{% for photo in photos %}
+    <foaf:depiction><foaf:Image rdf:about="https://covers.openlibrary.org/b/id/{{ photo }}-M.jpg" /></foaf:depiction>
+{% endfor %}
+</foaf:{{ agent_type }}>
+<rdf:Description rdf:about="">
+<dcterms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#dateTime">{{ author.last_modified.isoformat() }}</dcterms:modified>
+<dcterms:created rdf:datatype="http://www.w3.org/2001/XMLSchema#dateTime">{{ author.created.isoformat() }}</dcterms:created>
+<ov:versionnumber>{{ author.revision }}</ov:versionnumber>
+</rdf:Description>
+</rdf:RDF>

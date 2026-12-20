@@ -1,0 +1,14 @@
+{# Takes `author` and `can_write`. #}
+<div id="contentHead">
+    <h1>{{ _("Author photo") }}</h1>
+</div>
+<div id="contentBody">
+    <p>{{ _("Manage the photo for %(name)s.", name=author.get('name') or author.key) }}</p>
+    {% if can_write %}
+        <ol-cover-manager doc-key="{{ author.key }}" guidelines-url="/help/faq/editing#picture">
+        </ol-cover-manager>
+    {% else %}
+        <p>{{ _("You do not have permission to change this photo.") }}</p>
+    {% endif %}
+    <p><a href="{{ author.key }}">{{ _("Back to the author page") }}</a></p>
+</div>

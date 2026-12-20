@@ -9,6 +9,7 @@ fastapiRoutes:
     - GET HEAD /authors
     - GET HEAD /authors/OL{author_id}A
     - GET HEAD POST /authors/OL{author_id}A/edit
+    - GET HEAD /authors/OL{author_id}A/photo
     - GET HEAD /authors/OL{author_id}A/{name}
     - GET HEAD POST /authors/OL{author_id}A/{name}/edit
     - GET HEAD /barcodescanner
@@ -81,10 +82,13 @@ fastapiRoutes:
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}.json
     - GET /authors/OL{author_id}A.json
+    - GET /authors/OL{author_id}A.rdf
     - GET /authors/OL{author_id}A.yml
+    - POST /authors/OL{author_id}A/add-photo
     - GET /authors/OL{author_id}A/lists.json
     - GET /authors/OL{author_id}A/works.json
     - GET /authors/OL{author_id}A/{name}.json
+    - GET /authors/OL{author_id}A/{name}.rdf
     - GET /authors/OL{author_id}A/{name}.yml
     - POST /authors/merge.json
     - GET POST /authors/{olid}/photos.json
