@@ -4,30 +4,42 @@
 //   2. else the work's description,
 //   3. else, only when the current edition's language is unknown, the longest on any edition.
 // Editions in other languages are skipped when the language is known, so an English edition
-// never borrows a Turkish blurb.
-// Step 1 reads every edition via the editions service, which caches them.
+// never borrows a Turkish blurb. Editions listing several languages are never borrowed from: they
+// are often bilingual, with a blurb in either language. A multi-language current edition can still
+// show its own, or borrow from a single-language edition in one of its languages.
+// Step 1 asks this server's /mockup/api/description/, which reads every edition (search has no
+// descriptions) and caches them.
 
-const { fetchEditions } = await import(`./editions.js${new URL(import.meta.url).search}`);
+/**
+ * @typedef {object} DescribedEdition
+ * @property {string} key
+ * @property {string[]} languages - language keys
+ * @property {string} [publish_date]
+ * @property {string[]} [publishers]
+ * @property {string} description
+ */
 
 /**
  * @typedef {object} BestDescription
  * @property {string} text
  * @property {'edition'|'other-edition'|'work'} source
- * @property {import('./editions.js').SlimEdition} [from] - set when source is 'other-edition'
+ * @property {DescribedEdition} [from] - set when source is 'other-edition'
  */
 
 /** @param {string|{value:string}|undefined} v - OL text fields come as either a string or {type, value} */
 const textOf = v => (typeof v === 'string' ? v : v?.value || '').trim();
 
 /**
- * The longest description on an edition of a work.
+ * The longest description on a single-language (or unknown-language) edition of a work.
  * @param {string} workKey
  * @param {string[]} [languages] - only consider editions in one of these (language keys); all if empty
- * @returns {Promise<import('./editions.js').SlimEdition|null>}
+ * @returns {Promise<DescribedEdition|null>}
  */
 export async function fetchLongestEditionDescription(workKey, languages = []) {
-    const editions = (await fetchEditions(workKey)).filter(e => !languages.length || e.languages.some(l => languages.includes(l)));
-    return editions.reduce((best, e) => ((e.description?.length || 0) > (best?.description.length || 0) ? e : best), null);
+    const params = new URLSearchParams(languages.map(l => ['language', l]));
+    const r = await fetch(`/mockup/api/description/${workKey.split('/').pop()}?${params}`);
+    if (!r.ok) throw new Error(`description ${r.status}`);
+    return r.json();
 }
 
 /**
@@ -37,9 +49,8 @@ export async function fetchLongestEditionDescription(workKey, languages = []) {
  * @returns {Promise<BestDescription|null>}
  */
 export async function fetchBestDescription(work, edition) {
-    const isEdition = edition.key !== work.key;
-    const own = isEdition ? textOf(edition.description) : '';
     const languages = edition.key !== work.key ? (edition.languages || []).map(l => l.key) : [];
+    const own = edition.key !== work.key ? textOf(edition.description) : '';
     /** @param {string[]} langs */
     const longestIn = langs =>
         work.key?.startsWith('/works/')

@@ -50,8 +50,14 @@ body {
 .mk-cover-frame > img {
   display: block;
   width: 100%;
+  /* with the img's width/height attributes, keeps the cover's space before it loads */
+  height: auto;
   border-radius: 4px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+/* a book's shape while it loads, if search didn't know the cover's size */
+.mk-cover-frame > img.mk-skel:not([width]) {
+  aspect-ratio: 2/3;
 }
 .mk-nocover {
   aspect-ratio: 2/3;
@@ -772,7 +778,8 @@ body {
   padding-top: 24px;
   border-top: 1px solid var(--mk-line);
 }
-.mk-timeline-section mk-timeline {
+.mk-timeline-section mk-timeline,
+.mk-editions-timeline mk-timeline {
   margin: 0 -8px;
 }
 .mk-timeline-toolbar {
@@ -849,6 +856,34 @@ body {
   justify-content: flex-start;
   margin: -4px 0 16px;
 }
+.mk-editions-independent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.04);
+  font-size: 14px;
+  color: var(--mk-muted);
+}
+.mk-editions-independent[hidden] {
+  display: none;
+}
+.mk-editions-independent button {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--mk-ink);
+}
+.mk-editions-independent button:hover {
+  text-decoration: underline;
+}
+.mk-editions-independent button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 .mk-editions-section[aria-busy="true"] .mk-editions-body {
   opacity: 0.5;
   transition: opacity 0.2s;
@@ -876,8 +911,10 @@ body {
   content: "↑";
   opacity: 1;
 }
-.mk-editions-section[data-view="grid"] .mk-editions-table-wrap,
-.mk-editions-section[data-view="list"] .mk-editions {
+.mk-editions-section:not([data-view="list"]) .mk-editions-table-wrap,
+.mk-editions-section:not([data-view="grid"]) .mk-editions,
+.mk-editions-section:not([data-view="timeline"]) .mk-editions-timeline,
+.mk-editions-section[data-view="timeline"] .mk-editions-sort {
   display: none;
 }
 .mk-editions-table-wrap {

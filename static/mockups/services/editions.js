@@ -1,14 +1,21 @@
-// All of a work's editions from openlibrary.org, slimmed to the fields the mockup uses.
-// Big works take several requests, so results are cached per work: in memory (concurrent callers
-// share one fetch) and in localStorage with a TTL.
+// A work's editions from openlibrary.org's /search/editions.json, slimmed to the fields the mockup
+// uses. Search has no descriptions, page counts or formats: descriptions come from
+// services/descriptions.js, and only the first batch (from editions.json) has the rest. Kept in
+// memory only, so concurrent callers share one fetch.
 
 const OL = 'https://openlibrary.org';
-const PAGE_SIZE = 1000; // editions.json's max page size
+const PAGE_SIZE = 1000; // search's max page size
 const MAX_PAGES = 5; // caps the scan at 5000 editions
-const CACHE_PREFIX = 'mk:editions:v3:';
-const ORDER_CACHE_PREFIX = 'mk:edition-order:v1:';
-const ACCESS_CACHE_PREFIX = 'mk:edition-access:v1:';
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SEARCH_FIELDS = 'key,title,subtitle,publish_date,publisher,language,cover_i,isbn,ia,ebook_access';
+
+// Earlier versions kept every edition in localStorage, which filled it up
+try {
+    Object.keys(localStorage)
+        .filter(k => /^mk:(editions|edition-order|edition-access):/.test(k))
+        .forEach(k => localStorage.removeItem(k));
+} catch {
+    // storage disabled
+}
 
 /** @type {Map<string, Promise<SlimEdition[]>>} */
 const memo = new Map();
@@ -23,10 +30,11 @@ const memo = new Map();
  * @property {string} [publish_date]
  * @property {string[]} [publishers]
  * @property {number} [cover] - first cover id
- * @property {string} [description]
- * @property {number} [number_of_pages]
- * @property {string} [physical_format]
+ * @property {string} [description] - editions.json only
+ * @property {number} [number_of_pages] - editions.json only
+ * @property {string} [physical_format] - editions.json only
  * @property {string} [isbn] - first ISBN-13, else first ISBN-10
+ * @property {string} [ebook_access] - search only: public, borrowable, printdisabled or no_ebook
  */
 
 /** @param {string|{value:string}|undefined} v - OL text fields come as either a string or {type, value} */
@@ -53,160 +61,67 @@ export function slimEdition(e) {
     };
 }
 
-/** @param {string} workKey */
-function readCache(workKey) {
-    try {
-        const raw = localStorage.getItem(CACHE_PREFIX + workKey);
-        if (!raw) return undefined;
-        const { at, value } = JSON.parse(raw);
-        if (Date.now() - at > CACHE_TTL_MS) {
-            localStorage.removeItem(CACHE_PREFIX + workKey);
-            return undefined;
-        }
-        return value;
-    } catch {
-        return undefined;
-    }
+/**
+ * @param {any} doc - a /search/editions.json doc
+ * @returns {SlimEdition}
+ */
+function slimSearchEdition(doc) {
+    return {
+        key: doc.key,
+        title: doc.title,
+        subtitle: doc.subtitle,
+        ocaid: doc.ia?.[0],
+        languages: (doc.language || []).map(code => `/languages/${code}`),
+        publish_date: doc.publish_date?.[0],
+        publishers: doc.publisher,
+        cover: doc.cover_i > 0 ? doc.cover_i : undefined,
+        isbn: doc.isbn?.find(isbn => isbn.length === 13) || doc.isbn?.[0],
+        ebook_access: doc.ebook_access
+    };
 }
 
-/** @param {string} workKey @param {SlimEdition[]} value */
-function writeCache(workKey, value) {
-    try {
-        localStorage.setItem(CACHE_PREFIX + workKey, JSON.stringify({ at: Date.now(), value }));
-    } catch {
-        // Quota exceeded or storage disabled: the in-memory copy still serves this page
-    }
-}
-
-/** @param {string} workKey */
-async function fetchAllPages(workKey) {
+/**
+ * @param {string} workKey
+ * @param {''|'new'|'old'} sort
+ */
+async function fetchSearchPages(workKey, sort) {
     const editions = [];
-    let url = `${OL}${workKey}/editions.json?limit=${PAGE_SIZE}`;
-    for (let page = 0; url && page < MAX_PAGES; page++) {
-        const r = await fetch(url);
-        if (!r.ok) throw new Error(`${r.status} fetching ${url}`);
-        const data = await r.json();
-        editions.push(...(data.entries || []).map(slimEdition));
-        url = data.links?.next ? `${OL}${data.links.next}` : null;
+    for (let page = 1; page <= MAX_PAGES; page++) {
+        const params = new URLSearchParams({ q: `work_key:${workKey.split('/').pop()}`, fields: SEARCH_FIELDS, limit: String(PAGE_SIZE), page: String(page) });
+        if (sort) params.set('sort', sort);
+        const r = await fetch(`${OL}/search/editions.json?${params}`);
+        if (!r.ok) throw new Error(`search/editions ${r.status}`);
+        const d = await r.json();
+        editions.push(...d.docs.map(slimSearchEdition));
+        if (d.docs.length < PAGE_SIZE || page * PAGE_SIZE >= d.numFound) break;
     }
     return editions;
 }
 
 /**
- * All editions of a work (up to 5000), cached.
+ * A work's editions (up to 5000), in a publish-date order or search's own.
  * @param {string} workKey
+ * @param {''|'new'|'old'} [sort]
  * @returns {Promise<SlimEdition[]>}
  */
-export function fetchEditions(workKey) {
-    if (!memo.has(workKey)) {
-        const cached = readCache(workKey);
-        const p = cached
-            ? Promise.resolve(cached)
-            : fetchAllPages(workKey).then(editions => {
-                  writeCache(workKey, editions);
-                  return editions;
-              });
+export function fetchEditions(workKey, sort = '') {
+    const id = `${workKey}|${sort}`;
+    if (!memo.has(id)) {
+        const p = fetchSearchPages(workKey, sort);
         // A failed fetch shouldn't stick: let the next caller retry
-        p.catch(() => memo.delete(workKey));
-        memo.set(workKey, p);
+        p.catch(() => memo.delete(id));
+        memo.set(id, p);
     }
-    return memo.get(workKey);
+    return memo.get(id);
 }
 
-/** @type {Map<string, Promise<string[]>>} */
-const orderMemo = new Map();
-
 /**
- * A work's edition keys in a search sort order, from /search/editions.json (which sorts by the
- * publish year solr parsed from each edition's free-text date). Cached like the editions.
- * @param {string} workKey
- * @param {'new'|'old'} sort
- * @returns {Promise<string[]>}
- */
-export function fetchEditionOrder(workKey, sort) {
-    const id = `${workKey}:${sort}`;
-    if (!orderMemo.has(id)) {
-        let cached;
-        try {
-            const parsed = JSON.parse(localStorage.getItem(ORDER_CACHE_PREFIX + id) || 'null');
-            if (parsed && Date.now() - parsed.at < CACHE_TTL_MS) cached = parsed.value;
-        } catch {
-            // ignore unreadable cache entries
-        }
-        const params = new URLSearchParams({ q: `work_key:${workKey.split('/').pop()}`, sort, fields: 'key', limit: '1000' });
-        const p = cached
-            ? Promise.resolve(cached)
-            : fetch(`${OL}/search/editions.json?${params}`)
-                  .then(r => (r.ok ? r.json() : Promise.reject(new Error(`search/editions ${r.status}`))))
-                  .then(d => {
-                      const keys = d.docs.map(doc => doc.key);
-                      try {
-                          localStorage.setItem(ORDER_CACHE_PREFIX + id, JSON.stringify({ at: Date.now(), value: keys }));
-                      } catch {
-                          // quota or storage disabled
-                      }
-                      return keys;
-                  });
-        p.catch(() => orderMemo.delete(id));
-        orderMemo.set(id, p);
-    }
-    return orderMemo.get(id);
-}
-
-/** @type {Map<string, Promise<Record<string, string>>>} */
-const accessMemo = new Map();
-
-/**
- * Each of a work's editions' ebook access level (public, borrowable, printdisabled), from
- * /search/editions.json. Editions without an ebook are left out. Cached like the editions.
+ * Each of a work's editions' ebook access level (public, borrowable, printdisabled). Editions
+ * without an ebook are left out.
  * @param {string} workKey
  * @returns {Promise<Record<string, string>>} edition key → ebook_access
  */
-export function fetchEditionAccess(workKey) {
-    if (!accessMemo.has(workKey)) {
-        let cached;
-        try {
-            const parsed = JSON.parse(localStorage.getItem(ACCESS_CACHE_PREFIX + workKey) || 'null');
-            if (parsed && Date.now() - parsed.at < CACHE_TTL_MS) cached = parsed.value;
-        } catch {
-            // ignore unreadable cache entries
-        }
-        const p = cached
-            ? Promise.resolve(cached)
-            : fetchAccessPages(workKey).then(access => {
-                  try {
-                      localStorage.setItem(ACCESS_CACHE_PREFIX + workKey, JSON.stringify({ at: Date.now(), value: access }));
-                  } catch {
-                      // quota or storage disabled
-                  }
-                  return access;
-              });
-        p.catch(() => accessMemo.delete(workKey));
-        accessMemo.set(workKey, p);
-    }
-    return accessMemo.get(workKey);
-}
-
-/**
- * @param {string} workKey
- * @returns {Promise<Record<string, string>>}
- */
-async function fetchAccessPages(workKey) {
-    /** @type {Record<string, string>} */
-    const access = {};
-    for (let page = 1; ; page++) {
-        const params = new URLSearchParams({
-            q: `work_key:${workKey.split('/').pop()}`,
-            fields: 'key,ebook_access',
-            limit: '1000',
-            page: String(page)
-        });
-        const r = await fetch(`${OL}/search/editions.json?${params}`);
-        if (!r.ok) throw new Error(`search/editions ${r.status}`);
-        const d = await r.json();
-        for (const doc of d.docs) {
-            if (doc.ebook_access && doc.ebook_access !== 'no_ebook') access[doc.key] = doc.ebook_access;
-        }
-        if (d.docs.length < 1000 || page * 1000 >= d.numFound) return access;
-    }
+export async function fetchEditionAccess(workKey) {
+    const editions = await fetchEditions(workKey);
+    return Object.fromEntries(editions.filter(e => e.ebook_access && e.ebook_access !== 'no_ebook').map(e => [e.key, e.ebook_access]));
 }
