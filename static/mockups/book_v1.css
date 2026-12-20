@@ -1155,7 +1155,7 @@ body {
 }
 /* The site's header bar sticks to the top at these widths (header-bar.css); stick below it */
 .mk-editions-section {
-  --mk-sticky-top: 0px;
+  --mk-sticky-top: 0;
 }
 @media (max-width: 960px) {
   .mk-editions-section {
