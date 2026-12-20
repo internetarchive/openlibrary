@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Request, Response, status
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from openlibrary import accounts
 from openlibrary.core.jinja import render_jinja_template
@@ -34,7 +34,7 @@ def _lookup(request: Request, isbn: str, *, json_suffix: bool) -> Response:
             return RedirectResponse(ed.key + ext, status_code=status.HTTP_302_FOUND)
     except Exception as e:  # noqa: BLE001 - match the web.py handler's error response
         logger.error(e)
-        return PlainTextResponse(repr(e))
+        return HTMLResponse(repr(e))
 
     path = request.url.path
     body = render_jinja_template("notfound.html.jinja", path=path, create=False, user=accounts.get_current_user(), page_list_html="")

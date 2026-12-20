@@ -107,4 +107,5 @@ def test_a_lookup_error_keeps_the_webpy_response(isbn_client, monkeypatch):
     response = isbn_client.get("/isbn/9780306406157")
 
     assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
     assert response.text == "ValueError('boom')"
