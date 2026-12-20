@@ -37,6 +37,8 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  * @prop {Boolean} showIndicators - When present, shows the page indicator bar (default: false)
  * @prop {Boolean} noDrag - When present, mouse pointers don't grab the rail, so text in the items
  *                         can be selected; arrows, indicators, wheel, touch and trackpad still scroll
+ * @prop {Boolean} noSnap - When present, the rail rests wherever it's scrolled or thrown to instead of
+ *                         snapping to a page; the arrows and indicators still move a page at a time
  *
  * @fires ol-carousel-page-change - Fired once the scroller settles on a new page. detail:
  *     { page: Number, previousPage: Number, totalPages: Number } — previousPage lets
@@ -103,6 +105,7 @@ export class OlCarousel extends LitElement {
         labelPageAnnouncement: { type: String, attribute: 'label-page-announcement' },
         showIndicators: { type: Boolean, attribute: 'show-indicators' },
         noDrag: { type: Boolean, attribute: 'no-drag', reflect: true },
+        noSnap: { type: Boolean, attribute: 'no-snap', reflect: true },
         _page: { type: Number, state: true },
         _totalPages: { type: Number, state: true },
         _columns: { type: Number, state: true },
@@ -203,6 +206,10 @@ export class OlCarousel extends LitElement {
 
         :host([no-drag]) .viewport {
             cursor: auto;
+        }
+
+        :host([no-snap]) .viewport {
+            scroll-snap-type: none;
         }
 
         /* Mid-drag: we drive scrollLeft per pointer frame, so the browser
@@ -407,6 +414,9 @@ export class OlCarousel extends LitElement {
     /** Release speed (px/ms) separating a plain drop from a flick. */
     static _dragFlickVelocity = 0.1;
 
+    /** With no-snap, how far a throw carries: release speed (px/ms) times this. */
+    static _glideMs = 300;
+
     /** Cumulative drag (px) beyond which the release click is swallowed. */
     static _dragClickThreshold = 10;
 
@@ -429,6 +439,7 @@ export class OlCarousel extends LitElement {
         this.labelPageAnnouncement = _('Page {page} of {total}');
         this.showIndicators = false;
         this.noDrag = false;
+        this.noSnap = false;
         this._page = 0;
         this._totalPages = 1;
         this._columns = 6;
@@ -1016,6 +1027,15 @@ export class OlCarousel extends LitElement {
         if (!this._dragging) return;
         this._suppressClick = this._dragDistance > OlCarousel._dragClickThreshold || this._dragFromMotion;
         this._endDrag();
+
+        if (this.noSnap) {
+            // Glide on with the throw, then rest wherever that lands
+            const scroller = this._scroller;
+            const glide = velocity * OlCarousel._glideMs;
+            if (scroller && Math.abs(glide) >= 1) scroller.scrollBy({ left: glide, behavior: 'smooth' });
+            else this._onScrollEnd();
+            return;
+        }
 
         const nearest = this._pageFromScroll();
         let target = nearest;
