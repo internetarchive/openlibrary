@@ -1638,6 +1638,11 @@ body {
 .mk-author-works .mk-nocover {
   aspect-ratio: 2/3;
 }
+/* A loading cover without a known size holds a typical book's shape */
+.mk-author-works img.mk-skel:not([height]),
+.mk-rank-book img.mk-skel:not([height]) {
+  aspect-ratio: 2/3;
+}
 .mk-author-works a:hover img,
 .mk-author-works a:hover .mk-nocover {
   transform: translateY(-3px);

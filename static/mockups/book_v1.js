@@ -1406,17 +1406,14 @@ async function showRankedBooks(card, ranking, workKey) {
     }
     panel.classList.remove('mk-skel');
     panel.innerHTML = `
-      <ol-carousel gap="8" no-snap label="Ranked books" breakpoints='[[400, 3], [600, 4], [800, 6], [null, 9]]'>
+      <ol-carousel gap="8" no-snap label="Ranked books" breakpoints='${CAROUSEL_BREAKPOINTS}'>
         ${works
             .map(w => {
                 const current = w.workKey === workKey;
                 const pos = ranking.keys.indexOf(w.workKey) + 1;
-                const cover = w.cover_i
-                    ? `<img ${renderCoverSrc(w.cover_i, 'M')} alt="${esc(w.title)}" loading="lazy">`
-                    : renderPseudoCover(w.key, w.title, w.author || '');
                 return `
               <a class="mk-rank-book${current ? ' mk-rank-current' : ''}" href="${esc(mockupHref(w.key))}" title="${esc(w.title)}"${current ? ' aria-current="page"' : ''}>
-                ${cover}
+                ${renderCarouselCover(w, w.author || '')}
                 <span class="mk-rank-pos">#${pos}</span>
               </a>`;
             })
@@ -1662,6 +1659,25 @@ function renderPseudoCover(key, title, byline) {
 }
 
 /**
+ * A carousel's cover at its own shape, shimmering until it loads, or a pseudo-cover if there's none.
+ * @param {{key: string, title: string, cover_i?: number, cover_width?: number, cover_height?: number}} book
+ * @param {string} byline - for the pseudo-cover
+ */
+function renderCarouselCover(book, byline) {
+    if (!book.cover_i) return renderPseudoCover(book.key, book.title, byline);
+    const size = book.cover_width && book.cover_height ? ` width="${book.cover_width}" height="${book.cover_height}"` : '';
+    return `<img class="mk-skel" ${renderCoverSrc(book.cover_i, 'M')}${size} alt="${esc(book.title)}" loading="lazy">`;
+}
+
+// Carousel covers shimmer until they load (load and error don't bubble, so this listens on the way down)
+for (const type of ['load', 'error']) {
+    root.addEventListener(type, e => /** @type {HTMLElement} */ (e.target).classList?.remove('mk-skel'), true);
+}
+
+/** Covers per view in the book carousels, by the carousel's width. */
+const CAROUSEL_BREAKPOINTS = '[[500, 3], [800, 4], [null, 6]]';
+
+/**
  * The author's most read works as a carousel of covers, ending in a link to all their works.
  * @param {string} authorKey
  * @param {string} authorName
@@ -1669,13 +1685,8 @@ function renderPseudoCover(key, title, byline) {
  */
 function renderAuthorWorks(authorKey, authorName, top) {
     return `
-      <ol-carousel class="mk-author-works" label="Most read works" gap="8" no-snap breakpoints='[[400, 3], [600, 4], [800, 6], [null, 8]]'>
-        ${top.works
-            .map(w => {
-                const c = coverUrl(w.cover_i, 'M');
-                return `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${c ? `<img ${renderCoverSrc(w.cover_i, 'M')} alt="${esc(w.title)}" loading="lazy">` : renderPseudoCover(w.key, w.title, authorName)}</a>`;
-            })
-            .join('')}
+      <ol-carousel class="mk-author-works" label="Most read works" gap="12" no-snap breakpoints='${CAROUSEL_BREAKPOINTS}'>
+        ${top.works.map(w => `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${renderCarouselCover(w, authorName)}</a>`).join('')}
         <a class="mk-author-all" href="${OL}${esc(authorKey)}" title="All ${top.total.toLocaleString()} works"><span class="mk-peek-btn">See all</span></a>
       </ol-carousel>`;
 }
