@@ -112,6 +112,8 @@ function fetchTopList(setQ, { sort, ttl, scoreField, minScore = -Infinity, origi
  * @property {string} workKey
  * @property {string} title
  * @property {number} [cover_i]
+ * @property {number} [cover_width]
+ * @property {number} [cover_height]
  * @property {string} [author]
  */
 
@@ -128,7 +130,7 @@ export function fetchRankedWorks(keys) {
     if (!rankedWorksMemo.has(id)) {
         const params = new URLSearchParams({
             q: `key:(${keys.map(k => `"${k}"`).join(' OR ')})`,
-            fields: 'key,title,cover_i,author_name,editions',
+            fields: 'key,title,cover_i,cover_width,cover_height,editions,editions.key,editions.title,editions.cover_i,editions.cover_width,editions.cover_height,author_name',
             limit: String(keys.length),
             lang: (navigator.language || 'en').split('-')[0]
         });
@@ -138,13 +140,16 @@ export function fetchRankedWorks(keys) {
                 const byKey = new Map(
                     d.docs.map(work => {
                         const edition = work.editions?.docs?.[0];
+                        const cover = edition?.cover_i ? edition : work;
                         return [
                             work.key,
                             {
                                 key: edition?.key || work.key,
                                 workKey: work.key,
                                 title: edition?.title || work.title,
-                                cover_i: edition?.cover_i || work.cover_i,
+                                cover_i: cover.cover_i,
+                                cover_width: cover.cover_width,
+                                cover_height: cover.cover_height,
                                 author: work.author_name?.[0]
                             }
                         ];
