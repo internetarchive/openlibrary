@@ -1,0 +1,83 @@
+{# djlint:off H021 #}
+{# Takes `infobox`: the author photo, dates, Wikidata description and cover manager data. #}
+<div class="infobox">
+    <div class="illustration">
+        {% if infobox.photo_thumb %}
+            <div class="author coverMagic">
+                <div class="SRPCover bookCover">
+                    <a href="{{ infobox.photo_large }}"
+                       aria-controls="seeImage-{{ images_id }}"
+                       class="coverLook dialog--open"
+                       title="{{ _('Pull up a larger author photo') }}">
+                        <img src="{{ infobox.photo_thumb }}"
+                             itemprop="image"
+                             class="cover"
+                             style="{{ infobox.photo_aspect_ratio }}"
+                             alt="{{ _('Photo of %(author)s', author=infobox.name) }}" />
+                    </a>
+                </div>
+            </div>
+            <ol-dialog id="seeImage-{{ images_id }}" label="{{ infobox.name | truncate(60) }}" width="medium">
+                <img src="{{ infobox.photo_large }}"
+                     loading="lazy"
+                     itemprop="image"
+                     class="cover cover-preview"
+                     alt="{{ _('Photo of %(author)s', author=infobox.name) }}" />
+            </ol-dialog>
+        {% else %}
+            <div class="author coverMagic">
+                <div class="SRPCover bookCover">
+                    <img src="{{ static_url('images/icons/avatar_author-lg.png') }}"
+                         class="cover"
+                         alt="{{ _('We need a photo of %(author)s', author=infobox.name) }}" />
+                </div>
+            </div>
+        {% endif %}
+        {% if infobox.can_manage %}
+            <div class="smaller manageCoversContainer"
+                 style="position: absolute;
+                        bottom: 15px">
+                <ol-button size="small" elevation="floating" aria-controls="addImage-{{ images_id }}" class="manageCovers dialog--open" data-config="{{ infobox.cover_config }}">
+                    {{ _("Manage Author Photos") }}
+                </ol-button>
+            </div>
+            <ol-dialog id="addImage-{{ images_id }}" label="{{ _('Manage Author Photos') }}" width="large" placement="top" fullscreen-on-mobile>
+                <ol-cover-manager doc-key="{{ infobox.key }}" guidelines-url="/help/faq/editing#picture">
+                </ol-cover-manager>
+            </ol-dialog>
+        {% endif %}
+    </div>
+    <p class="short-description">{{ infobox.description or '' }}</p>
+    <table>
+        {% if infobox.birth_date %}
+            <tr>
+                <td><strong>{{ _("Born") }}</strong></td>
+                <td><span itemprop="birthDate">{{ infobox.birth_date }}</span></td>
+            </tr>
+        {% endif %}
+        {% if infobox.death_date %}
+            <tr>
+                <td><strong>{{ _("Died") }}</strong></td>
+                <td><span itemprop="deathDate">{{ infobox.death_date }}</span></td>
+            </tr>
+        {% endif %}
+        {% if not infobox.birth_date and not infobox.death_date and infobox.date %}
+            <tr>
+                <td><strong>{{ _("Date") }}</strong></td>
+                <td>{{ infobox.date }}</td>
+            </tr>
+        {% endif %}
+    </table>
+    {% if infobox.social_profiles %}
+        <hr>
+        <div class="profile-icon-container">
+            {% for profile in infobox.social_profiles %}
+                <a href="{{ profile.url }}"
+                   title="{{ _('View on %(site)s', site=profile.label) }}"
+                   data-ol-link-track="AuthorInfoboxSocialLink|{{ profile.label.replace(' ', '_') }}">
+                    <img class="profile-icon" src="{{ profile.icon_url }}" alt="" />
+                </a>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>

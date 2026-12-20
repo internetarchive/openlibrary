@@ -7,6 +7,8 @@ fastapiRoutes:
     - GET HEAD POST /account/email/forgot-ia
     - GET HEAD /advancedsearch
     - GET HEAD /authors
+    - GET HEAD /authors/OL{author_id}A
+    - GET HEAD /authors/OL{author_id}A/{name}
     - GET HEAD /barcodescanner
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
@@ -76,8 +78,12 @@ fastapiRoutes:
     - GET /api/volumes/{brief_or_full}/json/{req}.json
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}.json
+    - GET /authors/OL{author_id}A.json
+    - GET /authors/OL{author_id}A.yml
     - GET /authors/OL{author_id}A/lists.json
     - GET /authors/OL{author_id}A/works.json
+    - GET /authors/OL{author_id}A/{name}.json
+    - GET /authors/OL{author_id}A/{name}.yml
     - POST /authors/merge.json
     - GET POST /authors/{olid}/photos.json
     - GET POST /availability/v2
