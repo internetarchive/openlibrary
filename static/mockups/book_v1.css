@@ -1455,7 +1455,7 @@ body {
     gap: 24px;
   }
   .mk-cover {
-    max-width: 220px;
+    max-width: min(300px, 100vw - 48px);
     margin: 0 auto;
   }
   .mk h1 {
