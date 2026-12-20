@@ -477,6 +477,8 @@ export class OlCarousel extends LitElement {
         this._dragStartPage = 0;
         this._suppressClick = false;
         this._dragFromMotion = false;
+        // When the viewport last scrolled (performance.now()), to tell a moving no-snap rail from one at rest
+        this._lastScrollAt = -Infinity;
         this._dragLastX = 0;
         this._dragDistance = 0;
         /** @type {{t: Number, x: Number}[]} recent pointer samples */
@@ -837,6 +839,7 @@ export class OlCarousel extends LitElement {
     // ── Scroll tracking ──
 
     _onScroll() {
+        this._lastScrollAt = performance.now();
         // Keeps indicators, arrows and fades in step mid-scroll.
         this._syncFromScroll();
 
@@ -917,9 +920,13 @@ export class OlCarousel extends LitElement {
         this._dragLastX = e.clientX;
         this._dragDistance = 0;
         this._dragSamples = [{ t: performance.now(), x: e.clientX }];
-        // Off a resting offset means the rail was still moving: this grab is
-        // a stop, and stopping is not clicking, however little it moves.
-        this._dragFromMotion = Math.abs(scroller.scrollLeft - (this._pageOffsets[this._pageFromScroll()] ?? 0)) > 1;
+        // A rail that was still moving makes this grab a stop, and stopping is
+        // not clicking, however little it moves. A snapping rail is moving when
+        // it's off a resting offset; a no-snap one rests anywhere, so only a
+        // recent scroll says it's moving.
+        this._dragFromMotion = this.noSnap
+            ? performance.now() - this._lastScrollAt < OlCarousel._scrollEndFallbackDelay
+            : Math.abs(scroller.scrollLeft - (this._pageOffsets[this._pageFromScroll()] ?? 0)) > 1;
         clearTimeout(this._scrollEndTimer);
 
         scroller.addEventListener('pointermove', this._onDragPointerMove);
