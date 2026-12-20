@@ -8,7 +8,9 @@ fastapiRoutes:
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /authors/OL{author_id}A
+    - GET HEAD POST /authors/OL{author_id}A/edit
     - GET HEAD /authors/OL{author_id}A/{name}
+    - GET HEAD POST /authors/OL{author_id}A/{name}/edit
     - GET HEAD /barcodescanner
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}

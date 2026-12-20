@@ -28,6 +28,7 @@ class FakePage(dict):
         self.remote_ids = {}
         self.revision = 3
         self.versions = []
+        self.saved = []
 
     def dict(self):
         return dict(self)
@@ -41,7 +42,7 @@ class FakePage(dict):
     def get_readable_book_count(self, q=""):
         return 0
 
-    def wikidata(self, fetch_missing=False):
+    def wikidata(self, fetch_missing=False, bust_cache=False):
         return None
 
     def get_photo_url(self, size):
@@ -56,10 +57,17 @@ class FakePage(dict):
     def is_fake_record(self):
         return False
 
+    def update(self, data):
+        self.update_data = data
+
+    def _save(self, comment=None):
+        self.saved.append(comment)
+
 
 @pytest.fixture
 def author_page(site_page_app, monkeypatch):
     page = FakePage()
+    page.can_write = True
 
     class StubSite:
         def get(self, key, revision=None):
@@ -68,8 +76,21 @@ def author_page(site_page_app, monkeypatch):
         def versions(self, query):
             return page.versions
 
+        def can_write(self, key):
+            return page.can_write
+
+        def new(self, key, data):
+            return FakePage()
+
     monkeypatch.setattr(fastapi_authors, "site", SimpleNamespace(get=StubSite))
-    monkeypatch.setattr(fastapi_authors.accounts, "get_current_user", lambda: None)
+    reader = SimpleNamespace(
+        key="/people/admin",
+        is_librarian_or_higher=lambda: True,
+        is_super_librarian_or_higher=lambda: True,
+        is_admin=lambda: True,
+        is_librarian=lambda: True,
+    )
+    monkeypatch.setattr(fastapi_authors.accounts, "get_current_user", lambda: reader)
     monkeypatch.setattr(fastapi_authors, "shelf_button_for", lambda page, **kwargs: "")
     client = TestClient(site_page_app(fastapi_authors.router, fastapi_authors.pages))
     return page, client
@@ -131,3 +152,36 @@ def test_diff_renders(author_page):
 
     assert response.status_code == 200
     assert "Diff on /authors/OL1A | Open Library" in response.text
+
+
+def test_the_edit_form_renders(author_page):
+    _page, client = author_page
+
+    response = client.get("/authors/OL1A/Jane_Austen/edit")
+
+    assert response.status_code == 200
+    assert "Edit Author" in response.text
+    assert 'name="author--name"' in response.text
+    assert 'name="author--bio"' in response.text
+
+
+def test_a_user_without_write_access_is_refused(author_page):
+    page, client = author_page
+    page.can_write = False
+
+    response = client.get("/authors/OL1A/Jane_Austen/edit")
+
+    assert response.status_code == 403
+
+
+def test_saving_an_author_redirects(author_page):
+    page, client = author_page
+
+    response = client.post(
+        "/authors/OL1A/Jane_Austen/edit",
+        data={"author--name": "Jane Austen", "author--bio": "Bio", "_save": ""},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert page.saved == [None]

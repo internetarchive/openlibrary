@@ -9,13 +9,19 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from markupsafe import Markup
 
+from infogami.core.db import ValidationException
+from infogami.infobase.client import ClientException
 from openlibrary import accounts
 from openlibrary.core import formats
-from openlibrary.core.helpers import datestr
+from openlibrary.core.helpers import datestr, uniq
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
+from openlibrary.plugins.upstream import utils
+from openlibrary.plugins.upstream.addbook import encode_url_path, trim_doc, validate_links
 from openlibrary.plugins.upstream.mybooks import get_reading_states, shelf_button_for
 from openlibrary.plugins.upstream.utils import (
     format_author_identifier_value,
@@ -24,6 +30,7 @@ from openlibrary.plugins.upstream.utils import (
     get_identifier_config,
     is_http_url,
     item_image,
+    vue_component_html,
 )
 from openlibrary.plugins.worksearch.code import random_author_search_async
 from openlibrary.plugins.worksearch.results import build_search_result_row
@@ -179,6 +186,8 @@ def _author_view(request: Request, author_id: str, name: str = "") -> Response:
         olid=page.key.split("/")[-1],
         books=books,
         books_count=books_count,
+        total_books=books_count,
+        criteria=get_quality_criteria(),
         rows=rows,
         layout=layout,
         sort_menu=sort_menu,
@@ -315,3 +324,141 @@ def _author_diff(page, request: Request) -> Response:
         diffs=diffs,
     )
     return SitePage(body, page=PageMeta(title=_("Diff on %s", page.key), robots="noindex,nofollow"))
+
+
+def _author_edit_infobox(page, reader) -> dict:
+    wikidata = page.wikidata(bust_cache=True, fetch_missing=True) if hasattr(page, "wikidata") else None
+    locale = req_context.get().lang or "en"
+    return {
+        "name": page.get("name") or "",
+        "key": page.key,
+        "photo_thumb": item_image(page.get_photo_url("M"), None) if hasattr(page, "get_photo_url") else None,
+        "photo_large": item_image(page.get_photo_url("L"), None) if hasattr(page, "get_photo_url") else None,
+        "photo_aspect_ratio": (
+            f"aspect-ratio: {page.get_photo_aspect_ratio()}" if hasattr(page, "get_photo_aspect_ratio") and page.get_photo_aspect_ratio() else ""
+        ),
+        "description": wikidata.get_description(locale) if wikidata else "",
+        "bio": Markup(format_user_text(page.get("bio"))),
+        "birth_date": page.get("birth_date"),
+        "death_date": page.get("death_date"),
+        "date": page.get("date"),
+        "social_profiles": wikidata.get_external_profiles(locale) if wikidata else [],
+        "can_manage": bool(reader),
+        "cover_config": json.dumps({"key": "/type/author", "url": get_coverstore_public_url(), "selector": ".bookCover img"}),
+    }
+
+
+def _render_author_edit(page, request: Request) -> Response:
+    reader = accounts.get_current_user()
+    is_super_librarian = bool(reader and reader.is_super_librarian_or_higher())
+    identifiers_html = Markup(
+        vue_component_html(
+            "IdentifiersInput",
+            attrs={
+                "assigned-ids-string": dict(page.remote_ids),
+                "output-selector": "#hiddenAuthorIdentifiers",
+                "admin": str(is_super_librarian),
+                "input-prefix": "author--remote_ids",
+                "id-config-string": [dict(i) for i in get_identifier_config("author")["identifiers"]],
+            },
+        )
+    )
+    body = render_jinja_template(
+        "type/author/edit.html.jinja",
+        page=page,
+        title=page.get("name") or _("Edit Author"),
+        links=[{"title": link.get("title"), "url": link.get("url")} for link in page.get("links", [])],
+        identifiers_html=identifiers_html,
+        infobox=_author_edit_infobox(page, reader),
+        comment=page.get("comment_", ""),
+        is_super_librarian=is_super_librarian,
+        is_logged_in=bool(reader),
+        login_url="/account/login?" + utils.urlencode({"redirect": request.url.path}),
+    )
+    return SitePage(body, page=PageMeta(title=page.get("name") or _("Edit Author"), cssfile="author", robots="noindex,nofollow"))
+
+
+def _author_edit_or_404(author_id: str) -> Any:
+    return _author_or_404(author_id)
+
+
+def _author_edit_redirect(page, request: Request) -> RedirectResponse | None:
+    canonical = page.url() + "/edit"
+    if request.url.path != canonical:
+        url = request.url.replace(path=canonical)
+        return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
+    return None
+
+
+def _author_edit_GET(request: Request, author_id: str, name: str = "") -> Response:
+    key = f"/authors/OL{author_id}A"
+    if not site.get().can_write(key):
+        body = render_jinja_template(
+            "permission_denied.html.jinja",
+            path=request.url.path,
+            error=f"Permission denied to edit {key}.",
+            user=accounts.get_current_user(),
+            login_url="/account/login?" + utils.urlencode({"redirect": request.url.path}),
+        )
+        return SitePage(body, page=PageMeta(title=_("Permission Denied")), status_code=status.HTTP_403_FORBIDDEN)
+    page = _author_edit_or_404(author_id)
+    if redirect := _author_edit_redirect(page, request):
+        return redirect
+    return _render_author_edit(page, request)
+
+
+async def _author_edit_POST(request: Request, author_id: str, name: str = "") -> Response:
+    if not accounts.get_current_user():
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    page = _author_edit_or_404(author_id)
+    if redirect := _author_edit_redirect(page, request):
+        return redirect
+
+    form = await request.form()
+    data = utils.unflatten({key: form[key] for key in form})
+    if not isinstance(data, dict):
+        data = {}
+    comment = data.get("_comment")
+    if "_save" in data:
+        author_data = data.get("author")
+        if not author_data:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)
+        author_data = trim_doc(author_data)
+        alternate_names = author_data.get("alternate_names") or ""
+        author_data.alternate_names = uniq([author_data.name] + [name.strip() for name in alternate_names.split("\n") if name.strip()])[1:]
+        author_data.links = author_data.get("links") or []
+        try:
+            validate_links(author_data.links)
+            page.update(author_data)
+            page._save(comment=comment)
+            return RedirectResponse(encode_url_path(page.key), status_code=status.HTTP_303_SEE_OTHER)
+        except (ClientException, ValidationException) as e:
+            page["comment_"] = comment
+            response = _render_author_edit(page, request)
+            set_flash_cookie(response, "error", str(e))
+            return response
+    if "_delete" in data:
+        page = site.get().new(page.key, {"key": page.key, "type": {"key": "/type/delete"}})
+        page._save(comment=comment)
+        return RedirectResponse(encode_url_path(page.key), status_code=status.HTTP_303_SEE_OTHER)
+    return _render_author_edit(page, request)
+
+
+@pages.get("/authors/OL{author_id}A/edit")
+def author_edit(request: Request, author_id: str) -> Response:
+    return _author_edit_GET(request, author_id)
+
+
+@pages.get("/authors/OL{author_id}A/{name}/edit")
+def author_edit_named(request: Request, author_id: str, name: str) -> Response:
+    return _author_edit_GET(request, author_id, name)
+
+
+@pages.post("/authors/OL{author_id}A/edit")
+async def author_edit_post(request: Request, author_id: str) -> Response:
+    return await _author_edit_POST(request, author_id)
+
+
+@pages.post("/authors/OL{author_id}A/{name}/edit")
+async def author_edit_post_named(request: Request, author_id: str, name: str) -> Response:
+    return await _author_edit_POST(request, author_id, name)

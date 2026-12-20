@@ -177,7 +177,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: admin/inspect/store.html admin/people/index.html batch_import_list.html openlibrary/plugins/worksearch/sort_menu.py type/author/edit.html type/language/view.html
+#: admin/inspect/store.html admin/people/index.html batch_import_list.html openlibrary/plugins/worksearch/sort_menu.py type/author/edit.html type/author/edit.html.jinja type/language/view.html
 msgid "Name"
 msgstr ""
 
@@ -507,7 +507,7 @@ msgstr ""
 msgid "Format"
 msgstr ""
 
-#: books/edit/web.html import_preview.html
+#: books/edit/web.html books/edit/web.html.jinja import_preview.html
 msgid "URL"
 msgstr ""
 
@@ -683,11 +683,11 @@ msgstr ""
 msgid "Child Permission"
 msgstr ""
 
-#: permission_denied.html
+#: openlibrary/fastapi/authors.py permission_denied.html
 msgid "Permission Denied"
 msgstr ""
 
-#: permission_denied.html
+#: permission_denied.html permission_denied.html.jinja
 msgid "Permission denied."
 msgstr ""
 
@@ -704,6 +704,11 @@ msgstr ""
 #: permission_denied.html
 #, python-format
 msgid "You may <a href=\"%s\">log in</a> if you have the required permissions."
+msgstr ""
+
+#: permission_denied.html.jinja
+#, python-format
+msgid "You may <a href=\"%(url)s\">log in</a> if you have the required permissions."
 msgstr ""
 
 #: recaptcha.html
@@ -1962,7 +1967,7 @@ msgstr ""
 msgid "This Month"
 msgstr ""
 
-#: admin/history.html admin/imports.html authors/infobox.html authors/infobox.html.jinja type/author/edit.html
+#: admin/history.html admin/imports.html authors/infobox.html authors/infobox.html.jinja type/author/edit.html type/author/edit.html.jinja
 msgid "Date"
 msgstr ""
 
@@ -3239,7 +3244,7 @@ msgstr ""
 msgid "Use <b><i>Title: Subtitle</i></b> to add a subtitle."
 msgstr ""
 
-#: books/add.html books/edit.html type/author/edit.html type/tag/tag_form_inputs.html.jinja
+#: books/add.html books/edit.html type/author/edit.html type/author/edit.html.jinja type/tag/tag_form_inputs.html.jinja
 msgid "Required field"
 msgstr ""
 
@@ -3521,7 +3526,7 @@ msgstr ""
 msgid "Editing..."
 msgstr ""
 
-#: books/edit.html type/author/edit.html type/tag/form.html.jinja type/template/edit.html
+#: books/edit.html type/author/edit.html type/author/edit.html.jinja type/tag/form.html.jinja type/template/edit.html
 msgid "Delete Record"
 msgstr ""
 
@@ -3549,7 +3554,7 @@ msgstr ""
 msgid "Add Excerpts"
 msgstr ""
 
-#: books/edit.html type/about/edit.html type/author/edit.html
+#: books/edit.html type/about/edit.html type/author/edit.html type/author/edit.html.jinja
 msgid "Links"
 msgstr ""
 
@@ -4098,27 +4103,27 @@ msgstr ""
 msgid "From page"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Please connect Open Library records to <u>good</u><span class=\"orange\">*</span> online resources."
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Give your link a label"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "For example: <em>New York Times review</em>"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Add Link"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Remove this link"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "\"Good\" means no spammy links, please. Keep them relevant to the book. Irrelevant sites may be removed. Blatant spam will be deleted without remorse."
 msgstr ""
 
@@ -6926,52 +6931,57 @@ msgstr ""
 msgid "For more information"
 msgstr ""
 
-#: type/author/edit.html
+#: openlibrary/fastapi/authors.py type/author/edit.html type/author/edit.html.jinja
 msgid "Edit Author"
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "Please use natural order. For example: <strong>Leo Tolstoy</strong> not <strong>Tolstoy, Leo</strong>."
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "A short bio?"
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "If you \"borrow\" information from somewhere, please make sure to cite the source."
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "Date of birth"
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "Date of death"
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "We're not storing structured dates (yet) so a date like \"21 May 2000\" is recommended."
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "This is a deprecated field. You can help improve this record by removing this date and populating the \"Date of birth\" and \"Date of death\" fields. Thanks!"
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "Does this author go by any other names?"
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "For example: Lev Nikolayevich Tolstoy was also known as Leo Tolstoy. Please list one name per line."
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/contribute.py type/author/edit.html
+#: openlibrary/plugins/openlibrary/contribute.py type/author/edit.html type/author/edit.html.jinja
 msgid "Identifiers"
 msgstr ""
 
-#: type/author/edit.html
+#: type/author/edit.html type/author/edit.html.jinja
 msgid "Author Identifiers Purpose"
+msgstr ""
+
+#: type/author/edit.html.jinja
+#, python-format
+msgid "Please <a href=\"%(url)s\">log in</a> to edit this page."
 msgstr ""
 
 #: openlibrary/fastapi/authors.py openlibrary/plugins/openlibrary/partials.py type/author/view.html
