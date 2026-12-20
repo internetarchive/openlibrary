@@ -1759,7 +1759,9 @@ function renderShelfBadge(book) {
 }
 
 /** Covers per view in the book carousels, by the carousel's width. */
-const CAROUSEL_BREAKPOINTS = '[[500, 3], [800, 4], [null, 6]]';
+// Phones show covers about as big as a wide screen's full-width carousel (~160px) rather than
+// packing in as many as a narrow card on a wide screen does
+const CAROUSEL_BREAKPOINTS = matchMedia('(max-width: 700px)').matches ? '[[440, 2], [null, 3]]' : '[[500, 3], [800, 4], [null, 6]]';
 
 /**
  * The author's most read works as a carousel of covers, ending in a link to all their works.
