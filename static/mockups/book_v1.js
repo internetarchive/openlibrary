@@ -527,10 +527,20 @@ function renderPage(data) {
               <ol-segment value="list"><ol-icon name="list"></ol-icon><span style="margin-left: 6px">List</span></ol-segment>
               <ol-segment value="timeline"><ol-icon name="chart-column"></ol-icon><span style="margin-left: 6px">Timeline</span></ol-segment>
             </ol-segmented-control>
-            <ol-menu-popover class="mk-editions-sort" label="Sort by" value="default" aria-label="Sort editions"
-                             items='[{"value": "default", "label": "Default"}, {"value": "new", "label": "Newest first"}, {"value": "old", "label": "Oldest first"}]'></ol-menu-popover>
+            <div class="mk-editions-menus">
+              <div class="mk-editions-menu">
+                <span aria-hidden="true">Sort by</span>
+                <ol-menu-popover class="mk-editions-sort" label="Sort by" value="default" aria-label="Sort editions"
+                                 items='[{"value": "default", "label": "Default"}, {"value": "new", "label": "Newest first"}, {"value": "old", "label": "Oldest first"}]'></ol-menu-popover>
+              </div>
+              <div class="mk-editions-menu">
+                <span aria-hidden="true">Group by</span>
+                <ol-menu-popover class="mk-editions-group" label="Group by" value="none" aria-label="Group editions"
+                                 items='[{"value": "none", "label": "None"}, {"value": "language", "label": "Language"}, {"value": "cover", "label": "Has cover"}, {"value": "access", "label": "Ebook access"}]'></ol-menu-popover>
+              </div>
+            </div>
           </div>
-          <div class="mk-editions-body">${renderEditionsBody(editions.map(slimEdition), edition.key)}</div>
+          <div class="mk-editions-body"></div>
           <div class="mk-editions-timeline">
             <div class="mk-timeline-toolbar">
               <ol-menu-popover class="mk-timeline-color" label="Color by" value="cover" aria-label="Color editions by"
@@ -649,12 +659,11 @@ async function setUpIndependentBar(data) {
     };
     render();
     bar.hidden = false;
-    if (hidesIndependent()) sortEditions(data, getEditionsSort());
     bar.addEventListener('click', e => {
         if (!e.target.closest('button')) return;
         setHidesIndependent(!hidesIndependent());
         render();
-        sortEditions(data, getEditionsSort());
+        updateEditions(data);
         section.dispatchEvent(new Event('mk-editions-filter-change'));
     });
 }
@@ -664,64 +673,295 @@ function getEditionsSort() {
     return root.querySelector('.mk-editions-section')?.dataset.sort || '';
 }
 
-/** @param {import('./services/editions.js').SlimEdition[]} editions @param {string} currentKey */
-function renderEditionsBody(editions, currentKey) {
-    const shown = filterEditions(editions);
-    return renderEditionsGrid(shown, currentKey) + renderEditionsTable(shown, currentKey);
+/** What the editions are grouped by: '' for not at all. @returns {''|'language'|'cover'|'access'} */
+function getEditionsGroup() {
+    return root.querySelector('.mk-editions-section')?.dataset.group || '';
 }
 
+/** Editions per page in each view when they aren't grouped. */
+const PAGE_SIZES = { grid: 24, list: 50 };
+/** A list group's rows shown at first, and added by each "Show more". */
+const GROUP_ROWS = 50;
+
 /**
- * Re-render the editions in a publish-date order: every edition of the work search knows about.
- * '' restores the page's default first batch, refilled from the rest if hidden editions left gaps.
+ * @typedef {object} EditionGroup
+ * @property {string} key - the grouping and the label, e.g. "language:French", for its collapse state
+ * @property {string} label
+ * @property {import('./services/editions.js').SlimEdition[]} editions
+ */
+
+/** What the editions section is showing; rendered from by renderEditionsGridView/ListView. */
+const editionsShown = {
+    /** @type {import('./services/editions.js').SlimEdition[]} in order, filtered */
+    editions: [],
+    /** @type {EditionGroup[] | null} null when not grouped */
+    groups: null,
+    currentKey: '',
+    pages: { grid: 1, list: 1 },
+    /** @type {Set<string>} EditionGroup keys; kept across regroupings */
+    collapsed: new Set(),
+    /** Counts updates, so a slow earlier one can't overwrite a later one */
+    version: 0
+};
+
+/**
+ * Every edition of the work search knows about (up to 5000), in the requested order. The default
+ * order keeps the page's first batch (editions.json's order) on top, so page 1 doesn't reshuffle
+ * when the rest arrive.
  * @param {any} data - from loadBook
  * @param {''|'new'|'old'} sort
  */
-async function sortEditions(data, sort) {
+async function fetchAllEditions(data, sort) {
+    const firstBatch = data.editions.map(slimEdition);
+    if (!data.work.key?.startsWith('/works/')) return firstBatch;
+    const all = await fetchEditions(data.work.key, sort);
+    if (sort) return all;
+    const byKey = new Map(all.map(e => [e.key, e]));
+    const firstKeys = new Set(firstBatch.map(e => e.key));
+    return [...firstBatch.map(e => byKey.get(e.key) || e), ...all.filter(e => !firstKeys.has(e.key))];
+}
+
+/**
+ * Split editions into the "Group by" menu's groups, using the same buckets as the timeline's
+ * "Color by": largest first, the catch-all ("No cover", "Other or unknown", "No ebook") last.
+ * @param {import('./services/editions.js').SlimEdition[]} editions - in the order each group keeps
+ * @param {'language'|'cover'|'access'} by
+ * @param {string} workKey
+ * @returns {Promise<EditionGroup[]>}
+ */
+async function groupEditions(editions, by, workKey) {
+    const { groupOf, legend } = await bucketEditions(by, editions, workKey);
+    const catchAll = new Set(legend.filter(l => l.color === OTHER_COLOR).map(l => l.label));
+    const groups = new Map();
+    for (const e of editions) {
+        const label = groupOf(e);
+        if (!groups.has(label)) groups.set(label, []);
+        groups.get(label).push(e);
+    }
+    return [...groups]
+        .map(([label, eds]) => ({ key: `${by}:${label}`, label, editions: eds }))
+        .sort((a, b) => catchAll.has(a.label) - catchAll.has(b.label) || b.editions.length - a.editions.length);
+}
+
+/**
+ * Re-render the editions for the current sort, grouping and filter, back on page 1. Ungrouped in
+ * the default order, the page's first batch shows at once while the full list loads.
+ * @param {any} data - from loadBook
+ */
+async function updateEditions(data) {
     const section = root.querySelector('.mk-editions-section');
-    const body = section.querySelector('.mk-editions-body');
-    section.dataset.sort = sort;
+    const sort = getEditionsSort();
+    const group = getEditionsGroup();
+    const version = ++editionsShown.version;
     section.querySelector('.mk-editions-sort').value = sort || 'default';
+    section.querySelector('.mk-editions-group').value = group || 'none';
     section.querySelectorAll('.mk-sort-btn').forEach(b => {
         b.dataset.sort = sort;
     });
     const firstBatch = data.editions.map(slimEdition);
-    if (!sort && !(hidesIndependent() && firstBatch.some(isIndependentlyPublished))) {
-        body.innerHTML = renderEditionsBody(firstBatch, data.edition.key);
-        return;
-    }
+    if (!sort && !group) showEditions(filterEditions(firstBatch), null, data.edition.key);
     section.setAttribute('aria-busy', 'true');
+    let editions;
     try {
-        if (!sort) {
-            // Refill the first batch from the rest, in the same (editions.json) order
-            const all = await fetchEditions(data.work.key);
-            if (getEditionsSort() === sort) body.innerHTML = renderEditionsBody(filterEditions(all).slice(0, firstBatch.length), data.edition.key);
-            return;
-        }
-        const sorted = await fetchEditions(data.work.key, sort);
-        // A newer choice may have landed while this one loaded
-        if (getEditionsSort() === sort) body.innerHTML = renderEditionsBody(sorted, data.edition.key);
+        editions = filterEditions(await fetchAllEditions(data, sort));
     } catch (e) {
-        console.warn('sorting editions failed', e);
-    } finally {
-        section.removeAttribute('aria-busy');
+        console.warn('loading editions failed', e);
+        editions = filterEditions(firstBatch);
     }
+    const groups = group ? await groupEditions(editions, group, data.work.key) : null;
+    if (version !== editionsShown.version) return;
+    section.removeAttribute('aria-busy');
+    showEditions(editions, groups, data.edition.key);
 }
 
-/** @param {any} data - from loadBook */
-function setUpEditionsSort(data) {
+/**
+ * Render both views from page 1.
+ * @param {import('./services/editions.js').SlimEdition[]} editions
+ * @param {EditionGroup[] | null} groups
+ * @param {string} currentKey
+ */
+function showEditions(editions, groups, currentKey) {
+    Object.assign(editionsShown, { editions, groups, currentKey, pages: { grid: 1, list: 1 } });
+    root.querySelector('.mk-editions-body').innerHTML = `
+      <div class="mk-editions-grid-view">${renderEditionsGridView()}</div>
+      <div class="mk-editions-list-view">${renderEditionsListView()}</div>`;
+}
+
+/**
+ * The editions on the view's current page.
+ * @param {'grid'|'list'} view
+ */
+function pageOfEditions(view) {
+    const size = PAGE_SIZES[view];
+    const start = (editionsShown.pages[view] - 1) * size;
+    return editionsShown.editions.slice(start, start + size);
+}
+
+/**
+ * A pager for the view, if its editions run to more than a page.
+ * @param {'grid'|'list'} view
+ */
+function renderPager(view) {
+    const pages = Math.ceil(editionsShown.editions.length / PAGE_SIZES[view]);
+    if (pages < 2) return '';
+    return `<ol-pagination class="mk-editions-pager" data-view="${view}" size="small" total-pages="${pages}" current-page="${editionsShown.pages[view]}" label-pagination="Editions pages"></ol-pagination>`;
+}
+
+/**
+ * A group's collapse button: chevron, label and count.
+ * @param {EditionGroup} group
+ */
+function renderGroupToggle(group) {
+    const expanded = !editionsShown.collapsed.has(group.key);
+    return `
+      <button type="button" class="mk-ed-group-toggle" aria-expanded="${expanded}" data-group-key="${esc(group.key)}">
+        <ol-icon name="chevron-down"></ol-icon>
+        <span>${esc(group.label)}</span>
+        <span class="mk-ed-group-count">· ${group.editions.length.toLocaleString()}</span>
+      </button>`;
+}
+
+/** @param {EditionGroup} group */
+function groupClass(group) {
+    return `mk-ed-group${editionsShown.collapsed.has(group.key) ? ' mk-collapsed' : ''}`;
+}
+
+/** The grid view: a page of cards and a pager, or a carousel per group. */
+function renderEditionsGridView() {
+    const { groups, currentKey } = editionsShown;
+    if (!groups) return renderEditionsGrid(pageOfEditions('grid'), currentKey) + renderPager('grid');
+    return groups
+        .map(
+            g => `
+      <section class="${groupClass(g)}" data-group-key="${esc(g.key)}">
+        <h3 class="mk-ed-group-head">${renderGroupToggle(g)}</h3>
+        <ol-carousel class="mk-editions-carousel" label="${esc(g.label)} editions" gap="20" breakpoints='[[360, 2], [540, 3], [720, 4], [900, 5], [null, 6]]'>
+          ${g.editions.map(e => `<div class="mk-ed-card${e.key === currentKey ? ' mk-current' : ''}">${renderEditionCard(e)}</div>`).join('')}
+        </ol-carousel>
+      </section>`
+        )
+        .join('');
+}
+
+/** The list view: a page of rows and a pager, or each group's first rows under its heading. */
+function renderEditionsListView() {
+    const { groups, currentKey } = editionsShown;
+    if (!groups)
+        return (
+            renderEditionsTable(
+                `<tbody>${pageOfEditions('list')
+                    .map(e => renderEditionRow(e, currentKey))
+                    .join('')}</tbody>`
+            ) + renderPager('list')
+        );
+    return renderEditionsTable(
+        groups
+            .map(
+                g => `
+          <tbody class="${groupClass(g)}" data-group-key="${esc(g.key)}">
+            <tr class="mk-ed-group-head"><th colspan="7">${renderGroupToggle(g)}</th></tr>
+            ${g.editions
+                .slice(0, GROUP_ROWS)
+                .map(e => renderEditionRow(e, currentKey))
+                .join('')}
+            ${renderMoreRow(g, GROUP_ROWS)}
+          </tbody>`
+            )
+            .join('')
+    );
+}
+
+/**
+ * The "Show more" row under a list group's shown rows; nothing once they're all shown.
+ * @param {EditionGroup} group
+ * @param {number} shown
+ */
+function renderMoreRow(group, shown) {
+    const left = group.editions.length - shown;
+    if (left <= 0) return '';
+    return `
+      <tr class="mk-ed-more-row"><td colspan="7">
+        <button type="button" class="mk-ed-more" data-shown="${shown}">Show ${Math.min(left, GROUP_ROWS).toLocaleString()} more</button>
+        <span>${shown.toLocaleString()} of ${group.editions.length.toLocaleString()} shown</span>
+      </td></tr>`;
+}
+
+/**
+ * Wire up the editions' menus, pager, group headings and "Show more", and render them.
+ * @param {any} data - from loadBook
+ */
+function setUpEditions(data) {
     const section = root.querySelector('.mk-editions-section');
     if (!section) return;
     section.querySelector('.mk-editions-sort').addEventListener('ol-menu-popover-select', e => {
         const sort = e.detail.value === 'default' ? '' : e.detail.value;
-        if (sort !== getEditionsSort()) sortEditions(data, sort);
+        if (sort === getEditionsSort()) return;
+        section.dataset.sort = sort;
+        updateEditions(data);
     });
-    // The table's Published header cycles newest → oldest → default
+    section.querySelector('.mk-editions-group').addEventListener('ol-menu-popover-select', e => {
+        const group = e.detail.value === 'none' ? '' : e.detail.value;
+        if (group === getEditionsGroup()) return;
+        section.dataset.group = group;
+        updateEditions(data);
+    });
+    section.addEventListener('ol-pagination-change', e => {
+        e.preventDefault();
+        const view = e.target.dataset.view;
+        editionsShown.pages[view] = e.detail.page;
+        const viewEl = section.querySelector(`.mk-editions-${view}-view`);
+        viewEl.innerHTML = view === 'grid' ? renderEditionsGridView() : renderEditionsListView();
+        if (viewEl.getBoundingClientRect().top < 0) viewEl.scrollIntoView();
+    });
     section.addEventListener('click', e => {
-        const btn = e.target.closest('.mk-sort-btn');
-        if (!btn) return;
-        const next = { '': 'new', new: 'old', old: '' }[btn.dataset.sort || ''];
-        sortEditions(data, next);
+        // The table's Published header cycles newest → oldest → default
+        const sortBtn = e.target.closest('.mk-sort-btn');
+        if (sortBtn) {
+            section.dataset.sort = { '': 'new', new: 'old', old: '' }[getEditionsSort()];
+            updateEditions(data);
+            return;
+        }
+        const toggle = e.target.closest('.mk-ed-group-toggle');
+        if (toggle) {
+            toggleEditionGroup(section, toggle.dataset.groupKey);
+            return;
+        }
+        const more = e.target.closest('.mk-ed-more');
+        if (more) showMoreRows(more);
     });
+    updateEditions(data);
+}
+
+/**
+ * Collapse or expand a group in both views.
+ * @param {HTMLElement} section
+ * @param {string} key
+ */
+function toggleEditionGroup(section, key) {
+    const collapsed = !editionsShown.collapsed.delete(key);
+    if (collapsed) editionsShown.collapsed.add(key);
+    section.querySelectorAll('.mk-ed-group').forEach(g => {
+        if (g.dataset.groupKey === key) g.classList.toggle('mk-collapsed', collapsed);
+    });
+    section.querySelectorAll('.mk-ed-group-toggle').forEach(b => {
+        if (b.dataset.groupKey === key) b.setAttribute('aria-expanded', String(!collapsed));
+    });
+}
+
+/**
+ * Add the next rows of a list group, moving focus to the next "Show more" if there's still one.
+ * @param {HTMLElement} button
+ */
+function showMoreRows(button) {
+    const tbody = button.closest('tbody');
+    const group = editionsShown.groups?.find(g => g.key === tbody.dataset.groupKey);
+    if (!group) return;
+    const shown = Number(button.dataset.shown);
+    const rows = group.editions.slice(shown, shown + GROUP_ROWS).map(e => renderEditionRow(e, editionsShown.currentKey));
+    const moreRow = button.closest('tr');
+    moreRow.insertAdjacentHTML('beforebegin', rows.join(''));
+    moreRow.outerHTML = renderMoreRow(group, shown + rows.length);
+    tbody.querySelector('.mk-ed-more')?.focus();
 }
 
 /** Switch the editions section between views when the toggle changes, remembering the choice. */
@@ -741,21 +981,20 @@ function setUpEditionsToggle() {
 function renderEditionsGrid(editions, currentKey) {
     return `
       <ul class="mk-editions">
-        ${editions
-            .map(e => {
-                const c = coverUrl(e.cover, 'M');
-                const sub = [e.publish_date, (e.publishers || []).join(', ')].filter(Boolean).join(' · ');
-                return `
-            <li class="${e.key === currentKey ? 'mk-current' : ''}">
-              <a href="${esc(mockupHref(e.key))}">
-                <div class="mk-ed-cover">${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div>
-                <div>${esc(e.title)}</div>
-                <div class="mk-ed-meta">${esc(sub)}</div>
-              </a>
-            </li>`;
-            })
-            .join('')}
+        ${editions.map(e => `<li class="mk-ed-card${e.key === currentKey ? ' mk-current' : ''}">${renderEditionCard(e)}</li>`).join('')}
       </ul>`;
+}
+
+/** A grid card's link: cover, title, date and publishers. @param {import('./services/editions.js').SlimEdition} e */
+function renderEditionCard(e) {
+    const c = coverUrl(e.cover, 'M');
+    const sub = [e.publish_date, (e.publishers || []).join(', ')].filter(Boolean).join(' · ');
+    return `
+      <a href="${esc(mockupHref(e.key))}">
+        <div class="mk-ed-cover">${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div>
+        <div>${esc(e.title)}</div>
+        <div class="mk-ed-meta">${esc(sub)}</div>
+      </a>`;
 }
 
 /** MARC (ISO 639-2/B) codes that differ from the ISO 639-2/T codes Intl knows. */
@@ -793,38 +1032,40 @@ function languageName(key) {
     }
 }
 
-/** @param {import('./services/editions.js').SlimEdition[]} editions @param {string} currentKey */
-function renderEditionsTable(editions, currentKey) {
+/**
+ * The editions table, with its column headers once above every body.
+ * @param {string} tbodies - the table's <tbody> elements
+ */
+function renderEditionsTable(tbodies) {
     const sort = getEditionsSort();
     return `
       <div class="mk-editions-table-wrap">
-        <table class="mk-editions-table">
+        <table class="mk-editions-table no-table-collapse">
           <thead>
             <tr><th></th><th>Title</th><th aria-sort="${{ new: 'descending', old: 'ascending' }[sort] || 'none'}"><button type="button" class="mk-sort-btn" data-sort="${sort}">Published</button></th><th>Publisher</th><th>Language</th><th>ISBN</th><th></th></tr>
           </thead>
-          <tbody>
-            ${editions
-                .map(e => {
-                    const c = coverUrl(e.cover, 'S');
-                    const langs = (e.languages || []).map(languageName).join(', ');
-                    return `
-              <tr class="${e.key === currentKey ? 'mk-current' : ''}">
-                <td class="mk-ed-thumb"><div>${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div></td>
-                <td class="mk-ed-title">
-                  <a href="${esc(mockupHref(e.key))}">${esc(e.title)}</a>${e.subtitle ? `<div class="mk-ed-meta">${esc(e.subtitle)}</div>` : ''}
-                  <div class="mk-ed-summary">${esc([e.publish_date, (e.publishers || [])[0], langs].filter(Boolean).join(' · '))}</div>
-                </td>
-                <td class="mk-ed-col">${esc(e.publish_date || '')}</td>
-                <td class="mk-ed-col">${esc((e.publishers || []).join(', '))}</td>
-                <td class="mk-ed-col">${esc(langs)}</td>
-                <td class="mk-ed-col mk-ed-isbn">${esc(e.isbn || '')}</td>
-                <td class="mk-ed-action">${e.ocaid ? `<a class="mk-ed-scan" href="https://archive.org/details/${esc(e.ocaid)}?ref=ol" data-mk-preview="${esc(e.ocaid)}" title="Preview this edition">${ICON_EYE}</a>` : ''}</td>
-              </tr>`;
-                })
-                .join('')}
-          </tbody>
+          ${tbodies}
         </table>
       </div>`;
+}
+
+/** @param {import('./services/editions.js').SlimEdition} e @param {string} currentKey */
+function renderEditionRow(e, currentKey) {
+    const c = coverUrl(e.cover, 'S');
+    const langs = (e.languages || []).map(languageName).join(', ');
+    return `
+      <tr class="${e.key === currentKey ? 'mk-current' : ''}">
+        <td class="mk-ed-thumb"><div>${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div></td>
+        <td class="mk-ed-title">
+          <a href="${esc(mockupHref(e.key))}">${esc(e.title)}</a>${e.subtitle ? `<div class="mk-ed-meta">${esc(e.subtitle)}</div>` : ''}
+          <div class="mk-ed-summary">${esc([e.publish_date, (e.publishers || [])[0], langs].filter(Boolean).join(' · '))}</div>
+        </td>
+        <td class="mk-ed-col">${esc(e.publish_date || '')}</td>
+        <td class="mk-ed-col">${esc((e.publishers || []).join(', '))}</td>
+        <td class="mk-ed-col">${esc(langs)}</td>
+        <td class="mk-ed-col mk-ed-isbn">${esc(e.isbn || '')}</td>
+        <td class="mk-ed-action">${e.ocaid ? `<a class="mk-ed-scan" href="https://archive.org/details/${esc(e.ocaid)}?ref=ol" data-mk-preview="${esc(e.ocaid)}" title="Preview this edition">${ICON_EYE}</a>` : ''}</td>
+      </tr>`;
 }
 
 /**
@@ -1504,15 +1745,10 @@ async function renderTimeline(work) {
     let colorMode = 'cover';
     const colorTimeline = async mode => {
         colorMode = mode;
-        let scheme;
-        if (mode === 'language') scheme = colorByLanguage(filterEditions(editions));
-        else if (mode === 'access') {
-            const access = await fetchEditionAccess(work.key).catch(() => ({}));
-            if (colorMode !== mode) return;
-            scheme = colorByAccess(access);
-        } else scheme = colorByCover();
-        const { colorOf, legend } = scheme;
-        timeline.colorBy = item => colorOf(byKey.get(item.key));
+        const { groupOf, legend } = await bucketEditions(mode, filterEditions(editions), work.key);
+        if (colorMode !== mode) return;
+        const colors = new Map(legend.map(l => [l.label, l.color]));
+        timeline.colorBy = item => colors.get(groupOf(byKey.get(item.key))) || OTHER_COLOR;
         timeline.highlight = null;
         renderLegend(legendEl, legend, timeline);
     };
@@ -1741,15 +1977,36 @@ async function renderContext(work, edition, solr, classes, authorRecords, series
 
 /** Colours for the timeline's "Color by" groups, most common group first. */
 const GROUP_COLORS = ['#b0413e', '#2f6f9f', '#3f8f5a', '#c58b1c', '#7a4fa0', '#2a9d9a', '#c0607d', '#7d7a2e'];
+/** The catch-all bucket's colour, which also marks it as the catch-all */
 const OTHER_COLOR = 'rgba(61, 61, 66, .55)';
 
 /**
- * Timeline colours by whether an edition has a cover.
- * @returns {{colorOf: (e: any) => string, legend: {label: string, color: string}[]}}
+ * @typedef {object} EditionBuckets
+ * @property {(e: any) => string} groupOf - an edition's bucket's label
+ * @property {{label: string, color: string}[]} legend - every bucket, in legend order
  */
-function colorByCover() {
+
+/**
+ * Bucket editions for the timeline's "Color by" and the editions' "Group by".
+ * @param {'cover'|'language'|'access'} by
+ * @param {import('./services/editions.js').SlimEdition[]} editions - the ones shown; languages
+ *   get their own bucket by how common they are among these
+ * @param {string} workKey
+ * @returns {Promise<EditionBuckets>}
+ */
+async function bucketEditions(by, editions, workKey) {
+    if (by === 'language') return bucketByLanguage(editions);
+    if (by === 'access') return bucketByAccess(await fetchEditionAccess(workKey).catch(() => ({})));
+    return bucketByCover();
+}
+
+/**
+ * Editions by whether they have a cover.
+ * @returns {EditionBuckets}
+ */
+function bucketByCover() {
     return {
-        colorOf: e => (e?.cover ? GROUP_COLORS[0] : OTHER_COLOR),
+        groupOf: e => (e?.cover ? 'Has cover' : 'No cover'),
         legend: [
             { label: 'Has cover', color: GROUP_COLORS[0] },
             { label: 'No cover', color: OTHER_COLOR }
@@ -1764,27 +2021,26 @@ const ACCESS_LEVELS = [
 ];
 
 /**
- * Timeline colours by an edition's ebook access level.
+ * Editions by their ebook access level.
  * @param {Record<string, string>} access - edition key → ebook_access, without the no-ebook ones
- * @returns {{colorOf: (e: any) => string, legend: {label: string, color: string}[]}}
+ * @returns {EditionBuckets}
  */
-function colorByAccess(access) {
-    const colors = new Map(ACCESS_LEVELS.map(l => [l.value, l.color]));
+function bucketByAccess(access) {
+    const labels = new Map(ACCESS_LEVELS.map(l => [l.value, l.label]));
     const counts = new Map();
     for (const level of Object.values(access)) counts.set(level, (counts.get(level) || 0) + 1);
     return {
-        colorOf: e => colors.get(access[e?.key]) || OTHER_COLOR,
+        groupOf: e => labels.get(access[e?.key]) || 'No ebook',
         legend: [...ACCESS_LEVELS.filter(l => counts.get(l.value)).map(l => ({ label: l.label, color: l.color })), { label: 'No ebook', color: OTHER_COLOR }]
     };
 }
 
 /**
- * Timeline colours by an edition's (first) language: the most common get their own colour, the
- * rest share one.
+ * Editions by their (first) language: the most common get their own bucket, the rest share one.
  * @param {import('./services/editions.js').SlimEdition[]} editions
- * @returns {{colorOf: (e: any) => string, legend: {label: string, color: string}[]}}
+ * @returns {EditionBuckets}
  */
-function colorByLanguage(editions) {
+function bucketByLanguage(editions) {
     const counts = new Map();
     for (const e of editions) {
         const lang = e.languages[0] || '';
@@ -1797,7 +2053,7 @@ function colorByLanguage(editions) {
     const colors = new Map(top.map(([lang], i) => [lang, GROUP_COLORS[i]]));
     const others = [...counts.keys()].some(lang => !colors.has(lang));
     return {
-        colorOf: e => colors.get(e?.languages[0]) || OTHER_COLOR,
+        groupOf: e => (colors.has(e?.languages[0]) ? languageName(e.languages[0]) : 'Other or unknown'),
         legend: [
             ...top.map(([lang]) => ({ label: languageName(lang), color: colors.get(lang) })),
             ...(others ? [{ label: 'Other or unknown', color: OTHER_COLOR }] : [])
@@ -1816,7 +2072,7 @@ async function main() {
     sharpenCover(data.coverId, data.coverSize);
     root.querySelector('.mk-use-mockup').addEventListener('change', e => setUsesMockupEverywhere(e.target.checked));
     setUpEditionsToggle();
-    setUpEditionsSort(data);
+    setUpEditions(data);
     setUpIndependentBar(data);
     renderDescription(data.work, data.edition);
     const classes = Promise.all([fetchDdcClass(data.solr.ddc_sort), fetchLccClass(data.solr.lcc_sort)])

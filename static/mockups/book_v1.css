@@ -851,10 +851,23 @@ body {
 }
 .mk-editions-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   justify-content: flex-start;
   margin: -4px 0 16px;
+}
+.mk-editions-menus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.mk-editions-menu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--mk-muted);
 }
 .mk-editions-independent {
   display: flex;
@@ -911,11 +924,103 @@ body {
   content: "↑";
   opacity: 1;
 }
-.mk-editions-section:not([data-view="list"]) .mk-editions-table-wrap,
-.mk-editions-section:not([data-view="grid"]) .mk-editions,
+.mk-editions-section:not([data-view="list"]) .mk-editions-list-view,
+.mk-editions-section:not([data-view="grid"]) .mk-editions-grid-view,
 .mk-editions-section:not([data-view="timeline"]) .mk-editions-timeline,
-.mk-editions-section[data-view="timeline"] .mk-editions-sort {
+.mk-editions-section[data-view="timeline"] .mk-editions-menus {
   display: none;
+}
+.mk-editions-pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
+/* Grouped editions: a collapsible heading per group, over a carousel or table rows */
+.mk-ed-group-head {
+  margin: 0;
+  font-size: 16px;
+}
+.mk-editions-grid-view .mk-ed-group + .mk-ed-group {
+  margin-top: 20px;
+}
+.mk-editions-grid-view .mk-ed-group-head {
+  margin-bottom: 10px;
+}
+.mk-ed-group-toggle {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--mk-ink);
+}
+.mk-ed-group-toggle:hover > span:first-of-type {
+  text-decoration: underline;
+}
+.mk-ed-group-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.mk-ed-group-toggle ol-icon {
+  transition: transform 0.15s;
+}
+.mk-ed-group-toggle[aria-expanded="false"] ol-icon {
+  transform: rotate(-90deg);
+}
+.mk-ed-group-count {
+  font-weight: 400;
+  color: var(--mk-muted);
+}
+.mk-ed-group.mk-collapsed > ol-carousel,
+.mk-ed-group.mk-collapsed > tr:not(.mk-ed-group-head) {
+  display: none;
+}
+.mk-editions-table tr.mk-ed-group-head th {
+  border-bottom: 0;
+  padding: 18px 4px 8px;
+  font-size: 15px;
+  color: var(--mk-ink);
+  background: none;
+}
+.mk-editions-table tbody tr.mk-ed-group-head:hover,
+.mk-editions-table tbody tr.mk-ed-more-row:hover {
+  background: none;
+}
+.mk-ed-more-row td {
+  padding: 10px;
+  font-size: 13px;
+  color: var(--mk-muted);
+}
+.mk-ed-more {
+  all: unset;
+  cursor: pointer;
+  margin-right: 8px;
+  font-weight: 600;
+  color: var(--mk-ink);
+}
+.mk-ed-more:hover {
+  text-decoration: underline;
+}
+.mk-ed-more:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+/* Room for the current edition's outline */
+.mk-editions-carousel {
+  --ol-carousel-viewport-padding: 6px;
+}
+/* A carousel's row is as tall as its tallest card, so one long title would pad every card */
+.mk-editions-carousel .mk-ed-card a > div:not(.mk-ed-cover) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.mk-editions-carousel .mk-ed-card a > .mk-ed-meta {
+  -webkit-line-clamp: 2;
 }
 .mk-editions-table-wrap {
   overflow-x: auto;
@@ -1057,7 +1162,7 @@ body {
   justify-content: center;
   margin-bottom: 8px;
 }
-.mk-editions .mk-ed-cover img {
+.mk-ed-cover img {
   display: block;
   max-width: 100%;
   max-height: 100%;
@@ -1066,22 +1171,24 @@ body {
   border-radius: 3px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
-.mk-editions .mk-nocover {
+.mk-ed-cover .mk-nocover {
   width: 100%;
   height: 100%;
   border-radius: 3px;
   background: var(--mk-line);
 }
-.mk-editions a {
+.mk-editions a,
+.mk-ed-card a {
   color: inherit;
   text-decoration: none;
   font-size: 14px;
 }
-.mk-editions .mk-ed-meta {
+.mk-editions .mk-ed-meta,
+.mk-ed-card .mk-ed-meta {
   color: var(--mk-muted);
   font-size: 13px;
 }
-.mk-editions .mk-current img {
+.mk-ed-card.mk-current img {
   outline: 3px solid var(--mk-accent);
   outline-offset: 2px;
 }
