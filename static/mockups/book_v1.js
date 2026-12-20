@@ -1325,7 +1325,7 @@ async function renderTimeline(work) {
         const { colorOf, legend } = scheme;
         timeline.colorBy = item => colorOf(byKey.get(item.key));
         timeline.highlight = null;
-        renderLegend(legendEl, legend);
+        renderLegend(legendEl, legend, timeline);
     };
     const legendEl = section.querySelector('.mk-timeline-legend');
     connectLegend(legendEl, timeline);
@@ -1335,11 +1335,22 @@ async function renderTimeline(work) {
 
 /**
  * @param {HTMLElement} legendEl
- * @param {{label: string, color: string}[]} legend
+ * @param {{label: string, color: string, uncounted?: boolean}[]} legend
+ * @param {any} timeline - the <mk-timeline> it's the legend of, with its items and colorBy set
  */
-function renderLegend(legendEl, legend) {
+function renderLegend(legendEl, legend, timeline) {
+    // Each entry's count is of the timeline's dots in its colour (bars aren't counted)
+    const counts = new Map();
+    for (const item of timeline.items) {
+        if (item.end != null) continue;
+        const color = timeline.colorBy(item);
+        counts.set(color, (counts.get(color) || 0) + 1);
+    }
     legendEl.innerHTML = legend
-        .map(({ label, color }) => `<li tabindex="0" data-color="${esc(color)}"><span class="mk-swatch" style="background: ${color}"></span>${esc(label)}</li>`)
+        .map(({ label, color, uncounted }) => {
+            const text = uncounted ? label : `${label} (${(counts.get(color) || 0).toLocaleString()})`;
+            return `<li tabindex="0" data-color="${esc(color)}"><span class="mk-swatch" style="background: ${color}"></span>${esc(text)}</li>`;
+        })
         .join('');
 }
 
@@ -1520,14 +1531,18 @@ async function renderContext(work, edition, solr, classes, authorRecords, series
     timeline.colorBy = item => (item.end != null ? AUTHOR_COLOR : entries.get(item.key)?.color || OTHER_COLOR);
     const authors = (solr.author_name || []).join(', ');
     const legendEl = section.querySelector('.mk-timeline-legend');
-    renderLegend(legendEl, [
-        { label: 'This book', color: THIS_COLOR },
-        ...(inSeries.length ? [{ label: `In ${series.map(s => s.name).join(', ')}`, color: SERIES_COLOR }] : []),
-        ...(byAuthor.length ? [{ label: `By ${authors}`, color: AUTHOR_COLOR }] : []),
-        ...(genreList.length ? [{ label: `Most read in ${genreList.map(g => g.name).join(', ')}`, color: GENRE_COLOR }] : []),
-        { label: 'Most read of their decade', color: DECADE_COLOR },
-        ...(readHere.length ? [{ label: "Books you've read", color: READ_COLOR }] : [])
-    ]);
+    renderLegend(
+        legendEl,
+        [
+            { label: 'This book', color: THIS_COLOR, uncounted: true },
+            ...(inSeries.length ? [{ label: `In ${series.map(s => s.name).join(', ')}`, color: SERIES_COLOR }] : []),
+            ...(byAuthor.length ? [{ label: `By ${authors}`, color: AUTHOR_COLOR }] : []),
+            ...(genreList.length ? [{ label: `Most read in ${genreList.map(g => g.name).join(', ')}`, color: GENRE_COLOR }] : []),
+            { label: 'Most read of their decade', color: DECADE_COLOR },
+            ...(readHere.length ? [{ label: "Books you've read", color: READ_COLOR }] : [])
+        ],
+        timeline
+    );
     connectLegend(legendEl, timeline);
 }
 
@@ -1566,10 +1581,7 @@ function colorByAccess(access) {
     for (const level of Object.values(access)) counts.set(level, (counts.get(level) || 0) + 1);
     return {
         colorOf: e => colors.get(access[e?.key]) || OTHER_COLOR,
-        legend: [
-            ...ACCESS_LEVELS.filter(l => counts.get(l.value)).map(l => ({ label: `${l.label} (${counts.get(l.value).toLocaleString()})`, color: l.color })),
-            { label: 'No ebook', color: OTHER_COLOR }
-        ]
+        legend: [...ACCESS_LEVELS.filter(l => counts.get(l.value)).map(l => ({ label: l.label, color: l.color })), { label: 'No ebook', color: OTHER_COLOR }]
     };
 }
 
@@ -1594,7 +1606,7 @@ function colorByLanguage(editions) {
     return {
         colorOf: e => colors.get(e?.languages[0]) || OTHER_COLOR,
         legend: [
-            ...top.map(([lang, n]) => ({ label: `${languageName(lang)} (${n.toLocaleString()})`, color: colors.get(lang) })),
+            ...top.map(([lang]) => ({ label: languageName(lang), color: colors.get(lang) })),
             ...(others ? [{ label: 'Other or unknown', color: OTHER_COLOR }] : [])
         ]
     };
