@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Path, Query, Response
+from pydantic import BaseModel, Field
 
 from openlibrary.core import cache
 
@@ -94,3 +96,32 @@ async def richest_edition_toc(
     candidates = [e for e in await fetch_borrowable_editions(work_olid, language) if count_toc_entries(e["table_of_contents"])[0] > 1]
     best = max(candidates, key=lambda e: count_toc_entries(e["table_of_contents"]), default=None)
     return best and {k: v for k, v in best.items() if k != "description"}
+
+
+@cache.memoize(key=lambda client, q: cache.build_cache_key("mockup.work_count", q), expires=24 * 60 * 60)
+async def count_prod_works(client: httpx.AsyncClient, q: str) -> int:
+    """How many works match a search query on openlibrary.org."""
+    r = await client.get(f"{PROD}/search.json", params={"q": q, "limit": 0, "fields": "key"})
+    r.raise_for_status()
+    return r.json()["numFound"]
+
+
+class CountsRequest(BaseModel):
+    queries: list[str] = Field(max_length=300)
+
+
+@router.post("/mockup/api/counts", include_in_schema=False)
+async def count_works_batch(body: CountsRequest) -> dict:
+    """How many works match each query on openlibrary.org, in order; null for a query whose search failed."""
+    limit = asyncio.Semaphore(6)
+
+    async with httpx.AsyncClient(timeout=15) as client:
+
+        async def count(q: str) -> int | None:
+            async with limit:
+                try:
+                    return await count_prod_works(client, q)
+                except httpx.HTTPError, KeyError, ValueError:
+                    return None
+
+        return {"counts": await asyncio.gather(*(count(q) for q in body.queries))}
