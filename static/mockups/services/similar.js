@@ -221,10 +221,41 @@ function toSubjectKey(subject) {
 }
 
 /**
- * The query for works with exactly this subject, rather than any subject containing its words.
+ * The query for works with exactly one of these subjects, rather than any subject containing their words.
+ * @param {...string} subjects
+ */
+export function buildSubjectQuery(...subjects) {
+    // Quoted, as keys keep characters like parentheses that search would otherwise parse
+    const keys = [...new Set(subjects.map(s => `"${toSubjectKey(s)}"`))];
+    return `subject_key:${keys.length > 1 ? `(${keys.join(' OR ')})` : keys[0]}`;
+}
+
+/**
+ * A subject with and without a trailing "fiction", spelled as the catalogue does,
+ * e.g. "Middle East, fiction" → "Middle East", "Middle East, fiction", "Middle East--Fiction".
  * @param {string} subject
  */
-export function buildSubjectQuery(subject) {
-    // Quoted, as keys keep characters like parentheses that search would otherwise parse
-    return `subject_key:"${toSubjectKey(subject)}"`;
+export function listFictionSpellings(subject) {
+    const core = subject.replace(/\s*(,|--)\s*fiction$/i, '');
+    // "Domestic fiction" already says it
+    if (/fiction$/i.test(core)) return [subject];
+    return [core, `${core}, fiction`, `${core}--Fiction`];
+}
+
+/** Parts of a subject saying only that it's fiction, e.g. in "Librarians--Fiction" or "FICTION / Horror / General". */
+const FORM_PARTS = new Set(['fiction', 'general']);
+
+/**
+ * A subject reduced to what it's about, to tell spellings of one subject apart from different ones:
+ * lowercase, its "/", ",", "--" or " - " separated parts bar FORM_PARTS, e.g. "Fiction, fantasy,
+ * general" → "fantasy", "Time travel--Fiction" → "time travel".
+ * @param {string} subject
+ */
+export function normalizeSubject(subject) {
+    return subject
+        .toLowerCase()
+        .split(/\s*(?:\/|,|--| - )\s*/)
+        .map(part => part.trim().replace(/\.$/, ''))
+        .filter(part => part && !FORM_PARTS.has(part))
+        .join(', ');
 }

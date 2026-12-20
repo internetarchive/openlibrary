@@ -19,8 +19,19 @@ const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = 
 const { computeDivisiveness } = await import(`./services/divisiveness.js${bust}`);
 await import(`./components/timeline.js${bust}`);
 const { fetchDdcClass, fetchLccClass } = await import(`./services/classifications.js${bust}`);
-const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, countWorks, countWorksBatch, fetchSimilarWorks, filterGenericSubjects, findRelatedSubjects } =
-    await import(`./services/similar.js${bust}`);
+const {
+    LANGUAGE_FILTER,
+    READABLE_FILTER,
+    buildSubjectQuery,
+    countWorks,
+    countWorksBatch,
+    fetchSimilarWorks,
+    filterGenericSubjects,
+    findRelatedSubjects,
+    listFictionSpellings,
+    normalizeSubject
+} = await import(`./services/similar.js${bust}`);
+const { GENRE_ALIASES } = await import(`./services/feature_aliases.js${bust}`);
 
 const OL = 'https://openlibrary.org';
 const root = document.getElementById('mk-root');
@@ -437,6 +448,15 @@ function renderPrimaryAction(ocaid, access, loan) {
     return '<span class="mk-btn mk-btn--muted">Not in library</span>';
 }
 
+/**
+ * How thick to draw the cover's page block, in px: in proportion to its pages, capped so a
+ * doorstop doesn't swamp the cover.
+ * @param {number} pages
+ */
+function measureThickness(pages) {
+    return Math.round(Math.min(36, 2 + pages / 24));
+}
+
 /** @param {any} data - from loadBook */
 function renderPage(data) {
     const { work, edition, editions, editionCount, solr, authors, series, coverId, coverSize } = data;
@@ -446,6 +466,7 @@ function renderPage(data) {
     const firstYear = solr.first_publish_year || extractYear(work.first_publish_date) || extractYear(edition.publish_date);
     const subjects = work.subjects || [];
     const ocaid = edition.ocaid;
+    const pages = edition.number_of_pages || solr.number_of_pages_median;
 
     document.title = `${title} | Open Library (mockup)`;
 
@@ -470,12 +491,13 @@ function renderPage(data) {
     root.innerHTML = `
       <div class="mk-hero">
         <div class="mk-cover">
-          <div class="mk-cover-frame">
+          <div class="mk-cover-frame"${cover && pages ? ` style="--mk-thickness: ${measureThickness(pages)}px"` : ''}>
             ${
                 cover
                     ? `<img class="mk-skel" src="${esc(cover)}"${coverSize ? ` width="${coverSize.width}" height="${coverSize.height}"` : ''} alt="Cover of ${esc(title)}">`
                     : '<div class="mk-nocover">No cover</div>'
             }
+            ${cover && pages ? '<div class="mk-cover-pages" aria-hidden="true"></div><div class="mk-cover-pages mk-cover-pages--bottom" aria-hidden="true"></div>' : ''}
           </div>
           ${ocaid ? renderSearchInside(ocaid) : ''}
           <div class="mk-peek-slot"></div>
@@ -2551,6 +2573,7 @@ const SIMILAR_MAX_SET = 100000;
  * @property {string} name - e.g. "Boston"
  * @property {string} q - search.json query for works with it
  * @property {number} [count] - works with it under the section's filters
+ * @property {SimilarFeature[]} [members] - the features collapsed into it (see collapseSimilarFeatures)
  */
 
 /** How a feature's kind reads in a pair's heading, in the order a pair names them. */
@@ -2632,11 +2655,20 @@ function compareRarity(m, n) {
 /** Words of subjects about a book's form, audience or cataloguing rather than its content. */
 const SIMILAR_FILLER_WORDS = new Set(
     (
-        "fiction literature juvenile children children's general in into from and for english american " +
+        "fiction fictional literature juvenile children children's general in into from and for english american " +
         'translations translation language materials accelerated reader pictorial works classics history stories ' +
         'spanish french german ficción juvenil literatura'
     ).split(' ')
 );
+/**
+ * A feature's name for a carousel title: a subject without a trailing ", fiction", which the
+ * carousels' fiction filter already says.
+ * @param {SimilarFeature} feature
+ */
+function formatFeatureName(feature) {
+    return feature.kind === 'subject' ? feature.name.replace(/(,|--)\s*fiction$/i, '') : feature.name;
+}
+
 /**
  * Whether a subject is all filler words, e.g. "American fiction" but not "Fiction, suspense".
  * @param {string} subject
@@ -2672,7 +2704,7 @@ function listEras(year) {
 /**
  * Everything a work could share with others for "Similar to this": its audience if for children, its authors, subjects (bar
  * isFillerSubject), genres, people, places, time,
- * Dewey and LCC classes, and publication eras.
+ * Dewey and LCC classes, and publication eras, spellings of one feature collapsed (see collapseSimilarFeatures).
  * @param {any} work
  * @param {any} solr - the work's search doc
  * @param {import('./services/tags.js').WorkTags} tags
@@ -2684,16 +2716,15 @@ function listSimilarFeatures(work, solr, tags, classes) {
     const quote = s => `"${s.replaceAll('"', '')}"`;
     const time = work.subject_times?.[0];
     const genres = findGenreQueries(tags, []);
-    const genreNames = new Set(genres.map(g => g.name.toLowerCase()));
     const authorNames = solr.author_name || [];
-    return [
+    const subjects = filterGenericSubjects(work.subjects || []).filter(s => !isFillerSubject(s));
+    // The first 40 subjects counting each subject's spellings once, as they collapse into one feature
+    const firstSubjects = new Set([...new Set(subjects.map(normalizeSubject))].slice(0, 40));
+    return collapseSimilarFeatures([
         // For adults' books, juvenile fiction is filtered out of every carousel instead
         ...(isForChildren(work) ? [{ kind: 'audience', label: 'For', name: 'Children', q: JUVENILE_QUERY }] : []),
         ...(solr.author_key || []).slice(0, 2).map((k, i) => ({ kind: 'author', label: 'By', name: authorNames[i] || k, q: `author_key:${k}` })),
-        ...filterGenericSubjects(work.subjects || [])
-            .filter(s => !isFillerSubject(s) && !genreNames.has(s.toLowerCase()))
-            .slice(0, 40)
-            .map(s => ({ kind: 'subject', label: 'Subject', name: s, q: buildSubjectQuery(s) })),
+        ...subjects.filter(s => firstSubjects.has(normalizeSubject(s))).map(s => ({ kind: 'subject', label: 'Subject', name: s, q: buildSubjectQuery(s) })),
         ...genres.map(g => ({ kind: 'genre', label: 'Genre', name: g.name, q: g.q })),
         // One-word names are mostly characters' first names, which match unrelated books
         ...(work.subject_people || [])
@@ -2704,7 +2735,56 @@ function listSimilarFeatures(work, solr, tags, classes) {
         ...(time ? [{ kind: 'time', label: 'Set in', name: time, q: `time:${quote(time)}` }] : []),
         ...classes.map(c => ({ kind: 'class', label: `${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, name: c.shortName, q: `${c.field}:${c.query}` })),
         ...listEras(solr.first_publish_year).map(e => ({ kind: 'era', label: 'Published', name: e.name, q: e.q }))
-    ];
+    ]);
+}
+
+/** The GENRE_ALIASES genre each alias belongs to, by "q:<query>" or "subject:<normalizeSubject name>". */
+const GENRE_OF_ALIAS = new Map(
+    Object.entries(GENRE_ALIASES).flatMap(([genre, aliases]) => [
+        ...(aliases.queries || []).map(q => /** @type {[string, string]} */ ([`q:${q}`, genre])),
+        ...aliases.subjects.map(s => /** @type {[string, string]} */ ([`subject:${normalizeSubject(s)}`, genre]))
+    ])
+);
+
+/**
+ * What a feature means, the same for every spelling of it: its GENRE_ALIASES genre, else for a
+ * subject or genre its normalized name, else its query.
+ * @param {SimilarFeature} f
+ */
+function findFeatureIdentity(f) {
+    const name = f.kind === 'subject' ? normalizeSubject(f.name) : f.kind === 'genre' ? f.name.toLowerCase() : null;
+    const genre = GENRE_OF_ALIAS.get(`q:${f.q}`) || (f.kind === 'subject' && GENRE_OF_ALIAS.get(`subject:${name}`));
+    if (genre) return `alias:${genre}`;
+    return name === null ? `${f.kind}:${f.q}` : `name:${name}`;
+}
+
+/**
+ * Features meaning the same (see findFeatureIdentity) as one, matching works with any of them. A
+ * GENRE_ALIASES genre also matches every alias listed for it, the book's own spellings being an
+ * accident of cataloguing: its carousel should be the genre's, whichever spelling the book has.
+ * @param {SimilarFeature[]} features
+ * @returns {SimilarFeature[]}
+ */
+function collapseSimilarFeatures(features) {
+    return [...Map.groupBy(features, findFeatureIdentity)].map(([identity, members]) => {
+        const genre = identity.startsWith('alias:') ? identity.slice('alias:'.length) : null;
+        if (!genre && members.length === 1 && members[0].kind !== 'subject') return members[0];
+        const aliases = genre ? GENRE_ALIASES[genre] : { queries: [], subjects: [] };
+        const subjects = [...aliases.subjects, ...members.filter(f => f.kind === 'subject').flatMap(f => listFictionSpellings(f.name))];
+        const clauses = [
+            ...new Set([...(aliases.queries || []), ...members.filter(f => f.kind !== 'subject').map(f => f.q)]),
+            ...(subjects.length ? [buildSubjectQuery(...subjects)] : [])
+        ];
+        // Named as a genre if any member is one, else by its plainest spelling, e.g. "Librarians" over "Librarians--Fiction"
+        const base = members.find(f => f.kind === 'genre') || members.find(f => normalizeSubject(f.name) === f.name.toLowerCase()) || members[0];
+        return {
+            kind: genre ? 'genre' : base.kind,
+            label: genre ? 'Genre' : base.label,
+            name: genre || base.name,
+            q: clauses.length > 1 ? `(${clauses.join(' OR ')})` : clauses[0],
+            ...(members.length > 1 ? { members } : {})
+        };
+    });
 }
 
 /**
@@ -2765,12 +2845,12 @@ async function planSimilarRows(work, features, filters) {
         ...(subjects.length > 1 ? [{ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(s => `"${s}"`).join(' OR ')})` }] : []),
         ...ordered.map(({ a, b }) => ({
             kind: a.kind === b.kind ? `${FEATURE_KIND_NAMES[a.kind]}s` : `${FEATURE_KIND_NAMES[a.kind]} & ${FEATURE_KIND_NAMES[b.kind].toLowerCase()}`,
-            name: `${a.name} · ${b.name}`,
+            name: `${formatFeatureName(a)} · ${formatFeatureName(b)}`,
             q: `${a.q} AND ${b.q}`,
             sort: 'readinglog'
         })),
         // The author section already shows each author's books
-        ...pool.filter(f => f.kind !== 'author').map(f => ({ kind: f.label, name: f.name, q: f.q, sort: 'readinglog' }))
+        ...pool.filter(f => f.kind !== 'author').map(f => ({ kind: f.label, name: formatFeatureName(f), q: f.q, sort: 'readinglog' }))
     ];
     return { rows, total: total ?? 0, counted, counts: pairs, anchors, partners, ordered };
 }
@@ -2783,12 +2863,12 @@ async function planSimilarRows(work, features, filters) {
  */
 function listSkippedValues(work, features) {
     const used = new Set(features.map(f => `${f.kind}|${f.name}`));
-    const genreNames = new Set(features.filter(f => f.kind === 'genre').map(f => f.name.toLowerCase()));
+    const mergedInto = new Map(features.flatMap(f => (f.members || []).map(m => [`${m.kind}|${m.name}`, f.name])));
     /** @param {string} s */
     const explainSubject = s => {
+        if (mergedInto.has(`subject|${s}`)) return `merged into ${mergedInto.get(`subject|${s}`)}`;
         if (!filterGenericSubjects([s]).length) return 'generic';
         if (isFillerSubject(s)) return 'only filler words';
-        if (genreNames.has(s.toLowerCase())) return 'same as a genre';
         return 'duplicate, or past the first 40';
     };
     return [
@@ -2853,7 +2933,7 @@ function showSimilarDebug(section, work, features, filters, form, plan) {
         ${[...pool, ...counted.filter(f => f.count < SIMILAR_MIN_WORKS)]
             .map(
                 f =>
-                    `<tr><td>${esc(f.kind)}</td><td>${esc(f.name)}</td><td>${f.count.toLocaleString()}</td><td>${esc(describeFeature(f))}</td><td><code>${esc(f.q)}</code></td></tr>`
+                    `<tr><td>${esc(f.kind)}</td><td>${esc(f.name)}${f.members ? `<br><small>= ${f.members.map(m => esc(`${m.name} (${m.kind})`)).join(', ')}</small>` : ''}</td><td>${f.count.toLocaleString()}</td><td>${esc(describeFeature(f))}</td><td><code>${esc(f.q)}</code></td></tr>`
             )
             .join('')}
       </table>
