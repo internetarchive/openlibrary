@@ -1355,6 +1355,8 @@ body {
   flex-basis: calc(100% + 2 * var(--mk-card-px));
   min-width: 0;
   margin: 0 calc(-1 * var(--mk-card-px));
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
   --ol-carousel-inset: var(--mk-card-px);
 }
 /* Covers keep their own shapes, standing on a common bottom edge */
