@@ -1332,13 +1332,35 @@ function groupRankings(rankings) {
     );
 }
 
-/** How far past the work's own rank an opened card's carousel runs, and the fewest books it shows. */
+/** How far past the work's own rank a card's carousel runs, and the fewest books it shows. */
 const RANK_CAROUSEL_AFTER = 10;
 const RANK_CAROUSEL_MIN = 20;
 
 /**
- * Every ranking, in the page's main flow. Opening a card widens it to the full row and shows the
- * ranked books around this one.
+ * The figure a ranked book was ranked by, to show under its place, e.g. "★ 4.31" or "12K read".
+ * @param {string} sort - the ranking's search.json sort
+ * @param {import('./services/rankings.js').RankedWork} w
+ */
+function describeRankStat(sort, w) {
+    switch (sort) {
+        case 'already_read':
+            return `${formatCount(w.already_read_count || 0)} read`;
+        case 'readinglog':
+            return `${formatCount(w.readinglog_count || 0)} readers`;
+        case 'rating':
+            return w.ratings_average ? `★ ${w.ratings_average.toFixed(2)}` : '';
+        case 'trending':
+            return `${formatCount(w.trending_score_hourly_sum || 0)} today`;
+        case 'divisive':
+            return `${Math.round(computeDivisiveness(w.star_counts).score * 100)}% split`;
+        default:
+            return '';
+    }
+}
+
+/**
+ * Every ranking, in the page's main flow, each with the ranked books around this one. Clicking a
+ * card widens it to the full row.
  * @param {import('./services/rankings.js').Ranking[]} rankings
  * @param {string} workKey
  */
@@ -1362,38 +1384,52 @@ function renderRankingsSection(rankings, workKey) {
               </button>
               <a class="mk-rank-more" href="${esc(r.href)}">Full list</a>
             </div>
+            <div class="mk-rank-books mk-skel"></div>
           </li>`
             )
             .join('')}
       </ul>`;
+    // Each card's books load as it nears the screen
+    const observer = new IntersectionObserver(
+        entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                observer.unobserve(entry.target);
+                const card = /** @type {HTMLElement} */ (entry.target);
+                showRankedBooks(card, groups[Number(card.dataset.index)], workKey);
+            }
+        },
+        { rootMargin: '200px' }
+    );
+    section.querySelectorAll('.mk-rank-card').forEach(card => observer.observe(card));
     section.addEventListener('click', e => {
-        const toggle = /** @type {HTMLElement} */ (e.target).closest('.mk-rank-toggle');
-        if (!toggle) return;
-        const card = toggle.closest('.mk-rank-card');
+        const card = /** @type {HTMLElement} */ (e.target).closest('.mk-rank-card');
+        // Covers, the full list link and the carousel's arrows keep their own clicks
+        const control = e.composedPath().find(n => n instanceof Element && n.matches('a, button'));
+        if (!card || (control && !control.matches('.mk-rank-toggle'))) return;
         const opening = !card.classList.contains('mk-rank-open');
         for (const open of section.querySelectorAll('.mk-rank-open')) {
             open.classList.remove('mk-rank-open');
             open.querySelector('.mk-rank-toggle').setAttribute('aria-expanded', 'false');
+            recenterRankedBooks(open);
         }
         if (!opening) return;
         card.classList.add('mk-rank-open');
-        toggle.setAttribute('aria-expanded', 'true');
-        if (!card.querySelector('.mk-rank-books')) showRankedBooks(card, groups[Number(card.dataset.index)], workKey);
+        card.querySelector('.mk-rank-toggle').setAttribute('aria-expanded', 'true');
+        recenterRankedBooks(card);
         card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
     section.hidden = false;
 }
 
 /**
- * Fill an opened ranking card with its ranked books as a carousel, centred on this work.
+ * Fill a ranking card with its ranked books as a carousel, centred on this work.
  * @param {HTMLElement} card
- * @param {{rank: number, keys: string[]}} ranking
+ * @param {{rank: number, sort: string, keys: string[]}} ranking
  * @param {string} workKey
  */
 async function showRankedBooks(card, ranking, workKey) {
-    const panel = document.createElement('div');
-    panel.className = 'mk-rank-books mk-skel';
-    card.append(panel);
+    const panel = card.querySelector('.mk-rank-books');
     const keys = ranking.keys.slice(0, Math.max(ranking.rank + RANK_CAROUSEL_AFTER, RANK_CAROUSEL_MIN));
     let works;
     try {
@@ -1406,23 +1442,36 @@ async function showRankedBooks(card, ranking, workKey) {
     }
     panel.classList.remove('mk-skel');
     panel.innerHTML = `
-      <ol-carousel gap="8" no-snap label="Ranked books" breakpoints='${CAROUSEL_BREAKPOINTS}'>
+      <ol-carousel gap="12" no-snap label="Ranked books" breakpoints='${CAROUSEL_BREAKPOINTS}'>
         ${works
             .map(w => {
                 const current = w.workKey === workKey;
-                const pos = ranking.keys.indexOf(w.workKey) + 1;
                 return `
               <a class="mk-rank-book${current ? ' mk-rank-current' : ''}" href="${esc(mockupHref(w.key))}" title="${esc(w.title)}"${current ? ' aria-current="page"' : ''}>
                 ${renderCarouselCover(w, w.author || '')}
-                <span class="mk-rank-pos">#${pos}</span>
+                <span class="mk-rank-pos">#${ranking.keys.indexOf(w.workKey) + 1}</span>
+                <span class="mk-rank-stat">${esc(describeRankStat(ranking.sort, w))}</span>
               </a>`;
             })
             .join('')}
       </ol-carousel>`;
-    const carousel = panel.querySelector('ol-carousel');
     await customElements.whenDefined('ol-carousel');
-    await carousel.updateComplete;
-    requestAnimationFrame(() => centerRankedBook(carousel));
+    await panel.querySelector('ol-carousel').updateComplete;
+    requestAnimationFrame(() => centerRankedBook(panel.querySelector('ol-carousel')));
+}
+
+/**
+ * Centre a card's carousel on this work again once the card has changed width.
+ * @param {HTMLElement} card
+ */
+function recenterRankedBooks(card) {
+    const carousel = card.querySelector('ol-carousel');
+    if (!carousel) return;
+    // The carousel re-measures on resize, and lays out its new columns in an update after that
+    requestAnimationFrame(async () => {
+        await carousel.updateComplete;
+        requestAnimationFrame(() => centerRankedBook(carousel));
+    });
 }
 
 /**
