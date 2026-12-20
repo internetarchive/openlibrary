@@ -2060,6 +2060,54 @@ body {
 .mk-similar-books ol-carousel > * {
   align-self: flex-end;
 }
+/* Debug panel: how the carousels were planned; while open, hidden carousels show faded with why */
+.mk-similar-debug {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.mk-similar-debug summary {
+  cursor: pointer;
+  color: var(--mk-muted);
+}
+.mk-similar-debug-body {
+  max-height: 520px;
+  overflow: auto;
+  padding: 8px 0;
+}
+.mk-similar-debug-body p {
+  margin: 4px 0;
+}
+.mk .mk-similar-debug h4 {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+.mk-similar-debug table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.mk-similar-debug th,
+.mk-similar-debug td {
+  padding: 2px 8px 2px 0;
+  border-bottom: 1px solid var(--mk-line);
+  text-align: left;
+  vertical-align: top;
+}
+.mk-similar-debug code {
+  font-size: 11px;
+  word-break: break-all;
+}
+.mk-similar-debugging .mk-similar-row[hidden] {
+  display: block;
+  opacity: 0.45;
+}
+.mk-similar-debugging .mk-similar-row[hidden] .mk-similar-books {
+  display: none;
+}
+.mk-similar-debugging .mk-similar-row-head[data-debug]::after {
+  content: attr(data-debug);
+  font-size: 12px;
+  color: var(--mk-muted);
+}
 .mk-similar-empty {
   margin: 16px 0 0;
   color: var(--mk-muted);
