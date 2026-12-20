@@ -122,3 +122,55 @@ def test_adding_a_cover_saves_it(work_page, monkeypatch):
     assert "Saved!" in response.text
     assert 'data-image-id="123"' in response.text
     assert saved == [([123], {"new_id": 123, "url": "https://example.com/cover.jpg"})]
+
+
+def test_observations_require_a_login(work_page):
+    _page, client = work_page
+
+    response = client.get("/works/OL1W/observations", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/account/login"
+
+
+def test_observations_return_the_patrons_records(work_page, monkeypatch):
+    _page, client = work_page
+    monkeypatch.setattr(fastapi_works.accounts, "get_current_user", lambda: SimpleNamespace(key="/people/alice"))
+    monkeypatch.setattr(
+        fastapi_works,
+        "Observations",
+        SimpleNamespace(
+            get_patron_observations=lambda username, work_id: [{"type": "star", "value": 5}],
+            get_key_value_pair=lambda kind, value: SimpleNamespace(key=kind, value=value),
+        ),
+    )
+
+    response = client.get("/works/OL1W/observations")
+
+    assert response.status_code == 200
+    assert response.json() == {"star": [5]}
+
+
+def test_adding_and_removing_observations(work_page, monkeypatch):
+    _page, client = work_page
+    monkeypatch.setattr(fastapi_works.accounts, "get_current_user", lambda: SimpleNamespace(key="/people/alice"))
+    persisted = []
+    removed = []
+    monkeypatch.setattr(
+        fastapi_works,
+        "Observations",
+        SimpleNamespace(
+            persist_observation=lambda username, work_id, observation, action: persisted.append((username, work_id, observation, action)),
+            remove_observations=lambda username, work_id: removed.append((username, work_id)),
+        ),
+    )
+
+    response = client.post("/works/OL1W/observations", json={"observation": "star", "action": "add"})
+    assert response.status_code == 200
+    assert response.json() == {"success": "Observations added"}
+    assert persisted == [("alice", "1", "star", "add")]
+
+    response = client.delete("/works/OL1W/observations")
+    assert response.status_code == 200
+    assert response.json() == {"success": "Observations removed"}
+    assert removed == [("alice", "1")]

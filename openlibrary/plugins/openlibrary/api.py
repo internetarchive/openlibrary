@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections import defaultdict
 from typing import TYPE_CHECKING, Any, Literal
 from warnings import deprecated
 
@@ -29,7 +28,6 @@ from openlibrary.core import async_cache, cache, infobase_async
 from openlibrary.core.auth import ExpiredTokenError, HMACToken
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.models import Booknotes
-from openlibrary.core.observations import Observations
 from openlibrary.core.vendors import (
     get_amazon_metadata_async,
     get_betterworldbooks_metadata,
@@ -222,62 +220,6 @@ async def get_price_data_async(isbn: str, asin: str) -> dict[str, Any]:
         if ocaid := edition.get("ocaid"):
             metadata["ocaid"] = ocaid
     return metadata
-
-
-class patrons_observations(delegate.page):
-    """
-    Fetches a patron's observations for a work, requires auth, intended
-    to be used internally to power the My Books Page & books pages modal
-    """
-
-    path = r"/works/OL(\d+)W/observations"
-    encoding = "json"
-
-    def GET(self, work_id):
-        user = accounts.get_current_user()
-
-        if not user:
-            raise web.seeother("/account/login")
-
-        username = user.key.split("/")[2]
-        existing_records = Observations.get_patron_observations(username, work_id)
-
-        patron_observations = defaultdict(list)
-
-        for r in existing_records:
-            kv_pair = Observations.get_key_value_pair(r["type"], r["value"])
-            patron_observations[kv_pair.key].append(kv_pair.value)
-
-        return delegate.RawText(json.dumps(patron_observations), content_type="application/json")
-
-    def POST(self, work_id):
-        user = accounts.get_current_user()
-
-        if not user:
-            raise web.seeother("/account/login")
-
-        data = json.loads(web.data())
-
-        Observations.persist_observation(user.key.split("/")[-1], work_id, data["observation"], data["action"])
-
-        def response(msg, status="success"):
-            return delegate.RawText(json.dumps({status: msg}), content_type="application/json")
-
-        return response("Observations added")
-
-    def DELETE(self, work_id):
-        user = accounts.get_current_user()
-
-        if not user:
-            raise web.seeother("/account/login")
-
-        username = user.key.split("/")[2]
-        Observations.remove_observations(username, work_id)
-
-        def response(msg, status="success"):
-            return delegate.RawText(json.dumps({status: msg}), content_type="application/json")
-
-        return response("Observations removed")
 
 
 class work_delete(delegate.page):

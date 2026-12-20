@@ -3,6 +3,7 @@
 # HAProxy pattern file: the method and path pairs to send to FastAPI, matched against the request's method and path.
 ^DELETE /check-ins/[^/]+$
 ^DELETE /snippets/[^/]+$
+^DELETE /works/OL[^/]+W/observations$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+\.json$
 ^GET /api/volumes/[^/]+/json/[^/]+$
@@ -55,6 +56,7 @@
 ^GET /works/OL[^/]+W/bookshelves\.json$
 ^GET /works/OL[^/]+W/editions\.json$
 ^GET /works/OL[^/]+W/lists\.json$
+^GET /works/OL[^/]+W/observations$
 ^GET /works/OL[^/]+W/ratings\.json$
 ^GET /works/OL[^/]+W/widget$
 ^GET /works/OL[^/]+W\.json$
@@ -101,5 +103,6 @@
 ^POST /works/OL[^/]+W/check-ins\.json$
 ^POST /works/OL[^/]+W/notes$
 ^POST /works/OL[^/]+W/notes\.json$
+^POST /works/OL[^/]+W/observations$
 ^POST /works/OL[^/]+W/ratings\.json$
 ^POST /works/[^/]+/covers\.json$
