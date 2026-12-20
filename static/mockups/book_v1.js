@@ -13,7 +13,7 @@ const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
 const { fetchPraise } = await import(`./services/praise.js${bust}`);
 const { fetchRankings, findGenreQueries } = await import(`./services/rankings.js${bust}`);
 const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
-const { fetchEditions, fetchEditionOrder, fetchEditionAccess, slimEdition } = await import(`./services/editions.js${bust}`);
+const { fetchEditions, fetchEditionAccess, slimEdition } = await import(`./services/editions.js${bust}`);
 const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = await import(`./services/context.js${bust}`);
 const { computeDivisiveness } = await import(`./services/divisiveness.js${bust}`);
 await import(`./components/timeline.js${bust}`);
@@ -35,8 +35,8 @@ async function getJSON(url) {
 /** @param {string|{value:string}|undefined} v - OL text fields come as either a string or {type, value} */
 const textOf = v => (typeof v === 'string' ? v : v?.value || '');
 
-/** @param {number|undefined} id @param {string} size */
-const coverUrl = (id, size = 'L') => (id && id > 0 ? `https://covers.openlibrary.org/b/id/${id}-${size}.jpg` : null);
+/** @param {number|undefined} id @param {string} size - S, M or L; '' for the original upload */
+const coverUrl = (id, size = 'L') => (id && id > 0 ? `https://covers.openlibrary.org/b/id/${id}${size ? `-${size}` : ''}.jpg` : null);
 
 /** @param {string} key - e.g. /works/OL1W; links stay inside the mockup */
 /** Whose reading log stands for "you": ?user=, else a reader with a public, well-stocked shelf. */
@@ -105,7 +105,10 @@ async function loadBook(key) {
         'ddc_sort',
         'lcc_sort',
         'author_key',
-        'author_name'
+        'author_name',
+        'cover_i',
+        'cover_width',
+        'cover_height'
     ].join(',');
     const [solr, editionsResp] = await Promise.all([
         getJSON(`${OL}/search.json?q=key:${encodeURIComponent(work.key)}&fields=${searchFields}`)
@@ -136,12 +139,76 @@ async function loadBook(key) {
     // Like the real page: the work's authors, falling back to the edition's only when the work has none
     const workAuthorKeys = (work.authors || []).map(a => a.author?.key || a.key).filter(Boolean);
     const authorKeys = [...new Set(workAuthorKeys.length ? workAuthorKeys : (edition.authors || []).map(a => a.key).filter(Boolean))].slice(0, 5);
-    const [authors, series] = await Promise.all([
+    const coverId = [edition.covers?.[0], work.covers?.[0]].find(id => id > 0);
+    const [authors, series, coverSize] = await Promise.all([
         Promise.all(authorKeys.map(k => getJSON(`${OL}${k}.json`).catch(() => null))).then(a => a.filter(Boolean)),
-        loadSeries(work)
+        loadSeries(work),
+        loadCoverSize(coverId, edition, solr)
     ]);
 
-    return { work, edition, editions: editionsResp.entries || [], editionCount: solr.edition_count || editionsResp.size, solr, authors, series };
+    return {
+        work,
+        edition,
+        editions: editionsResp.entries || [],
+        editionCount: solr.edition_count || editionsResp.size,
+        solr,
+        authors,
+        series,
+        coverId,
+        coverSize
+    };
+}
+
+/** Keep the main cover's shimmer placeholder only until its image has arrived (or failed). */
+function showCoverLoading() {
+    const img = root.querySelector('.mk-cover-frame > img');
+    if (!img) return;
+    const done = () => img.classList.remove('mk-skel');
+    if (img.complete) done();
+    else {
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+    }
+}
+
+/** The coverstore shrinks an original to fit this box for -L, and never enlarges it. */
+const COVER_L_BOX = 500;
+
+/**
+ * -L can be too few pixels for a high-density screen, but the original can be slow to load: keep
+ * showing -L and swap in the original once it has downloaded, if it is any larger.
+ * @param {number|undefined} coverId
+ * @param {{width: number, height: number} | null} coverSize - the original's size, if known
+ */
+function sharpenCover(coverId, coverSize) {
+    const img = root.querySelector('.mk-cover-frame > img');
+    if (!img || window.devicePixelRatio <= 1) return;
+    if (coverSize && Math.max(coverSize.width, coverSize.height) <= COVER_L_BOX) return;
+    const original = new Image();
+    original.onload = () => {
+        img.src = original.src;
+    };
+    original.src = coverUrl(coverId, '');
+}
+
+/**
+ * The shown cover's pixel size, so its space is kept before it loads: from the work's search doc
+ * if it's the work's cover, else from the edition's. Null if search doesn't know it.
+ * @param {number|undefined} coverId
+ * @param {any} edition
+ * @param {any} solr - the work's search doc
+ * @returns {Promise<{width: number, height: number} | null>}
+ */
+async function loadCoverSize(coverId, edition, solr) {
+    if (!coverId) return null;
+    let doc = solr;
+    if (coverId !== solr.cover_i && edition.key?.startsWith('/books/')) {
+        const params = new URLSearchParams({ q: `key:${edition.key}`, fields: 'cover_i,cover_width,cover_height' });
+        doc = await getJSON(`${OL}/search/editions.json?${params}`)
+            .then(d => d.docs?.[0] || {})
+            .catch(() => ({}));
+    }
+    return doc.cover_i === coverId && doc.cover_width && doc.cover_height ? { width: doc.cover_width, height: doc.cover_height } : null;
 }
 
 /**
@@ -332,10 +399,10 @@ function renderPrimaryAction(ocaid, access) {
 
 /** @param {any} data - from loadBook */
 function renderPage(data) {
-    const { work, edition, editions, editionCount, solr, authors, series } = data;
+    const { work, edition, editions, editionCount, solr, authors, series, coverId, coverSize } = data;
     const title = edition.title || work.title || '';
     const subtitle = edition.subtitle || '';
-    const cover = coverUrl(edition.covers?.[0]) || coverUrl(work.covers?.[0]);
+    const cover = coverUrl(coverId);
     const firstYear = solr.first_publish_year || extractYear(work.first_publish_date) || extractYear(edition.publish_date);
     const subjects = work.subjects || [];
     const ocaid = edition.ocaid;
@@ -364,7 +431,11 @@ function renderPage(data) {
       <div class="mk-hero">
         <div class="mk-cover">
           <div class="mk-cover-frame">
-            ${cover ? `<img src="${esc(cover)}" alt="Cover of ${esc(title)}">` : '<div class="mk-nocover">No cover</div>'}
+            ${
+                cover
+                    ? `<img class="mk-skel" src="${esc(cover)}"${coverSize ? ` width="${coverSize.width}" height="${coverSize.height}"` : ''} alt="Cover of ${esc(title)}">`
+                    : '<div class="mk-nocover">No cover</div>'
+            }
           </div>
           ${ocaid ? renderSearchInside(ocaid) : ''}
           <div class="mk-peek-slot"></div>
@@ -445,17 +516,6 @@ function renderPage(data) {
         <mk-timeline no-year-bars view-years="40"></mk-timeline>
       </section>
 
-      <section class="mk-section mk-timeline-section mk-editions-timeline" hidden>
-        <h2>Editions through time</h2>
-        <div class="mk-timeline-toolbar">
-          <ol-menu-popover class="mk-timeline-color" label="Color by" value="cover" aria-label="Color editions by"
-                           items='[{"value": "cover", "label": "Has cover"}, {"value": "language", "label": "Language"}, {"value": "access", "label": "Ebook access"}]'></ol-menu-popover>
-          <ul class="mk-timeline-legend"></ul>
-        </div>
-        <mk-timeline></mk-timeline>
-        <p class="mk-timeline-hint">Pinch or ctrl+scroll to zoom · drag or scroll sideways to pan</p>
-      </section>
-
       ${
           editions.length
               ? `
@@ -463,13 +523,24 @@ function renderPage(data) {
           <h2>Editions</h2>
           <div class="mk-editions-toolbar">
             <ol-segmented-control value="${esc(getEditionsView())}" accessible-label="View as">
-              <ol-segment value="grid" label="Grid"><ol-icon name="layout-grid"></ol-icon></ol-segment>
-              <ol-segment value="list" label="List"><ol-icon name="list"></ol-icon></ol-segment>
+              <ol-segment value="grid"><ol-icon name="layout-grid"></ol-icon><span style="margin-left: 6px">Grid</span></ol-segment>
+              <ol-segment value="list"><ol-icon name="list"></ol-icon><span style="margin-left: 6px">List</span></ol-segment>
+              <ol-segment value="timeline"><ol-icon name="chart-column"></ol-icon><span style="margin-left: 6px">Timeline</span></ol-segment>
             </ol-segmented-control>
             <ol-menu-popover class="mk-editions-sort" label="Sort by" value="default" aria-label="Sort editions"
                              items='[{"value": "default", "label": "Default"}, {"value": "new", "label": "Newest first"}, {"value": "old", "label": "Oldest first"}]'></ol-menu-popover>
           </div>
           <div class="mk-editions-body">${renderEditionsBody(editions.map(slimEdition), edition.key)}</div>
+          <div class="mk-editions-timeline">
+            <div class="mk-timeline-toolbar">
+              <ol-menu-popover class="mk-timeline-color" label="Color by" value="cover" aria-label="Color editions by"
+                               items='[{"value": "cover", "label": "Has cover"}, {"value": "language", "label": "Language"}, {"value": "access", "label": "Ebook access"}]'></ol-menu-popover>
+              <ul class="mk-timeline-legend"></ul>
+            </div>
+            <mk-timeline></mk-timeline>
+            <p class="mk-timeline-hint">Pinch or ctrl+scroll to zoom · drag or scroll sideways to pan</p>
+          </div>
+          <div class="mk-editions-independent" hidden></div>
         </section>`
               : ''
       }
@@ -506,13 +577,86 @@ function classicHref(key) {
 
 const EDITIONS_VIEW_KEY = 'mk:editions-view';
 
-/** @returns {'grid'|'list'} */
+/** @returns {'grid'|'list'|'timeline'} */
 function getEditionsView() {
     try {
-        return localStorage.getItem(EDITIONS_VIEW_KEY) === 'list' ? 'list' : 'grid';
+        const view = localStorage.getItem(EDITIONS_VIEW_KEY);
+        return view === 'list' || view === 'timeline' ? view : 'grid';
     } catch {
         return 'grid';
     }
+}
+
+const HIDE_INDEPENDENT_KEY = 'mk:hide-independent';
+
+/**
+ * Whether to hide independently published editions; on unless turned off. Held here, as storage
+ * can refuse to save it (e.g. full of cached editions).
+ */
+let hidingIndependent = (() => {
+    try {
+        return localStorage.getItem(HIDE_INDEPENDENT_KEY) !== '0';
+    } catch {
+        return true;
+    }
+})();
+
+function hidesIndependent() {
+    return hidingIndependent;
+}
+
+/** @param {boolean} on */
+function setHidesIndependent(on) {
+    hidingIndependent = on;
+    try {
+        localStorage.setItem(HIDE_INDEPENDENT_KEY, on ? '1' : '0');
+    } catch {
+        // storage disabled or full: the choice lasts until the page is left
+    }
+}
+
+/** @param {{publishers?: string[]}} edition */
+function isIndependentlyPublished(edition) {
+    return Boolean(edition.publishers?.some(p => p.trim().toLowerCase() === 'independently published'));
+}
+
+/**
+ * The editions to show, without independently published ones if they're hidden.
+ * @template {{publishers?: string[]}} E
+ * @param {E[]} editions
+ * @returns {E[]}
+ */
+function filterEditions(editions) {
+    return hidesIndependent() ? editions.filter(e => !isIndependentlyPublished(e)) : editions;
+}
+
+/**
+ * A bar below the editions saying how many independently published editions are hidden (or
+ * shown), with a button to flip it; only if the work has any.
+ * @param {any} data - from loadBook
+ */
+async function setUpIndependentBar(data) {
+    const section = root.querySelector('.mk-editions-section');
+    const bar = section?.querySelector('.mk-editions-independent');
+    if (!bar || !data.work.key?.startsWith('/works/')) return;
+    const all = await fetchEditions(data.work.key).catch(() => []);
+    const count = all.filter(isIndependentlyPublished).length;
+    if (!count) return;
+    const render = () => {
+        const hidden = hidesIndependent();
+        const noun = `${count.toLocaleString()} independently published edition${count === 1 ? '' : 's'}`;
+        bar.innerHTML = `<span>${noun} ${hidden ? 'excluded' : 'shown'}</span><button type="button">${hidden ? 'Show' : 'Hide'}</button>`;
+    };
+    render();
+    bar.hidden = false;
+    if (hidesIndependent()) sortEditions(data, getEditionsSort());
+    bar.addEventListener('click', e => {
+        if (!e.target.closest('button')) return;
+        setHidesIndependent(!hidesIndependent());
+        render();
+        sortEditions(data, getEditionsSort());
+        section.dispatchEvent(new Event('mk-editions-filter-change'));
+    });
 }
 
 /** The editions' requested sort: '' for the default order. @returns {''|'new'|'old'} */
@@ -522,13 +666,13 @@ function getEditionsSort() {
 
 /** @param {import('./services/editions.js').SlimEdition[]} editions @param {string} currentKey */
 function renderEditionsBody(editions, currentKey) {
-    return renderEditionsGrid(editions, currentKey) + renderEditionsTable(editions, currentKey);
+    const shown = filterEditions(editions);
+    return renderEditionsGrid(shown, currentKey) + renderEditionsTable(shown, currentKey);
 }
 
 /**
- * Re-render the editions in a publish-date order: every edition of the work, ordered by
- * /search/editions.json; editions search doesn't know about (yet) go last. '' restores the
- * page's default first batch.
+ * Re-render the editions in a publish-date order: every edition of the work search knows about.
+ * '' restores the page's default first batch, refilled from the rest if hidden editions left gaps.
  * @param {any} data - from loadBook
  * @param {''|'new'|'old'} sort
  */
@@ -540,15 +684,20 @@ async function sortEditions(data, sort) {
     section.querySelectorAll('.mk-sort-btn').forEach(b => {
         b.dataset.sort = sort;
     });
-    if (!sort) {
-        body.innerHTML = renderEditionsBody(data.editions.map(slimEdition), data.edition.key);
+    const firstBatch = data.editions.map(slimEdition);
+    if (!sort && !(hidesIndependent() && firstBatch.some(isIndependentlyPublished))) {
+        body.innerHTML = renderEditionsBody(firstBatch, data.edition.key);
         return;
     }
     section.setAttribute('aria-busy', 'true');
     try {
-        const [all, order] = await Promise.all([fetchEditions(data.work.key), fetchEditionOrder(data.work.key, sort)]);
-        const rank = new Map(order.map((k, i) => [k, i]));
-        const sorted = [...all].sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+        if (!sort) {
+            // Refill the first batch from the rest, in the same (editions.json) order
+            const all = await fetchEditions(data.work.key);
+            if (getEditionsSort() === sort) body.innerHTML = renderEditionsBody(filterEditions(all).slice(0, firstBatch.length), data.edition.key);
+            return;
+        }
+        const sorted = await fetchEditions(data.work.key, sort);
         // A newer choice may have landed while this one loaded
         if (getEditionsSort() === sort) body.innerHTML = renderEditionsBody(sorted, data.edition.key);
     } catch (e) {
@@ -1284,39 +1433,44 @@ function parsePublishDate(s) {
 }
 
 /**
- * Every edition of the work as a dot on a zoomable timeline, with a few covers called out.
+ * Every edition of the work as a dot on a zoomable timeline, with a few covers called out: the
+ * editions section's timeline view.
  * @param {any} work
  */
 async function renderTimeline(work) {
-    if (!work.key?.startsWith('/works/')) return;
+    const section = root.querySelector('.mk-editions-timeline');
+    if (!section || !work.key?.startsWith('/works/')) return;
     const editions = await fetchEditions(work.key).catch(() => []);
     const thisYear = new Date().getFullYear();
-    const items = editions.flatMap(e => {
-        const when = parsePublishDate(e.publish_date);
-        if (!when || when.time > thisYear + 1) return [];
-        const label = [e.publish_date, (e.publishers || [])[0], e.physical_format].filter(Boolean).join(' · ');
-        return [
-            {
-                key: e.key,
-                ...when,
-                label,
-                image: e.cover ? `https://covers.openlibrary.org/b/id/${e.cover}-M.jpg` : undefined,
-                href: mockupHref(e.key)
-            }
-        ];
-    });
-    if (items.length < 2) return;
-    const section = root.querySelector('.mk-editions-timeline');
-    section.hidden = false;
+    /** @param {import('./services/editions.js').SlimEdition[]} shown */
+    const toItems = shown =>
+        shown.flatMap(e => {
+            const when = parsePublishDate(e.publish_date);
+            if (!when || when.time > thisYear + 1) return [];
+            const label = [e.publish_date, (e.publishers || [])[0], e.physical_format].filter(Boolean).join(' · ');
+            return [
+                {
+                    key: e.key,
+                    ...when,
+                    label,
+                    image: e.cover ? `https://covers.openlibrary.org/b/id/${e.cover}-M.jpg` : undefined,
+                    href: mockupHref(e.key)
+                }
+            ];
+        });
+    if (toItems(editions).length < 2) {
+        section.innerHTML = '<p class="mk-timeline-hint">Too few editions with a publish date to show on a timeline.</p>';
+        return;
+    }
     const timeline = section.querySelector('mk-timeline');
-    timeline.items = items;
+    timeline.items = toItems(filterEditions(editions));
     const byKey = new Map(editions.map(e => [e.key, e]));
     /** @param {string} mode */
     let colorMode = 'cover';
     const colorTimeline = async mode => {
         colorMode = mode;
         let scheme;
-        if (mode === 'language') scheme = colorByLanguage(editions);
+        if (mode === 'language') scheme = colorByLanguage(filterEditions(editions));
         else if (mode === 'access') {
             const access = await fetchEditionAccess(work.key).catch(() => ({}));
             if (colorMode !== mode) return;
@@ -1330,6 +1484,10 @@ async function renderTimeline(work) {
     const legendEl = section.querySelector('.mk-timeline-legend');
     connectLegend(legendEl, timeline);
     colorTimeline('cover');
+    section.closest('.mk-editions-section').addEventListener('mk-editions-filter-change', () => {
+        timeline.items = toItems(filterEditions(editions));
+        colorTimeline(colorMode);
+    });
     section.querySelector('.mk-timeline-color').addEventListener('ol-menu-popover-select', e => colorTimeline(e.detail.value));
 }
 
@@ -1619,9 +1777,12 @@ async function main() {
     const data = await loadBook(key);
     if (!data) return;
     renderPage(data);
+    showCoverLoading();
+    sharpenCover(data.coverId, data.coverSize);
     root.querySelector('.mk-use-mockup').addEventListener('change', e => setUsesMockupEverywhere(e.target.checked));
     setUpEditionsToggle();
     setUpEditionsSort(data);
+    setUpIndependentBar(data);
     renderDescription(data.work, data.edition);
     const classes = Promise.all([fetchDdcClass(data.solr.ddc_sort), fetchLccClass(data.solr.lcc_sort)])
         .then(found => found.filter(Boolean))
