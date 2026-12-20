@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import unquote
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -134,6 +135,34 @@ class TestBorrowRoute:
 
         assert mock_core.call_args.kwargs["is_post"] is False
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            httpx.ReadTimeout("timed out"),
+            httpx.ConnectError("refused"),
+            httpx.HTTPStatusError("503", request=httpx.Request("POST", "https://archive.org"), response=httpx.Response(503)),
+        ],
+    )
+    def test_an_archive_org_failure_is_a_flash_message_not_a_500(self, fastapi_client, error):
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", side_effect=error):
+            response = fastapi_client.get("/books/OL1M/x/borrow", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/books/OL1M"
+        [flash] = json.loads(unquote(response.cookies["flash"]))
+        assert flash["type"] == "error"
+
+    def test_an_archive_org_failure_on_the_ia_form_post_is_a_flash_message(self, fastapi_client):
+        """The read/borrow buttons post to /borrow/ia/<ocaid>, which runs the borrow in-process."""
+        with (
+            patch("openlibrary.fastapi.borrow._resolve_ocaid_to_olid", return_value="OL1M"),
+            patch("openlibrary.fastapi.borrow.handle_borrow_async", side_effect=httpx.ReadTimeout("timed out")),
+        ):
+            response = fastapi_client.post("/borrow/ia/someocaid", data={"action": "borrow"}, follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/books/OL1M"
+
     def test_post_tells_the_core_it_is_a_post(self, fastapi_client):
         outcome = BorrowRedirect("/some/target")
         with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=outcome) as mock_core:
@@ -222,6 +251,11 @@ class TestResolveOcaidToOlid:
         fake_site["/books/OL1M"] = SimpleNamespace(key="/books/OL1M")
 
         assert _resolve_ocaid_to_olid("foo00bar") == "OL1M"
+
+    def test_a_redirect_to_a_missing_edition_is_none(self, fake_site):
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location="/books/OL1M")
+
+        assert _resolve_ocaid_to_olid("foo00bar") is None
 
     def test_unknown_item_is_none(self, fake_site):
         assert _resolve_ocaid_to_olid("foo00bar") is None

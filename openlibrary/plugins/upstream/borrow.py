@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
+import httpx
 import web
 from markupsafe import Markup, escape
 from pydantic import BaseModel, Field
@@ -74,6 +75,10 @@ bookreader_stream_base = f"https://{bookreader_host}/stream"
 
 
 # ######### Page Handlers
+
+
+def ia_unavailable_message() -> str:
+    return _("We couldn't reach the Internet Archive's lending service. Please try again in a few minutes.")
 
 
 class BorrowParams(BaseModel):
@@ -221,73 +226,95 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             redirect_url += "&_autoReadAloud=" + i.auto_read_aloud
         return BorrowRedirect(redirect_url, clear_login_cookie=True)
 
-    if action == "return":
-        with contextlib.suppress(lending.PatronAccessException):
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan")
+    try:
+        if action == "return":
+            with contextlib.suppress(lending.PatronAccessException):
+                await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan")
 
-        title = edition.title or _("this book")
+            title = edition.title or _("this book")
 
-        flash: tuple[FlashType, str]
-        if await user.has_borrowed_async(edition):
-            flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
-        else:
-            stats.increment("ol.loans.return")
-            flash = ("success", _("%s has been returned.") % title)
-        return BorrowRedirect(edition_redirect, flash=flash)
-    elif action == "join-waitinglist":
-        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
-        stats.increment("ol.loans.joinWaitlist")
-        # 303, not 301: this is the result of a POST, so the redirect is
-        # per-request and must not be cached against the borrow URL.
-        return BorrowRedirect(edition_redirect)
-    elif action == "leave-waitinglist":
-        await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
-        stats.increment("ol.loans.leaveWaitlist")
-        return BorrowRedirect(edition_redirect)
+            flash: tuple[FlashType, str]
+            if await user.has_borrowed_async(edition):
+                flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
+            else:
+                stats.increment("ol.loans.return")
+                flash = ("success", _("%s has been returned.") % title)
+            return BorrowRedirect(edition_redirect, flash=flash)
+        elif action in ("join-waitinglist", "leave-waitinglist"):
+            await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
+            return await _change_waitlist(action, edition, s3_keys, edition_redirect)
 
-    elif action in ("borrow", "browse") and not await user.has_borrowed_async(edition):
-        borrow_access = await user_can_borrow_edition_async(user, edition)
+        loans: list[lending.Loan] | None = None
+        if action in ("borrow", "browse"):
+            loans = await lending.get_loans_of_user_async(user.key)
+            if not any(loan["ocaid"] == edition.ocaid for loan in loans):
+                borrow_access = await user_can_borrow_edition_async(edition, ia_itemname=ia_itemname, loan_count=len(loans))
 
-        if not (s3_keys and borrow_access):
-            stats.increment("ol.loans.outdatedAvailabilityStatus")
-            return BorrowRedirect(error_redirect)
+                if not (s3_keys and borrow_access):
+                    stats.increment("ol.loans.outdatedAvailabilityStatus")
+                    return BorrowRedirect(error_redirect)
 
-        try:
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
-            stats.increment("ol.loans.bookreader")
-            stats.increment("ol.loans.%s" % borrow_access)
-        except lending.PatronAccessException:
-            stats.increment("ol.loans.blocked")
-            return BorrowRedirect(
-                key,
-                flash=(
-                    "error",
-                    _("Your account has hit a lending limit. Please try again later or contact info@archive.org."),
-                ),
-            )
-
-    if action in ("borrow", "browse", "read"):
-        bookPath = "/stream/" + edition.ocaid
-        if i.auto_read_aloud is not None:
-            bookPath += "?_autoReadAloud=show"
-
-        # Look for loans for this book
-        loans = await lending.get_loans_of_user_async(user.key)
-        for loan in loans:
-            if loan["book"] == edition.key:
-                return BorrowRedirect(
-                    make_bookreader_auth_link(
-                        loan["_key"],
-                        edition.ocaid,
-                        bookPath,
-                        ia_userid=ia_itemname,
+                try:
+                    await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
+                    stats.increment("ol.loans.bookreader")
+                    stats.increment("ol.loans.%s" % borrow_access)
+                except lending.PatronAccessException:
+                    stats.increment("ol.loans.blocked")
+                    return BorrowRedirect(
+                        key,
+                        flash=(
+                            "error",
+                            _("Your account has hit a lending limit. Please try again later or contact info@archive.org."),
+                        ),
                     )
-                )
+                # The new loan isn't in the list fetched before the borrow.
+                loans = None
+
+        if action in ("borrow", "browse", "read"):
+            bookPath = "/stream/" + edition.ocaid
+            if i.auto_read_aloud is not None:
+                bookPath += "?_autoReadAloud=show"
+
+            if loans is None:
+                loans = await lending.get_loans_of_user_async(user.key)
+            for loan in loans:
+                # By ocaid, as the held-loan check above does: when several editions share an ocaid, loan["book"] names only one of them.
+                if loan["ocaid"] == edition.ocaid:
+                    return BorrowRedirect(
+                        make_bookreader_auth_link(
+                            loan["_key"],
+                            edition.ocaid,
+                            bookPath,
+                            ia_userid=ia_itemname,
+                        )
+                    )
+    except httpx.HTTPError:
+        logger.exception("archive.org lending call failed during %s of %s", action, key)
+        stats.increment("ol.loans.iaUnavailable")
+        if action in ("borrow", "browse", "read"):
+            # archive.org's own book page can still borrow and open the book when only its lending API is failing.
+            return BorrowRedirect(error_redirect)
+        return BorrowRedirect(edition_redirect, flash=("error", ia_unavailable_message()))
 
     # Action not recognized
     return BorrowRedirect(error_redirect)
+
+
+async def _change_waitlist(action: Literal["join-waitinglist", "leave-waitinglist"], edition, s3_keys: dict, edition_redirect: str) -> BorrowRedirect:
+    join = action == "join-waitinglist"
+    try:
+        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist" if join else "leave_waitlist")
+    except lending.PatronAccessException:
+        stats.increment("ol.loans.waitlistRejected")
+        title = edition.title or _("this book")
+        return BorrowRedirect(
+            edition_redirect,
+            flash=("error", _("Unable to update the waiting list for %s. Please try again later or contact info@archive.org.") % title),
+        )
+    stats.increment("ol.loans.joinWaitlist" if join else "ol.loans.leaveWaitlist")
+    # 303, not 301: this is the result of a POST, so the redirect is
+    # per-request and must not be cached against the borrow URL.
+    return BorrowRedirect(edition_redirect)
 
 
 # Handler for /books/{bookid}/{title}/_borrow_status
@@ -377,17 +404,19 @@ def get_bookreader_stream_url(itemid: str) -> str:
 # ######### Helper Functions
 
 
-async def user_can_borrow_edition_async(user, edition) -> Literal["borrow", "browse", False]:
+async def user_can_borrow_edition_async(edition, *, ia_itemname: str, loan_count: int) -> Literal["borrow", "browse", False]:
     """Returns the type of borrow for which patron is eligible, favoring
     "browse" over "borrow" where available, otherwise return False if
     patron is not eligible.
 
+    :param ia_itemname: the patron's archive.org itemname
+    :param loan_count: how many loans the patron holds now
     """
     lending_st = await lending.get_groundtruth_availability_async(edition.ocaid, {})
 
     book_is_lendable = lending_st.get("is_lendable", False)
     book_is_waitlistable = lending_st.get("available_to_waitlist", False)
-    user_is_below_loan_limit = user.get_loan_count() < user_max_loans
+    user_is_below_loan_limit = loan_count < user_max_loans
 
     if book_is_lendable:
         if req_context.get().print_disabled:
@@ -395,17 +424,17 @@ async def user_can_borrow_edition_async(user, edition) -> Literal["borrow", "bro
         elif user_is_below_loan_limit:
             if lending_st.get("available_to_browse"):
                 return "browse"
-            elif lending_st.get("available_to_borrow") or (book_is_waitlistable and is_users_turn_to_borrow(user, edition)):
+            elif lending_st.get("available_to_borrow") or (book_is_waitlistable and await is_users_turn_to_borrow_async(ia_itemname, edition.ocaid)):
                 return "borrow"
     return False
 
 
-def is_users_turn_to_borrow(user, edition) -> bool:
+async def is_users_turn_to_borrow_async(ia_itemname: str, ocaid: str) -> bool:
     """If this user is waiting on this edition, it can only borrowed if
     user is the user is the first in the waiting list.
     """
-    waiting_loan = user.get_waiting_loan_for(edition.ocaid)
-    return waiting_loan and waiting_loan["status"] == "available" and waiting_loan["position"] == 1
+    waiting_loans = await lending.ia_lending_api.query_async(userid=ia_itemname, identifier=ocaid) or []
+    return bool(waiting_loans) and waiting_loans[0].get("status") == "available" and waiting_loans[0].get("position") == 1
 
 
 def is_admin() -> bool:
