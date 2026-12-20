@@ -11,7 +11,7 @@ const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
 const { fetchPraise } = await import(`./services/praise.js${bust}`);
-const { fetchRankings, findGenreQueries } = await import(`./services/rankings.js${bust}`);
+const { fetchRankedWorks, fetchRankings, findGenreQueries } = await import(`./services/rankings.js${bust}`);
 const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
 const { fetchEditions, fetchEditionAccess, slimEdition } = await import(`./services/editions.js${bust}`);
 const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = await import(`./services/context.js${bust}`);
@@ -1298,19 +1298,19 @@ const rankTier = r =>
  * Genre rankings with the same kind and rank, merged into one: "#1 Rising in Fantasy, Sci-Fi and
  * Romance". Others pass through.
  * @param {import('./services/rankings.js').Ranking[]} rankings
- * @returns {{rank: number, sort: string, label: string, scope: string, of: string, href: string}[]}
+ * @returns {{rank: number, sort: string, label: string, scope: string, of: string, href: string, keys: string[]}[]}
  */
 function groupRankings(rankings) {
     const groups = [];
     const genreGroups = new Map();
     for (const r of rankings) {
         if (r.type !== 'genre') {
-            groups.push({ rank: r.rank, sort: r.sort, label: r.label, scope: r.scope, of: describeSet(r), href: r.href });
+            groups.push({ rank: r.rank, sort: r.sort, label: r.label, scope: r.scope, of: describeSet(r), href: r.href, keys: r.keys });
             continue;
         }
         const id = `${r.sort}#${r.rank}`;
         if (!genreGroups.has(id)) {
-            const group = { rank: r.rank, sort: r.sort, label: r.label, members: [], href: r.href };
+            const group = { rank: r.rank, sort: r.sort, label: r.label, members: [], href: r.href, keys: r.keys };
             genreGroups.set(id, group);
             groups.push(group);
         }
@@ -1325,34 +1325,120 @@ function groupRankings(rankings) {
                   label: g.label,
                   scope: `in ${listFormat.format(g.members.map(m => m.name))}`,
                   of: g.members.length === 1 ? describeSet(g.members[0]) : `in ${g.members.length} genres`,
-                  href: g.href
+                  href: g.href,
+                  keys: g.keys
               }
             : g
     );
 }
 
-/** Every ranking, in the page's main flow. @param {import('./services/rankings.js').Ranking[]} rankings */
-function renderRankingsSection(rankings) {
+/** How far past the work's own rank an opened card's carousel runs, and the fewest books it shows. */
+const RANK_CAROUSEL_AFTER = 10;
+const RANK_CAROUSEL_MIN = 20;
+
+/**
+ * Every ranking, in the page's main flow. Opening a card widens it to the full row and shows the
+ * ranked books around this one.
+ * @param {import('./services/rankings.js').Ranking[]} rankings
+ * @param {string} workKey
+ */
+function renderRankingsSection(rankings, workKey) {
     const section = root.querySelector('.mk-rankings-section');
+    const groups = groupRankings(rankings);
     section.innerHTML = `
       <h2>Rankings</h2>
       <ul class="mk-rank-grid">
-        ${groupRankings(rankings)
+        ${groups
             .map(
-                r => `
-          <li>
-            <a class="mk-rank-card ${rankTier(r)}" href="${esc(r.href)}">
-              <span class="mk-rank-medal">#${r.rank}</span>
-              <span class="mk-rank-text">
-                <span class="mk-rank-label">${esc([r.label, r.scope].filter(Boolean).join(' '))}</span>
-                <span class="mk-rank-of">${esc(r.of)}</span>
-              </span>
-            </a>
+                (r, i) => `
+          <li class="mk-rank-card ${rankTier(r)}" data-index="${i}">
+            <div class="mk-rank-head">
+              <button type="button" class="mk-rank-toggle" aria-expanded="false">
+                <span class="mk-rank-medal">#${r.rank}</span>
+                <span class="mk-rank-text">
+                  <span class="mk-rank-label">${esc([r.label, r.scope].filter(Boolean).join(' '))}</span>
+                  <span class="mk-rank-of">${esc(r.of)}</span>
+                </span>
+              </button>
+              <a class="mk-rank-more" href="${esc(r.href)}">Full list</a>
+            </div>
           </li>`
             )
             .join('')}
       </ul>`;
+    section.addEventListener('click', e => {
+        const toggle = /** @type {HTMLElement} */ (e.target).closest('.mk-rank-toggle');
+        if (!toggle) return;
+        const card = toggle.closest('.mk-rank-card');
+        const opening = !card.classList.contains('mk-rank-open');
+        for (const open of section.querySelectorAll('.mk-rank-open')) {
+            open.classList.remove('mk-rank-open');
+            open.querySelector('.mk-rank-toggle').setAttribute('aria-expanded', 'false');
+        }
+        if (!opening) return;
+        card.classList.add('mk-rank-open');
+        toggle.setAttribute('aria-expanded', 'true');
+        if (!card.querySelector('.mk-rank-books')) showRankedBooks(card, groups[Number(card.dataset.index)], workKey);
+        card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
     section.hidden = false;
+}
+
+/**
+ * Fill an opened ranking card with its ranked books as a carousel, centred on this work.
+ * @param {HTMLElement} card
+ * @param {{rank: number, keys: string[]}} ranking
+ * @param {string} workKey
+ */
+async function showRankedBooks(card, ranking, workKey) {
+    const panel = document.createElement('div');
+    panel.className = 'mk-rank-books mk-skel';
+    card.append(panel);
+    const keys = ranking.keys.slice(0, Math.max(ranking.rank + RANK_CAROUSEL_AFTER, RANK_CAROUSEL_MIN));
+    let works;
+    try {
+        works = await fetchRankedWorks(keys);
+    } catch (e) {
+        console.warn('ranked works failed', e);
+        panel.classList.remove('mk-skel');
+        panel.textContent = "Couldn't load this list.";
+        return;
+    }
+    panel.classList.remove('mk-skel');
+    panel.innerHTML = `
+      <ol-carousel gap="8" no-snap label="Ranked books" breakpoints='[[400, 3], [600, 4], [800, 6], [null, 9]]'>
+        ${works
+            .map(w => {
+                const current = w.workKey === workKey;
+                const pos = ranking.keys.indexOf(w.workKey) + 1;
+                const cover = w.cover_i
+                    ? `<img ${renderCoverSrc(w.cover_i, 'M')} alt="${esc(w.title)}" loading="lazy">`
+                    : renderPseudoCover(w.key, w.title, w.author || '');
+                return `
+              <a class="mk-rank-book${current ? ' mk-rank-current' : ''}" href="${esc(mockupHref(w.key))}" title="${esc(w.title)}"${current ? ' aria-current="page"' : ''}>
+                ${cover}
+                <span class="mk-rank-pos">#${pos}</span>
+              </a>`;
+            })
+            .join('')}
+      </ol-carousel>`;
+    const carousel = panel.querySelector('ol-carousel');
+    await customElements.whenDefined('ol-carousel');
+    await carousel.updateComplete;
+    requestAnimationFrame(() => centerRankedBook(carousel));
+}
+
+/**
+ * Scroll a ranking carousel so this work sits in the middle, as near as the ends allow.
+ * @param {HTMLElement} carousel
+ */
+function centerRankedBook(carousel) {
+    const item = carousel.querySelector('.mk-rank-current');
+    const scroller = carousel.shadowRoot?.querySelector('.viewport');
+    if (!item || !scroller) return;
+    const itemBox = item.getBoundingClientRect();
+    const box = scroller.getBoundingClientRect();
+    scroller.scrollTo({ left: scroller.scrollLeft + itemBox.left + itemBox.width / 2 - (box.left + box.width / 2), behavior: 'instant' });
 }
 
 /**
@@ -1448,7 +1534,7 @@ async function renderRankings(work, solr, classes) {
             return [];
         });
     if (!rankings.length) return;
-    renderRankingsSection(rankings);
+    renderRankingsSection(rankings, work.key);
     root.querySelector('.mk-rankings-slot').innerHTML = `
       <ul class="mk-rankings">
         ${pickBadges(rankings)

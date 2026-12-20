@@ -41,6 +41,7 @@ const DIVISIVE = { sort: 'divisive', label: 'Most divisive', ttl: CACHE_TTL_MS, 
  * @property {'genre'|'author'|'site'|'year'|'decade'|'century'} type
  * @property {string} [name] - the genre's name, for genre rankings
  * @property {boolean} headline - worth a badge under the title, not just a place in the full list
+ * @property {string[]} keys - the ranked works' keys, best first, as deep as the list was fetched
  */
 
 /**
@@ -103,6 +104,61 @@ function fetchTopList(setQ, { sort, ttl, scoreField, minScore = -Infinity, origi
         memo.set(id, p);
     }
     return memo.get(id);
+}
+
+/**
+ * @typedef {object} RankedWork
+ * @property {string} key - the edition to show (in the browser's language where there is one), or the work
+ * @property {string} workKey
+ * @property {string} title
+ * @property {number} [cover_i]
+ * @property {string} [author]
+ */
+
+/** @type {Map<string, Promise<RankedWork[]>>} */
+const rankedWorksMemo = new Map();
+
+/**
+ * Titles, covers and authors for a ranked list's works, in the list's order.
+ * @param {string[]} keys - work keys
+ * @returns {Promise<RankedWork[]>}
+ */
+export function fetchRankedWorks(keys) {
+    const id = keys.join(',');
+    if (!rankedWorksMemo.has(id)) {
+        const params = new URLSearchParams({
+            q: `key:(${keys.map(k => `"${k}"`).join(' OR ')})`,
+            fields: 'key,title,cover_i,author_name,editions',
+            limit: String(keys.length),
+            lang: (navigator.language || 'en').split('-')[0]
+        });
+        const p = fetch(`${OL}/search.json?${params}`)
+            .then(r => (r.ok ? r.json() : Promise.reject(new Error(`search ${r.status}`))))
+            .then(d => {
+                const byKey = new Map(
+                    d.docs.map(work => {
+                        const edition = work.editions?.docs?.[0];
+                        return [
+                            work.key,
+                            {
+                                key: edition?.key || work.key,
+                                workKey: work.key,
+                                title: edition?.title || work.title,
+                                cover_i: edition?.cover_i || work.cover_i,
+                                author: work.author_name?.[0]
+                            }
+                        ];
+                    })
+                );
+                return keys.map(k => byKey.get(k)).filter(Boolean);
+            })
+            .catch(e => {
+                rankedWorksMemo.delete(id);
+                throw e;
+            });
+        rankedWorksMemo.set(id, p);
+    }
+    return rankedWorksMemo.get(id);
 }
 
 /** @param {number} n e.g. 21 → "21st" */
@@ -254,7 +310,8 @@ export async function fetchRankings(workKey, tags, { firstPublishYear, classes, 
                     href,
                     type: scope.type,
                     name: scope.name,
-                    headline: !scope.minor
+                    headline: !scope.minor,
+                    keys: list.keys
                 };
             })
         );
