@@ -72,6 +72,10 @@ re_olid = re.compile(r"^OL\d+([AMW])$")
 
 plurals = {f + "s": f for f in ("publisher", "author")}
 
+
+DID_YOU_MEAN_MAX_NUM_FOUND = 9
+"""Maximum original hit count for which a did-you-mean is offered."""
+
 default_spellcheck_count = 10
 if hasattr(config, "plugin_worksearch"):
     solr_select_url = config.plugin_worksearch.get("solr_base_url", "localhost") + "/select"
@@ -941,12 +945,10 @@ async def find_did_you_mean_async(
     search with no valid candidate has to look untouched.
 
     `num_found` is the original search's own hit count and is a hard precondition: a
-    did-you-mean is only ever offered when that search returned *nothing*. Offering one
-    next to a populated result list is noise, and measured over 9,130 real titles it was
-    the entire false-positive population (3 of 400 correctly spelled queries, all of them
-    suggestions like "Armageddon" -> "armageddon's"). The gate is cheap because a query
-    with a correction almost always already returns zero results -- 734 of 739 measured
-    corrections did -- so coverage barely moves, and it costs no extra Solr query.
+    did-you-mean is only offered when that search returned at most
+    `DID_YOU_MEAN_MAX_NUM_FOUND` results. Above that, a correction beside a populated
+    result list is noise. The gate is cheap because searches with a correction are
+    usually already low-result, and it costs no extra Solr query.
 
     `correctlySpelled` is deliberately not the gate: Open Library does not request
     `extendedResults`, so Solr does not send it at all, and even when it is present it
@@ -957,8 +959,8 @@ async def find_did_you_mean_async(
     over by construction instead of being reimplemented here. `spellcheck_count=0`
     keeps the checker off so validation cannot recurse into another validation.
     """
-    if num_found is None or num_found > 0:
-        # Not a zero-result search: nothing to second-guess, so do not spend a query.
+    if num_found is None or num_found > DID_YOU_MEAN_MAX_NUM_FOUND:
+        # Too many results (or no count): nothing to second-guess, so do not spend a query.
         return None
 
     if not param.get("q"):

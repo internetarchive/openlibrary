@@ -4,7 +4,9 @@ from unittest.mock import patch
 
 import pytest
 import web
+from markupsafe import Markup
 
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.worksearch import code
 from openlibrary.plugins.worksearch.code import (
     DidYouMean,
@@ -705,8 +707,8 @@ async def _run_dym(param, spellcheck, num_found, main_num_found=0):
     """Run the did-you-mean decision.
 
     `num_found` is what the *validation* query finds; `main_num_found` is what the
-    original search found, i.e. the Phase 5 zero-result gate. It defaults to 0 because
-    every candidate that reaches validation is, by that gate, a zero-result search.
+    original search found, i.e. the low-result gate. It defaults to 0 because that is
+    the common case for a candidate that reaches validation.
     """
     stub = _StubSolr(num_found)
     with patch.object(code, "run_solr_query_async", stub):
@@ -833,18 +835,19 @@ async def test_dym_rejected_candidate_leaves_the_search_response_untouched():
 
 
 # ---------------------------------------------------------------------------
-# Phase 5: the zero-result gate, and /search integration
+# The low-result gate, and /search integration
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_dym_gate_skips_validation_when_the_search_found_results():
-    """Phase 5's central rule: a did-you-mean is only considered at zero results.
+@pytest.mark.parametrize("main_num_found", [10, 17])
+async def test_dym_gate_skips_validation_at_or_above_threshold(main_num_found):
+    """A search with 10 or more results must not offer a correction.
 
     The gate must be decided *before* any Solr work, so a populated search page pays
     nothing -- no correction lookup, no rows=0 validation query.
     """
-    dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=42)
+    dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=main_num_found)
 
     assert dym is None
     # No validation query was issued at all, even though one would have matched.
@@ -864,6 +867,17 @@ async def test_dym_gate_treats_a_missing_result_count_as_no_candidate():
 async def test_dym_gate_lets_a_zero_result_search_through():
     """The gate must not swallow the case it exists for."""
     dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=0)
+
+    assert dym is not None
+    assert dym.corrected_query == "industrial applications"
+    assert len(stub.calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("main_num_found", [1, 5, 9])
+async def test_dym_gate_lets_low_result_searches_through(main_num_found):
+    """A search with 1-9 results may offer a validated correction."""
+    dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=main_num_found)
 
     assert dym is not None
     assert dym.corrected_query == "industrial applications"
@@ -915,6 +929,69 @@ def test_did_you_mean_link_escapes_the_corrected_query():
     assert "<script>" not in link
     assert "&lt;script&gt;" in link
     assert 'href="/search?q=%3Cscript%3E' in link
+
+
+def _render_work_search_template(docs, did_you_mean_link_html):
+    """Render the real search body with just enough context for the DYM markup."""
+    nav = SimpleNamespace(
+        path="/search",
+        q_query="q=industril+applications",
+        advanced_href="/advancedsearch",
+    )
+    search_response = SearchResponse(facet_counts={}, sort="", docs=docs, num_found=len(docs), solr_select="/select")
+    return render_jinja_template(
+        "work_search.html.jinja",
+        q="industril applications",
+        q_param="industril applications",
+        search_response=search_response,
+        param={"q": "industril applications"},
+        page=1,
+        rows=20,
+        readable_count=None,
+        author_suggestions=[],
+        layout="details",
+        nav=nav,
+        sort_menu=[],
+        quality_criteria=[],
+        is_librarian=False,
+        is_admin=False,
+        has_solr_editions_enabled=True,
+        debug=False,
+        debug_fulltext=False,
+        search_status=None,
+        did_you_mean_link_html=did_you_mean_link_html,
+        passage_query=False,
+        fulltext_exclude=[],
+        total_pages=1,
+        result_rows=[],
+        facets_html=Markup(""),
+        selected_facets_html=Markup(""),
+        urlsafe=lambda value: value,
+        coverstore_url=lambda value, **_kwargs: value,
+    )
+
+
+def test_work_search_template_renders_did_you_mean_with_results():
+    """The message must escape the no-results branch now that low-result searches offer DYM."""
+    link = Markup('<a href="/search?q=industrial+applications">industrial applications</a>')
+    docs = [{"key": "/works/OL1W", "title": "Industrial applications", "edition_count": 1}]
+    html = _with_req_context(lambda: _render_work_search_template(docs, link))
+
+    assert 'class="resultsContainer search-results-container"' in html
+    assert "Did you mean" in html
+    assert '<a href="/search?q=industrial+applications">industrial applications</a>' in html
+    assert html.count('class="search-did-you-mean"') == 1
+
+
+def test_work_search_template_keeps_zero_results_did_you_mean_rendering():
+    """The original no-results placement and message order are unchanged."""
+    link = Markup('<a href="/search?q=industrial+applications">industrial applications</a>')
+    html = _with_req_context(lambda: _render_work_search_template([], link))
+
+    assert "No matching books or authors" in html
+    assert "Did you mean" in html
+    assert html.count('class="search-did-you-mean"') == 1
+    assert html.index("No matching books or authors") < html.index("Did you mean")
 
 
 def _run_search_page(monkeypatch, *, q, num_found, spellcheck, dym):

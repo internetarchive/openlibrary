@@ -95,7 +95,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     reader = get_current_user() if user else None
     is_admin = bool(user and user.is_super_librarian and reader and reader.is_admin())
 
-    # Solr's spelling correction, offered only when this search found nothing.
+    # Solr's spelling correction, offered only for low-result searches.
     spellcheck = search_response.spellcheck
     did_you_mean = (
         await find_did_you_mean_async(
