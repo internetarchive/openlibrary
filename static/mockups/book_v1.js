@@ -55,8 +55,15 @@ function renderCoverSrc(id, size) {
 
 /** Whose reading log stands for "you": ?user=, else whoever is logged in; empty when neither. */
 const READER = new URLSearchParams(location.search).get('user') || root?.dataset.username || '';
-/** @param {string} key - e.g. /works/OL1W; links stay inside the mockup */
-const mockupHref = key => `/mockup${key}${location.search}`;
+/**
+ * Links stay inside the mockup, keeping its options (?v=, ?user=) but not the edition picked for this page.
+ * @param {string} key - e.g. /works/OL1W
+ */
+const mockupHref = key => {
+    const params = new URLSearchParams(location.search);
+    params.delete('edition');
+    return `/mockup${key}${params.size ? `?${params}` : ''}`;
+};
 
 /** @param {string} s */
 const extractYear = s => (String(s || '').match(/\d{4}/) || [])[0];
@@ -130,6 +137,19 @@ async function loadBook(key) {
             .catch(() => ({})),
         getJSON(`${OL}${work.key}/editions.json?limit=24`).catch(() => ({ entries: [], size: 0 }))
     ]);
+
+    // As on the real work page: ?edition=key:/books/OL…M, or ?edition=ia:<id> (or a bare <id>) for the edition with that scan
+    const requested = new URLSearchParams(location.search).get('edition') || '';
+    if (!edition && requested) {
+        const ia = requested.startsWith('ia:') ? requested.slice(3) : requested.includes(':') ? '' : requested;
+        const editionKey = requested.startsWith('key:')
+            ? requested.slice(4)
+            : ia &&
+              (await getJSON(`${OL}/search.json?q=ia:${encodeURIComponent(ia)}&fields=key,editions,editions.key`)
+                  .then(d => d.docs?.[0]?.editions?.docs?.[0]?.key)
+                  .catch(() => null));
+        edition = editionKey ? await getJSON(`${OL}${editionKey}.json`).catch(() => null) : null;
+    }
 
     // The lending edition, else one with a scan, else the cover edition, else one with a cover, else any
     if (!edition) {
