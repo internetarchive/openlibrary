@@ -1037,8 +1037,7 @@ body {
 }
 /* Column headers, then group headings under them, stay in view while scrolling the editions */
 .mk-editions-table thead th,
-.mk-editions-table tr.mk-ed-group-head th,
-.mk-editions-grid-view .mk-ed-group-head {
+.mk-editions-table tr.mk-ed-group-head th {
   position: sticky;
   top: var(--mk-sticky-top);
   z-index: 2;
@@ -1057,9 +1056,7 @@ body {
   top: calc(var(--mk-sticky-top) + var(--mk-thead-h));
   z-index: 1;
 }
-.mk-editions-grid-view .mk-ed-group-head {
-  padding: 6px 0;
-}
+
 .mk-editions-table {
   width: 100%;
   border-collapse: collapse;
