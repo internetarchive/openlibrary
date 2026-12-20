@@ -39,11 +39,11 @@ def test_the_client_host_is_the_originating_ip_without_a_proxy(fastapi_client, i
     assert issue_otp.call_args.kwargs == {"originating_ip": "testclient"}
 
 
-def test_a_missing_email_is_refused_without_calling_archive_org(fastapi_client, issue_otp):
-    response = fastapi_client.post(URL)
+@pytest.mark.parametrize("data", [{}, {"email": ""}])
+def test_a_missing_email_is_refused_without_calling_archive_org(fastapi_client, issue_otp, data):
+    response = fastapi_client.post(URL, data=data)
 
-    assert response.status_code == 200
-    assert response.json() == {"error": "missing_email"}
+    assert response.status_code == 422
     issue_otp.assert_not_called()
 
 

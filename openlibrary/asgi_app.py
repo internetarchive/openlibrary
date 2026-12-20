@@ -129,6 +129,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.about import pages as about_pages
     from openlibrary.fastapi.account import pages as account_pages
     from openlibrary.fastapi.account import router as account_router
+    from openlibrary.fastapi.admin import router as admin_router
     from openlibrary.fastapi.authors import pages as authors_pages
     from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
     from openlibrary.fastapi.books import router as books_router
@@ -183,6 +184,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(covers_router)
     app.include_router(importapi_router)
     app.include_router(internal_router)
+    app.include_router(admin_router)
     app.include_router(languages.router)
     app.include_router(link_router)
     app.include_router(list_stats_router)

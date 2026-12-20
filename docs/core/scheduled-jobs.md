@@ -33,6 +33,7 @@ with JobMetrics("import-new-scans") as metrics:
 - Count as you go, not once at the end, so a long run shows its progress and a run that's killed keeps what it did.
 - Keep labels few, with a small fixed set of values (a result, a feed, a shelf). Never an id, ISBN, key or date: each value makes a new series.
 - Pass `metrics` down as a parameter rather than through a global.
+- A job that runs as several processes, such as the steps of an Argo Workflow, pushes the same series from each of them. Start a counter that is only bumped at the end of a process with `inc(name, 0)`, so `increase()` sees each process as a restart instead of a larger total.
 - `progress(done, total)` reports `done/total` as the step's progress when the job runs as an Argo Workflow, and does nothing otherwise. Call it as you go, like `inc`.
 - Don't print your own `job_summary` line: the helper prints one from the same numbers on exit. Use `summary(**fields)` for a field that isn't a number, such as a date.
 - Don't add statsd or Graphite calls. They're being retired, and the Kubernetes jobs have no statsd server.
