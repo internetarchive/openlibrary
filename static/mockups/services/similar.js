@@ -169,7 +169,7 @@ export async function fetchSimilarWorks(q, sort = '', limit = 12) {
  * @param {string} q
  * @returns {Promise<number>}
  */
-async function countWorks(q) {
+export async function countWorks(q) {
     const params = new URLSearchParams({ q, fields: 'key', limit: '0' });
     return (await fetchMemoized(`${OL}/search.json?${params}`)).numFound;
 }
@@ -192,25 +192,36 @@ export function buildSubjectQuery(subject) {
 }
 
 /**
- * A work's most specific subjects: of its related subjects (bar fiction and literature ones) with the most words (which tend to be
- * the narrow ones), those the fewest works share, rarest first. Subjects of fewer than minWorks
- * works are left out, since they're usually one cataloguer's idiosyncrasy.
- * @param {string[]} subjects - from findRelatedSubjects
- * @param {number} [count]
- * @param {number} [minWorks]
+ * Of some values (subjects, places, people), those the fewest works share, rarest first: narrow
+ * ones say most about a book. Values on fewer than minWorks works are left out, since they're
+ * usually one cataloguer's idiosyncrasy, as are those on more than maxWorks, which say little.
+ * @param {string[]} values
+ * @param {(value: string) => string} buildQuery - search query for works with the value
+ * @param {object} [opts]
+ * @param {number} [opts.minWorks]
+ * @param {number} [opts.maxWorks]
  * @returns {Promise<string[]>}
  */
-export async function findSpecificSubjects(subjects, count = 3, minWorks = 100) {
-    // Fiction and literature subjects restate the genre and class carousels
+export async function findSpecificValues(values, buildQuery, { minWorks = 100, maxWorks = Infinity } = {}) {
+    const counts = await Promise.all(values.map(v => countWorks(buildQuery(v)).catch(() => 0)));
+    return values
+        .map((v, i) => ({ v, n: counts[i] }))
+        .filter(c => c.n >= minWorks && c.n <= maxWorks)
+        .sort((a, b) => a.n - b.n)
+        .map(c => c.v);
+}
+
+/**
+ * A work's subjects worth a carousel of their own, rarest first: its related subjects bar fiction
+ * and literature ones (which restate the genre and class carousels), of those with the most words
+ * (which tend to be the narrow ones).
+ * @param {string[]} subjects - from findRelatedSubjects
+ * @returns {Promise<string[]>}
+ */
+export function findSpecificSubjects(subjects) {
     const candidates = subjects
         .filter(s => !/fiction|literature/i.test(s))
         .sort((a, b) => b.split(' ').length - a.split(' ').length)
         .slice(0, 12);
-    const counts = await Promise.all(candidates.map(s => countWorks(buildSubjectQuery(s)).catch(() => 0)));
-    return candidates
-        .map((s, i) => ({ s, n: counts[i] }))
-        .filter(c => c.n >= minWorks)
-        .sort((a, b) => a.n - b.n)
-        .slice(0, count)
-        .map(c => c.s);
+    return findSpecificValues(candidates, buildSubjectQuery);
 }

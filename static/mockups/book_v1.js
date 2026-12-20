@@ -19,9 +19,8 @@ const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = 
 const { computeDivisiveness } = await import(`./services/divisiveness.js${bust}`);
 await import(`./components/timeline.js${bust}`);
 const { fetchDdcClass, fetchLccClass } = await import(`./services/classifications.js${bust}`);
-const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, fetchSimilarWorks, findRelatedSubjects, findSpecificSubjects } = await import(
-    `./services/similar.js${bust}`
-);
+const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, countWorks, fetchSimilarWorks, findRelatedSubjects, findSpecificSubjects, findSpecificValues } =
+    await import(`./services/similar.js${bust}`);
 
 const OL = 'https://openlibrary.org';
 const root = document.getElementById('mk-root');
@@ -2450,8 +2449,10 @@ function bucketByLanguage(editions) {
 const SIMILAR_MIN_WORKS = 6;
 /** Most works in a "Similar to this" carousel. */
 const SIMILAR_ROW_SIZE = 12;
-/** Most carousels shown in "Similar to this"; more are planned, since many turn out empty or repetitive. */
-const SIMILAR_MAX_ROWS = 7;
+/** Carousels "Show more carousels" adds at a time (some of which may turn out empty and stay hidden). */
+const SIMILAR_MORE_BATCH = 6;
+/** Most works a "Similar to this" carousel may draw from: a bigger set (e.g. LCC PN, 400K works) says little about the book. */
+const SIMILAR_MAX_SET = 100000;
 
 /**
  * @typedef {object} SimilarRow
@@ -2459,6 +2460,7 @@ const SIMILAR_MAX_ROWS = 7;
  * @property {string} name - e.g. "Romance · Classics"
  * @property {string} q - search.json query for its books
  * @property {string} [sort] - search.json sort; relevance when empty
+ * @property {boolean} [more] - only shown on "Show more carousels"
  */
 
 /**
@@ -2473,9 +2475,9 @@ function listPairs(items) {
 
 /**
  * The carousels to offer for a work, most telling first: works sharing the most of its subjects (as
- * the site's "Available books like this one" finds them), pairs of its genres, pairs of its rarest
- * subjects and those subjects alone, the first person it's about, its setting in place and time, and
- * its Dewey and LCC classes.
+ * the site's "Available books like this one" finds them), pairs of its genres, its rarest subjects
+ * paired and alone, the most specific person it's about and place it's set in, and its Dewey and
+ * LCC classes; then, behind "Show more carousels", the rest of those and mixes of them.
  * @param {any} work
  * @param {import('./services/tags.js').WorkTags} tags
  * @param {import('./services/classifications.js').Classification[]} classes
@@ -2484,27 +2486,51 @@ function listPairs(items) {
 async function planSimilarRows(work, tags, classes) {
     /** @param {string} s */
     const quote = s => `"${s.replaceAll('"', '')}"`;
-    const rows = [];
+    const narrow = { minWorks: SIMILAR_MIN_WORKS, maxWorks: SIMILAR_MAX_SET };
     const subjects = findRelatedSubjects(work.subjects || []);
-    if (subjects.length > 1) {
-        rows.push({ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(quote).join(' OR ')})` });
-    }
     const genres = findGenreQueries(tags, []);
-    const genrePairs = listPairs(genres).map(([a, b]) => ({ kind: 'Genres', name: `${a.name} · ${b.name}`, q: `${a.q} AND ${b.q}`, sort: 'readinglog' }));
-    rows.push(...(genrePairs.length ? genrePairs.slice(0, 2) : genres.map(g => ({ kind: 'Genre', name: g.name, q: g.q, sort: 'readinglog' }))));
-    const specific = await findSpecificSubjects(subjects);
-    for (const [a, b] of listPairs(specific).slice(0, 1)) {
-        rows.push({ kind: 'Subjects', name: `${a} · ${b}`, q: `${buildSubjectQuery(a)} AND ${buildSubjectQuery(b)}`, sort: 'readinglog' });
-    }
-    for (const s of specific.slice(0, 2)) rows.push({ kind: 'Subject', name: s, q: buildSubjectQuery(s), sort: 'readinglog' });
-    const person = work.subject_people?.[0];
-    if (person) rows.push({ kind: 'About', name: person, q: `person:${quote(person)}`, sort: 'readinglog' });
-    const [place, time] = [work.subject_places?.[0], work.subject_times?.[0]];
-    if (place && time) rows.push({ kind: 'Set in', name: `${place}, ${time}`, q: `place:${quote(place)} AND time:${quote(time)}`, sort: 'readinglog' });
-    for (const c of classes) {
-        rows.push({ kind: `${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, name: c.shortName, q: `${c.field}:${c.query}`, sort: 'readinglog' });
-    }
-    return rows;
+    const [specific, people, places, fitting] = await Promise.all([
+        findSpecificSubjects(subjects),
+        findSpecificValues((work.subject_people || []).slice(0, 8), p => `person:${quote(p)}`, narrow),
+        findSpecificValues((work.subject_places || []).slice(0, 8), p => `place:${quote(p)}`, narrow),
+        Promise.all(classes.map(c => countWorks(`${c.field}:${c.query}`).catch(() => Infinity))).then(counts =>
+            classes.filter((c, i) => counts[i] <= SIMILAR_MAX_SET)
+        )
+    ]);
+    const time = work.subject_times?.[0];
+    /** @type {(kind: string, name: string, q: string) => SimilarRow} */
+    const row = (kind, name, q) => ({ kind, name, q, sort: 'readinglog' });
+    const genreRows = genres.map(g => row('Genre', g.name, g.q));
+    const genrePairs = listPairs(genres).map(([a, b]) => row('Genres', `${a.name} · ${b.name}`, `${a.q} AND ${b.q}`));
+    const subjectRows = specific.slice(0, 6).map(s => row('Subject', s, buildSubjectQuery(s)));
+    // Pairs of the four rarest only: rarer pairs rarely share enough books
+    const subjectPairs = listPairs(specific.slice(0, 4)).map(([a, b]) => row('Subjects', `${a} · ${b}`, `${buildSubjectQuery(a)} AND ${buildSubjectQuery(b)}`));
+    const peopleRows = people.map(p => row('About', p, `person:${quote(p)}`));
+    const placeRows = places.map(p => row('Set in', p, `place:${quote(p)}`));
+    const genreFirst = genrePairs.length ? genrePairs : genreRows;
+    const rows = [
+        ...(subjects.length > 1 ? [{ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(quote).join(' OR ')})` }] : []),
+        ...genreFirst.slice(0, 2),
+        ...subjectPairs.slice(0, 1),
+        ...subjectRows.slice(0, 2),
+        ...peopleRows.slice(0, 1),
+        ...placeRows.slice(0, 1),
+        ...fitting.map(c => row(`${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, c.shortName, `${c.field}:${c.query}`))
+    ];
+    const more = [
+        ...genreFirst.slice(2),
+        ...(genrePairs.length ? genreRows : []),
+        ...subjectPairs.slice(1),
+        ...subjectRows.slice(2),
+        ...genres.slice(0, 2).flatMap(g => specific.slice(0, 2).map(s => row('Genre & subject', `${g.name} · ${s}`, `${g.q} AND ${buildSubjectQuery(s)}`))),
+        ...peopleRows.slice(1),
+        ...(places[0] && time ? [row('Set in', `${places[0]}, ${time}`, `place:${quote(places[0])} AND time:${quote(time)}`)] : []),
+        ...placeRows.slice(1),
+        ...places
+            .slice(0, 1)
+            .flatMap(p => specific.slice(0, 2).map(s => row('Place & subject', `${s} · ${p}`, `place:${quote(p)} AND ${buildSubjectQuery(s)}`)))
+    ];
+    return [...rows, ...more.map(r => ({ ...r, more: true }))];
 }
 
 /**
@@ -2551,9 +2577,10 @@ async function renderSimilar(work, solr, classes) {
 }
 
 /**
- * Lay out the section's carousels of books in the site's language, each loading as it nears the screen. Carousels that
- * turn out empty disappear; if they all do, so does the section, unless the readable-only filter
- * emptied them, so it can still be turned off.
+ * Lay out the section's carousels of books in the site's language, each loading as it nears the
+ * screen, with a "Show more carousels" button adding the rest a few at a time. Carousels that turn
+ * out empty disappear; if they all do, so does the section, unless the readable-only filter emptied
+ * them, so it can still be turned off.
  * @param {HTMLElement} section
  * @param {SimilarRow[]} rows
  * @param {string} exclude - query clauses leaving out this work and its authors' works
@@ -2562,23 +2589,17 @@ async function renderSimilar(work, solr, classes) {
 function showSimilarRows(section, rows, exclude, readable) {
     const container = section.querySelector('.mk-similar-rows');
     const queries = rows.map(r => [`(${r.q})`, LANGUAGE_FILTER, readable && READABLE_FILTER, exclude].filter(Boolean).join(' '));
-    container.innerHTML = rows
-        .map(
-            (r, i) => `
-      <div class="mk-similar-row" data-index="${i}">
-        <div class="mk-similar-row-head">
-          <h3><span class="mk-similar-kind">${esc(r.kind)}</span> ${esc(r.name)}</h3>
-          <a href="${esc(`${OL}/search?${new URLSearchParams(r.sort ? { q: queries[i], sort: r.sort } : { q: queries[i] })}`)}">See all</a>
-        </div>
-        <div class="mk-similar-books mk-skel"></div>
-      </div>`
-        )
-        .join('');
+    container.innerHTML = '<div class="mk-similar-list"></div><button type="button" class="mk-show-more" hidden>Show more carousels</button>';
+    const list = container.querySelector('.mk-similar-list');
+    const button = container.querySelector('.mk-show-more');
     section.hidden = false;
     /** @type {string[][]} work keys of each carousel shown so far */
     const shown = [];
-    let unresolved = rows.length;
-    // Rows are fetched as they're reached but decided in that order, so an earlier row keeps the books they share
+    let added = 0;
+    let unresolved = 0;
+    // Shown rows when "Show more carousels" was last pressed, to keep adding until one more shows
+    let shownBeforeMore = -1;
+    // Rows are fetched as they're reached but decided in order, so an earlier row keeps the books they share
     let decided = Promise.resolve();
     const observer = new IntersectionObserver(
         entries => {
@@ -2593,7 +2614,9 @@ function showSimilarRows(section, rows, exclude, readable) {
                 });
                 decided = decided.then(async () => {
                     showSimilarBooks(row, await fetched, shown);
-                    if (--unresolved || shown.length) return;
+                    if (--unresolved) return;
+                    if (shown.length === shownBeforeMore && added < rows.length) return addRows(SIMILAR_MORE_BATCH);
+                    if (shown.length || added < rows.length) return;
                     if (readable)
                         container.innerHTML =
                             '<p class="mk-similar-empty">No books like this one can be read or borrowed in your language yet. Turn off “Readable only” to see more.</p>';
@@ -2603,12 +2626,42 @@ function showSimilarRows(section, rows, exclude, readable) {
         },
         { rootMargin: '200px' }
     );
-    container.querySelectorAll('.mk-similar-row').forEach(row => observer.observe(row));
+    /** @param {number} count - rows to add */
+    const addRows = count => {
+        const next = rows.slice(added, added + count);
+        list.insertAdjacentHTML(
+            'beforeend',
+            next
+                .map(
+                    (r, k) => `
+          <div class="mk-similar-row" data-index="${added + k}">
+            <div class="mk-similar-row-head">
+              <h3><span class="mk-similar-kind">${esc(r.kind)}</span> ${esc(r.name)}</h3>
+              <a href="${esc(`${OL}/search?${new URLSearchParams(r.sort ? { q: queries[added + k], sort: r.sort } : { q: queries[added + k] })}`)}">See all</a>
+            </div>
+            <div class="mk-similar-books mk-skel"></div>
+          </div>`
+                )
+                .join('')
+        );
+        list.querySelectorAll('.mk-similar-row:not([data-observed])').forEach(row => {
+            row.dataset.observed = '';
+            observer.observe(row);
+        });
+        added += next.length;
+        unresolved += next.length;
+        button.hidden = added >= rows.length;
+    };
+    button.addEventListener('click', () => {
+        shownBeforeMore = shown.length;
+        addRows(SIMILAR_MORE_BATCH);
+    });
+    addRows(rows.filter(r => !r.more).length);
 }
 
 /**
  * Fill a "Similar to this" row with its books not already in an earlier row (popular books top many
- * of the lists), or hide it when too few are left or it would be one row too many.
+ * of the lists), or hide it when too few are left.
  * @param {HTMLElement} row
  * @param {{works: {key: string, workKey: string, title: string, author?: string}[]}} found - from fetchSimilarWorks
  * @param {string[][]} shown - work keys of each row shown so far; this row's are added if it's shown
@@ -2616,7 +2669,7 @@ function showSimilarRows(section, rows, exclude, readable) {
 function showSimilarBooks(row, found, shown) {
     const seen = new Set(shown.flat());
     const works = found.works.filter(w => !seen.has(w.workKey)).slice(0, SIMILAR_ROW_SIZE);
-    if (works.length < SIMILAR_MIN_WORKS || shown.length >= SIMILAR_MAX_ROWS) {
+    if (works.length < SIMILAR_MIN_WORKS) {
         row.hidden = true;
         return;
     }
