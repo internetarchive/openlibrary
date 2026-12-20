@@ -53,9 +53,9 @@ function renderCoverSrc(id, size) {
     return `src="${src}" srcset="${src} 1x, ${esc(coverUrl(id, size === 'S' ? 'M' : 'L'))} 2x"`;
 }
 
+/** Whose reading log stands for "you": ?user=, else whoever is logged in; empty when neither. */
+const READER = new URLSearchParams(location.search).get('user') || root?.dataset.username || '';
 /** @param {string} key - e.g. /works/OL1W; links stay inside the mockup */
-/** Whose reading log stands for "you": ?user=, else a reader with a public, well-stocked shelf. */
-const READER = new URLSearchParams(location.search).get('user') || 'ScarTissue';
 const mockupHref = key => `/mockup${key}${location.search}`;
 
 /** @param {string} s */
@@ -2063,6 +2063,10 @@ async function renderOtherEditionPreview(work, edition) {
 /** /mockup/ with no key: a reader's already-read shelf to browse into the mockup. */
 async function renderShelf() {
     const user = READER;
+    if (!user) {
+        root.innerHTML = '<div class="mk-loading">Log in, or add ?user=&lt;username&gt;, to browse a reader\'s already-read shelf.</div>';
+        return;
+    }
     root.innerHTML = '<div class="mk-loading">Loading shelf…</div>';
     const data = await getJSON(`${OL}/people/${encodeURIComponent(user)}/books/already-read.json?limit=500`);
     const entries = data.reading_log_entries || [];
@@ -2230,7 +2234,7 @@ const MAX_DECADES = 25;
 async function renderContext(work, edition, solr, classes, authorRecords, series) {
     const seriesIds = series.map(s => s.key.split('/').pop());
     const seriesWorks = fetchSeriesWorks(seriesIds).catch(() => []);
-    const readWorks = fetchReadWorks(READER).catch(() => []);
+    const readWorks = READER ? fetchReadWorks(READER).catch(() => []) : Promise.resolve([]);
     const genres = Promise.all([fetchWorkTags(work).catch(() => ({})), classes]).then(([tags, found]) => {
         // Dewey and LCC classes only stand in for genre tags when there are none
         const queries = findGenreQueries(tags, found);
