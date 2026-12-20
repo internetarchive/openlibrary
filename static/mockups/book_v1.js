@@ -1299,14 +1299,14 @@ const rankTier = r =>
  * Genre rankings with the same kind and rank, merged into one: "#1 Rising in Fantasy, Sci-Fi and
  * Romance". Others pass through.
  * @param {import('./services/rankings.js').Ranking[]} rankings
- * @returns {{rank: number, sort: string, label: string, scope: string, of: string, href: string, keys: string[]}[]}
+ * @returns {{rank: number, sort: string, label: string, scope: string, of: string, href: string, keys: string[], sources: import('./services/rankings.js').Ranking[]}[]}
  */
 function groupRankings(rankings) {
     const groups = [];
     const genreGroups = new Map();
     for (const r of rankings) {
         if (r.type !== 'genre') {
-            groups.push({ rank: r.rank, sort: r.sort, label: r.label, scope: r.scope, of: describeSet(r), href: r.href, keys: r.keys });
+            groups.push({ rank: r.rank, sort: r.sort, label: r.label, scope: r.scope, of: describeSet(r), href: r.href, keys: r.keys, sources: [r] });
             continue;
         }
         const id = `${r.sort}#${r.rank}`;
@@ -1327,7 +1327,8 @@ function groupRankings(rankings) {
                   scope: `in ${listFormat.format(g.members.map(m => m.name))}`,
                   of: g.members.length === 1 ? describeSet(g.members[0]) : `in ${g.members.length} genres`,
                   href: g.href,
-                  keys: g.keys
+                  keys: g.keys,
+                  sources: g.members
               }
             : g
     );
@@ -1360,21 +1361,26 @@ function describeRankStat(sort, w) {
 }
 
 /**
- * Every ranking, in the page's main flow, each with the ranked books around this one. The first
- * (the most impressive) starts out the full row wide; clicking a card widens it instead.
+ * Every ranking, in the page's main flow, each with the ranked books around this one. The ones
+ * badged under the title come first, the first of them the full row wide, and the rest wait for
+ * "Show more". Clicking a card widens or narrows it, in place.
  * @param {import('./services/rankings.js').Ranking[]} rankings
+ * @param {import('./services/rankings.js').Ranking[]} badges - the ones under the title
  * @param {string} workKey
  */
-function renderRankingsSection(rankings, workKey) {
+function renderRankingsSection(rankings, badges, workKey) {
     const section = root.querySelector('.mk-rankings-section');
-    const groups = groupRankings(rankings);
+    const isBadged = g => g.sources.some(r => badges.includes(r));
+    const all = groupRankings(rankings);
+    const groups = [...all.filter(isBadged), ...all.filter(g => !isBadged(g))];
+    const extra = groups.filter(g => !isBadged(g)).length;
     section.innerHTML = `
       <h2>Rankings</h2>
       <ul class="mk-rank-grid">
         ${groups
             .map(
                 (r, i) => `
-          <li class="mk-rank-card ${rankTier(r)}${i === 0 ? ' mk-rank-open' : ''}" data-index="${i}">
+          <li class="mk-rank-card ${rankTier(r)}${i === 0 ? ' mk-rank-open' : ''}${isBadged(r) ? '' : ' mk-rank-extra'}" data-index="${i}">
             <div class="mk-rank-head">
               <button type="button" class="mk-rank-toggle" aria-expanded="${i === 0}">
                 <span class="mk-rank-medal">#${r.rank}</span>
@@ -1389,7 +1395,14 @@ function renderRankingsSection(rankings, workKey) {
           </li>`
             )
             .join('')}
-      </ul>`;
+      </ul>
+      ${extra ? `<button type="button" class="mk-rank-show-more" aria-expanded="false">Show ${extra} more</button>` : ''}`;
+    section.querySelector('.mk-rank-show-more')?.addEventListener('click', e => {
+        const button = /** @type {HTMLElement} */ (e.currentTarget);
+        const expanded = section.querySelector('.mk-rank-grid').classList.toggle('mk-rank-all');
+        button.setAttribute('aria-expanded', String(expanded));
+        button.textContent = expanded ? 'Show less' : `Show ${extra} more`;
+    });
     // Each card's books load as it nears the screen
     const observer = new IntersectionObserver(
         entries => {
@@ -1408,17 +1421,10 @@ function renderRankingsSection(rankings, workKey) {
         // Covers, the full list link and the carousel's arrows keep their own clicks
         const control = e.composedPath().find(n => n instanceof Element && n.matches('a, button'));
         if (!card || (control && !control.matches('.mk-rank-toggle'))) return;
-        const opening = !card.classList.contains('mk-rank-open');
-        for (const open of section.querySelectorAll('.mk-rank-open')) {
-            open.classList.remove('mk-rank-open');
-            open.querySelector('.mk-rank-toggle').setAttribute('aria-expanded', 'false');
-            recenterRankedBooks(open);
-        }
-        if (!opening) return;
-        card.classList.add('mk-rank-open');
-        card.querySelector('.mk-rank-toggle').setAttribute('aria-expanded', 'true');
+        const open = card.classList.toggle('mk-rank-open');
+        card.querySelector('.mk-rank-toggle').setAttribute('aria-expanded', String(open));
         recenterRankedBooks(card);
-        card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (open) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
     section.hidden = false;
 }
@@ -1584,10 +1590,11 @@ async function renderRankings(work, solr, classes) {
             return [];
         });
     if (!rankings.length) return;
-    renderRankingsSection(rankings, work.key);
+    const badges = pickBadges(rankings);
+    renderRankingsSection(rankings, badges, work.key);
     root.querySelector('.mk-rankings-slot').innerHTML = `
       <ul class="mk-rankings">
-        ${pickBadges(rankings)
+        ${badges
             .map(
                 r => `
           <li><a class="mk-ranking ${rankTier(r)}" href="${esc(r.href)}" title="#${r.rank} of ${formatCount(r.total)} ${esc(r.noun)}">
