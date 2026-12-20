@@ -56,6 +56,7 @@
 ^GET /works/OL[^/]+W/editions\.json$
 ^GET /works/OL[^/]+W/lists\.json$
 ^GET /works/OL[^/]+W/ratings\.json$
+^GET /works/OL[^/]+W/widget$
 ^GET /works/OL[^/]+W\.json$
 ^GET /works/OL[^/]+W\.rdf$
 ^GET /works/OL[^/]+W\.yml$
@@ -93,6 +94,7 @@
 ^POST /tasks/admin/[^/]+/unhide$
 ^POST /tasks/fill/[^/]+/[^/]+$
 ^POST /tasks/fill/[^/]+/[^/]+/undo$
+^POST /works/OL[^/]+W/add-cover$
 ^POST /works/OL[^/]+W/awards\.json$
 ^POST /works/OL[^/]+W/bookshelves\.json$
 ^POST /works/OL[^/]+W/check-ins$

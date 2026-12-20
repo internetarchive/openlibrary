@@ -33,6 +33,9 @@ class FakeWork(dict):
     def url(self):
         return "/works/OL1W/The_Work"
 
+    def get_authors(self):
+        return []
+
 
 @pytest.fixture
 def work_page(site_page_app, monkeypatch):
@@ -84,3 +87,38 @@ def test_the_rdf_format_returns_rdf(work_page):
     assert response.headers["content-type"].startswith("application/rdf+xml")
     assert "frbr:Work" in response.text
     assert "<dcterms:title>The Work</dcterms:title>" in response.text
+
+
+def test_the_widget_renders(work_page, monkeypatch):
+    _page, client = work_page
+    monkeypatch.setattr(
+        fastapi_works,
+        "get_availability",
+        lambda kind, olids: {"OL1W": {"status": "open", "openlibrary_edition": "OL1M"}},
+    )
+
+    response = client.get("/works/OL1W/widget")
+
+    assert response.status_code == 200
+    assert "<title>The Work</title>" in response.text
+    assert ">Read</a>" in response.text
+    assert 'href="//testserver/works/OL1W"' in response.text
+
+
+def test_adding_a_cover_saves_it(work_page, monkeypatch):
+    _page, client = work_page
+    saved = []
+    kind = SimpleNamespace(
+        category="b",
+        images=lambda page: [],
+        save=lambda page, ids, **kwargs: saved.append((ids, kwargs)),
+    )
+    monkeypatch.setattr(fastapi_works, "IMAGE_KINDS", {"/type/work": kind})
+    monkeypatch.setattr(fastapi_works, "upload_to_coverstore", lambda *a, **kw: {"id": 123})
+
+    response = client.post("/works/OL1W/add-cover", data={"url": "https://example.com/cover.jpg"})
+
+    assert response.status_code == 200
+    assert "Saved!" in response.text
+    assert 'data-image-id="123"' in response.text
+    assert saved == [([123], {"new_id": 123, "url": "https://example.com/cover.jpg"})]

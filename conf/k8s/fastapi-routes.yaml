@@ -146,10 +146,12 @@ fastapiRoutes:
     - GET /works/OL{work_id}W.json
     - GET /works/OL{work_id}W.rdf
     - GET /works/OL{work_id}W.yml
+    - POST /works/OL{work_id}W/add-cover
     - POST /works/OL{work_id}W/bookshelves.json
     - GET /works/OL{work_id}W/editions.json
     - GET /works/OL{work_id}W/lists.json
     - POST /works/OL{work_id}W/ratings.json
+    - GET /works/OL{work_id}W/widget
     - GET /works/OL{work_id}W/{name}.json
     - GET /works/OL{work_id}W/{name}.rdf
     - GET /works/OL{work_id}W/{name}.yml
