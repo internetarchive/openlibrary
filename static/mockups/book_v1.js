@@ -38,6 +38,17 @@ const textOf = v => (typeof v === 'string' ? v : v?.value || '');
 /** @param {number|undefined} id @param {string} size - S, M or L; '' for the original upload */
 const coverUrl = (id, size = 'L') => (id && id > 0 ? `https://covers.openlibrary.org/b/id/${id}${size ? `-${size}` : ''}.jpg` : null);
 
+/**
+ * An <img>'s src and srcset for a cover shown at a size, with the next size up for high-density
+ * screens: -L at most, as the original can be huge.
+ * @param {number} id
+ * @param {'S'|'M'} size
+ */
+function renderCoverSrc(id, size) {
+    const src = esc(coverUrl(id, size));
+    return `src="${src}" srcset="${src} 1x, ${esc(coverUrl(id, size === 'S' ? 'M' : 'L'))} 2x"`;
+}
+
 /** @param {string} key - e.g. /works/OL1W; links stay inside the mockup */
 /** Whose reading log stands for "you": ?user=, else a reader with a public, well-stocked shelf. */
 const READER = new URLSearchParams(location.search).get('user') || 'ScarTissue';
@@ -723,7 +734,7 @@ async function fetchAllEditions(data, sort) {
 
 /**
  * Split editions into the "Group by" menu's groups, using the same buckets as the timeline's
- * "Color by": largest first, the catch-all ("No cover", "Other or unknown", "No ebook") last.
+ * "Color by": largest first, the catch-alls ("No cover", "Other languages", "No ebook"...) last.
  * @param {import('./services/editions.js').SlimEdition[]} editions - in the order each group keeps
  * @param {'language'|'cover'|'access'} by
  * @param {string} workKey
@@ -731,7 +742,7 @@ async function fetchAllEditions(data, sort) {
  */
 async function groupEditions(editions, by, workKey) {
     const { groupOf, legend } = await bucketEditions(by, editions, workKey);
-    const catchAll = new Set(legend.filter(l => l.color === OTHER_COLOR).map(l => l.label));
+    const catchAll = new Set(legend.filter(l => l.catchAll).map(l => l.label));
     const groups = new Map();
     for (const e of editions) {
         const label = groupOf(e);
@@ -991,7 +1002,7 @@ function renderEditionCard(e) {
     const sub = [e.publish_date, (e.publishers || []).join(', ')].filter(Boolean).join(' · ');
     return `
       <a href="${esc(mockupHref(e.key))}">
-        <div class="mk-ed-cover">${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div>
+        <div class="mk-ed-cover">${c ? `<img ${renderCoverSrc(e.cover, 'M')} alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div>
         <div>${esc(e.title)}</div>
         <div class="mk-ed-meta">${esc(sub)}</div>
       </a>`;
@@ -1055,7 +1066,7 @@ function renderEditionRow(e, currentKey) {
     const langs = (e.languages || []).map(languageName).join(', ');
     return `
       <tr class="${e.key === currentKey ? 'mk-current' : ''}">
-        <td class="mk-ed-thumb"><div>${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div></td>
+        <td class="mk-ed-thumb"><div>${c ? `<img ${renderCoverSrc(e.cover, 'S')} alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}</div></td>
         <td class="mk-ed-title">
           <a href="${esc(mockupHref(e.key))}">${esc(e.title)}</a>${e.subtitle ? `<div class="mk-ed-meta">${esc(e.subtitle)}</div>` : ''}
           <div class="mk-ed-summary">${esc([e.publish_date, (e.publishers || [])[0], langs].filter(Boolean).join(' · '))}</div>
@@ -1556,7 +1567,7 @@ function renderAuthorWorks(authorKey, top) {
         ${top.works
             .map(w => {
                 const c = coverUrl(w.cover_i, 'M');
-                return `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${c ? `<img src="${esc(c)}" alt="${esc(w.title)}" loading="lazy">` : `<div class="mk-nocover" role="img" aria-label="${esc(w.title)}"></div>`}</a>`;
+                return `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${c ? `<img ${renderCoverSrc(w.cover_i, 'M')} alt="${esc(w.title)}" loading="lazy">` : `<div class="mk-nocover" role="img" aria-label="${esc(w.title)}"></div>`}</a>`;
             })
             .join('')}
         <a class="mk-author-all" href="${OL}${esc(authorKey)}" title="All ${top.total.toLocaleString()} works"><span class="mk-peek-btn">See all</span></a>
@@ -1678,7 +1689,7 @@ async function renderShelf() {
                   const c = coverUrl(e.work.cover_id, 'M');
                   return `
               <li><a href="${esc(mockupHref(e.logged_edition || e.work.key))}">
-                ${c ? `<img src="${esc(c)}" alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}
+                ${c ? `<img ${renderCoverSrc(e.work.cover_id, 'M')} alt="" loading="lazy">` : '<div class="mk-nocover"></div>'}
                 <div>${esc(e.work.title)}</div>
                 <div class="mk-ed-meta">${esc((e.work.author_names || []).join(', '))}</div>
               </a></li>`;
@@ -1977,13 +1988,16 @@ async function renderContext(work, edition, solr, classes, authorRecords, series
 
 /** Colours for the timeline's "Color by" groups, most common group first. */
 const GROUP_COLORS = ['#b0413e', '#2f6f9f', '#3f8f5a', '#c58b1c', '#7a4fa0', '#2a9d9a', '#c0607d', '#7d7a2e'];
-/** The catch-all bucket's colour, which also marks it as the catch-all */
+/** The catch-all buckets' colours */
 const OTHER_COLOR = 'rgba(61, 61, 66, .55)';
+const MULTI_COLOR = 'rgba(61, 61, 66, .35)';
+const UNKNOWN_COLOR = 'rgba(61, 61, 66, .18)';
 
 /**
  * @typedef {object} EditionBuckets
  * @property {(e: any) => string} groupOf - an edition's bucket's label
- * @property {{label: string, color: string}[]} legend - every bucket, in legend order
+ * @property {{label: string, color: string, catchAll?: boolean}[]} legend - every bucket, in legend
+ *     order; catch-alls ("No cover", "Other languages"...) go last when grouping
  */
 
 /**
@@ -2009,7 +2023,7 @@ function bucketByCover() {
         groupOf: e => (e?.cover ? 'Has cover' : 'No cover'),
         legend: [
             { label: 'Has cover', color: GROUP_COLORS[0] },
-            { label: 'No cover', color: OTHER_COLOR }
+            { label: 'No cover', color: OTHER_COLOR, catchAll: true }
         ]
     };
 }
@@ -2031,7 +2045,10 @@ function bucketByAccess(access) {
     for (const level of Object.values(access)) counts.set(level, (counts.get(level) || 0) + 1);
     return {
         groupOf: e => labels.get(access[e?.key]) || 'No ebook',
-        legend: [...ACCESS_LEVELS.filter(l => counts.get(l.value)).map(l => ({ label: l.label, color: l.color })), { label: 'No ebook', color: OTHER_COLOR }]
+        legend: [
+            ...ACCESS_LEVELS.filter(l => counts.get(l.value)).map(l => ({ label: l.label, color: l.color })),
+            { label: 'No ebook', color: OTHER_COLOR, catchAll: true }
+        ]
     };
 }
 
@@ -2041,22 +2058,31 @@ function bucketByAccess(access) {
  * @returns {EditionBuckets}
  */
 function bucketByLanguage(editions) {
+    /** @param {any} e @returns {string} a language key, or 'multi' or '' */
+    const languageOf = e => (e?.languages.length > 1 ? 'multi' : e?.languages[0] || '');
     const counts = new Map();
     for (const e of editions) {
-        const lang = e.languages[0] || '';
+        const lang = languageOf(e);
         counts.set(lang, (counts.get(lang) || 0) + 1);
     }
     const top = [...counts]
-        .filter(([lang]) => lang)
+        .filter(([lang]) => lang && lang !== 'multi')
         .sort((a, b) => b[1] - a[1])
         .slice(0, GROUP_COLORS.length);
     const colors = new Map(top.map(([lang], i) => [lang, GROUP_COLORS[i]]));
-    const others = [...counts.keys()].some(lang => !colors.has(lang));
+    const others = [...counts.keys()].some(lang => lang && lang !== 'multi' && !colors.has(lang));
     return {
-        groupOf: e => (colors.has(e?.languages[0]) ? languageName(e.languages[0]) : 'Other or unknown'),
+        groupOf: e => {
+            const lang = languageOf(e);
+            if (lang === 'multi') return 'Multiple languages';
+            if (!lang) return 'Unknown language';
+            return colors.has(lang) ? languageName(lang) : 'Other languages';
+        },
         legend: [
             ...top.map(([lang]) => ({ label: languageName(lang), color: colors.get(lang) })),
-            ...(others ? [{ label: 'Other or unknown', color: OTHER_COLOR }] : [])
+            ...(others ? [{ label: 'Other languages', color: OTHER_COLOR, catchAll: true }] : []),
+            ...(counts.has('multi') ? [{ label: 'Multiple languages', color: MULTI_COLOR, catchAll: true }] : []),
+            ...(counts.has('') ? [{ label: 'Unknown language', color: UNKNOWN_COLOR, catchAll: true }] : [])
         ]
     };
 }
