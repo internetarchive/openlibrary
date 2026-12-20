@@ -504,8 +504,6 @@ body {
 .mk-rank-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  /* An opened card takes a row of its own; later cards fill the gap it leaves */
-  grid-auto-flow: dense;
   gap: 12px;
   list-style: none;
   padding: 0;
@@ -525,6 +523,30 @@ body {
 }
 .mk-rank-card {
   cursor: pointer;
+}
+/* Rankings not badged under the title wait for "Show more" */
+.mk-rank-grid:not(.mk-rank-all) > .mk-rank-extra {
+  display: none;
+}
+.mk-rank-show-more {
+  all: unset;
+  display: block;
+  margin: 14px auto 0;
+  padding: 6px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mk-ink);
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.mk-rank-show-more:hover {
+  background: rgba(255, 255, 255, 0.9);
+}
+.mk-rank-show-more:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 .mk-rank-card:not(.mk-rank-open):hover {
   transform: translateY(-1px);
