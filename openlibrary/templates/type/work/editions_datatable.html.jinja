@@ -1,0 +1,62 @@
+{# The editions table. Takes `work`, `editions`, `edition`, `editions_limit`, `lending_state`, `is_admin`, `debug` and `h`. #}
+{% from "books/edition-sort.html.jinja" import edition_sort %}
+{% macro editions_datatable(work, editions=none, edition=none, editions_limit=none, lending_state=none, is_admin=false, debug=false, h=none) %}
+    {% if (editions_limit and editions | length > editions_limit) or (editions | length < work.edition_count) %}
+        <p class="small sansserif featured-count">
+            {{ ngettext('Showing %(count)d featured edition.', 'Showing %(count)d featured editions.', editions | length, count=editions | length) }}
+            <a href="?mode=all">{{ _("View all %(count)d editions?", count=work.edition_count) }}</a>
+        </p>
+    {% endif %}
+    {% if editions and editions | length %}
+        {% if editions | length >= 4 %}
+            <div id="editions-controls" class="editions-table__controls" hidden>
+                <label><select>{% for length in (3, 10, 25, 50, 100) %}<option value="{{ length }}">{{ length }}</option>{% endfor %}<option value="-1">{{ _("All") }}</option></select></label>
+                <label>
+                    {{ _("Search:") }}
+                    <input type="search">
+                </label>
+            </div>
+        {% endif %}
+        <table id="editions"
+               class="editions-table editions-table--progressively-enhanced">
+            <thead>
+                <tr>
+                    <th class="title" scope="col">
+                        <button type="button" disabled>{{ _("Edition") }}<span class="sort-indicator">{{ icon("arrow-up-down", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--none") }}{{ icon("arrow-up-narrow-wide", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--asc") }}{{ icon("arrow-down-wide-narrow", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--desc") }}</span></button>
+                    </th>
+                    <th class="read" scope="col">
+                        <button type="button" disabled>{{ _("Availability") }}<span class="sort-indicator">{{ icon("arrow-up-down", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--none") }}{{ icon("arrow-up-narrow-wide", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--asc") }}{{ icon("arrow-down-wide-narrow", size="sm", extra_class="sort-indicator__icon sort-indicator__icon--desc") }}</span></button>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {% set editions = editions or work.get_sorted_editions() %}
+                {% set index_padding = (editions | length) | string | length %}
+                {% for book in editions %}
+                    {% set edition_sort_key = "%0*d" % (index_padding, loop.index0 + 1) %}
+                    {% if edition.key == book.key %}
+                        <tr class="highlight">{{ edition_sort(book, edition_sort_key, render_first=true, lending_state=lending_state, h=h) }}</tr>
+                    {% else %}
+                        <tr>{{ edition_sort(book, edition_sort_key, lending_state=lending_state, h=h) }}</tr>
+                    {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if editions | length >= 4 %}<output id="editions-info" class="editions-table__info" hidden></output>{% endif %}
+        <div id="editions-pagination" class="ol-pagination-wrapper" hidden>
+            <ol-pagination size="small">
+            </ol-pagination>
+        </div>
+    {% else %}
+        <p>{{ _("No editions available") }}</p>
+    {% endif %}
+    <p class="small sansserif edition-adder">
+        <a href="/books/add?work={{ work.key }}"
+           title="{{ _('Add another edition of %(work)s', work=work.title) }}"
+           rel="nofollow">{{ _("Add another edition?") }}</a>
+    </p>
+    {% if is_admin and debug %}
+        <div class="clearfix"></div>
+        <div class="small sansserif"><span class="adminOnly">Getting list of editions took 0.00 seconds</span></div>
+    {% endif %}
+{% endmacro %}

@@ -1,0 +1,31 @@
+{# A book's table of contents. Takes `table_of_contents` and `ocaid`. #}
+{% from "BookByline.html.jinja" import book_byline %}
+{% macro table_of_contents(table_of_contents, ocaid=none, cls='', attrs='') %}
+    <div class="toc {{ cls }}" {{ attrs | safe }}>
+        {% for chapter in table_of_contents.entries %}
+            <div class="toc__entry"
+                 data-level="{{ chapter.level }}"
+                 style="margin-left:{{ (chapter.level - table_of_contents.min_level) * 2 }}ch">
+                {% set is_link = ocaid and chapter.pagenum and chapter.pagenum.isdigit() %}
+                {% set tag = 'a' if is_link else 'div' %}
+                <{{ tag }} class="toc__main"
+                {% if is_link %}href="//archive.org/details/{{ ocaid }}/page/{{ chapter.pagenum }}" data-ol-link-track="BookPage|TOCClick"{% endif %}>
+                <div class="toc__name">
+                    {% set label = chapter.label %}
+                    {% if label and not label.endswith('.') %}
+                        {% set label = label.strip() + '. ' %}
+                    {% endif %}
+                    <div class="toc__title">{{ label }} {{ chapter.title }}</div>
+                    {% if chapter.subtitle %}<div class="toc__subtitle">{{ chapter.subtitle }}</div>{% endif %}
+                    {% if chapter.authors %}<div class="toc__authors">{{ book_byline(chapter.authors) }}</div>{% endif %}
+                </div>
+                {% if chapter.pagenum %}
+                    <span class="toc__dots"></span>
+                    <span class="toc__pagenum">{{ _('Page %(page)s', page=chapter.pagenum) }}</span>
+                {% endif %}
+                </{{ tag }}>
+                {% if chapter.description %}<div class="toc__description">{{ chapter.description }}</div>{% endif %}
+            </div>
+        {% endfor %}
+    </div>
+{% endmacro %}

@@ -1,0 +1,59 @@
+{# djlint:off H021 #}
+{# Author revision diff. Takes `page`, `title`, `a`, `b`, `a_revision`, `b_revision`, and `diffs`. #}
+<div id="contentHead">
+    <div id="editTools" class="edit">
+        <div id="editHistory">
+            <a class="linkButton"
+               href="{{ page.key }}?m=history"
+               title="{{ _('View the editing history of this page') }}">{{ _("History") }}</a>
+        </div>
+        <div class="editButton">
+            <a class="linkButton"
+               href="{{ page.key }}"
+               title="{{ _('View this page (exit Comparison view)') }}">{{ _("View") }}</a>
+        </div>
+    </div>
+    <h2 class="collapse"><a href="{{ page.key }}">{{ title }}</a> → {{ _("Diff") }}</h2>
+</div>
+<div id="contentBody" class="diff">
+    <div id="legend">
+        <dl>
+            <dd class="add">
+                {{ _("Added") }}
+            </dd>
+            <dd class="mod">
+                {{ _("Modified") }}
+            </dd>
+            <dd class="rem">
+                {{ _("Removed") }}
+            </dd>
+        </dl>
+    </div>
+    <table class="revisions no-table-collapse" summary="{{ _('Differences') }}">
+        <thead>
+            <tr>
+                <th></th>
+                <th style="width: 40%;">
+                    <a href="{{ page.key }}?v={{ a_revision }}"><strong>{{ _("Revision %(revision)d", revision=a_revision) }}</strong></a>
+                </th>
+                <th style="width: 40%;">
+                    <a href="{{ page.key }}?v={{ b_revision }}"><strong>{{ _("Revision %(revision)d", revision=b_revision) }}</strong></a>
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for field, left, right, kind in diffs %}
+                <tr class="{{ kind }}">
+                    <td class="diff-header-side">{{ field }}</td>
+                    <td class="diff-body">{{ left }}</td>
+                    <td class="diff-body">{{ right }}</td>
+                </tr>
+            {% endfor %}
+            {% if not diffs %}
+                <tr>
+                    <td colspan="3" style="text-align: center;">{{ _("Both the revisions are identical.") }}</td>
+                </tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,38 @@
+{# djlint:off H029 #}
+{# The notes dialog. Takes `work`, `edition`, `id` and `notes`. #}
+{% macro notes_modal_dialog(work, edition, id, notes=none) %}
+    {% set display_delete_button = notes and notes.notes | length > 0 %}
+    {% set book_title = edition.get('title') or (work and work.title) or '' %}
+    {% set edition_parts = [edition.get('edition_name'), edition.get('publish_date'), edition.publishers and edition.publishers[0]] %}
+    {% set edition_info = edition_parts | select | join(', ') %}
+    {% if render_once('notes-modal') %}
+        <ol-dialog id="{{ id }}" class="js-notes-modal" label="{{ _('Notes') }}" icon="sticky-note" width="medium">
+            <form class="book-notes-form"
+                  action="{{ work.key }}/notes.json"
+                  method="POST">
+                <label class="book-notes-form__label" for="notes-modal-textarea">
+                    <span class="book-notes-form__title">{{ book_title }}</span>
+                    {% if edition_info %}<span class="book-notes-form__edition">{{ edition_info }}</span>{% endif %}
+                </label>
+                <textarea id="notes-modal-textarea"
+                          class="notes-modal-textarea"
+                          name="notes"
+                          rows="6"
+                          autofocus>{{ notes.notes if notes else "" }}</textarea>
+                <p class="book-notes-form__privacy">{{ icon('eye-off', size='sm', extra_class='book-notes-form__privacy-icon') }}{{ _("Only you can see this") }}</p>
+                <input type="hidden" name="work_id" value="{{ work.key.split('/')[-1] }}" />
+                <input type="hidden"
+                       name="edition_id"
+                       value="{{ edition.key.split('/')[-1] }}" />
+            </form>
+            <div slot="footer" class="notes-modal__actions">
+                <ol-button class="js-notes-modal-delete {{ '' if display_delete_button else 'hidden' }}" variant="ghost" tone="danger">
+                    {{ _("Delete Note") }}
+                </ol-button>
+                <ol-button class="js-notes-modal-save" variant="primary">
+                    {{ _("Save Note") }}
+                </ol-button>
+            </div>
+        </ol-dialog>
+    {% endif %}
+{% endmacro %}

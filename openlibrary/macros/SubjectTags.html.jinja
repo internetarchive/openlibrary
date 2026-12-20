@@ -1,0 +1,35 @@
+{# A work's subject chips by facet. Takes `work`, `tags`, `edit_mode` and `h` (helpers.subject_name_to_key). #}
+{% macro subject_tags(work, tags=[], edit_mode=false, h=none) %}
+    {% macro render_subjects(label, subjects, track_value, prefix="") %}
+        {% if subjects %}
+            <div class="section link-box subject-row">
+                <div class="subject-row__label">
+                    <h3>{{ label }}</h3>
+                    {% if edit_mode %}
+                        <button class="edit-subject-btn"
+                                data-work-olid="{{ work.key.split('/')[-1] }}"
+                                title="{{ _('Manage Subjects') }}"
+                                aria-label="{{ _('Manage Subjects') }}">{{ icon("pencil", size="sm") }}</button>
+                    {% endif %}
+                </div>
+                <div class="subject-row__chips">
+                    {% for subject in subjects %}
+                        <ol-chip size="small" href="{{ h.subject_name_to_key(subject, prefix=prefix) }}" data-ol-link-track="{{ track_value }}">
+                            {{ subject }}
+                        </ol-chip>
+                    {% endfor %}
+                    <ol-chip size="small" variant="neutral" class="subject-row__more" hidden>
+                    </ol-chip>
+                </div>
+            </div>
+        {% endif %}
+    {% endmacro %}
+    {% if work %}
+        {% for tag in tags %}
+            {% if tag == "Subjects" %}{{ render_subjects(_("Subjects"), work.get_subjects(), "BookOverview|SubjectClick") }}{% endif %}
+            {% if tag == "People" %}{{ render_subjects(_("People"), work.subject_people, "BookOverview|SubjectPeopleClick", prefix="person:") }}{% endif %}
+            {% if tag == "Places" %}{{ render_subjects(_("Places"), work.subject_places, "BookOverview|SubjectPlacesClick", prefix="place:") }}{% endif %}
+            {% if tag == "Times" %}{{ render_subjects(_("Times"), work.subject_times, "BookOverview|SubjectTimesClick", prefix="time:") }}{% endif %}
+        {% endfor %}
+    {% endif %}
+{% endmacro %}
