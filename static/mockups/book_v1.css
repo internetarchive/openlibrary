@@ -620,9 +620,28 @@ body {
 .mk-rank-books ol-carousel > * {
   align-self: flex-end;
 }
-.mk-rank-book {
+/* A carousel cover with the site's reading-log badge over its top-right corner, which (on a fine
+   pointer) waits for hover or focus unless the book is already shelved, as in the site's carousels */
+.mk-carousel-book {
   position: relative;
+}
+.mk-carousel-book > a {
   display: block;
+}
+.mk-carousel-book > ol-shelf-button {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mk-carousel-book > ol-shelf-button:not([shelf]) {
+    opacity: 0;
+  }
+  .mk-carousel-book:hover > ol-shelf-button,
+  .mk-carousel-book > ol-shelf-button:focus-within,
+  .mk-carousel-book > ol-shelf-button[open] {
+    opacity: 1;
+  }
 }
 .mk-rank-book img,
 .mk-rank-book .mk-pseudo-cover {
@@ -637,7 +656,8 @@ body {
 .mk-rank-book:hover .mk-pseudo-cover {
   transform: translateY(-3px);
 }
-.mk a.mk-rank-book {
+.mk .mk-rank-book a {
+  display: block;
   text-decoration: none;
   text-align: center;
   color: var(--mk-ink);

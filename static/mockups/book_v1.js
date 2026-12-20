@@ -1448,11 +1448,14 @@ async function showRankedBooks(card, ranking, workKey) {
             .map(w => {
                 const current = w.workKey === workKey;
                 return `
-              <a class="mk-rank-book${current ? ' mk-rank-current' : ''}" href="${esc(mockupHref(w.key))}" title="${esc(w.title)}"${current ? ' aria-current="page"' : ''}>
-                ${renderCarouselCover(w, w.author || '')}
-                <span class="mk-rank-pos">#${ranking.keys.indexOf(w.workKey) + 1}</span>
-                <span class="mk-rank-stat">${esc(describeRankStat(ranking.sort, w))}</span>
-              </a>`;
+              <div class="mk-carousel-book mk-rank-book${current ? ' mk-rank-current' : ''}">
+                <a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}"${current ? ' aria-current="page"' : ''}>
+                  ${renderCarouselCover(w, w.author || '')}
+                  <span class="mk-rank-pos">#${ranking.keys.indexOf(w.workKey) + 1}</span>
+                  <span class="mk-rank-stat">${esc(describeRankStat(ranking.sort, w))}</span>
+                </a>
+                ${renderShelfBadge(w)}
+              </div>`;
             })
             .join('')}
       </ol-carousel>`;
@@ -1724,6 +1727,16 @@ for (const type of ['load', 'error']) {
     root.addEventListener(type, e => /** @type {HTMLElement} */ (e.target).classList?.remove('mk-skel'), true);
 }
 
+/**
+ * The reading-log badge over a carousel cover, as in the site's carousels: the page's book-state
+ * script fills in the reader's shelf and applies changes.
+ * @param {{key: string, workKey: string, title: string}} book - key is the edition shown, if any
+ */
+function renderShelfBadge(book) {
+    const edition = book.key.startsWith('/books/') ? ` edition-key="${esc(book.key.split('/').pop())}"` : '';
+    return `<ol-shelf-button variant="icon" work-key="${esc(book.workKey)}" book-title="${esc(book.title)}"${edition}></ol-shelf-button>`;
+}
+
 /** Covers per view in the book carousels, by the carousel's width. */
 const CAROUSEL_BREAKPOINTS = '[[500, 3], [800, 4], [null, 6]]';
 
@@ -1736,7 +1749,15 @@ const CAROUSEL_BREAKPOINTS = '[[500, 3], [800, 4], [null, 6]]';
 function renderAuthorWorks(authorKey, authorName, top) {
     return `
       <ol-carousel class="mk-author-works" label="Most read works" gap="12" no-snap breakpoints='${CAROUSEL_BREAKPOINTS}'>
-        ${top.works.map(w => `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${renderCarouselCover(w, authorName)}</a>`).join('')}
+        ${top.works
+            .map(
+                w => `
+          <div class="mk-carousel-book">
+            <a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${renderCarouselCover(w, authorName)}</a>
+            ${renderShelfBadge(w)}
+          </div>`
+            )
+            .join('')}
         <a class="mk-author-all" href="${OL}${esc(authorKey)}" title="All ${top.total.toLocaleString()} works"><span class="mk-peek-btn">See all</span></a>
       </ol-carousel>`;
 }
