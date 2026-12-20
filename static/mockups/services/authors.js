@@ -221,7 +221,8 @@ export async function fetchAuthorProfile(author, lang = browserLang) {
 
 /**
  * @typedef {object} AuthorTopWorks
- * @property {{key: string, title: string, cover_i?: number}[]} works - most read first
+ * @property {{key: string, title: string, cover_i?: number}[]} works - most read first; each is the
+ *     edition search picked for the browser's language (falling back to the work's cover)
  * @property {number} total - the author's work count
  */
 
@@ -235,11 +236,16 @@ export async function fetchAuthorTopWorks(authorKey, limit = 5) {
     const params = new URLSearchParams({
         q: `author_key:${authorKey.split('/').pop()}`,
         sort: 'readinglog',
-        fields: 'key,title,cover_i',
-        limit: String(limit)
+        fields: 'key,title,cover_i,editions',
+        limit: String(limit),
+        lang: browserLang
     });
     const r = await fetch(`https://openlibrary.org/search.json?${params}`);
     if (!r.ok) throw new Error(`${r.status} fetching top works for ${authorKey}`);
     const data = await r.json();
-    return { works: data.docs, total: data.numFound };
+    const works = data.docs.map(work => {
+        const edition = work.editions?.docs?.[0];
+        return edition ? { key: edition.key, title: edition.title || work.title, cover_i: edition.cover_i || work.cover_i } : work;
+    });
+    return { works, total: data.numFound };
 }
