@@ -19,6 +19,9 @@ const { fetchAuthorWorks, fetchDecadeTops, fetchReadWorks, fetchSeriesWorks } = 
 const { computeDivisiveness } = await import(`./services/divisiveness.js${bust}`);
 await import(`./components/timeline.js${bust}`);
 const { fetchDdcClass, fetchLccClass } = await import(`./services/classifications.js${bust}`);
+const { LANGUAGE_FILTER, READABLE_FILTER, buildSubjectQuery, fetchSimilarWorks, findRelatedSubjects, findSpecificSubjects } = await import(
+    `./services/similar.js${bust}`
+);
 
 const OL = 'https://openlibrary.org';
 const root = document.getElementById('mk-root');
@@ -527,6 +530,14 @@ function renderPage(data) {
           <ul class="mk-timeline-legend"></ul>
         </div>
         <mk-timeline no-year-bars view-years="40"></mk-timeline>
+      </section>
+
+      <section class="mk-section mk-similar">
+        <div class="mk-similar-head">
+          <h2>Similar to this</h2>
+          <ol-toggle class="mk-similar-readable" variant="button" size="small" label="Readable only" checked></ol-toggle>
+        </div>
+        <div class="mk-similar-rows"><div class="mk-similar-books mk-skel"></div></div>
       </section>
 
       ${
@@ -2435,6 +2446,197 @@ function bucketByLanguage(editions) {
     };
 }
 
+/** Fewest works (besides this one, its authors' and those in earlier carousels) a "Similar to this" carousel needs to be worth showing. */
+const SIMILAR_MIN_WORKS = 6;
+/** Most works in a "Similar to this" carousel. */
+const SIMILAR_ROW_SIZE = 12;
+/** Most carousels shown in "Similar to this"; more are planned, since many turn out empty or repetitive. */
+const SIMILAR_MAX_ROWS = 7;
+
+/**
+ * @typedef {object} SimilarRow
+ * @property {string} kind - what its books share with this one, e.g. "Genres" or "Dewey 823"
+ * @property {string} name - e.g. "Romance · Classics"
+ * @property {string} q - search.json query for its books
+ * @property {string} [sort] - search.json sort; relevance when empty
+ */
+
+/**
+ * Every pair of a list's items, in order.
+ * @template T
+ * @param {T[]} items
+ * @returns {[T, T][]}
+ */
+function listPairs(items) {
+    return items.flatMap((a, i) => items.slice(i + 1).map(b => /** @type {[T, T]} */ ([a, b])));
+}
+
+/**
+ * The carousels to offer for a work, most telling first: works sharing the most of its subjects (as
+ * the site's "Available books like this one" finds them), pairs of its genres, pairs of its rarest
+ * subjects and those subjects alone, the first person it's about, its setting in place and time, and
+ * its Dewey and LCC classes.
+ * @param {any} work
+ * @param {import('./services/tags.js').WorkTags} tags
+ * @param {import('./services/classifications.js').Classification[]} classes
+ * @returns {Promise<SimilarRow[]>}
+ */
+async function planSimilarRows(work, tags, classes) {
+    /** @param {string} s */
+    const quote = s => `"${s.replaceAll('"', '')}"`;
+    const rows = [];
+    const subjects = findRelatedSubjects(work.subjects || []);
+    if (subjects.length > 1) {
+        rows.push({ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(quote).join(' OR ')})` });
+    }
+    const genres = findGenreQueries(tags, []);
+    const genrePairs = listPairs(genres).map(([a, b]) => ({ kind: 'Genres', name: `${a.name} · ${b.name}`, q: `${a.q} AND ${b.q}`, sort: 'readinglog' }));
+    rows.push(...(genrePairs.length ? genrePairs.slice(0, 2) : genres.map(g => ({ kind: 'Genre', name: g.name, q: g.q, sort: 'readinglog' }))));
+    const specific = await findSpecificSubjects(subjects);
+    for (const [a, b] of listPairs(specific).slice(0, 1)) {
+        rows.push({ kind: 'Subjects', name: `${a} · ${b}`, q: `${buildSubjectQuery(a)} AND ${buildSubjectQuery(b)}`, sort: 'readinglog' });
+    }
+    for (const s of specific.slice(0, 2)) rows.push({ kind: 'Subject', name: s, q: buildSubjectQuery(s), sort: 'readinglog' });
+    const person = work.subject_people?.[0];
+    if (person) rows.push({ kind: 'About', name: person, q: `person:${quote(person)}`, sort: 'readinglog' });
+    const [place, time] = [work.subject_places?.[0], work.subject_times?.[0]];
+    if (place && time) rows.push({ kind: 'Set in', name: `${place}, ${time}`, q: `place:${quote(place)} AND time:${quote(time)}`, sort: 'readinglog' });
+    for (const c of classes) {
+        rows.push({ kind: `${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, name: c.shortName, q: `${c.field}:${c.query}`, sort: 'readinglog' });
+    }
+    return rows;
+}
+
+/**
+ * Fill in "Similar to this": carousels of books sharing this one's subjects, genres, setting or
+ * class, planned once the section nears the screen. Where this book can't be read here, the section
+ * moves up under the table of contents, since readable books like it are then the most useful thing
+ * the page can offer.
+ * @param {any} work
+ * @param {any} solr - the work's search doc
+ * @param {Promise<import('./services/classifications.js').Classification[]>} classes
+ */
+async function renderSimilar(work, solr, classes) {
+    const section = root.querySelector('.mk-similar');
+    if (!['borrowable', 'public'].includes(solr.ebook_access)) root.querySelector('.mk-toc-section').after(section);
+    if (!work.key?.startsWith('/works/')) {
+        section.hidden = true;
+        return;
+    }
+    const near = new Promise(resolve => {
+        const observer = new IntersectionObserver(
+            entries => {
+                if (!entries.some(e => e.isIntersecting)) return;
+                observer.disconnect();
+                resolve();
+            },
+            { rootMargin: '400px' }
+        );
+        observer.observe(section);
+    });
+    const [tags, found] = await Promise.all([fetchWorkTags(work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] })), classes, near]);
+    const rows = await planSimilarRows(work, tags, found).catch(e => {
+        console.warn('similar rows failed', e);
+        return [];
+    });
+    if (!rows.length) {
+        section.hidden = true;
+        return;
+    }
+    const authorKeys = solr.author_key || [];
+    const exclude = [`-key:"${work.key}"`, authorKeys.length && `-author_key:(${authorKeys.join(' OR ')})`].filter(Boolean).join(' ');
+    const toggle = section.querySelector('.mk-similar-readable');
+    toggle.addEventListener('ol-toggle-change', e => showSimilarRows(section, rows, exclude, e.detail.checked));
+    showSimilarRows(section, rows, exclude, toggle.hasAttribute('checked'));
+}
+
+/**
+ * Lay out the section's carousels of books in the site's language, each loading as it nears the screen. Carousels that
+ * turn out empty disappear; if they all do, so does the section, unless the readable-only filter
+ * emptied them, so it can still be turned off.
+ * @param {HTMLElement} section
+ * @param {SimilarRow[]} rows
+ * @param {string} exclude - query clauses leaving out this work and its authors' works
+ * @param {boolean} readable - only books that can be read or borrowed
+ */
+function showSimilarRows(section, rows, exclude, readable) {
+    const container = section.querySelector('.mk-similar-rows');
+    const queries = rows.map(r => [`(${r.q})`, LANGUAGE_FILTER, readable && READABLE_FILTER, exclude].filter(Boolean).join(' '));
+    container.innerHTML = rows
+        .map(
+            (r, i) => `
+      <div class="mk-similar-row" data-index="${i}">
+        <div class="mk-similar-row-head">
+          <h3><span class="mk-similar-kind">${esc(r.kind)}</span> ${esc(r.name)}</h3>
+          <a href="${esc(`${OL}/search?${new URLSearchParams(r.sort ? { q: queries[i], sort: r.sort } : { q: queries[i] })}`)}">See all</a>
+        </div>
+        <div class="mk-similar-books mk-skel"></div>
+      </div>`
+        )
+        .join('');
+    section.hidden = false;
+    /** @type {string[][]} work keys of each carousel shown so far */
+    const shown = [];
+    let unresolved = rows.length;
+    // Rows are fetched as they're reached but decided in that order, so an earlier row keeps the books they share
+    let decided = Promise.resolve();
+    const observer = new IntersectionObserver(
+        entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                observer.unobserve(entry.target);
+                const row = /** @type {HTMLElement} */ (entry.target);
+                const i = Number(row.dataset.index);
+                const fetched = fetchSimilarWorks(queries[i], rows[i].sort, SIMILAR_ROW_SIZE * 2).catch(e => {
+                    console.warn('similar works failed', queries[i], e);
+                    return { works: [] };
+                });
+                decided = decided.then(async () => {
+                    showSimilarBooks(row, await fetched, shown);
+                    if (--unresolved || shown.length) return;
+                    if (readable)
+                        container.innerHTML =
+                            '<p class="mk-similar-empty">No books like this one can be read or borrowed in your language yet. Turn off “Readable only” to see more.</p>';
+                    else section.hidden = true;
+                });
+            }
+        },
+        { rootMargin: '200px' }
+    );
+    container.querySelectorAll('.mk-similar-row').forEach(row => observer.observe(row));
+}
+
+/**
+ * Fill a "Similar to this" row with its books not already in an earlier row (popular books top many
+ * of the lists), or hide it when too few are left or it would be one row too many.
+ * @param {HTMLElement} row
+ * @param {{works: {key: string, workKey: string, title: string, author?: string}[]}} found - from fetchSimilarWorks
+ * @param {string[][]} shown - work keys of each row shown so far; this row's are added if it's shown
+ */
+function showSimilarBooks(row, found, shown) {
+    const seen = new Set(shown.flat());
+    const works = found.works.filter(w => !seen.has(w.workKey)).slice(0, SIMILAR_ROW_SIZE);
+    if (works.length < SIMILAR_MIN_WORKS || shown.length >= SIMILAR_MAX_ROWS) {
+        row.hidden = true;
+        return;
+    }
+    shown.push(works.map(w => w.workKey));
+    const panel = row.querySelector('.mk-similar-books');
+    panel.classList.remove('mk-skel');
+    panel.innerHTML = `
+      <ol-carousel gap="12" no-snap label="${esc(row.querySelector('h3').textContent.trim())}" breakpoints='${CAROUSEL_BREAKPOINTS}'>
+        ${works
+            .map(
+                w => `
+          <div class="mk-carousel-book mk-rank-book">
+            <a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${renderCarouselCover(w, w.author || '')}</a>
+            ${renderShelfBadge(w)}
+          </div>`
+            )
+            .join('')}
+      </ol-carousel>`;
+}
+
 async function main() {
     const key = root.dataset.key;
     if (!key) return renderShelf();
@@ -2460,6 +2662,7 @@ async function main() {
     renderAuthors(data.authors, data.work.key);
     renderTimeline(data.work);
     renderContext(data.work, data.edition, data.solr, classes, data.authors, data.series);
+    renderSimilar(data.work, data.solr, classes);
     const hasPreview = data.edition.ocaid ? await renderScanParts(data.edition.ocaid) : false;
     const previewOcaid = hasPreview ? data.edition.ocaid : await renderOtherEditionPreview(data.work, data.edition);
     if (previewOcaid) snippetsRendered.then(() => renderSnippetLinks(previewOcaid));
