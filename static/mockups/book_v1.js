@@ -1360,8 +1360,8 @@ function describeRankStat(sort, w) {
 }
 
 /**
- * Every ranking, in the page's main flow, each with the ranked books around this one. Clicking a
- * card widens it to the full row.
+ * Every ranking, in the page's main flow, each with the ranked books around this one. The first
+ * (the most impressive) starts out the full row wide; clicking a card widens it instead.
  * @param {import('./services/rankings.js').Ranking[]} rankings
  * @param {string} workKey
  */
@@ -1374,9 +1374,9 @@ function renderRankingsSection(rankings, workKey) {
         ${groups
             .map(
                 (r, i) => `
-          <li class="mk-rank-card ${rankTier(r)}" data-index="${i}">
+          <li class="mk-rank-card ${rankTier(r)}${i === 0 ? ' mk-rank-open' : ''}" data-index="${i}">
             <div class="mk-rank-head">
-              <button type="button" class="mk-rank-toggle" aria-expanded="false">
+              <button type="button" class="mk-rank-toggle" aria-expanded="${i === 0}">
                 <span class="mk-rank-medal">#${r.rank}</span>
                 <span class="mk-rank-text">
                   <span class="mk-rank-label">${esc([r.label, r.scope].filter(Boolean).join(' '))}</span>
