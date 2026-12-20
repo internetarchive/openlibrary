@@ -1222,7 +1222,7 @@ body {
 /* About the author */
 .mk-author-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
 }
 .mk-author-card {
@@ -1392,9 +1392,6 @@ body {
   transform: none;
 }
 @media (max-width: 720px) {
-  .mk-author-grid {
-    grid-template-columns: 1fr;
-  }
   .mk-author-card {
     --mk-card-py: 12px;
     --mk-card-px: 14px;
