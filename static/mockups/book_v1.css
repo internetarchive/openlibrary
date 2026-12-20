@@ -1229,7 +1229,9 @@ body {
   display: flex;
   gap: 14px;
   align-items: flex-start;
-  padding: 14px 16px;
+  --mk-card-py: 14px;
+  --mk-card-px: 16px;
+  padding: var(--mk-card-py) var(--mk-card-px);
   background: rgba(255, 255, 255, 0.55);
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 14px;
@@ -1347,9 +1349,16 @@ body {
 .mk-author-card {
   flex-wrap: wrap;
 }
+/* A darker band across the card's bottom, edge to edge, sets the covers off from the info */
 .mk-author-works {
-  flex-basis: 100%;
+  flex-basis: calc(100% + 2 * var(--mk-card-px));
   min-width: 0;
+  margin: 0 calc(-1 * var(--mk-card-px)) calc(-1 * var(--mk-card-py));
+  padding: 12px var(--mk-card-px) var(--mk-card-py);
+  border-radius: 0 0 13px 13px;
+  background: rgba(60, 50, 20, 0.06);
+  /* the edge fades can't match a translucent band */
+  --ol-carousel-fade-color: transparent;
 }
 /* Covers keep their own shapes, standing on a common bottom edge */
 .mk-author-works {
@@ -1390,7 +1399,8 @@ body {
     grid-template-columns: 1fr;
   }
   .mk-author-card {
-    padding: 12px 14px;
+    --mk-card-py: 12px;
+    --mk-card-px: 14px;
     gap: 12px;
   }
   .mk-author-photo {
