@@ -1125,21 +1125,57 @@ function setUpShowMore(button, apply) {
     });
 }
 
+/**
+ * Dewey classes that only hold fiction: the fiction of a literature (American, English, German,
+ * French, Italian, Spanish, Portuguese, Russian, Chinese, Japanese, Korean), and the "[Fic]"
+ * libraries file children's novels under.
+ */
+const FICTION_DDC = ['813', '823', '833', '843', '853', '863', '869.3', '891.73', '895.13', '895.63', '895.73', '[fic', 'fic'];
+/** Library of Congress PZ (fiction in English, and juvenile belles lettres), as lcc_sort writes it. */
+const FICTION_LCC = 'PZ-';
+
+/**
+ * Whether a work is fiction, as far as the catalogue can tell. Few works carry the fiction or
+ * nonfiction tag yet, so a genre (only given to fiction) or a fiction-only class counts too; an
+ * explicit Nonfiction tag wins over both.
+ * @param {import('./services/tags.js').WorkTags} tags
+ * @param {any} solr - the work's search doc, with ddc_sort and lcc_sort
+ */
+function isFiction(tags, solr) {
+    const forms = tags.literaryForms.map(t => t.name.toLowerCase());
+    if (forms.includes('nonfiction')) return false;
+    const ddc = (solr.ddc_sort || '').toLowerCase();
+    return (
+        forms.includes('fiction') ||
+        tags.genres.length > 0 ||
+        tags.subgenres.length > 0 ||
+        FICTION_DDC.some(prefix => ddc.startsWith(prefix)) ||
+        (solr.lcc_sort || '').startsWith(FICTION_LCC)
+    );
+}
+
 /** TOCs longer than this are collapsed to their first TOC_PEEK entries. */
 const TOC_COLLAPSE_AT = 14;
 const TOC_PEEK = 10;
 
 /**
  * Fill in the "Inside this book" section from the edition's table of contents, or one borrowed
- * from another edition in the same language (saying so); stays hidden when there's none.
+ * from another edition in the same language (saying so); stays hidden when there's none. Fiction's
+ * chapter list says little about what's inside, so it's shown only when its entries have their own
+ * authors, as in an anthology.
  * @param {any} work @param {any} edition
+ * @param {any} solr - the work's search doc
  */
-async function renderToc(work, edition) {
-    const toc = await fetchBestToc(work, edition).catch(e => {
-        console.warn('toc failed', e);
-        return null;
-    });
+async function renderToc(work, edition, solr) {
+    const [tags, toc] = await Promise.all([
+        fetchWorkTags(work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] })),
+        fetchBestToc(work, edition).catch(e => {
+            console.warn('toc failed', e);
+            return null;
+        })
+    ]);
     if (!toc) return;
+    if (isFiction(tags, solr) && !toc.entries.some(e => e.authors?.length)) return;
     const section = root.querySelector('.mk-toc-section');
     // Page numbers only match the scan of the edition they were written for
     const ocaid = toc.source === 'edition' ? edition.ocaid : toc.from.ocaid;
@@ -2413,7 +2449,7 @@ async function main() {
     setUpEditions(data);
     setUpIndependentBar(data);
     renderDescription(data.work, data.edition);
-    renderToc(data.work, data.edition);
+    renderToc(data.work, data.edition, data.solr);
     const classes = Promise.all([fetchDdcClass(data.solr.ddc_sort), fetchLccClass(data.solr.lcc_sort)])
         .then(found => found.filter(Boolean))
         .catch(() => []);
