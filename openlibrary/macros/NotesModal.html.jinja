@@ -1,0 +1,4 @@
+{# Wraps the notes trigger. Takes `link_markup` and `class_list`. #}
+{% macro notes_modal(link_markup, class_list='') %}
+    <div class="{{ class_list }}">{{ link_markup }}</div>
+{% endmacro %}

@@ -1,0 +1,37 @@
+{# djlint:off H021 #}
+{# The add/change cover button and dialog. Takes `doc`, `cover_selector`, `images_id`, `user` and `cover_config_json`. #}
+{% macro change_cover(doc, cover_selector=".bookCover img", images_id=0, user=none, cover_config_json='') %}
+    {% if user %}
+        {% set is_author = doc.type.key == '/type/author' %}
+        {% set has_own_image = false %}
+        {% for i in (doc.get('photos' if is_author else 'covers') or []) %}
+            {% if i and i > 0 %}
+                {% set has_own_image = true %}
+            {% endif %}
+        {% endfor %}
+        {% if is_author %}
+            {% if has_own_image %}
+                {% set title = _('Change the photo') %}{% set change = _('Manage Author Photos') %}{% set size = "smaller" %}
+            {% else %}
+                {% set title = _('Add a photo') %}{% set change = _('Add Author Photo') %}{% set size = "smallest" %}
+            {% endif %}
+        {% else %}
+            {% if has_own_image %}
+                {% set title = _('Change the cover') %}{% set change = _('Manage Covers') %}{% set size = "smaller" %}
+            {% else %}
+                {% set title = _('Add a cover') %}{% set change = _('Add Cover Image') %}{% set size = "smallest" %}
+            {% endif %}
+        {% endif %}
+        <div class="{{ size }} manageCoversContainer"
+             style="position: absolute;
+                    bottom: 15px">
+            <ol-button size="small" elevation="floating" aria-controls="addImage-{{ images_id }}" class="manageCovers dialog--open" data-config="{{ cover_config_json }}">
+                {{ change }}
+            </ol-button>
+        </div>
+        <ol-dialog id="addImage-{{ images_id }}" label="{{ title }}" width="large" placement="top" fullscreen-on-mobile>
+            <ol-cover-manager doc-key="{{ doc.key }}" guidelines-url="/help/faq/editing#picture">
+            </ol-cover-manager>
+        </ol-dialog>
+    {% endif %}
+{% endmacro %}

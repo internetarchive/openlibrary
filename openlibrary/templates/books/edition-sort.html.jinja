@@ -1,0 +1,86 @@
+{# One row of the editions table. Takes `book`, `edition_sort_key`, `render_first`, `lending_state` and `h`. #}
+{% macro edition_sort(book, edition_sort_key, render_first=false, lending_state=none, h=none) %}
+    {% set availability = book.get('availability', {}) %}
+    {% set oclc_numbers = (book.oclc_numbers and book.oclc_numbers[0]) or "" %}
+    {% set isbn_13 = book.get_isbn13() %}
+    {% set isbn_10 = (isbn_13 and h.isbn_13_to_isbn_10(isbn_13)) or book.get_isbn10() %}
+    {% set isbn = isbn_10 or isbn_13 %}
+    {% set url = book.get_cover_url("S") or "/static/images/icons/avatar_book-sm.png" %}
+    {% set isbn_values = [] %}
+    {% for isbn in (book.get('isbn_10') or []) + (book.get('isbn_13') or []) + [isbn_10, isbn_13] %}
+        {% if isbn %}
+            {% set _ = isbn_values.append(isbn) %}
+        {% endif %}
+    {% endfor %}
+    {% set filter_isbns = isbn_values | join(' ') %}
+    <td class="book"
+        data-sort="{{ edition_sort_key }}"
+        data-isbns="{{ filter_isbns }}">
+        <div class="cover">
+            <a href="{{ book.url() }}">
+                <img src="{{ url }}"
+                     alt="{{ _('Cover of: %(title)s', title=book.title) }}"
+                     title="{{ _('Cover of: %(title)s', title=book.title) }}"
+                     loading="lazy" />
+            </a>
+        </div>
+        <div class="title">
+            {% if book.title %}
+                <a href="{{ book.url() }}">{% if book.subtitle %}{{ _('%(title)s: %(subtitle)s', title=book.title, subtitle=book.subtitle) }}{% else %}{{ book.title }}{% endif %}</a>
+            {% endif %}
+            <div class="published">
+                {% if book.publishers and book.publish_date %}
+                    {{ book.publish_date }}, {{ book.publishers | join(", ") }}
+                {% elif book.publish_date %}
+                    {{ book.publish_date }}
+                {% elif book.publishers %}
+                    {{ _("Publish date unknown, %(publisher)s", publisher=book.publishers | join(', ')) }}
+                {% else %}
+                    {{ _("Publisher unknown") }}
+                {% endif %}
+            </div>
+            <div class="format">
+                {{ book.physical_format.replace('[', '').replace(']', '') }}
+                {% set translators = book.get('contributors', []) | selectattr('role', 'equalto', 'Translator') | map(attribute='name') | select | list %}
+                {% if book.languages %}
+                    {% set language_names = [] %}
+                    {% for l in book.languages %}
+                        {% set _ = language_names.append(h.websafe(h.get_language_name(l.key, h.lang))) %}
+                    {% endfor %}
+                    {{ _('in %(languagelist)s', languagelist=h.commify_list(language_names)) | safe }}
+                {% endif %}
+                {% if translators %}
+                    {% if book.languages %}•{% endif %}
+                    {% set translator_names = [] %}
+                    {% for t in translators %}
+                        {% set _ = translator_names.append(h.websafe(t)) %}
+                    {% endfor %}
+                    {{ _('translated by %(translator)s', translator=h.commify_list(translator_names)) | safe }}
+                {% endif %}
+                {% if book.edition_name %}- {{ book.edition_name }}{% endif %}
+            </div>
+        </div>
+    </td>
+    {% if render_first %}
+        {% set availability_class = "aaaa" %}
+    {% elif not availability or availability.get('status') == 'error' %}
+        {% set availability_class = "zzzz" %}
+    {% elif availability.get('status') == 'open' %}
+        {% set availability_class = "bbbb" %}
+    {% elif availability.get('status') == 'borrow_available' %}
+        {% set availability_class = "cccc" %}
+    {% elif availability.get('status') == 'borrow_unavailable' %}
+        {% set availability_class = "dddd" %}
+    {% else %}
+        {% set availability_class = "eeee" %}
+    {% endif %}
+    {% set active = availability_class != 'zzzz' %}
+    <td class="icon read {{ '' if active else 'inact' }}"
+        data-sort="{{ availability_class }}">
+        <div class="links">
+            <ul class="read">
+                <li class="read-option">{{ h.loan_status(book, is_book_page=render_first, check_loan_status=render_first, lending_state=lending_state) }}</li>
+            </ul>
+        </div>
+    </td>
+{% endmacro %}

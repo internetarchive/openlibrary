@@ -11,7 +11,17 @@
 ^GET /authors/OL[^/]+A/lists\.json$
 ^GET /authors/OL[^/]+A/works\.json$
 ^GET /authors/[^/]+/photos\.json$
+^GET /books/OL[^/]+M$
+^GET /books/OL[^/]+M/[^/]+$
+^GET /books/OL[^/]+M/[^/]+\.json$
+^GET /books/OL[^/]+M/[^/]+\.opds$
+^GET /books/OL[^/]+M/[^/]+\.rdf$
+^GET /books/OL[^/]+M/[^/]+\.yml$
 ^GET /books/OL[^/]+M/lists\.json$
+^GET /books/OL[^/]+M\.json$
+^GET /books/OL[^/]+M\.opds$
+^GET /books/OL[^/]+M\.rdf$
+^GET /books/OL[^/]+M\.yml$
 ^GET /books/[^/]+/[^/]+/borrow$
 ^GET /books/[^/]+/covers\.json$
 ^GET /borrow/ia/[^/]+$
@@ -50,6 +60,8 @@
 ^GET /tasks/fill/[^/]+/[^/]+$
 ^GET /trending/[^/]+$
 ^GET /trending/[^/]+\.json$
+^GET /works/OL[^/]+W$
+^GET /works/OL[^/]+W/[^/]+$
 ^GET /works/OL[^/]+W/[^/]+\.json$
 ^GET /works/OL[^/]+W/[^/]+\.rdf$
 ^GET /works/OL[^/]+W/[^/]+\.yml$
@@ -63,6 +75,8 @@
 ^GET /works/OL[^/]+W\.rdf$
 ^GET /works/OL[^/]+W\.yml$
 ^GET /works/[^/]+/covers\.json$
+^HEAD /books/OL[^/]+M$
+^HEAD /books/OL[^/]+M/[^/]+$
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
@@ -75,6 +89,8 @@
 ^HEAD /show-records/ia:[^/]+$
 ^HEAD /tasks/admin/[^/]+$
 ^HEAD /trending/[^/]+$
+^HEAD /works/OL[^/]+W$
+^HEAD /works/OL[^/]+W/[^/]+$
 ^POST /admin/people/[^/]+$
 ^POST /authors/[^/]+/photos\.json$
 ^POST /books/[^/]+/[^/]+/borrow$
