@@ -1107,6 +1107,24 @@ async function renderDescription(work, edition) {
     setUpReadMoreFade(slot.querySelector('ol-read-more'));
 }
 
+/**
+ * Make a "Show more" button toggle extra content, turning into a "Show less" that sticks to the
+ * bottom of the screen (book_v1.css) while expanded.
+ * @param {HTMLElement} button - starts collapsed, with aria-expanded="false"
+ * @param {(expanded: boolean) => void} apply - show or hide the extra content, and relabel the button
+ */
+function setUpShowMore(button, apply) {
+    button.addEventListener('click', () => {
+        const top = button.getBoundingClientRect().top;
+        const expanded = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(expanded));
+        apply(expanded);
+        // Collapsing pulls the button up out of view; scroll with it so it stays under the pointer
+        // (scroll anchoring can't: it never anchors to a sticky element, and the content in view vanishes)
+        if (!expanded) window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: 'instant' });
+    });
+}
+
 /** TOCs longer than this are collapsed to their first TOC_PEEK entries. */
 const TOC_COLLAPSE_AT = 14;
 const TOC_PEEK = 10;
@@ -1124,7 +1142,7 @@ async function renderToc(work, edition) {
     if (!toc) return;
     const section = root.querySelector('.mk-toc-section');
     // Page numbers only match the scan of the edition they were written for
-    const ocaid = toc.source === 'edition' ? edition.ocaid : null;
+    const ocaid = toc.source === 'edition' ? edition.ocaid : toc.from.ocaid;
     const minLevel = Math.min(...toc.entries.map(e => e.level));
     const collapsed = toc.entries.length > TOC_COLLAPSE_AT;
     let note = '';
@@ -1136,6 +1154,7 @@ async function renderToc(work, edition) {
     section.innerHTML = `
       <h2>Inside this book</h2>
       ${note}
+      <div class="mk-toc-body">
       <ol class="mk-toc">
         ${toc.entries
             .map((e, i) => {
@@ -1144,9 +1163,16 @@ async function renderToc(work, edition) {
             })
             .join('')}
       </ol>
-      ${collapsed ? `<button type="button" class="mk-toc-toggle">Show all ${toc.entries.length} entries</button>` : ''}`;
+      ${collapsed ? `<button type="button" class="mk-show-more" aria-expanded="false">${renderTocMoreLabel(toc.entries.length)}</button>` : ''}
+      </div>`;
     section.hidden = false;
-    section.querySelector('.mk-toc-toggle')?.addEventListener('click', event => showAllTocEntries(section, event.currentTarget));
+    const button = section.querySelector('.mk-show-more');
+    if (button) {
+        setUpShowMore(button, expanded => {
+            section.querySelectorAll('.mk-toc-entry').forEach((li, i) => (li.hidden = !expanded && i >= TOC_PEEK));
+            button.textContent = expanded ? 'Show less' : renderTocMoreLabel(toc.entries.length);
+        });
+    }
 }
 
 /**
@@ -1159,32 +1185,30 @@ async function renderToc(work, edition) {
 function renderTocEntry(e, depth, isParent, ocaid, hidden) {
     const label = e.label && e.title ? e.label.replace(/[.:]$/, '') : '';
     const title = e.title || e.label || '';
-    const page = e.pagenum
-        ? ocaid && /^\d+$/.test(e.pagenum)
-            ? `<a class="mk-toc-page" href="https://archive.org/details/${esc(ocaid)}/page/${esc(e.pagenum)}?ref=ol" data-mk-preview="${esc(ocaid)}" data-page-label="${esc(e.pagenum)}" aria-label="Page ${esc(e.pagenum)}">${esc(e.pagenum)}</a>`
-            : `<span class="mk-toc-page" aria-label="Page ${esc(e.pagenum)}">${esc(e.pagenum)}</span>`
-        : '';
+    const page = e.pagenum ? `<span class="mk-toc-page" aria-label="Page ${esc(e.pagenum)}">${esc(e.pagenum)}</span>` : '';
+    // As on the site's own TOC, an entry with a printed page number opens the scan there
+    const line =
+        ocaid && /^\d+$/.test(e.pagenum || '')
+            ? `<a class="mk-toc-line" href="https://archive.org/details/${esc(ocaid)}/page/${esc(e.pagenum)}?ref=ol" data-mk-preview="${esc(ocaid)}" data-page-label="${esc(e.pagenum)}">`
+            : '<div class="mk-toc-line">';
     const authors = e.authors?.length
         ? `<div class="mk-toc-authors">by ${e.authors.map(a => (a.author?.key ? `<a href="${OL}${esc(a.author.key)}">${esc(a.name)}</a>` : esc(a.name))).join(', ')}</div>`
         : '';
     return `
         <li class="mk-toc-entry${isParent ? ' mk-toc-part' : ''}${/^\d+$/.test(label) ? ' mk-toc-numbered' : ''}" style="--depth: ${depth}"${hidden ? ' hidden' : ''}>
-          <div class="mk-toc-line">
+          ${line}
             ${label ? `<span class="mk-toc-label">${esc(label)}</span>` : ''}
             <span class="mk-toc-title">${esc(title)}</span>
             ${page ? `<span class="mk-toc-dots" aria-hidden="true"></span>${page}` : ''}
-          </div>
+          ${line.startsWith('<a') ? '</a>' : '</div>'}
           ${e.subtitle ? `<div class="mk-toc-subtitle">${esc(e.subtitle)}</div>` : ''}
           ${authors}
           ${e.description ? `<p class="mk-toc-desc">${esc(e.description)}</p>` : ''}
         </li>`;
 }
 
-/** @param {HTMLElement} section @param {HTMLButtonElement} button */
-function showAllTocEntries(section, button) {
-    for (const li of section.querySelectorAll('.mk-toc-entry[hidden]')) li.hidden = false;
-    button.remove();
-}
+/** @param {number} count - entries in the whole TOC */
+const renderTocMoreLabel = count => `Show all ${count} entries`;
 
 /**
  * The component fades with a solid colour, which can't match the gradient page background, so
@@ -1485,18 +1509,15 @@ function renderRankingsSection(rankings, badges, workKey) {
             )
             .join('')}
       </ul>
-      ${extra ? `<button type="button" class="mk-rank-show-more${wideExtra ? '' : ' mk-rank-narrow-only'}" aria-expanded="false">${renderMoreLabel()}</button>` : ''}`;
-    section.querySelector('.mk-rank-show-more')?.addEventListener('click', e => {
-        const button = /** @type {HTMLElement} */ (e.currentTarget);
-        const top = button.getBoundingClientRect().top;
-        const expanded = section.querySelector('.mk-rank-grid').classList.toggle('mk-rank-all');
-        // Collapsing pulls the button up out of view; scroll with it so it stays under the pointer
-        // (scroll anchoring can't: it never anchors to a sticky element, and the cards in view vanish)
-        if (!expanded) window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: 'instant' });
-        button.setAttribute('aria-expanded', String(expanded));
-        button.innerHTML = expanded ? 'Show less' : renderMoreLabel();
-        button.classList.toggle('mk-rank-narrow-only', !expanded && !wideExtra);
-    });
+      ${extra ? `<button type="button" class="mk-show-more mk-rank-show-more${wideExtra ? '' : ' mk-rank-narrow-only'}" aria-expanded="false">${renderMoreLabel()}</button>` : ''}`;
+    const moreButton = section.querySelector('.mk-rank-show-more');
+    if (moreButton) {
+        setUpShowMore(moreButton, expanded => {
+            section.querySelector('.mk-rank-grid').classList.toggle('mk-rank-all', expanded);
+            moreButton.innerHTML = expanded ? 'Show less' : renderMoreLabel();
+            moreButton.classList.toggle('mk-rank-narrow-only', !expanded && !wideExtra);
+        });
+    }
     // Each card's books load as it nears the screen
     const observer = new IntersectionObserver(
         entries => {

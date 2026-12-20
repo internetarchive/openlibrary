@@ -548,7 +548,7 @@ body {
     display: inline;
   }
 }
-.mk-rank-show-more {
+.mk-show-more {
   all: unset;
   display: block;
   margin: 14px auto 0;
@@ -562,7 +562,7 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 /* "Show less" stays in reach at the bottom of the screen while the long list is open */
-.mk-rank-show-more[aria-expanded="true"] {
+.mk-show-more[aria-expanded="true"] {
   position: sticky;
   bottom: 16px;
   z-index: 2;
@@ -573,10 +573,10 @@ body {
     0 1px 2px rgba(0, 0, 0, 0.08),
     0 4px 16px rgba(60, 40, 10, 0.12);
 }
-.mk-rank-show-more:hover {
+.mk-show-more:hover {
   background: rgba(255, 255, 255, 0.9);
 }
-.mk-rank-show-more:focus-visible {
+.mk-show-more:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -1476,6 +1476,10 @@ body {
 .mk-toc-source {
   margin: -8px 0 14px;
 }
+/* The list and its "Show more", which centres under the list rather than the page */
+.mk-toc-body {
+  max-width: 720px;
+}
 .mk-toc {
   list-style: none;
   margin: 0;
@@ -1535,11 +1539,12 @@ body {
   color: var(--mk-muted);
   font-variant-numeric: tabular-nums;
 }
-a.mk-toc-page {
-  color: var(--mk-muted);
+.mk a.mk-toc-line {
+  color: inherit;
   text-decoration: none;
 }
-a.mk-toc-page:hover {
+.mk a.mk-toc-line:hover .mk-toc-title,
+.mk a.mk-toc-line:hover .mk-toc-page {
   color: var(--mk-blue);
   text-decoration: underline;
 }
@@ -1563,21 +1568,6 @@ a.mk-toc-page:hover {
 .mk-toc-numbered > .mk-toc-authors,
 .mk-toc-numbered > .mk-toc-desc {
   padding-left: calc(2ch + 8px);
-}
-.mk-toc-toggle {
-  all: unset;
-  cursor: pointer;
-  margin-top: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--mk-ink);
-}
-.mk-toc-toggle:hover {
-  text-decoration: underline;
-}
-.mk-toc-toggle:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
 }
 .mk-blurb-slot {
   max-width: 65ch;

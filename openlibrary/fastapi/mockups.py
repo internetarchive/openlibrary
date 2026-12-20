@@ -29,7 +29,7 @@ def count_toc_entries(toc: list) -> tuple[int, int, int]:
     )
 
 
-@cache.memoize(key="mockup.edition_texts", expires=24 * 60 * 60)
+@cache.memoize(key="mockup.edition_texts.v2", expires=24 * 60 * 60)
 async def fetch_prod_edition_texts(work_olid: str) -> list[dict]:
     """The editions of a work on openlibrary.org (of its first 5000) that have a description or a table of contents."""
     found: list[dict] = []
@@ -52,6 +52,7 @@ async def fetch_prod_edition_texts(work_olid: str) -> list[dict]:
                             "languages": [lang["key"] for lang in e.get("languages", [])],
                             "publish_date": e.get("publish_date"),
                             "publishers": e.get("publishers"),
+                            "ocaid": e.get("ocaid"),
                             "description": text,
                             "table_of_contents": toc,
                         }
