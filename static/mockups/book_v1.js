@@ -6,6 +6,7 @@
 // Carry this module's cache-busting query onto its imports so edits to them show on reload too
 const bust = new URL(import.meta.url).search;
 const { fetchBestDescription } = await import(`./services/descriptions.js${bust}`);
+const { fetchBestToc } = await import(`./services/toc.js${bust}`);
 const { loadScan } = await import(`./services/scans.js${bust}`);
 const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
@@ -390,7 +391,7 @@ document.addEventListener('click', event => {
     const trigger = event.target.closest('a[data-mk-preview]');
     if (!trigger || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
-    openPreview(trigger.dataset.mkPreview, { page: trigger.dataset.page });
+    openPreview(trigger.dataset.mkPreview, { page: trigger.dataset.page, pageLabel: trigger.dataset.pageLabel });
 });
 
 document.addEventListener('submit', event => {
@@ -475,6 +476,7 @@ function renderPage(data) {
         </div>
       </div>
 
+      <section class="mk-section mk-toc-section" hidden></section>
       <section class="mk-section mk-rankings-section" hidden></section>
       <section class="mk-section mk-praise" hidden></section>
       <section class="mk-section mk-snippets" hidden></section>
@@ -1103,6 +1105,85 @@ async function renderDescription(work, edition) {
     }
     slot.innerHTML = `<ol-read-more class="mk-blurb" max-height="180px" style="min-height: 221px">${renderMarkdown(best.text)}${note}</ol-read-more>`;
     setUpReadMoreFade(slot.querySelector('ol-read-more'));
+}
+
+/** TOCs longer than this are collapsed to their first TOC_PEEK entries. */
+const TOC_COLLAPSE_AT = 14;
+const TOC_PEEK = 10;
+
+/**
+ * Fill in the "Inside this book" section from the edition's table of contents, or one borrowed
+ * from another edition in the same language (saying so); stays hidden when there's none.
+ * @param {any} work @param {any} edition
+ */
+async function renderToc(work, edition) {
+    const toc = await fetchBestToc(work, edition).catch(e => {
+        console.warn('toc failed', e);
+        return null;
+    });
+    if (!toc) return;
+    const section = root.querySelector('.mk-toc-section');
+    // Page numbers only match the scan of the edition they were written for
+    const ocaid = toc.source === 'edition' ? edition.ocaid : null;
+    const minLevel = Math.min(...toc.entries.map(e => e.level));
+    const collapsed = toc.entries.length > TOC_COLLAPSE_AT;
+    let note = '';
+    if (toc.source === 'other-edition') {
+        const ed = toc.from;
+        const label = [extractYear(ed.publish_date), (ed.publishers || [])[0]].filter(Boolean).join(', ');
+        note = `<p class="mk-blurb-source mk-toc-source">From ${label ? 'the ' : ''}<a href="${esc(mockupHref(ed.key))}">${label ? `${esc(label)} edition` : 'another edition'}</a></p>`;
+    }
+    section.innerHTML = `
+      <h2>Inside this book</h2>
+      ${note}
+      <ol class="mk-toc">
+        ${toc.entries
+            .map((e, i) => {
+                const next = toc.entries[i + 1];
+                return renderTocEntry(e, e.level - minLevel, Boolean(next && next.level > e.level), ocaid, collapsed && i >= TOC_PEEK);
+            })
+            .join('')}
+      </ol>
+      ${collapsed ? `<button type="button" class="mk-toc-toggle">Show all ${toc.entries.length} entries</button>` : ''}`;
+    section.hidden = false;
+    section.querySelector('.mk-toc-toggle')?.addEventListener('click', event => showAllTocEntries(section, event.currentTarget));
+}
+
+/**
+ * @param {import('./services/toc.js').TocEntry} e
+ * @param {number} depth - nesting below the TOC's shallowest level
+ * @param {boolean} isParent - followed by deeper entries, so it heads a part
+ * @param {string|null} ocaid - scan to open at the entry's page, if its page numbers belong to it
+ * @param {boolean} hidden - beyond the collapsed TOC's peek
+ */
+function renderTocEntry(e, depth, isParent, ocaid, hidden) {
+    const label = e.label && e.title ? e.label.replace(/[.:]$/, '') : '';
+    const title = e.title || e.label || '';
+    const page = e.pagenum
+        ? ocaid && /^\d+$/.test(e.pagenum)
+            ? `<a class="mk-toc-page" href="https://archive.org/details/${esc(ocaid)}/page/${esc(e.pagenum)}?ref=ol" data-mk-preview="${esc(ocaid)}" data-page-label="${esc(e.pagenum)}" aria-label="Page ${esc(e.pagenum)}">${esc(e.pagenum)}</a>`
+            : `<span class="mk-toc-page" aria-label="Page ${esc(e.pagenum)}">${esc(e.pagenum)}</span>`
+        : '';
+    const authors = e.authors?.length
+        ? `<div class="mk-toc-authors">by ${e.authors.map(a => (a.author?.key ? `<a href="${OL}${esc(a.author.key)}">${esc(a.name)}</a>` : esc(a.name))).join(', ')}</div>`
+        : '';
+    return `
+        <li class="mk-toc-entry${isParent ? ' mk-toc-part' : ''}${/^\d+$/.test(label) ? ' mk-toc-numbered' : ''}" style="--depth: ${depth}"${hidden ? ' hidden' : ''}>
+          <div class="mk-toc-line">
+            ${label ? `<span class="mk-toc-label">${esc(label)}</span>` : ''}
+            <span class="mk-toc-title">${esc(title)}</span>
+            ${page ? `<span class="mk-toc-dots" aria-hidden="true"></span>${page}` : ''}
+          </div>
+          ${e.subtitle ? `<div class="mk-toc-subtitle">${esc(e.subtitle)}</div>` : ''}
+          ${authors}
+          ${e.description ? `<p class="mk-toc-desc">${esc(e.description)}</p>` : ''}
+        </li>`;
+}
+
+/** @param {HTMLElement} section @param {HTMLButtonElement} button */
+function showAllTocEntries(section, button) {
+    for (const li of section.querySelectorAll('.mk-toc-entry[hidden]')) li.hidden = false;
+    button.remove();
 }
 
 /**
@@ -2311,6 +2392,7 @@ async function main() {
     setUpEditions(data);
     setUpIndependentBar(data);
     renderDescription(data.work, data.edition);
+    renderToc(data.work, data.edition);
     const classes = Promise.all([fetchDdcClass(data.solr.ddc_sort), fetchLccClass(data.solr.lcc_sort)])
         .then(found => found.filter(Boolean))
         .catch(() => []);
