@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 import pytest
 import web
@@ -13,7 +14,7 @@ from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     SpellCheckResult,
     _prepare_solr_query_params,
-    did_you_mean_link,
+    did_you_mean_query,
     did_you_mean_search_url,
     find_did_you_mean_async,
     get_doc,
@@ -900,6 +901,15 @@ def _a_dym(param=None):
     )
 
 
+def test_did_you_mean_query_preserves_repeated_filters():
+    """The DYM link keeps list filters, drops empty ones and swaps in the correction."""
+    param = {"q": "industril applications", "language": ["eng", "spa"], "sort": "old", "page": ""}
+
+    query = did_you_mean_query(_a_dym(), param)
+
+    assert query == {"language": ["eng", "spa"], "sort": "old", "q": "industrial applications"}
+
+
 def test_did_you_mean_search_url_keeps_the_users_filters():
     """Following the suggestion must not silently drop the user's own filters."""
     param = {"q": "industril applications", "language": ["eng", "spa"], "sort": "old", "page": ""}
@@ -917,11 +927,8 @@ def test_did_you_mean_search_url_keeps_the_users_filters():
     assert "industril" not in url
 
 
-def test_did_you_mean_link_escapes_the_corrected_query():
-    """The corrected query is derived from user input and lands in raw template output.
-
-    Templetor's `$:_()` does not escape, so did_you_mean_link owns escaping both halves.
-    """
+def test_work_search_template_escapes_the_corrected_query_and_its_url():
+    """Jinja escapes the corrected query text and the href produced by urlencode."""
     dym = DidYouMean(
         original_query="<script>alert(1)</script>",
         corrected_query='<script>alert("xss")</script>',
@@ -929,15 +936,17 @@ def test_did_you_mean_link_escapes_the_corrected_query():
         suggestion="scripts",
         num_found=3,
     )
+    query = did_you_mean_query(dym, {"q": dym.original_query, "language": ["eng", "spa"]})
 
-    link = did_you_mean_link(dym, {"q": dym.original_query})
+    html = _with_req_context(lambda: _render_work_search_template([], dym, query))
 
-    assert "<script>" not in link
-    assert "&lt;script&gt;" in link
-    assert 'href="/search?q=%3Cscript%3E' in link
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+    assert 'href="/search?language=eng&amp;language=spa&amp;q=%3Cscript%3Ealert%28%22xss%22%29%3C%2Fscript%3E"' in html
+    assert 'data-ol-link-track="Search|DidYouMean"' in html
 
 
-def _render_work_search_template(docs, did_you_mean_link_html):
+def _render_work_search_template(docs, dym, dym_query):
     """Render the real search body with just enough context for the DYM markup."""
     nav = SimpleNamespace(
         path="/search",
@@ -965,7 +974,9 @@ def _render_work_search_template(docs, did_you_mean_link_html):
         debug=False,
         debug_fulltext=False,
         search_status=None,
-        did_you_mean_link_html=did_you_mean_link_html,
+        did_you_mean=dym,
+        did_you_mean_query=dym_query,
+        urlencode=urlencode,
         passage_query=False,
         fulltext_exclude=[],
         total_pages=1,
@@ -978,24 +989,29 @@ def _render_work_search_template(docs, did_you_mean_link_html):
 
 
 def test_work_search_template_renders_did_you_mean_with_results():
-    """The message must escape the no-results branch now that low-result searches offer DYM."""
-    link = Markup('<a href="/search?q=industrial+applications">industrial applications</a>')
+    """The corrected query is encoded in the link at the top of a populated results page."""
+    dym = _a_dym()
+    query = did_you_mean_query(dym, {"q": dym.original_query})
     docs = [{"key": "/works/OL1W", "title": "Industrial applications", "edition_count": 1}]
-    html = _with_req_context(lambda: _render_work_search_template(docs, link))
+    html = _with_req_context(lambda: _render_work_search_template(docs, dym, query))
 
     assert 'class="resultsContainer search-results-container"' in html
     assert "Did you mean" in html
-    assert '<a href="/search?q=industrial+applications">industrial applications</a>' in html
+    assert 'class="search-did-you-mean__link"' in html
+    assert 'href="/search?q=industrial+applications"' in html
+    assert ">industrial applications</a>" in html
     assert html.count('class="search-did-you-mean"') == 1
 
 
 def test_work_search_template_keeps_zero_results_did_you_mean_rendering():
     """The original no-results placement and message order are unchanged."""
-    link = Markup('<a href="/search?q=industrial+applications">industrial applications</a>')
-    html = _with_req_context(lambda: _render_work_search_template([], link))
+    dym = _a_dym()
+    query = did_you_mean_query(dym, {"q": dym.original_query})
+    html = _with_req_context(lambda: _render_work_search_template([], dym, query))
 
     assert "No matching books or authors" in html
     assert "Did you mean" in html
+    assert 'href="/search?q=industrial+applications"' in html
     assert html.count('class="search-did-you-mean"') == 1
     assert html.index("No matching books or authors") < html.index("Did you mean")
 

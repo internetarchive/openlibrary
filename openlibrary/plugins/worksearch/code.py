@@ -6,10 +6,9 @@ import functools
 import logging
 import re
 import time
-import urllib
+import urllib.parse
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from html import escape as html_escape
 from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -1008,35 +1007,17 @@ find_did_you_mean = async_bridge.wrap(find_did_you_mean_async, "find_did_you_mea
 
 
 @public
-def did_you_mean_search_url(dym: DidYouMean, param: dict) -> str:
-    """A /search URL that re-runs the search with `dym`'s corrected query.
-
-    Every other parameter the user applied is carried over, so following the
-    suggestion keeps their filters, sort and structured terms instead of dropping
-    them and silently widening the search. `doseq` because facets arrive as lists.
-    """
+def did_you_mean_query(dym: DidYouMean, param: dict) -> dict:
+    """Params for the DYM link: every user filter plus the corrected query."""
     query = {key: value for key, value in param.items() if value and key != "q"}
     query["q"] = dym.corrected_query
-    return "/search?" + urllib.parse.urlencode(query, doseq=True)
+    return query
 
 
 @public
-def did_you_mean_link(dym: DidYouMean, param: dict) -> str:
-    """The complete `<a>...</a>` for a did-you-mean, ready to drop into a sentence.
-
-    Templetor's `$:_(...)` is raw output, so this must escape both halves itself:
-    `corrected_query` is derived from the user's own query and would otherwise be an
-    injection hole. The URL is urlencoded and then escaped for attribute context.
-    Rendered as one `%(link)s` placeholder rather than link_start/link_end because the
-    link text is dynamic -- translators still position the whole link themselves.
-
-    Uses stdlib `html.escape` rather than markupsafe: markupsafe is only a transitive
-    dependency here (via Jinja2), and this module is imported by the web.py worker at
-    boot, so an undeclared import would take the whole worker down.
-    """
-    href = html_escape(did_you_mean_search_url(dym, param))
-    text = html_escape(dym.corrected_query)
-    return f'<a class="search-did-you-mean__link" href="{href}" data-ol-link-track="Search|DidYouMean">{text}</a>'
+def did_you_mean_search_url(dym: DidYouMean, param: dict) -> str:
+    """A /search URL that re-runs the search with `dym`'s corrected query."""
+    return "/search?" + urllib.parse.urlencode(did_you_mean_query(dym, param), doseq=True)
 
 
 def get_doc(doc: SolrDocument):
@@ -1348,7 +1329,6 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
     has_results = bool(data.param and not data.search_response.error and data.search_response.docs)
     selected_facets = render_selected_search_facets(data.param, data.search_response, data.q_param, path="/search", query=data.param)
     facets = render_search_facets(data.param, facet_counts=data.search_response.facet_counts, path="/search", query=data.param) if has_results else ""
-    did_you_mean_link_html = Markup(did_you_mean_link(data.did_you_mean, data.param)) if data.did_you_mean else None
     return render_jinja_template(
         "work_search.html.jinja",
         q=data.q,
@@ -1369,6 +1349,9 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         debug=data.debug,
         debug_fulltext=data.debug_fulltext,
         search_status=data.search_status,
+        did_you_mean=data.did_you_mean,
+        did_you_mean_query=did_you_mean_query(data.did_you_mean, data.param) if data.did_you_mean else None,
+        urlencode=urllib.parse.urlencode,
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),
@@ -1383,7 +1366,6 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         ),
         selected_facets_html=Markup(selected_facets.html),
         facets_html=Markup(facets),
-        did_you_mean_link_html=did_you_mean_link_html,
         urlsafe=urlsafe,
         coverstore_url=get_coverstore_public_url(),
     )

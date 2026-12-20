@@ -5,7 +5,7 @@
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
    is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None for non-librarians),
-   did_you_mean, passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
+   did_you_mean, did_you_mean_query and urlencode, passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.
 #}
 {% from "search/searchbox.html.jinja" import searchbox %}
@@ -23,9 +23,15 @@
         {{ loading_indicator(_("Checking Search Inside matches")) }}
     </div>
 {% endmacro %}
-{% macro did_you_mean_message(link_html) %}
-    {% if link_html %}
-        <p class="search-did-you-mean">{{ _("Did you mean %(link)s?", link=link_html) | safe }}</p>
+{% macro did_you_mean_message(did_you_mean, did_you_mean_query, urlencode) %}
+    {% if did_you_mean %}
+        {% set href = "/search?" ~ urlencode(did_you_mean_query, doseq=True) %}
+        {% set link -%}
+            <a class="search-did-you-mean__link"
+               href="{{ href }}"
+               data-ol-link-track="Search|DidYouMean">{{ did_you_mean.corrected_query }}</a>
+        {%- endset %}
+        <p class="search-did-you-mean">{{ _("Did you mean %(link)s?", link=link) }}</p>
     {% endif %}
 {% endmacro %}
 <div>
@@ -152,7 +158,7 @@
             <div class="search-no-direct-match">
                 <p class="search-no-direct-match__message">{{ _("No matching books or authors") }}</p>
                 {# Spellcheck suggestion, only when the correction was validated against Solr. #}
-                {{ did_you_mean_message(did_you_mean_link_html) }}
+                {{ did_you_mean_message(did_you_mean, did_you_mean_query, urlencode) }}
                 <ol-button variant="secondary" href="/books/add">
                     {{ _("Add a new book") }}
                 </ol-button>
@@ -160,7 +166,7 @@
             {{ fulltext_rescue(q) }}
         {% elif param and not search_response.error and search_response.docs %}
             <div class="resultsContainer search-results-container">
-                {{ did_you_mean_message(did_you_mean_link_html) }}
+                {{ did_you_mean_message(did_you_mean, did_you_mean_query, urlencode) }}
                 <div id="searchResults">
                     {# When the query names an author, label the two result groups so the author row
                        and the work list read as distinct sections. #}
