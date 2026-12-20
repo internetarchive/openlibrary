@@ -778,6 +778,11 @@ body {
   --ol-carousel-viewport-padding: 6px;
   --ol-carousel-inset: 4px;
 }
+.mk-snippet-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
 .mk-snippet {
   display: flex;
   flex-direction: column;
@@ -799,6 +804,12 @@ body {
   font-size: 16px;
   line-height: 1.7;
   color: #2a2a2d;
+  hyphens: auto;
+  /* Long passages are cut short to keep the section's height down */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 13;
+  overflow: hidden;
 }
 /* Highlighter stroke behind the text, wrapping across lines */
 .mk-snippet mark {
