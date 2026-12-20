@@ -8,13 +8,12 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from openlibrary.fastapi.auth import (
     AuthenticatedUser,
     get_authenticated_user,
 )
-from openlibrary.fastapi.models import Pagination  # noqa: TC001
 from openlibrary.plugins.upstream.mybooks import ReadingLog
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.utils.request_context import site
@@ -59,12 +58,24 @@ class ReadingLogResponse(BaseModel):
 ReadingLogKey = Literal["want-to-read", "currently-reading", "already-read", "stopped-reading"]
 
 
+class ReadingLogPagination(BaseModel):
+    """Pagination for the reading log, which pages by `page`.
+
+    `models.Pagination` is not used here: it also offers `offset`, which clears `page`
+    (`normalize_pagination`) while nothing below reads it, so a request that sends one
+    silently gets the first page back.
+    """
+
+    limit: int = Field(100, ge=0, description="Maximum number of results to return.")
+    page: int = Field(1, ge=1, description="Page number (1-indexed).")
+
+
 @router.get("/people/{username}/books/{key}.json")
 async def get_public_my_books_json(
     username: Annotated[str, Path()],
     key: Annotated[ReadingLogKey, Path()],
     logged_in_user: Annotated[AuthenticatedUser | None, Depends(get_authenticated_user)],
-    pagination: Annotated[Pagination, Depends()],
+    pagination: Annotated[ReadingLogPagination, Depends()],
     q: Annotated[str, Query(min_length=0, max_length=100)] = "",
     mode: Annotated[str, Query()] = "everything",
 ) -> ReadingLogResponse:
@@ -101,7 +112,7 @@ async def get_public_my_books_json(
     if mode == "ebooks":
         fq = [f"ebook_access:[{get_fulltext_min()} TO *]"]
 
-    page = pagination.page or 1
+    page = pagination.page
     readlog = ReadingLog(user=user_obj)
     logged_book_data = await readlog.get_works_async(key, page, pagination.limit, q=q, fq=fq)
 
@@ -124,10 +135,9 @@ async def get_public_my_books_json(
         for w in logged_book_data.docs
     ]
 
-    if page == 1 and len(records_json) < pagination.limit:
-        num_found = len(records_json)
-    else:
-        num_found = await readlog.count_shelf(key)
+    # What the shelf query matched: the whole shelf only when `q` and `mode` don't filter it.
+    # `total_results` is None when the Solr search behind a filtered shelf fails.
+    num_found = logged_book_data.total_results or 0
 
     return ReadingLogResponse(
         page=page,
