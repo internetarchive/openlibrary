@@ -25,7 +25,7 @@ msgstr ""
 msgid "Settings & Privacy"
 msgstr ""
 
-#: account.html.jinja databarDiff.html
+#: account.html.jinja databarDiff.html diff.html.jinja
 msgid "View"
 msgstr ""
 
@@ -33,7 +33,7 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: account.html.jinja databarHistory.html databarTemplate.html databarView.html databarView.html.jinja reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
+#: account.html.jinja databarHistory.html databarTemplate.html databarView.html databarView.html.jinja history.html.jinja reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
 msgid "Edit"
 msgstr ""
 
@@ -271,15 +271,15 @@ msgstr ""
 msgid "View this template's edit history"
 msgstr ""
 
-#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html databarView.html.jinja lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html databarView.html.jinja diff.html.jinja lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
 msgid "History"
 msgstr ""
 
-#: databarHistory.html databarView.html databarView.html.jinja type/edition/compact_title.html
+#: databarHistory.html databarView.html databarView.html.jinja history.html.jinja type/edition/compact_title.html
 msgid "Edit this page"
 msgstr ""
 
-#: diff.html
+#: diff.html openlibrary/fastapi/authors.py
 #, python-format
 msgid "Diff on %s"
 msgstr ""
@@ -301,15 +301,15 @@ msgstr ""
 msgid "history"
 msgstr ""
 
-#: diff.html stats/lists.html.jinja stats/readinglog.html.jinja
+#: diff.html diff.html.jinja stats/lists.html.jinja stats/readinglog.html.jinja
 msgid "Added"
 msgstr ""
 
-#: admin/imports_by_date.html diff.html
+#: admin/imports_by_date.html diff.html diff.html.jinja
 msgid "Modified"
 msgstr ""
 
-#: diff.html
+#: diff.html diff.html.jinja
 msgid "Removed"
 msgstr ""
 
@@ -317,12 +317,29 @@ msgstr ""
 msgid "Not changed"
 msgstr ""
 
-#: diff.html
+#: diff.html diff.html.jinja
 msgid "Differences"
 msgstr ""
 
-#: diff.html
+#: diff.html diff.html.jinja
 msgid "Both the revisions are identical."
+msgstr ""
+
+#: databarDiff.html databarEdit.html.jinja diff.html.jinja
+msgid "View the editing history of this page"
+msgstr ""
+
+#: databarDiff.html diff.html.jinja
+msgid "View this page (exit Comparison view)"
+msgstr ""
+
+#: diff.html.jinja history.html history.html.jinja
+msgid "Diff"
+msgstr ""
+
+#: diff.html.jinja
+#, python-format
+msgid "Revision %(revision)d"
 msgstr ""
 
 #: edit_yaml.html lib/edit_head.html
@@ -337,7 +354,7 @@ msgstr ""
 msgid "YAML Representation:"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "History of edits to"
 msgstr ""
 
@@ -349,24 +366,20 @@ msgstr ""
 msgid "Clear comparison"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "Rev"
 msgstr ""
 
-#: RecentChanges.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
+#: RecentChanges.html admin/ip/view.html admin/people/edits.html history.html history.html.jinja recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
 msgid "When"
 msgstr ""
 
-#: RecentChanges.html admin/history.html admin/ip/view.html admin/loans_table.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja
+#: RecentChanges.html admin/history.html admin/ip/view.html admin/loans_table.html admin/people/edits.html history.html history.html.jinja recentchanges/render.html recentchanges/render.html.jinja
 msgid "Who"
 msgstr ""
 
-#: RecentChanges.html admin/history.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
+#: RecentChanges.html admin/history.html admin/ip/view.html admin/people/edits.html history.html history.html.jinja recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
 msgid "Comment"
-msgstr ""
-
-#: history.html
-msgid "Diff"
 msgstr ""
 
 #. Column header labeling the "A" side (the earlier/left revision) of a revision comparison on a page's edit-history table. Keep extremely short; a single letter is ideal. Pairs with "B".
@@ -384,21 +397,26 @@ msgstr ""
 msgid "View revision %s"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "Changes"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "Compare this revision with the current version"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "vs current"
 msgstr ""
 
 #: history.html
 #, python-format
 msgid "Pick revision %s as A or B for comparison"
+msgstr ""
+
+#: history.html.jinja
+#, python-format
+msgid "View revision %(revision)s"
 msgstr ""
 
 #: import_preview.html
@@ -8227,14 +8245,6 @@ msgstr ""
 msgid "(Simplest solution: If you aren't sure whether this should be changed, don't change it.)"
 msgstr ""
 
-#: databarDiff.html databarEdit.html.jinja
-msgid "View the editing history of this page"
-msgstr ""
-
-#: databarDiff.html
-msgid "View this page (exit Comparison view)"
-msgstr ""
-
 #: databarEdit.html.jinja
 msgid "View this page (exit Edit mode)"
 msgstr ""
@@ -11894,6 +11904,10 @@ msgstr ""
 
 #: openlibrary/fastapi/account.py
 msgid "Forgot Your Email?"
+msgstr ""
+
+#: openlibrary/fastapi/authors.py
+msgid "Author name unknown"
 msgstr ""
 
 #: openlibrary/fastapi/barcodescanner.py

@@ -26,6 +26,11 @@ class FakePage(dict):
         self.key = "/authors/OL1A"
         self.last_modified = None
         self.remote_ids = {}
+        self.revision = 3
+        self.versions = []
+
+    def dict(self):
+        return dict(self)
 
     def url(self):
         return "/authors/OL1A/Jane_Austen"
@@ -57,8 +62,11 @@ def author_page(site_page_app, monkeypatch):
     page = FakePage()
 
     class StubSite:
-        def get(self, key):
+        def get(self, key, revision=None):
             return page if key == page.key else None
+
+        def versions(self, query):
+            return page.versions
 
     monkeypatch.setattr(fastapi_authors, "site", SimpleNamespace(get=StubSite))
     monkeypatch.setattr(fastapi_authors.accounts, "get_current_user", lambda: None)
@@ -104,3 +112,22 @@ def test_a_missing_author_is_404(author_page):
     response = client.get("/authors/OL2A/Nobody")
 
     assert response.status_code == 404
+
+
+def test_history_lists_revisions(author_page):
+    _page, client = author_page
+
+    response = client.get("/authors/OL1A/Jane_Austen?m=history")
+
+    assert response.status_code == 200
+    assert "History of edits to" in response.text
+    assert "<title>Jane Austen | Open Library</title>" in response.text
+
+
+def test_diff_renders(author_page):
+    _page, client = author_page
+
+    response = client.get("/authors/OL1A/Jane_Austen?m=diff")
+
+    assert response.status_code == 200
+    assert "Diff on /authors/OL1A | Open Library" in response.text

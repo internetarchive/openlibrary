@@ -59,6 +59,16 @@ def _author_view(request: Request, author_id: str, name: str = "") -> Response:
     if redirect := _author_redirect(page, request):
         return redirect
 
+    mode = request.query_params.get("m")
+    if mode == "edit":
+        return RedirectResponse(page.url() + "/edit", status_code=status.HTTP_303_SEE_OTHER)
+    if mode == "history":
+        return _author_history(page, request)
+    if mode == "diff":
+        return _author_diff(page, request)
+    if mode not in (None, "view"):
+        return RedirectResponse(page.url(), status_code=status.HTTP_303_SEE_OTHER)
+
     q = request.query_params.get("q", "")
     sort = request.query_params.get("sort", "editions")
     page_param = request.query_params.get("page", "1")
@@ -245,3 +255,63 @@ def author_yml(request: Request, author_id: str) -> Response:
 @router.get("/authors/OL{author_id}A/{name}.yml")
 def author_yml_named(request: Request, author_id: str, name: str) -> Response:
     return _author_data(request, author_id, ".yml")
+
+
+def _author_history(page, request: Request) -> Response:
+    page_param = request.query_params.get("page", "1")
+    page_number = int(page_param) if page_param.isdigit() and int(page_param) > 0 else 1
+    limit = 20
+    history = site.get().versions({"key": page.key, "limit": limit, "offset": (page_number - 1) * limit})
+    total_pages = max(1, (page.revision + limit - 1) // limit)
+    name = page.get("name") or _("Author name unknown")
+    body = render_jinja_template(
+        "history.html.jinja",
+        page=page,
+        name=name,
+        history=history,
+        page_number=page_number,
+        total_pages=total_pages,
+        datestr=datestr,
+    )
+    return SitePage(body, page=PageMeta(title=name, robots="noindex,nofollow"))
+
+
+def _author_diff(page, request: Request) -> Response:
+    def as_int(value: str | None) -> int | None:
+        return int(value) if value and value.isdigit() else None
+
+    b_revision = as_int(request.query_params.get("b")) or page.revision
+    a_revision = as_int(request.query_params.get("a"))
+    if a_revision is None:
+        a_revision = max(1, b_revision - 1)
+
+    b = site.get().get(page.key, b_revision)
+    if not b:
+        return RedirectResponse(page.url(), status_code=status.HTTP_303_SEE_OTHER)
+    a = site.get().get(page.key, a_revision) if a_revision > 0 else None
+    a_data = a.dict() if a else {}
+    b_data = b.dict()
+
+    ignored = {"key", "type", "revision", "latest_revision", "created", "last_modified", "comment_"}
+    diffs = []
+    for field in sorted((set(a_data) | set(b_data)) - ignored):
+        left, right = a_data.get(field), b_data.get(field)
+        if left == right:
+            continue
+        kind = "add" if left in (None, "", [], {}) else "rem" if right in (None, "", [], {}) else "mod"
+        left_text = json.dumps(left, default=str) if isinstance(left, (dict, list)) else left
+        right_text = json.dumps(right, default=str) if isinstance(right, (dict, list)) else right
+        diffs.append((field, left_text, right_text, kind))
+
+    title = page.get("name") or page.key
+    body = render_jinja_template(
+        "diff.html.jinja",
+        page=page,
+        title=title,
+        a=a,
+        b=b,
+        a_revision=a_revision,
+        b_revision=b_revision,
+        diffs=diffs,
+    )
+    return SitePage(body, page=PageMeta(title=_("Diff on %s", page.key), robots="noindex,nofollow"))
