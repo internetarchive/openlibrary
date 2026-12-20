@@ -1537,6 +1537,52 @@ body {
 .mk-author-works a:hover .mk-nocover {
   transform: translateY(-3px);
 }
+/* A stand-in for a missing cover, after the Library Explorer's (FlatBookCover.vue) */
+.mk-pseudo-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  aspect-ratio: 2/3;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  background: linear-gradient(
+    to right,
+    hsl(var(--hue), 20%, 16%),
+    hsl(var(--hue), 20%, 10%) 6px,
+    hsl(var(--hue), 20%, 16%) 10px
+  );
+  color: #fff;
+  transition: transform 0.2s ease;
+}
+.mk-author-works a:hover .mk-pseudo-cover {
+  transform: translateY(-3px);
+}
+.mk-pseudo-title {
+  font-family: Georgia, serif;
+  font-style: oblique;
+  font-size: 13px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.mk-pseudo-cover hr {
+  width: 20%;
+  margin: 8px 0;
+  border: 0;
+  border-bottom: 2px dotted hsl(var(--hue), 80%, 60%);
+  opacity: 0.8;
+}
+.mk-pseudo-author {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(calc(var(--hue) + 30), 25%, 70%);
+}
 .mk-author-all {
   display: grid;
   place-items: center;

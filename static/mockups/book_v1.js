@@ -1557,17 +1557,37 @@ function renderAuthorCard(a) {
 }
 
 /**
+ * A stand-in cover for a book without one, as in the Library Explorer: title and author on a
+ * spine-shaded card, in a hue picked from the book's key so it's the same every time.
+ * @param {string} key
+ * @param {string} title
+ * @param {string} byline
+ */
+function renderPseudoCover(key, title, byline) {
+    let hash = 0;
+    for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+    const hue = Math.abs(hash) % 360;
+    return `
+      <div class="mk-pseudo-cover" role="img" aria-label="${esc(title)}" style="--hue: ${hue}">
+        <div class="mk-pseudo-title">${esc(title)}</div>
+        <hr>
+        <div class="mk-pseudo-author">${esc(byline)}</div>
+      </div>`;
+}
+
+/**
  * The author's most read works as a carousel of covers, ending in a link to all their works.
  * @param {string} authorKey
+ * @param {string} authorName
  * @param {import('./services/authors.js').AuthorTopWorks} top
  */
-function renderAuthorWorks(authorKey, top) {
+function renderAuthorWorks(authorKey, authorName, top) {
     return `
       <ol-carousel class="mk-author-works" label="Most read works" gap="8" no-snap breakpoints='[[400, 3], [600, 4], [800, 6], [null, 8]]'>
         ${top.works
             .map(w => {
                 const c = coverUrl(w.cover_i, 'M');
-                return `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${c ? `<img ${renderCoverSrc(w.cover_i, 'M')} alt="${esc(w.title)}" loading="lazy">` : `<div class="mk-nocover" role="img" aria-label="${esc(w.title)}"></div>`}</a>`;
+                return `<a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}">${c ? `<img ${renderCoverSrc(w.cover_i, 'M')} alt="${esc(w.title)}" loading="lazy">` : renderPseudoCover(w.key, w.title, authorName)}</a>`;
             })
             .join('')}
         <a class="mk-author-all" href="${OL}${esc(authorKey)}" title="All ${top.total.toLocaleString()} works"><span class="mk-peek-btn">See all</span></a>
@@ -1605,7 +1625,7 @@ async function renderAuthors(authors, workKey) {
     grid.innerHTML = profiles.map(renderAuthorCard).join('');
     grid.querySelectorAll('.mk-author-card').forEach(async (card, i) => {
         const top = await topWorks[i];
-        if (top?.works.length) card.insertAdjacentHTML('beforeend', renderAuthorWorks(shown[i].key, top));
+        if (top?.works.length) card.insertAdjacentHTML('beforeend', renderAuthorWorks(shown[i].key, profiles[i].name, top));
     });
 }
 
