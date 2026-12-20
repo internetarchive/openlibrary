@@ -2005,3 +2005,58 @@ body {
 .mk-page-footer a {
   color: inherit;
 }
+
+/* "Similar to this": a carousel per thing this book shares with others */
+.mk-similar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mk .mk-similar-head h2 {
+  margin: 0;
+}
+.mk-similar-row {
+  margin-top: 20px;
+}
+.mk-similar-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.mk-similar-row h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.mk-similar-kind {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mk-muted);
+}
+.mk-similar-row-head a {
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.mk-similar-books {
+  min-height: 160px;
+}
+.mk-similar-rows > .mk-similar-books {
+  margin-top: 20px;
+}
+.mk-similar-books ol-carousel {
+  --ol-carousel-viewport-padding: 8px;
+}
+.mk-similar-books ol-carousel > * {
+  align-self: flex-end;
+}
+.mk-similar-empty {
+  margin: 16px 0 0;
+  color: var(--mk-muted);
+}
