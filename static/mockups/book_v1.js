@@ -1363,14 +1363,8 @@ async function renderSnippets(work) {
       <h2>Popular passages</h2>
       <ol-carousel class="mk-snippets-carousel" label="Popular passages" gap="24" peek="0" show-indicators no-drag
                    breakpoints='[[560, 1], [900, 2], [null, 3]]'>
-        ${snippets
-            .map(
-                sn => `
-          <figure class="mk-snippet" data-text="${esc(sn.text)}"${sn.link ? ` data-link="${esc(sn.link)}"` : ''}>
-            <blockquote><mark>${esc(sn.text)}</mark></blockquote>
-            ${sn.page || sn.count ? `<figcaption>${[sn.page && `p. ${esc(sn.page)}`, sn.count && `${sn.count.toLocaleString()} readers`].filter(Boolean).join(' · ')}</figcaption>` : ''}
-          </figure>`
-            )
+        ${packSnippetColumns(snippets)
+            .map(col => `<div class="mk-snippet-col">${col.map(renderSnippet).join('')}</div>`)
             .join('')}
       </ol-carousel>`;
     section.hidden = false;
@@ -1378,6 +1372,39 @@ async function renderSnippets(work) {
         const target = parseScanLink(fig.dataset.link);
         if (target) renderSnippetFind(fig, fig.dataset.link, () => openPreview(target.ocaid, target));
     }
+}
+
+/** @param {any} sn */
+function renderSnippet(sn) {
+    const caption = [sn.page && `p. ${esc(sn.page)}`, sn.count && `${sn.count.toLocaleString()} readers`].filter(Boolean).join(' · ');
+    return `
+          <figure class="mk-snippet" data-text="${esc(sn.text)}"${sn.link ? ` data-link="${esc(sn.link)}"` : ''}>
+            <blockquote><mark>${esc(sn.text)}</mark></blockquote>
+            ${caption ? `<figcaption>${caption}</figcaption>` : ''}
+          </figure>`;
+}
+
+/** Characters' worth of height a passage card takes beyond its text: padding, caption and link. */
+const SNIPPET_CARD_CHARS = 150;
+/** Characters' worth of height a column of passages fills before starting the next: about 500px. */
+const SNIPPET_COLUMN_CHARS = 680;
+/**
+ * Stack passages into carousel columns so short ones share a column: each goes in the first
+ * column with room for it, so the order is kept but for short ones moving up to fill gaps.
+ * @param {{text: string}[]} snippets
+ * @returns {any[][]}
+ */
+function packSnippetColumns(snippets) {
+    const weigh = sn => sn.text.length + SNIPPET_CARD_CHARS;
+    /** @type {{used: number, items: any[]}[]} */
+    const cols = [];
+    for (const sn of snippets) {
+        let col = cols.find(c => c.used + weigh(sn) <= SNIPPET_COLUMN_CHARS);
+        if (!col) cols.push((col = { used: 0, items: [] }));
+        col.items.push(sn);
+        col.used += weigh(sn);
+    }
+    return cols.map(c => c.items);
 }
 
 /**
