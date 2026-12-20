@@ -21,6 +21,9 @@ const bust = new URL(import.meta.url).search;
 /** @type {Map<string, Promise<any[]>>} */
 const trees = new Map();
 
+/** A class tree node standing in for subclasses its class doesn't have */
+const PLACEHOLDER = /does not have any (official )?subclasses/i;
+
 /**
  * The deepest class in a scheme's tree containing a sortable call number.
  * @param {'DDC'|'LCC'} scheme
@@ -42,13 +45,16 @@ async function findClass(scheme, sortable) {
     for (;;) {
         const node = nodes?.find(n => n.query?.endsWith('*') && sortable.startsWith(n.query.slice(0, -1)));
         if (!node) break;
-        path.push(node.name);
+        // LCC classes E and F have a lone child that only says "E does not have any subclasses":
+        // keep its narrower query under its parent's name
+        const name = PLACEHOLDER.test(node.name) && found ? found.name : node.name;
+        if (name !== found?.name) path.push(name);
         found = {
             scheme,
             field: `${file}_sort`,
             code: node.short.replace(/X+$/, '') || node.short,
-            name: node.name,
-            shortName: shortenHeading(node.name),
+            name,
+            shortName: shortenHeading(name),
             query: node.query,
             path: [...path],
             count: node.count
