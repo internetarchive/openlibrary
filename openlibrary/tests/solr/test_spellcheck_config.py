@@ -92,12 +92,23 @@ def test_dictionary_fields_accept_multiple_values(solrconfig, schema):
         assert field_def.get("multiValued") == "true", f"spellchecker field {field!r} must be multiValued because multiple source fields copy into it"
 
 
-def test_dictionary_fields_are_not_used_in_search_query_fields(solrconfig):
+def test_dictionary_fields_are_excluded_from_work_and_edition_query_fields(solrconfig):
+    source = (CONF_DIR.parents[2] / "openlibrary/plugins/worksearch/schemes/works.py").read_text()
+
+    def query_field_list(name: str) -> list[str]:
+        match = re.search(rf'\b{name}\s*=\s*"([^"]*)"', source)
+        assert match, f"could not find {name} definition in openlibrary/plugins/worksearch/schemes/works.py"
+        return match.group(1).split()
+
+    solr_qf = query_field_list("solr_qf")
+    ed_qf = query_field_list("ed_qf")
+
     for checker in direct_solr_spellchecker_dictionaries(solrconfig):
         field = checker["field"]
-        for path in ("openlibrary/plugins/worksearch/schemes/works.py", "openlibrary/plugins/worksearch/schemes/editions.py"):
-            source = (CONF_DIR.parents[2] / path).read_text()
-            for match in re.finditer(r'qf="([^"]*)"', source):
-                assert field not in match.group(1).split(), (
-                    f"{path} includes spellchecker field {field!r} in qf; the dictionary field must not influence search ranking"
-                )
+
+        assert field not in solr_qf, (
+            f"Spellchecker field {field!r} appears in work query fields (solr_qf); it must not affect normal work search matching or ranking"
+        )
+        assert field not in ed_qf, (
+            f"Spellchecker field {field!r} appears in edition query fields (ed_qf); it must not affect normal edition search matching or ranking"
+        )

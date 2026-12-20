@@ -929,6 +929,12 @@ class DidYouMean:
     num_found: int
     """How many documents the corrected query matches under the same filters."""
 
+    def query_params(self, param: dict) -> dict:
+        """Params for the DYM link: every user filter plus the corrected query."""
+        query = {key: value for key, value in param.items() if value and key != "q"}
+        query["q"] = self.corrected_query
+        return query
+
 
 async def find_did_you_mean_async(
     param: dict,
@@ -1007,17 +1013,9 @@ find_did_you_mean = async_bridge.wrap(find_did_you_mean_async, "find_did_you_mea
 
 
 @public
-def did_you_mean_query(dym: DidYouMean, param: dict) -> dict:
-    """Params for the DYM link: every user filter plus the corrected query."""
-    query = {key: value for key, value in param.items() if value and key != "q"}
-    query["q"] = dym.corrected_query
-    return query
-
-
-@public
 def did_you_mean_search_url(dym: DidYouMean, param: dict) -> str:
     """A /search URL that re-runs the search with `dym`'s corrected query."""
-    return "/search?" + urllib.parse.urlencode(did_you_mean_query(dym, param), doseq=True)
+    return "/search?" + urllib.parse.urlencode(dym.query_params(param), doseq=True)
 
 
 def get_doc(doc: SolrDocument):
@@ -1350,7 +1348,6 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         debug_fulltext=data.debug_fulltext,
         search_status=data.search_status,
         did_you_mean=data.did_you_mean,
-        did_you_mean_query=did_you_mean_query(data.did_you_mean, data.param) if data.did_you_mean else None,
         urlencode=urllib.parse.urlencode,
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],

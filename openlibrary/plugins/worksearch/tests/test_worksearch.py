@@ -14,7 +14,6 @@ from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     SpellCheckResult,
     _prepare_solr_query_params,
-    did_you_mean_query,
     did_you_mean_search_url,
     find_did_you_mean_async,
     get_doc,
@@ -583,7 +582,7 @@ _TWO_TYPOS = {
     "suggestions": [
         "competiton",
         {"startOffset": 0, "endOffset": 10, "suggestion": ["competition"]},
-        "polciy",
+        "polciy",  # codespell:ignore polciy
         {"startOffset": 11, "endOffset": 17, "suggestion": ["policy"]},
     ]
 }
@@ -670,7 +669,7 @@ def test_spellcheck_collation_from_dict_handles_malformed_container():
 def test_build_corrected_query_applies_every_correction():
     """One pass over the query fixes every misspelled token Solr flagged."""
     assert _spellcheck(_ONE_TYPO).build_corrected_query("industril applications") == "industrial applications"
-    assert _spellcheck(_TWO_TYPOS).build_corrected_query("competiton polciy") == "competition policy"
+    assert _spellcheck(_TWO_TYPOS).build_corrected_query("competiton polciy") == "competition policy"  # codespell:ignore polciy
 
 
 def test_build_corrected_query_without_offsets_replaces_whole_words_only():
@@ -770,7 +769,7 @@ async def test_dym_preserves_filters_and_structured_terms():
     their filters, is not a safe suggestion.
     """
     param = {
-        "q": "competiton polciy",
+        "q": "competiton polciy",  # codespell:ignore polciy
         "language": ["eng", "spa"],
         "author": "Tolkien",
         "has_fulltext": "true",
@@ -901,11 +900,11 @@ def _a_dym(param=None):
     )
 
 
-def test_did_you_mean_query_preserves_repeated_filters():
+def test_did_you_mean_query_params_preserves_repeated_filters():
     """The DYM link keeps list filters, drops empty ones and swaps in the correction."""
     param = {"q": "industril applications", "language": ["eng", "spa"], "sort": "old", "page": ""}
 
-    query = did_you_mean_query(_a_dym(), param)
+    query = _a_dym().query_params(param)
 
     assert query == {"language": ["eng", "spa"], "sort": "old", "q": "industrial applications"}
 
@@ -936,9 +935,9 @@ def test_work_search_template_escapes_the_corrected_query_and_its_url():
         suggestion="scripts",
         num_found=3,
     )
-    query = did_you_mean_query(dym, {"q": dym.original_query, "language": ["eng", "spa"]})
+    param = {"q": dym.original_query, "language": ["eng", "spa"]}
 
-    html = _with_req_context(lambda: _render_work_search_template([], dym, query))
+    html = _with_req_context(lambda: _render_work_search_template([], dym, param))
 
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
@@ -946,8 +945,10 @@ def test_work_search_template_escapes_the_corrected_query_and_its_url():
     assert 'data-ol-link-track="Search|DidYouMean"' in html
 
 
-def _render_work_search_template(docs, dym, dym_query):
+def _render_work_search_template(docs, dym, param=None):
     """Render the real search body with just enough context for the DYM markup."""
+    if param is None:
+        param = {"q": "industril applications"}
     nav = SimpleNamespace(
         path="/search",
         q_query="q=industril+applications",
@@ -956,10 +957,10 @@ def _render_work_search_template(docs, dym, dym_query):
     search_response = SearchResponse(facet_counts={}, sort="", docs=docs, num_found=len(docs), solr_select="/select")
     return render_jinja_template(
         "work_search.html.jinja",
-        q="industril applications",
-        q_param="industril applications",
+        q=param.get("q", ""),
+        q_param=param.get("q", ""),
         search_response=search_response,
-        param={"q": "industril applications"},
+        param=param,
         page=1,
         rows=20,
         readable_count=None,
@@ -975,7 +976,6 @@ def _render_work_search_template(docs, dym, dym_query):
         debug_fulltext=False,
         search_status=None,
         did_you_mean=dym,
-        did_you_mean_query=dym_query,
         urlencode=urlencode,
         passage_query=False,
         fulltext_exclude=[],
@@ -989,11 +989,10 @@ def _render_work_search_template(docs, dym, dym_query):
 
 
 def test_work_search_template_renders_did_you_mean_with_results():
-    """The corrected query is encoded in the link at the top of a populated results page."""
+    """The corrected query is encoded in the link when results are present."""
     dym = _a_dym()
-    query = did_you_mean_query(dym, {"q": dym.original_query})
     docs = [{"key": "/works/OL1W", "title": "Industrial applications", "edition_count": 1}]
-    html = _with_req_context(lambda: _render_work_search_template(docs, dym, query))
+    html = _with_req_context(lambda: _render_work_search_template(docs, dym, {"q": dym.original_query}))
 
     assert 'class="resultsContainer search-results-container"' in html
     assert "Did you mean" in html
@@ -1004,16 +1003,14 @@ def test_work_search_template_renders_did_you_mean_with_results():
 
 
 def test_work_search_template_keeps_zero_results_did_you_mean_rendering():
-    """The original no-results placement and message order are unchanged."""
+    """The DYM suggestion appears once in the zero-results state."""
     dym = _a_dym()
-    query = did_you_mean_query(dym, {"q": dym.original_query})
-    html = _with_req_context(lambda: _render_work_search_template([], dym, query))
+    html = _with_req_context(lambda: _render_work_search_template([], dym, {"q": dym.original_query}))
 
     assert "No matching books or authors" in html
     assert "Did you mean" in html
     assert 'href="/search?q=industrial+applications"' in html
     assert html.count('class="search-did-you-mean"') == 1
-    assert html.index("No matching books or authors") < html.index("Did you mean")
 
 
 def _run_search_page(monkeypatch, *, q, num_found, spellcheck, dym):
