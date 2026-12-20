@@ -17,7 +17,7 @@ from unicodedata import normalize
 import web
 from luqum.exceptions import ParseError
 from luqum.tree import SearchField
-from markupsafe import Markup, escape
+from markupsafe import Markup
 
 from infogami import config
 from infogami.infobase.client import storify
@@ -42,7 +42,6 @@ from openlibrary.plugins.worksearch.schemes.works import (
 )
 from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.settings import get_settings
 from openlibrary.solr.query_utils import fully_escape_query, luqum_parser, luqum_traverse
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
