@@ -7,7 +7,7 @@
 const bust = new URL(import.meta.url).search;
 const { fetchBestDescription } = await import(`./services/descriptions.js${bust}`);
 const { fetchBestToc } = await import(`./services/toc.js${bust}`);
-const { loadScan } = await import(`./services/scans.js${bust}`);
+const { loadLoanStatus, loadScan } = await import(`./services/scans.js${bust}`);
 const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
@@ -404,10 +404,17 @@ document.addEventListener('submit', event => {
     openPreview(form.dataset.mkPreview, { query: query || undefined });
 });
 
-/** @param {string|undefined} ocaid @param {string} access */
-function renderPrimaryAction(ocaid, access) {
+/**
+ * @param {string|undefined} ocaid
+ * @param {string} access
+ * @param {'available'|'waitlist'|'unavailable'} [loan] - live loan status, for access 'borrow'
+ */
+function renderPrimaryAction(ocaid, access, loan) {
     if (access === 'public') return `<a class="mk-btn mk-btn--primary" href="https://archive.org/details/${esc(ocaid)}?ref=ol&view=theater">Read</a>`;
-    if (access === 'borrow') return `<a class="mk-btn mk-btn--primary" href="${OL}/borrow/ia/${esc(ocaid)}?ref=ol">Borrow</a>`;
+    if (access === 'borrow' && loan === 'available') return `<a class="mk-btn mk-btn--primary" href="${OL}/borrow/ia/${esc(ocaid)}?ref=ol">Borrow</a>`;
+    if (access === 'borrow' && loan === 'waitlist')
+        return `<a class="mk-btn mk-btn--primary" href="https://archive.org/details/${esc(ocaid)}?ref=ol">Join waitlist</a>`;
+    if (access === 'borrow') return '<span class="mk-btn mk-btn--muted">Checked out</span>';
     return '<span class="mk-btn mk-btn--muted">Not in library</span>';
 }
 
@@ -1993,7 +2000,14 @@ function renderPreviewBelow(ocaid) {
 async function renderScanParts(ocaid) {
     const scan = await loadScan(ocaid);
     const { access } = scan;
-    root.querySelector('.mk-action-primary').innerHTML = renderPrimaryAction(ocaid, access);
+    const loan =
+        access === 'borrow'
+            ? await loadLoanStatus(ocaid).catch(e => {
+                  console.warn('loan status failed', e);
+                  return 'available';
+              })
+            : undefined;
+    root.querySelector('.mk-action-primary').innerHTML = renderPrimaryAction(ocaid, access, loan);
     if (access === 'none') return false;
     // Page thumbnails only load for public scans; otherwise the Preview pill sits just below the cover
     const previews =

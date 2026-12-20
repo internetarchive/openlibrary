@@ -56,3 +56,17 @@ export function loadScan(ocaid) {
     }
     return memo.get(ocaid);
 }
+
+/**
+ * Live loan status of a lendable scan, from Open Library's availability API. Not cached: it
+ * changes whenever someone borrows or returns the book.
+ * @param {string} ocaid
+ * @returns {Promise<'available'|'waitlist'|'unavailable'>}
+ */
+export async function loadLoanStatus(ocaid) {
+    const r = await fetch(`https://openlibrary.org/availability/v2?${new URLSearchParams({ type: 'identifier', ids: ocaid })}`);
+    if (!r.ok) throw new Error(`availability ${r.status}`);
+    const a = (await r.json())[ocaid];
+    if (a?.available_to_borrow || a?.available_to_browse) return 'available';
+    return a?.available_to_waitlist ? 'waitlist' : 'unavailable';
+}
