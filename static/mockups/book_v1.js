@@ -2531,7 +2531,7 @@ const SIMILAR_ROW_SIZE = 12;
 /** Carousels requested at a time; many combinations turn out empty and stay hidden. */
 const SIMILAR_BATCH = 6;
 /** Carousels shown at first, and added by each "Show more carousels" (as far as there are any). */
-const SIMILAR_FIRST_SHOWN = 5;
+const SIMILAR_FIRST_SHOWN = 3;
 const SIMILAR_MORE_SHOWN = 4;
 /** Most works a "Similar to this" carousel may draw from: a bigger set (e.g. LCC PN, 400K works) says little about the book. Applies to the carousel's whole query, so a broad feature can still narrow an intersection. */
 const SIMILAR_MAX_SET = 100000;
@@ -2972,6 +2972,8 @@ function showSimilarRows(section, rows, filters, readable) {
     const shown = [];
     let added = 0;
     let unresolved = 0;
+    /** @type {(() => void)[]} rows ready beyond those wanted, shown by "Show more carousels" first */
+    const held = [];
     // Rows wanted on screen: requested in batches until that many have shown or none are left
     let wanted = SIMILAR_FIRST_SHOWN;
     // Rows are fetched as they're reached but decided in order, so an earlier row keeps the books they share
@@ -2991,10 +2993,18 @@ function showSimilarRows(section, rows, filters, readable) {
                 row.hidden = true;
                 row.querySelector('.mk-similar-row-head').dataset.debug =
                     `hidden: ${n.toLocaleString()} works unfiltered, over ${SIMILAR_MAX_SET.toLocaleString()}`;
+            } else if (shown.length >= wanted) {
+                const found = await fetched;
+                row.hidden = true;
+                row.querySelector('.mk-similar-row-head').dataset.debug = 'held for "Show more carousels"';
+                held.push(() => {
+                    row.hidden = false;
+                    showSimilarBooks(row, found, shown);
+                });
             } else showSimilarBooks(row, await fetched, shown);
             if (--unresolved) return;
             if (shown.length < wanted && added < rows.length) return addRows(SIMILAR_BATCH);
-            button.hidden = added >= rows.length;
+            button.hidden = added >= rows.length && !held.length;
             if (!shown.length && added >= rows.length) showEmpty();
         });
     };
@@ -3026,7 +3036,9 @@ function showSimilarRows(section, rows, filters, readable) {
     };
     button.addEventListener('click', () => {
         wanted = shown.length + SIMILAR_MORE_SHOWN;
-        addRows(SIMILAR_BATCH);
+        while (held.length && shown.length < wanted) held.shift()();
+        if (shown.length < wanted && added < rows.length) addRows(SIMILAR_BATCH);
+        else button.hidden = added >= rows.length && !held.length;
     });
     addRows(SIMILAR_BATCH);
 }
