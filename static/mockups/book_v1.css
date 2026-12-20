@@ -1222,7 +1222,7 @@ body {
 /* About the author */
 .mk-author-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
 }
 .mk-author-card {
@@ -1343,10 +1343,49 @@ body {
   width: 26px;
   color: #3a3a3f !important;
 }
-@media (max-width: 720px) {
-  .mk-author-grid {
-    grid-template-columns: 1fr;
+/* Most read works: a shelf of covers standing on the card's bottom edge and running past it */
+.mk-author-card {
+  position: relative;
+  overflow: hidden;
+}
+.mk-author-works {
+  --mk-shelf-overhang: 30px;
+  flex: none;
+  align-self: flex-end;
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 calc(-14px - var(--mk-shelf-overhang)) auto;
+}
+.mk-author-works img,
+.mk-author-works .mk-nocover {
+  display: block;
+  width: 74px;
+  height: 111px;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: transform 0.2s ease;
+}
+.mk-author-works a:hover img,
+.mk-author-works a:hover .mk-nocover {
+  transform: translateY(-3px);
+}
+.mk-peek-btn.mk-author-more {
+  left: auto;
+  right: 12px;
+  bottom: 12px;
+  transform: none;
+}
+@media (max-width: 860px) {
+  .mk-author-card {
+    flex-wrap: wrap;
   }
+  .mk-author-works {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+@media (max-width: 720px) {
   .mk-author-card {
     padding: 12px 14px;
     gap: 12px;
@@ -1354,6 +1393,11 @@ body {
   .mk-author-photo {
     width: 52px;
     height: 52px;
+  }
+  .mk-author-works img,
+  .mk-author-works .mk-nocover {
+    width: 56px;
+    height: 84px;
   }
 }
 /* The X mark fills its whole box, so it reads larger than the line icons at the same size */
