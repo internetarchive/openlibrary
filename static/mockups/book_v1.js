@@ -103,7 +103,6 @@ async function loadBook(key) {
         'first_publish_year',
         'number_of_pages_median',
         'edition_count',
-        'ebook_access',
         'lending_edition_s',
         'cover_edition_key',
         'ia',
@@ -544,6 +543,7 @@ function renderPage(data) {
           <h2>Similar to this</h2>
           <ol-toggle class="mk-similar-readable" variant="button" size="small" label="Readable only" checked></ol-toggle>
         </div>
+        <details class="mk-similar-debug"><summary>Debug</summary><div class="mk-similar-debug-body">Planning…</div></details>
         <div class="mk-similar-rows"><div class="mk-similar-books mk-skel"></div></div>
       </section>
 
@@ -1993,14 +1993,27 @@ function renderPreviewBelow(ocaid) {
     return `<div class="mk-preview-below">${renderPreviewButton(ocaid)}</div>`;
 }
 
+/** Search's ebook_access values, as the access a reader has. */
+const EDITION_ACCESS = { public: 'public', borrowable: 'borrow', printdisabled: 'printdisabled' };
+
 /**
- * Fill in the scan-dependent parts (primary action, page previews) once archive.org answers.
+ * Fill in the scan-dependent parts (primary action, page previews) once archive.org answers. What a
+ * reader can do comes from the edition's own search record, not its work's (which takes the best of
+ * all its editions); the scan's metadata only says whether there's a preview.
  * @param {string} ocaid
+ * @param {string} editionKey
+ * @param {string} workKey
  * @returns {Promise<boolean>} whether the edition has a preview
  */
-async function renderScanParts(ocaid) {
-    const scan = await loadScan(ocaid);
-    const { access } = scan;
+async function renderScanParts(ocaid, editionKey, workKey) {
+    const [scan, accessByEdition] = await Promise.all([
+        loadScan(ocaid),
+        fetchEditionAccess(workKey).catch(e => {
+            console.warn('edition access failed', e);
+            return {};
+        })
+    ]);
+    const access = EDITION_ACCESS[accessByEdition[editionKey]] || 'none';
     const loan =
         access === 'borrow'
             ? await loadLoanStatus(ocaid).catch(e => {
@@ -2009,7 +2022,8 @@ async function renderScanParts(ocaid) {
               })
             : undefined;
     root.querySelector('.mk-action-primary').innerHTML = renderPrimaryAction(ocaid, access, loan);
-    if (access === 'none') return false;
+    if (!(access === 'public' || (access === 'borrow' && loan === 'available'))) moveSimilarUp();
+    if (scan.access === 'none') return false;
     // Page thumbnails only load for public scans; otherwise the Preview pill sits just below the cover
     const previews =
         access === 'public'
@@ -2482,7 +2496,7 @@ const SIMILAR_MAX_SET = 100000;
 
 /**
  * @typedef {object} SimilarFeature
- * @property {'author'|'subject'|'genre'|'person'|'place'|'time'|'class'|'era'} kind
+ * @property {'author'|'audience'|'subject'|'genre'|'person'|'place'|'time'|'class'|'era'} kind
  * @property {string} label - heading of its own carousel, e.g. "Set in" or "Dewey 618"
  * @property {string} name - e.g. "Boston"
  * @property {string} q - search.json query for works with it
@@ -2490,16 +2504,36 @@ const SIMILAR_MAX_SET = 100000;
  */
 
 /** How a feature's kind reads in a pair's heading, in the order a pair names them. */
-const FEATURE_KIND_NAMES = { author: 'Author', subject: 'Subject', genre: 'Genre', person: 'Person', place: 'Place', time: 'Time', class: 'Class', era: 'Era' };
+const FEATURE_KIND_NAMES = {
+    author: 'Author',
+    audience: 'Audience',
+    subject: 'Subject',
+    genre: 'Genre',
+    person: 'Person',
+    place: 'Place',
+    time: 'Time',
+    class: 'Class',
+    era: 'Era'
+};
 const FEATURE_KINDS = Object.keys(FEATURE_KIND_NAMES);
 /** Kinds whose features pair with each other; two eras, classes or places mostly restate one another. */
 const SELF_PAIRING_KINDS = ['subject', 'genre'];
-/** Rarest features whose pairs are counted: their pairs (at most 91) fit one batch count. */
+/** Works for children, as their subjects say; any other is taken to be for adults. */
+const JUVENILE_QUERY = "subject_key:(juvenile_fiction OR juvenile_literature OR children's_fiction)";
+
+/**
+ * Whether a work is for children: its subjects call it juvenile fiction or literature, or children's fiction.
+ * @param {any} work
+ */
+function isForChildren(work) {
+    return (work.subjects || []).some(s => /juvenile (fiction|literature)|children's fiction/i.test(s));
+}
+/** Rarest features (see compareRarity) whose pairs are counted: their pairs fit one batch count. */
 const SIMILAR_PAIRED = 14;
 /** Fewest works a pair needs: enough to fill a carousel after earlier ones take their share. */
 const SIMILAR_PAIR_MIN = 12;
 /** Works below which a feature or pair is rare enough: among those, more books (surviving de-duplication better) come first. */
-const SIMILAR_RARE = 100;
+const SIMILAR_RARE = 1000;
 /** Share of its smaller feature's works above which a pair adds nothing, its features meaning the same (often a subject and its translation). */
 const SIMILAR_REDUNDANT = 0.8;
 
@@ -2517,8 +2551,8 @@ const SIMILAR_SKIPPED_SUBJECTS =
 
 /**
  * Spans of first publication a work falls in, narrowest first: its year if this year or last,
- * its decade from 1900 on, and its century (calendar-style, 1900–1999 is the 20th) before the
- * 21st, which its decades already cover.
+ * its decade from 1900 on, or before then its century (calendar-style, 1800–1899 is the 19th):
+ * decades cover the 20th and 21st centuries better.
  * @param {number} [year]
  * @returns {{name: string, q: string}[]}
  */
@@ -2531,12 +2565,12 @@ function listEras(year) {
         ...(year === thisYear ? [{ name: 'This year', q: `first_publish_year:${year}` }] : []),
         ...(year === thisYear - 1 ? [{ name: 'Last year', q: `first_publish_year:${year}` }] : []),
         ...(decade >= 1900 ? [{ name: `${decade}s`, q: `first_publish_year:[${decade} TO ${decade + 9}]` }] : []),
-        ...(year > 0 && century < 2000 ? [{ name: `${ordinal(century / 100 + 1)} century`, q: `first_publish_year:[${century} TO ${century + 99}]` }] : [])
+        ...(year > 0 && century < 1900 ? [{ name: `${ordinal(century / 100 + 1)} century`, q: `first_publish_year:[${century} TO ${century + 99}]` }] : [])
     ];
 }
 
 /**
- * Everything a work could share with others for "Similar to this": its authors, subjects (bar
+ * Everything a work could share with others for "Similar to this": its audience if for children, its authors, subjects (bar
  * SIMILAR_SKIPPED_SUBJECTS), genres, people, places, time,
  * Dewey and LCC classes, and publication eras.
  * @param {any} work
@@ -2553,6 +2587,8 @@ function listSimilarFeatures(work, solr, tags, classes) {
     const genreNames = new Set(genres.map(g => g.name.toLowerCase()));
     const authorNames = solr.author_name || [];
     return [
+        // For adults' books, juvenile fiction is filtered out of every carousel instead
+        ...(isForChildren(work) ? [{ kind: 'audience', label: 'For', name: 'Children', q: JUVENILE_QUERY }] : []),
         ...(solr.author_key || []).slice(0, 2).map((k, i) => ({ kind: 'author', label: 'By', name: authorNames[i] || k, q: `author_key:${k}` })),
         ...findRelatedSubjects(work.subjects || [])
             .filter(s => !SIMILAR_SKIPPED_SUBJECTS.test(s) && !genreNames.has(s.toLowerCase()))
@@ -2577,33 +2613,36 @@ function listSimilarFeatures(work, solr, tags, classes) {
  * it than books sharing one, so pairs lead: every pair with books enough to fill a carousel whose
  * features don't just restate each other, rarest (so most alike) first, with each feature's pairs
  * spread out so no one feature fills the section. Only pairs of the SIMILAR_PAIRED rarest features
- * are counted, so pairs of two broad features go unshown. Before the pairs come works sharing the
+ * (and the audience) are counted, so pairs of two broad features go unshown, as do those of the
+ * tiniest features when there are enough rare-enough ones bigger. Before the pairs come works sharing the
  * most of its subjects (as the site's "Available books like this one" finds them); single features
  * follow, rarest first. See compareRarity for what rarest means.
  * @param {any} work
  * @param {SimilarFeature[]} features - from listSimilarFeatures
  * @param {string} filters - query clauses every carousel adds
- * @returns {Promise<SimilarRow[]>}
+ * @returns {Promise<{rows: SimilarRow[], counted: SimilarFeature[], counts: {a: SimilarFeature, b: SimilarFeature, count: number}[], paired: SimilarFeature[], ordered: {a: SimilarFeature, b: SimilarFeature}[]}>}
  */
 async function planSimilarRows(work, features, filters) {
     const counts = await countWorksBatch(features.map(f => `(${f.q}) ${filters}`));
-    const pool = features
-        .map((f, i) => ({ ...f, count: counts[i] ?? 0 }))
-        .filter(f => f.count >= SIMILAR_MIN_WORKS)
-        .sort(compareRarity);
+    const counted = features.map((f, i) => ({ ...f, count: counts[i] ?? 0 }));
+    const pool = counted.filter(f => f.count >= SIMILAR_MIN_WORKS).sort(compareRarity);
     /** @type {(a: SimilarFeature, b: SimilarFeature) => boolean} */
     const canPair = (a, b) => a.kind !== b.kind || SELF_PAIRING_KINDS.includes(a.kind);
-    // A pair has no more works than its smaller feature
-    const candidates = listPairs(pool.filter(f => f.count >= SIMILAR_PAIR_MIN).slice(0, SIMILAR_PAIRED)).filter(([a, b]) => canPair(a, b));
+    // A pair has no more works than its smaller feature. An audience is always paired, being what
+    // narrows a broad feature to books for children
+    const paired = [
+        ...pool.filter(f => f.count >= SIMILAR_PAIR_MIN && f.kind !== 'audience').slice(0, SIMILAR_PAIRED),
+        ...pool.filter(f => f.kind === 'audience')
+    ];
+    const candidates = listPairs(paired).filter(([a, b]) => canPair(a, b));
     const pairCounts = await countWorksBatch(candidates.map(([a, b]) => `(${a.q} AND ${b.q}) ${filters}`));
-    const pairs = candidates
-        .map(([a, b], i) => {
-            const [x, y] = [a, b].sort((m, n) => FEATURE_KINDS.indexOf(m.kind) - FEATURE_KINDS.indexOf(n.kind) || m.q.localeCompare(n.q));
-            return { a: x, b: y, count: pairCounts[i] ?? 0 };
-        })
-        .filter(p => p.count >= SIMILAR_PAIR_MIN && p.count < SIMILAR_REDUNDANT * Math.min(p.a.count, p.b.count));
+    const pairs = candidates.map(([a, b], i) => {
+        const [x, y] = [a, b].sort((m, n) => FEATURE_KINDS.indexOf(m.kind) - FEATURE_KINDS.indexOf(n.kind) || m.q.localeCompare(n.q));
+        return { a: x, b: y, count: pairCounts[i] ?? 0 };
+    });
+    const kept = pairs.filter(p => p.count >= SIMILAR_PAIR_MIN && p.count < SIMILAR_REDUNDANT * Math.min(p.a.count, p.b.count));
     // Rarest first, but a feature's later pairs wait until every feature has had a turn
-    const byCount = pairs.sort(compareRarity);
+    const byCount = [...kept].sort(compareRarity);
     const ordered = [];
     const uses = new Map();
     for (let turns = 1; ordered.length < byCount.length; turns++) {
@@ -2615,7 +2654,7 @@ async function planSimilarRows(work, features, filters) {
         }
     }
     const subjects = findRelatedSubjects(work.subjects || []);
-    return [
+    const rows = [
         ...(subjects.length > 1 ? [{ kind: 'Shares subjects', name: 'Books like this one', q: `subject:(${subjects.map(s => `"${s}"`).join(' OR ')})` }] : []),
         ...ordered.map(({ a, b }) => ({
             kind: a.kind === b.kind ? `${FEATURE_KIND_NAMES[a.kind]}s` : `${FEATURE_KIND_NAMES[a.kind]} & ${FEATURE_KIND_NAMES[b.kind].toLowerCase()}`,
@@ -2626,6 +2665,101 @@ async function planSimilarRows(work, features, filters) {
         // The author section already shows each author's books
         ...pool.filter(f => f.kind !== 'author').map(f => ({ kind: f.label, name: f.name, q: f.q, sort: 'readinglog' }))
     ];
+    return { rows, counted, counts: pairs, paired, ordered };
+}
+
+/**
+ * Why each of a work's subjects, people, places and times isn't a feature, for the debug panel.
+ * @param {any} work
+ * @param {SimilarFeature[]} features - from listSimilarFeatures
+ * @returns {{kind: string, value: string, reason: string}[]}
+ */
+function listSkippedValues(work, features) {
+    const used = new Set(features.map(f => `${f.kind}|${f.name}`));
+    const genreNames = new Set(features.filter(f => f.kind === 'genre').map(f => f.name.toLowerCase()));
+    /** @param {string} s */
+    const explainSubject = s => {
+        if (!findRelatedSubjects([s]).length) return 'not plain words, or generic';
+        if (SIMILAR_SKIPPED_SUBJECTS.test(s)) return 'matches SIMILAR_SKIPPED_SUBJECTS';
+        if (genreNames.has(s.toLowerCase())) return 'same as a genre';
+        return 'duplicate, or past the first 24';
+    };
+    return [
+        ...[...new Set(work.subjects || [])].filter(s => !used.has(`subject|${s}`)).map(s => ({ kind: 'subject', value: s, reason: explainSubject(s) })),
+        ...(work.subject_people || [])
+            .filter(p => !used.has(`person|${p}`))
+            .map(p => ({ kind: 'person', value: p, reason: p.includes(' ') ? 'past the first 4' : 'one-word name' })),
+        ...(work.subject_places || []).filter(p => !used.has(`place|${p}`)).map(p => ({ kind: 'place', value: p, reason: 'past the first 4' })),
+        ...(work.subject_times || []).slice(1).map(t => ({ kind: 'time', value: t, reason: 'only the first time is used' }))
+    ];
+}
+
+/**
+ * Show how "Similar to this" was planned: its filters, every feature's count and fate, every pair
+ * counted and why it was kept or not, and what never became a feature.
+ * @param {HTMLElement} section
+ * @param {any} work
+ * @param {SimilarFeature[]} features - from listSimilarFeatures
+ * @param {string} filters
+ * @param {Awaited<ReturnType<typeof planSimilarRows>>} plan
+ */
+function showSimilarDebug(section, work, features, filters, plan) {
+    const { counted, counts, paired, ordered } = plan;
+    const pool = counted.filter(f => f.count >= SIMILAR_MIN_WORKS).sort(compareRarity);
+    /** @param {SimilarFeature} f */
+    const describeFeature = f => {
+        if (f.count < SIMILAR_MIN_WORKS) return `dropped: under ${SIMILAR_MIN_WORKS} books`;
+        const notes = [];
+        if (paired.includes(f)) notes.push('paired');
+        else notes.push(`not paired: past the ${SIMILAR_PAIRED} rarest`);
+        notes.push(f.kind === 'author' ? 'no carousel of its own' : `own carousel #${pool.filter(g => g.kind !== 'author').indexOf(f) + 1}`);
+        return notes.join('; ');
+    };
+    /** @param {{a: SimilarFeature, b: SimilarFeature, count: number}} p */
+    const describePair = p => {
+        const at = ordered.findIndex(o => o.a === p.a && o.b === p.b);
+        if (at >= 0) return `kept: pair #${at + 1}`;
+        if (p.count < SIMILAR_PAIR_MIN) return `too few: under ${SIMILAR_PAIR_MIN}`;
+        const smaller = p.a.count < p.b.count ? p.a : p.b;
+        return `redundant: ${Math.round((p.count / smaller.count) * 100)}% of ${smaller.name}`;
+    };
+    /** @type {(part: number, whole: number) => string} */
+    const formatShare = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(part / whole < 0.01 ? 2 : 0)}%` : '–');
+    const keptFirst = [...counts].sort((m, n) => {
+        const i = ordered.findIndex(o => o.a === m.a && o.b === m.b);
+        const j = ordered.findIndex(o => o.a === n.a && o.b === n.b);
+        return (i < 0 ? Infinity : i) - (j < 0 ? Infinity : j) || n.count - m.count;
+    });
+    const skipped = listSkippedValues(work, features);
+    section.querySelector('.mk-similar-debug-body').innerHTML = `
+      <p><b>Audience:</b> ${isForChildren(work) ? 'children (a juvenile subject)' : 'adults (no juvenile subject), so juvenile books are filtered out'}</p>
+      <p><b>Filters on every count and carousel:</b> <code>${esc(filters)}</code></p>
+      <p>Rarity: under ${SIMILAR_RARE} books counts as rare enough (bigger first); above it, fewer books first. Pairs need ${SIMILAR_PAIR_MIN}+ books and under ${SIMILAR_REDUNDANT * 100}% of their smaller feature. Carousels over ${SIMILAR_MAX_SET.toLocaleString()} works (unfiltered) are hidden. Opening this panel also shows hidden carousels, faded, with why.</p>
+      <h4>Features (${counted.length}), rarest first</h4>
+      <table>
+        <tr><th>Kind</th><th>Name</th><th>Books</th><th>Status</th><th>Query</th></tr>
+        ${[...pool, ...counted.filter(f => f.count < SIMILAR_MIN_WORKS)]
+            .map(
+                f =>
+                    `<tr><td>${esc(f.kind)}</td><td>${esc(f.name)}</td><td>${f.count.toLocaleString()}</td><td>${esc(describeFeature(f))}</td><td><code>${esc(f.q)}</code></td></tr>`
+            )
+            .join('')}
+      </table>
+      <h4>Pairs counted (${counts.length}), ${ordered.length} kept</h4>
+      <table>
+        <tr><th>Pair</th><th>Both</th><th>First</th><th>Second</th><th>Share of first</th><th>Share of second</th><th>Status</th></tr>
+        ${keptFirst
+            .map(
+                p =>
+                    `<tr><td>${esc(p.a.name)} · ${esc(p.b.name)}</td><td>${p.count.toLocaleString()}</td><td>${p.a.count.toLocaleString()}</td><td>${p.b.count.toLocaleString()}</td><td>${formatShare(p.count, p.a.count)}</td><td>${formatShare(p.count, p.b.count)}</td><td>${esc(describePair(p))}</td></tr>`
+            )
+            .join('')}
+      </table>
+      <h4>Not features (${skipped.length})</h4>
+      <table>
+        <tr><th>Kind</th><th>Value</th><th>Why</th></tr>
+        ${skipped.map(x => `<tr><td>${esc(x.kind)}</td><td>${esc(x.value)}</td><td>${esc(x.reason)}</td></tr>`).join('')}
+      </table>`;
 }
 
 /**
@@ -2639,17 +2773,22 @@ function listPairs(items) {
 }
 
 /**
+ * Move "Similar to this" up under the table of contents, for a book that can't be read or borrowed
+ * right now: readable books like it are then the most useful thing the page can offer.
+ */
+function moveSimilarUp() {
+    root.querySelector('.mk-toc-section').after(root.querySelector('.mk-similar'));
+}
+
+/**
  * Fill in "Similar to this": carousels of books sharing this one's subjects, genres, setting or
- * class, planned once the section nears the screen, and again when "Readable only" is toggled. Where
- * this book can't be read here, the section moves up under the table of contents, since readable
- * books like it are then the most useful thing the page can offer.
+ * class, planned once the section nears the screen, and again when "Readable only" is toggled.
  * @param {any} work
  * @param {any} solr - the work's search doc
  * @param {Promise<import('./services/classifications.js').Classification[]>} classes
  */
 async function renderSimilar(work, solr, classes) {
     const section = root.querySelector('.mk-similar');
-    if (!['borrowable', 'public'].includes(solr.ebook_access)) root.querySelector('.mk-toc-section').after(section);
     if (!work.key?.startsWith('/works/')) {
         section.hidden = true;
         return;
@@ -2671,13 +2810,19 @@ async function renderSimilar(work, solr, classes) {
     /** @param {boolean} readable */
     const show = async readable => {
         const run = ++latest;
-        const filters = [LANGUAGE_FILTER, readable && READABLE_FILTER, `-key:"${work.key}"`].filter(Boolean).join(' ');
-        const rows = await planSimilarRows(work, features, filters).catch(e => {
+        const filters = [LANGUAGE_FILTER, readable && READABLE_FILTER, !isForChildren(work) && `-${JUVENILE_QUERY}`, `-key:"${work.key}"`]
+            .filter(Boolean)
+            .join(' ');
+        const plan = await planSimilarRows(work, features, filters).catch(e => {
             console.warn('similar rows failed', e);
-            return [];
+            return null;
         });
-        if (run === latest) showSimilarRows(section, rows, filters, readable);
+        if (run !== latest) return;
+        if (plan) showSimilarDebug(section, work, features, filters, plan);
+        showSimilarRows(section, plan?.rows || [], filters, readable);
     };
+    const debug = section.querySelector('.mk-similar-debug');
+    debug.addEventListener('toggle', () => section.classList.toggle('mk-similar-debugging', debug.open));
     const toggle = section.querySelector('.mk-similar-readable');
     toggle.addEventListener('ol-toggle-change', e => show(e.detail.checked));
     show(toggle.hasAttribute('checked'));
@@ -2726,8 +2871,12 @@ function showSimilarRows(section, rows, filters, readable) {
         // Relevance-sorted carousels rank by likeness, so only the others need a narrow enough set
         const total = rows[i].sort ? countWorks(rows[i].q).catch(() => 0) : 0;
         decided = decided.then(async () => {
-            if ((await total) > SIMILAR_MAX_SET) row.hidden = true;
-            else showSimilarBooks(row, await fetched, shown);
+            const n = await total;
+            if (n > SIMILAR_MAX_SET) {
+                row.hidden = true;
+                row.querySelector('.mk-similar-row-head').dataset.debug =
+                    `hidden: ${n.toLocaleString()} works unfiltered, over ${SIMILAR_MAX_SET.toLocaleString()}`;
+            } else showSimilarBooks(row, await fetched, shown);
             if (--unresolved) return;
             if (shown.length < wanted && added < rows.length) return addRows(SIMILAR_BATCH);
             button.hidden = added >= rows.length;
@@ -2771,12 +2920,14 @@ function showSimilarRows(section, rows, filters, readable) {
  * Fill a "Similar to this" row with its books not already in an earlier row (popular books top many
  * of the lists), or hide it when too few are left.
  * @param {HTMLElement} row
- * @param {{works: {key: string, workKey: string, title: string, author?: string}[]}} found - from fetchSimilarWorks
+ * @param {{works: {key: string, workKey: string, title: string, author?: string}[], total?: number}} found - from fetchSimilarWorks
  * @param {string[][]} shown - work keys of each row shown so far; this row's are added if it's shown
  */
 function showSimilarBooks(row, found, shown) {
     const seen = new Set(shown.flat());
     const works = found.works.filter(w => !seen.has(w.workKey)).slice(0, SIMILAR_ROW_SIZE);
+    const left = `${found.works.length} fetched of ${(found.total ?? 0).toLocaleString()}, ${works.length} not in earlier carousels`;
+    row.querySelector('.mk-similar-row-head').dataset.debug = works.length < SIMILAR_MIN_WORKS ? `hidden: ${left}, under ${SIMILAR_MIN_WORKS}` : left;
     if (works.length < SIMILAR_MIN_WORKS) {
         row.hidden = true;
         return;
@@ -2824,7 +2975,8 @@ async function main() {
     renderTimeline(data.work);
     renderContext(data.work, data.edition, data.solr, classes, data.authors, data.series);
     renderSimilar(data.work, data.solr, classes);
-    const hasPreview = data.edition.ocaid ? await renderScanParts(data.edition.ocaid) : false;
+    if (!data.edition.ocaid) moveSimilarUp();
+    const hasPreview = data.edition.ocaid ? await renderScanParts(data.edition.ocaid, data.edition.key, data.work.key) : false;
     const previewOcaid = hasPreview ? data.edition.ocaid : await renderOtherEditionPreview(data.work, data.edition);
     if (previewOcaid) snippetsRendered.then(() => renderSnippetLinks(previewOcaid));
 }
