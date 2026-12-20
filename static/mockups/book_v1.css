@@ -1351,15 +1351,24 @@ body {
   flex-basis: 100%;
   min-width: 0;
 }
+/* Covers keep their own shapes, standing on a common bottom edge */
+.mk-author-works {
+  --ol-carousel-viewport-padding: 4px;
+}
+.mk-author-works > * {
+  align-self: flex-end;
+}
 .mk-author-works img,
 .mk-author-works .mk-nocover {
   display: block;
   width: 100%;
-  aspect-ratio: 2/3;
-  object-fit: cover;
+  height: auto;
   border-radius: 3px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   transition: transform 0.2s ease;
+}
+.mk-author-works .mk-nocover {
+  aspect-ratio: 2/3;
 }
 .mk-author-works a:hover img,
 .mk-author-works a:hover .mk-nocover {

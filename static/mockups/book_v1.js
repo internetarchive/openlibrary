@@ -1311,7 +1311,7 @@ function renderAuthorCard(a) {
  */
 function renderAuthorWorks(authorKey, top) {
     return `
-      <ol-carousel class="mk-author-works" label="Most read works" gap="8" breakpoints='[[400, 4], [null, 5]]'>
+      <ol-carousel class="mk-author-works" label="Most read works" gap="8" no-snap breakpoints='[[400, 4], [null, 5]]'>
         ${top.works
             .map(w => {
                 const c = coverUrl(w.cover_i, 'M');
