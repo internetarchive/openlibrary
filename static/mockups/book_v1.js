@@ -104,6 +104,7 @@ async function loadBook(key) {
         'cover_edition_key',
         'ia',
         'ratings_average',
+        'ratings_sortable',
         'ratings_count',
         'ratings_count_1',
         'ratings_count_2',
@@ -1348,7 +1349,7 @@ function describeRankStat(sort, w) {
         case 'readinglog':
             return `${formatCount(w.readinglog_count || 0)} readers`;
         case 'rating':
-            return w.ratings_average ? `★ ${w.ratings_average.toFixed(2)}` : '';
+            return w.ratings_sortable ? `★ ${w.ratings_sortable.toFixed(2)}` : '';
         case 'trending':
             return `${formatCount(w.trending_score_hourly_sum || 0)} today`;
         case 'divisive':
@@ -1512,11 +1513,11 @@ function renderRating(solr) {
         bars &&
         `
       <span class="mk-rating-tip" id="mk-rating-tip" role="tooltip">
-        <span class="mk-rating-tip-title">${isDivisive ? 'Readers are split: lots of 5★ and lots of 1★' : `${total.toLocaleString()} ratings`}</span>
+        <span class="mk-rating-tip-title">${isDivisive ? 'Readers are split: lots of 5★ and lots of 1★' : `${total.toLocaleString()} ratings, averaging ${solr.ratings_average.toFixed(2)}`}</span>
         <ul class="mk-hist">${bars}</ul>
       </span>`;
     return `<span class="mk-rating${isDivisive ? ' mk-rating--divisive' : ''}"${tip ? ' tabindex="0" aria-describedby="mk-rating-tip"' : ''}>
-      ${renderStars(solr.ratings_average)} <span class="mk-stars-avg">${solr.ratings_average.toFixed(1)}</span> (${solr.ratings_count.toLocaleString()} ratings)
+      ${renderStars(solr.ratings_sortable)} <span class="mk-stars-avg" title="Average ${solr.ratings_average.toFixed(2)}, adjusted for the number of ratings">${solr.ratings_sortable.toFixed(2)}</span> (${solr.ratings_count.toLocaleString()} ratings)
       ${isDivisive ? `<span class="mk-divisive">${ICON_SPLIT}Divisive</span>` : ''}${tip}</span>`;
 }
 
