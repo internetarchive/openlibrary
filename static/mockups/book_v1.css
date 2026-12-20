@@ -948,10 +948,6 @@ body {
 .mk-editions-table tr.mk-current .mk-ed-title a {
   font-weight: 700;
 }
-.mk-editions-table .mk-num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
 .mk-ed-thumb {
   width: 32px;
   padding-right: 0 !important;
