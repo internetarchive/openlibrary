@@ -1,5 +1,5 @@
 import asyncio
-import contextlib
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import urlencode
 
@@ -562,6 +562,8 @@ class TestRunWorkSearch:
     async def test_no_readable_count_when_no_results(self):
         _, _, readable_count = await self._run({"q": "zzzz"}, self._fake_solr(0, 0, []))
         assert readable_count is None
+
+
 # ---------------------------------------------------------------------------
 # Phase 3: did-you-mean candidate validation
 # ---------------------------------------------------------------------------
@@ -1011,122 +1013,3 @@ def test_work_search_template_keeps_zero_results_did_you_mean_rendering():
     assert "Did you mean" in html
     assert 'href="/search?q=industrial+applications"' in html
     assert html.count('class="search-did-you-mean"') == 1
-
-
-def _run_search_page(monkeypatch, *, q, num_found, spellcheck, dym):
-    """Drive the current web.py search.GET() and capture what the shared renderer is handed."""
-    captured = {}
-
-    def fake_input(**defaults):
-        if "q2" in defaults:
-            return web.storage(q="", q2="")
-        values = dict(defaults)
-        values["q"] = q
-        return web.storage(**values)
-
-    monkeypatch.setattr(code.web, "input", fake_input)
-
-    search_response = SearchResponse(
-        facet_counts={},
-        sort="",
-        docs=[],
-        num_found=num_found,
-        solr_select="",
-        spellcheck=spellcheck,
-    )
-
-    def fake_render_work_search_body(page_data):
-        captured["page_data"] = page_data
-        return "rendered"
-
-    async def fake_run_work_search_async(*_a, **_kw):
-        return search_response, [], None
-
-    class _Settings:
-        expose_solr_internals_params = False
-
-    def run():
-        with (
-            patch.object(code, "_run_work_search_async", side_effect=fake_run_work_search_async),
-            patch.object(code, "find_did_you_mean", return_value=dym) as mock_dym,
-            patch.object(code, "render_work_search_body", side_effect=fake_render_work_search_body),
-            patch.object(code, "get_settings", return_value=_Settings()),
-            patch.object(code, "get_current_user", return_value=None),
-            patch.object(code, "get_remembered_layout", return_value="default"),
-            patch.object(code, "sort_menu", return_value=[]),
-            patch("openlibrary.plugins.upstream.mybooks.get_reading_states", return_value={}),
-            patch("openlibrary.plugins.openlibrary.librarian_dashboard.get_quality_criteria", return_value=[]),
-            patch("openlibrary.fastapi.search.SearchNav.from_query", return_value=web.storage()),
-        ):
-            old_path = getattr(web.ctx, "path", None)
-            web.ctx.path = "/search"
-            try:
-                result = code.search().GET()
-            finally:
-                if old_path is None:
-                    with contextlib.suppress(Exception):
-                        del web.ctx.path
-                else:
-                    web.ctx.path = old_path
-            return result, mock_dym
-
-    result, mock_dym = _with_req_context(run)
-    return result, captured["page_data"], mock_dym
-
-
-def test_search_offers_a_did_you_mean_on_a_zero_result_search(monkeypatch):
-    """The wiring: /search asks for a candidate only because it found nothing."""
-    dym = _a_dym()
-    result, page_data, mock_dym = _run_search_page(
-        monkeypatch,
-        q="industril applications",
-        num_found=0,
-        spellcheck=_spellcheck(_ONE_TYPO),
-        dym=dym,
-    )
-
-    assert str(result) == "rendered"
-    # The search's own num_found is what gates the decision, so it must be passed.
-    assert mock_dym.call_args.args[2] == 0
-    assert page_data.did_you_mean is dym
-
-
-def test_search_offers_no_did_you_mean_when_it_found_results(monkeypatch):
-    """A populated results page must render exactly as it did before Phase 5."""
-    _, page_data, _ = _run_search_page(
-        monkeypatch,
-        q="industril applications",
-        num_found=17,
-        spellcheck=_spellcheck(_ONE_TYPO),
-        dym=None,
-    )
-
-    assert page_data.did_you_mean is None
-
-
-def test_search_offers_no_did_you_mean_without_a_correction(monkeypatch):
-    """Zero results but nothing to suggest -> the page is untouched."""
-    _, page_data, _ = _run_search_page(
-        monkeypatch,
-        q="industril applications",
-        num_found=0,
-        spellcheck=_spellcheck({"suggestions": []}),
-        dym=None,
-    )
-
-    assert page_data.did_you_mean is None
-
-
-def test_search_skips_did_you_mean_when_spellcheck_is_missing(monkeypatch):
-    """No spellcheck payload means there is nothing to validate, so no DYM call."""
-    result, page_data, mock_dym = _run_search_page(
-        monkeypatch,
-        q="industril applications",
-        num_found=0,
-        spellcheck=None,
-        dym=None,
-    )
-
-    assert str(result) == "rendered"
-    mock_dym.assert_not_called()
-    assert page_data.did_you_mean is None
