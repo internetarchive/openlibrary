@@ -117,7 +117,7 @@ function fetchTopList(setQ, { sort, ttl, scoreField, minScore = -Infinity, origi
  * @property {string} [author]
  * @property {number} [already_read_count]
  * @property {number} [readinglog_count]
- * @property {number} [ratings_average]
+ * @property {number} [ratings_sortable] - the rating sort's score: the average, discounted for few ratings
  * @property {number[]} star_counts - ratings per star, [1★ … 5★]
  * @property {number} [trending_score_hourly_sum] - reading log activity over the last 24 hours
  */
@@ -137,7 +137,7 @@ export function fetchRankedWorks(keys) {
             q: `key:(${keys.map(k => `"${k}"`).join(' OR ')})`,
             fields:
                 'key,title,cover_i,cover_width,cover_height,editions,editions.key,editions.title,editions.cover_i,editions.cover_width,editions.cover_height,author_name,' +
-                'already_read_count,readinglog_count,ratings_average,ratings_count_1,ratings_count_2,ratings_count_3,ratings_count_4,ratings_count_5,trending_score_hourly_sum',
+                'already_read_count,readinglog_count,ratings_sortable,ratings_count_1,ratings_count_2,ratings_count_3,ratings_count_4,ratings_count_5,trending_score_hourly_sum',
             limit: String(keys.length),
             lang: (navigator.language || 'en').split('-')[0]
         });
@@ -160,7 +160,7 @@ export function fetchRankedWorks(keys) {
                                 author: work.author_name?.[0],
                                 already_read_count: work.already_read_count,
                                 readinglog_count: work.readinglog_count,
-                                ratings_average: work.ratings_average,
+                                ratings_sortable: work.ratings_sortable,
                                 star_counts: [1, 2, 3, 4, 5].map(n => work[`ratings_count_${n}`] || 0),
                                 trending_score_hourly_sum: work.trending_score_hourly_sum
                             }
