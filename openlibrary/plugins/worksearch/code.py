@@ -16,7 +16,9 @@ from typing import TYPE_CHECKING, Any, cast
 from unicodedata import normalize
 
 import web
-from markupsafe import Markup
+from luqum.exceptions import ParseError
+from luqum.tree import SearchField
+from markupsafe import Markup, escape
 
 from infogami import config
 from infogami.infobase.client import storify
@@ -41,7 +43,8 @@ from openlibrary.plugins.worksearch.schemes.works import (
 )
 from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.solr.query_utils import fully_escape_query
+from openlibrary.settings import get_settings
+from openlibrary.solr.query_utils import fully_escape_query, luqum_parser, luqum_traverse
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
 from openlibrary.utils.request_context import get_request_lang, req_context, site
@@ -353,6 +356,19 @@ def get_remembered_layout():
     return "details"
 
 
+def _has_explicit_search_fields(query: str) -> bool:
+    """Whether a raw user query contains explicit Solr field clauses.
+
+    Returns True for a parse failure so callers never infer that malformed input
+    is safe to spellcheck.
+    """
+    try:
+        tree = luqum_parser(query)
+    except ParseError:
+        return True
+    return any(isinstance(node, SearchField) for node, _ in luqum_traverse(tree))
+
+
 def _prepare_solr_query_params(  # noqa: PLR0912
     scheme: SearchScheme,
     param: dict | None = None,
@@ -405,11 +421,13 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     if spellcheck_count is None:
         spellcheck_count = default_spellcheck_count
 
-    # Only request spellchecking when there is free text to spellcheck. A
-    # structured-only search (author/isbn/subject browse) has no `spellcheck.q`
-    # to send, so the checker would fall back to parsing the edismax wrapper in
-    # `q` and answer with corrections for OL's own field names.
-    if spellcheck_count and param.get("q"):
+    # Only request spellchecking for simple free text. A structured-only search
+    # has no `spellcheck.q` to send, and a field-qualified query such as
+    # `othelloo author:foobar` would make the checker suggest OL's field names.
+    spellcheck_q = param.get("q")
+    if spellcheck_q and _has_explicit_search_fields(spellcheck_q):
+        spellcheck_q = None
+    if spellcheck_count and spellcheck_q:
         params.append(("spellcheck", "true"))
         params.append(("spellcheck.count", spellcheck_count))
 
@@ -473,7 +491,8 @@ def _prepare_solr_query_params(  # noqa: PLR0912
         # `chapter`, `subject`, ...) spellcheck candidates. Only the free-text
         # part is spellcheckable -- `userWorkQuery` also carries structured terms
         # like `author_name:(...)`, so it must not be used here.
-        params.append(("spellcheck.q", param["q"]))
+        if spellcheck_count and spellcheck_q:
+            params.append(("spellcheck.q", spellcheck_q))
 
     if params_q := scheme.build_q_from_params(param):
         q = f"{q} {params_q}" if q else params_q

@@ -266,6 +266,25 @@ def test_prepare_solr_query_params_normal_q_unchanged_by_spellcheck_q():
     assert d["spellcheck.q"] == "harry potter"
 
 
+@pytest.mark.parametrize("q", ["othelloo author:foobar", "title:othello", "(foo OR author:bar)", "*:*"])
+def test_prepare_solr_query_params_skips_spellcheck_for_field_qualified_queries(q):
+    """Explicit Solr fields must not be fed to the spellchecker."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": q})
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
+@pytest.mark.parametrize("q", ["(foo OR author:bar", "author:", '"unclosed'])
+def test_prepare_solr_query_params_skips_spellcheck_for_malformed_queries(q):
+    """Malformed input must not be inferred to be safe free text."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": q})
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
+def test_prepare_solr_query_params_spellcheck_count_zero_omits_all_spellcheck_params():
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "harry potter"}, spellcheck_count=0)
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
 def _solr_result(**extra) -> dict:
     """A minimal but realistic Solr /select payload, with optional extras merged in."""
     result = {

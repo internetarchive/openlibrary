@@ -109,6 +109,19 @@ def test_title_suggest_is_populated_by_copy_field(schema):
     assert ("title", "title_suggest") in copies, "nothing copies title into title_suggest, so the spellchecker dictionary would be empty"
 
 
+def test_author_names_are_copied_into_dictionary_field(schema):
+    """Spellcheck must offer author names as well as titles."""
+    copies = {(cf.get("source"), cf.get("dest")) for cf in schema.findall(".//copyField")}
+    assert ("author_name", "title_suggest") in copies
+    assert ("author_alternative_name", "title_suggest") in copies
+
+
+def test_dictionary_field_accepts_multiple_copied_values(schema):
+    """Multiple source fields cannot feed a single-valued destination."""
+    field = next(f for f in schema.findall(".//field") if f.get("name") == "title_suggest")
+    assert field.get("multiValued") == "true"
+
+
 def test_dictionary_field_is_not_part_of_any_query_field_list():
     """Changing the dictionary field must not be able to affect search results.
 
