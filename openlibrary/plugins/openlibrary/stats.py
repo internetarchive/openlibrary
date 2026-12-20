@@ -2,7 +2,6 @@
 
 import logging
 import os
-import re
 import sys
 import traceback
 from types import TracebackType
@@ -213,9 +212,6 @@ def increment_error_count(key: str) -> None:
     graphite_stats.increment(key + "." + metric)
 
 
-TEMPLATE_SYNTAX_ERROR_RE = re.compile(r"File '([^']+?)'")
-
-
 def find_topmost_useful_file(exception: BaseException, tback: TracebackType | None) -> str:
     """
     Find the topmost path in the traceback stack that's useful to report.
@@ -232,12 +228,9 @@ def find_topmost_useful_file(exception: BaseException, tback: TracebackType | No
             file_path = cur_file
         tback = tback.tb_next
 
-    # Only some template errors name the failing template in their second argument
-    args = exception.args
-    if file_path.endswith("template.py") and len(args) > 1 and isinstance(args[1], str):
-        m = TEMPLATE_SYNTAX_ERROR_RE.search(args[1])
-        if m:
-            file_path = m.group(1)
+    # A template that fails to compile has no frame of its own, but its SyntaxError names the file
+    if file_path.endswith("template.py") and isinstance(exception, SyntaxError) and exception.filename:
+        file_path = exception.filename
 
     return file_path
 
