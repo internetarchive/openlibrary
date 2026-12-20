@@ -1,0 +1,27 @@
+{# djlint:off OL001,H023 #}
+{# The author autocomplete. Takes `authors`, `name_path`, `dict_path` and `readonly`. #}
+{% macro author_autocomplete(authors, name_path, dict_path, readonly=false) %}
+    {% set js_href = "javascript:;" %}
+    {{ edit_js("author") | safe }}
+    <div class="multi-input-autocomplete multi-input-autocomplete--author"
+         data-config="{{ {'name_path': name_path, 'dict_path': dict_path} | tojson | force_escape }}">
+        {% for author in (authors or [{'name': '', 'key': ''}]) %}
+            <div class="input ac-input mia__input">
+                <div class="mia__reorder">≡</div>
+                <input class="ac-input__visible"
+                       name="{{ name_path }}--{{ loop.index0 }}"
+                       type="text"
+                       value="{{ author.name }}"
+                       {% if readonly %}readonly{% endif %}>
+                <input class="ac-input__value"
+                       name="{{ dict_path }}--{{ loop.index0 }}--author--key"
+                       type="hidden"
+                       value="{{ author.key }}" />
+                <a class="mia__remove"
+                   href="{{ js_href }}"
+                   title="{{ _('Remove this author') }}">[×]</a>&nbsp;
+            </div>
+        {% endfor %}
+        <a href="{{ js_href }}" class="mia__add">{{ _("Add another author?") }}</a>
+    </div>
+{% endmacro %}

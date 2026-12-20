@@ -1,0 +1,100 @@
+function render_lazy_author_preview(item) {
+    var self = [],
+        loop;
+    if (item) {
+        self.push('\n');
+        var top_work = item['top_work'] || item['works'][0];
+        self.push('\n');
+        self.push('<div class="ac_author" title="Select this author">\n');
+        self.push('    <div class="olid">');
+        self.push(websafe(item['key']));
+        self.push('</div>\n');
+        self.push('    <span class="name">\n');
+        self.push('        ');
+        self.push(websafe(item['name']));
+        self.push('\n');
+        if (item['birth_date'] || item['death_date']) {
+            self.push('(');
+            self.push(websafe(item['birth_date'] || ' '));
+            self.push('&ndash;');
+            self.push(websafe(item['death_date'] || ' '));
+            self.push(')\n');
+        }
+        self.push('    </span>\n');
+        if (item['work_count'] == 0) {
+            self.push('<span class="work">No books associated with ');
+            self.push(websafe(item['name']));
+            self.push('</span>\n');
+        } else if (item['work_count'] == 1) {
+            self.push('<span class="books">1 book</span>\n');
+            self.push('<span class="work">titled <i>');
+            self.push(websafe(top_work));
+            self.push('</i></span>\n');
+        } else {
+            self.push('<span class="books">');
+            self.push(websafe(item['work_count']));
+            self.push(' books</span>\n');
+            self.push('<span class="work">including <i>');
+            self.push(websafe(top_work));
+            self.push('</i></span>\n');
+            self.push('\n');
+        }
+        if (item['work_count'] && item['subjects']) {
+            self.push('<span class="subject">Subjects: ');
+            self.push(websafe(', '.join(item['subjects'])));
+            self.push('</span>\n');
+        }
+        self.push('</div>\n');
+        self.push('\n');
+    }
+    return self.join('');
+}
+function render_author_autocomplete_item(item) {
+    var self = [],
+        loop;
+    if (item.key == '__new__') {
+        self.push('<div class="ac_author ac_addnew" title="');
+        self.push(websafe(_('Add a new author')));
+        self.push('">\n');
+        self.push('    <span class="action">');
+        self.push(websafe(_('Create a new record for')));
+        self.push(' </span>\n');
+        self.push('    <span class="name">');
+        self.push(websafe(item.name));
+        self.push('</span>\n');
+        self.push('</div>\n');
+    } else {
+        self.push(render_lazy_author_preview(item));
+        self.push('\n');
+        self.push('\n');
+    }
+    return self.join('');
+}
+function render_author(name_path, dict_path, readonly, i, author) {
+    var self = [],
+        loop;
+    self.push('<div class="input ac-input mia__input">\n');
+    self.push('    <div class="mia__reorder">\u2261</div>\n');
+    self.push('    <input class="ac-input__visible" name="');
+    self.push(websafe(name_path));
+    self.push('--');
+    self.push(websafe(i));
+    self.push('" type="text" value="');
+    self.push(websafe(author.name));
+    self.push('" ');
+    self.push(websafe(cond(readonly, 'readonly', '')));
+    self.push('>\n');
+    self.push('    <input class="ac-input__value" name="');
+    self.push(websafe(dict_path));
+    self.push('--');
+    self.push(websafe(i));
+    self.push('--author--key" type="hidden" value="');
+    self.push(websafe(author.key));
+    self.push('" />\n');
+    self.push('    <a class="mia__remove" href="javascript:;" title="');
+    self.push(websafe(_('Remove this author')));
+    self.push('">[&times;]</a>&nbsp;\n');
+    self.push('</div>\n');
+    self.push('\n');
+    return self.join('');
+}

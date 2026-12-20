@@ -30,8 +30,8 @@ def _update_spam_doc(**kwargs) -> None:
     site.get().store["spamwords"] = doc
 
 
-def is_spam(i, allow_privileged_edits: bool = False) -> bool:
-    user = site.get().get_user()
+def is_spam(i, allow_privileged_edits: bool = False, user=None) -> bool:
+    user = user or site.get().get_user()
 
     if user:
         # Allow admins and librarians to make edits:
