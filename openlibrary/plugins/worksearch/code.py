@@ -1031,7 +1031,7 @@ async def works_by_author_async(
     query: str | None = None,
     request_label: SolrRequestLabel = "UNLABELLED",
 ):
-    """Search Solr for an author's works, enriched with availability."""
+    """Search Solr for an author's works, with availability built from Solr's ebook_access."""
     param = {"q": query or "*:*"}
     if has_fulltext:
         param["has_fulltext"] = "true"
@@ -1060,7 +1060,7 @@ async def works_by_author_async(
     )
 
     result.docs = [get_doc(doc) for doc in result.docs]
-    await add_availability_async([(work.get("editions") or [None])[0] or work for work in result.docs])
+    add_ebook_access_availability([(work.get("editions") or [None])[0] or work for work in result.docs])
     return result
 
 
