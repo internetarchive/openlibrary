@@ -3,7 +3,7 @@
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 import web
 from markupsafe import Markup
@@ -271,18 +271,18 @@ class TestArchiveOrgFailures:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("action", ["borrow", "browse", "read"])
     async def test_a_failed_loan_lookup_sends_a_reader_on_to_archive_org(self, action):
-        result = await self._handle(action, get_loans=AsyncMock(side_effect=httpx.ReadTimeout("timed out")))
+        result = await self._handle(action, get_loans=AsyncMock(side_effect=httpx2.ReadTimeout("timed out")))
         assert result == borrow.BorrowRedirect(self.ARCHIVE_URL)
 
     @pytest.mark.asyncio
     async def test_a_failed_borrow_call_sends_the_patron_on_to_archive_org(self):
-        result = await self._handle("borrow", s3_loan_api=AsyncMock(side_effect=httpx.ConnectError("refused")))
+        result = await self._handle("borrow", s3_loan_api=AsyncMock(side_effect=httpx2.ConnectError("refused")))
         assert result == borrow.BorrowRedirect(self.ARCHIVE_URL)
 
     @pytest.mark.asyncio
     async def test_a_loan_made_before_the_lookup_fails_still_reaches_the_book(self):
         """The borrow went through, so archive.org has the loan and opens the book."""
-        result = await self._handle("borrow", get_loans=AsyncMock(side_effect=[[], httpx.ReadTimeout("timed out")]))
+        result = await self._handle("borrow", get_loans=AsyncMock(side_effect=[[], httpx2.ReadTimeout("timed out")]))
         assert result == borrow.BorrowRedirect(self.ARCHIVE_URL)
 
     @pytest.mark.asyncio
@@ -307,12 +307,12 @@ class TestArchiveOrgFailures:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("action", MUTATING_ACTIONS)
     async def test_a_failed_change_returns_to_the_page_with_a_message(self, action):
-        result = await self._handle(action, s3_loan_api=AsyncMock(side_effect=httpx.ReadTimeout("timed out")))
+        result = await self._handle(action, s3_loan_api=AsyncMock(side_effect=httpx2.ReadTimeout("timed out")))
         assert result == borrow.BorrowRedirect("/books/OL1M/Some_Title", flash=("error", borrow.ia_unavailable_message()))
 
     @pytest.mark.asyncio
     async def test_a_return_that_cannot_be_confirmed_returns_to_the_page_with_a_message(self):
-        result = await self._handle("return", has_borrowed=AsyncMock(side_effect=httpx.ConnectError("refused")))
+        result = await self._handle("return", has_borrowed=AsyncMock(side_effect=httpx2.ConnectError("refused")))
         assert result == borrow.BorrowRedirect("/books/OL1M/Some_Title", flash=("error", borrow.ia_unavailable_message()))
 
     @pytest.mark.asyncio

@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
@@ -77,7 +77,7 @@ async def borrow(
             s3_cookie=request.cookies.get("s3"),
             is_post=request.method == "POST",
         )
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         logger.exception("archive.org lending call failed during %s of %s", params.action, key)
         stats.increment("ol.loans.iaUnavailable")
         result = BorrowRedirect(key, flash=("error", ia_unavailable_message()))
