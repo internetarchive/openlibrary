@@ -873,7 +873,10 @@ async def _require_s3_auth(request: Request, operation: str) -> JSONResponse | N
         s3_access, s3_secret = _parse_low_auth_header(request.headers.get("authorization", ""))
     except ValueError:
         return _otp_error(operation, "missing_or_invalid_authorization", service_ip)
-    result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    try:
+        result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    except requests.RequestException:
+        return _otp_error(operation, "auth_service_unavailable", service_ip)
     if "error" in result:
         if result.get("code", 400) >= 500:
             return _otp_error(operation, "auth_service_unavailable", service_ip)
