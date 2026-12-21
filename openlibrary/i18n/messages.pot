@@ -849,6 +849,11 @@ msgid "Checking Search Inside matches"
 msgstr ""
 
 #: work_search.html.jinja
+#, python-format
+msgid "Did you mean %(link)s?"
+msgstr ""
+
+#: work_search.html.jinja
 msgid "Search Books"
 msgstr ""
 

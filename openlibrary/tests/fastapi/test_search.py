@@ -417,6 +417,8 @@ class TestOpenAPIDocumentation:
             actual_desc = param.get("description") or param.get("schema", {}).get("description")
             assert actual_desc == expected_desc, f"Parameter '{param_name}' has description '{actual_desc}', expected '{expected_desc}'"
 
+        assert params_by_name["spellcheck_count"]["schema"]["default"] == 0
+
     def test_debug_openapi_structure(self, client):
         """Debug test to see the actual OpenAPI structure for search endpoint parameters."""
         response = client.get("/openapi.json")

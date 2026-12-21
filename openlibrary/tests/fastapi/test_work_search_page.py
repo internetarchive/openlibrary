@@ -47,7 +47,16 @@ def _work(key: str = "/works/OL1W") -> web.storage:
     return web.storage(key=key, title="Book", ia=[], subject=[], editions=[])
 
 
-def _response(*docs, num_found: int | None = None, facet_counts=None, sort: str = "", error=None, time=None, highlighting=None) -> SearchResponse:
+def _response(
+    *docs,
+    num_found: int | None = None,
+    facet_counts=None,
+    sort: str = "",
+    error=None,
+    time=None,
+    highlighting=None,
+    spellcheck=None,
+) -> SearchResponse:
     return SearchResponse(
         facet_counts=facet_counts,
         sort=sort,
@@ -57,6 +66,7 @@ def _response(*docs, num_found: int | None = None, facet_counts=None, sort: str 
         error=error,
         time=time,
         highlighting=highlighting,
+        spellcheck=spellcheck,
     )
 
 
@@ -129,6 +139,55 @@ def test_query_reaches_solr(client):
     (param,) = solr.call_args.args
     assert param == {"q": "tolkien", "page": "2", "sort": "old", "subject_facet": ["fantasy"]}
     assert solr.call_args.kwargs == {"rows": 20, "page": 2, "sort": "old", "solr_internals_params": None}
+
+
+def test_search_skips_did_you_mean_without_spellcheck(client):
+    with ExitStack() as stack:
+        patched_search(stack, _response(num_found=0))
+        did_you_mean = stack.enter_context(patch("openlibrary.fastapi.work_search.find_did_you_mean_async", new_callable=AsyncMock))
+        render_body = stack.enter_context(patch("openlibrary.fastapi.work_search.render_work_search_body", return_value="rendered"))
+        response = client.get("/search?q=tolkien")
+
+    assert response.status_code == 200
+    did_you_mean.assert_not_awaited()
+    assert render_body.call_args.args[0].did_you_mean is None
+
+
+def test_search_offers_did_you_mean_when_spellcheck_returns_candidate(client):
+    dym = SimpleNamespace(corrected_query="industrial applications")
+    with ExitStack() as stack:
+        patched_search(stack, _response(num_found=0, spellcheck={"suggestions": []}))
+        find_dym = stack.enter_context(patch("openlibrary.fastapi.work_search.find_did_you_mean_async", new_callable=AsyncMock, return_value=dym))
+        render_body = stack.enter_context(patch("openlibrary.fastapi.work_search.render_work_search_body", return_value="rendered"))
+        response = client.get("/search?q=industril+applications")
+
+    assert response.status_code == 200
+    assert find_dym.await_count == 1
+    assert find_dym.call_args.args[2] == 0
+    assert render_body.call_args.args[0].did_you_mean is dym
+
+
+def test_search_passes_did_you_mean_none_when_no_candidate_is_found(client):
+    with ExitStack() as stack:
+        patched_search(stack, _response(_work(), num_found=17, spellcheck={"suggestions": []}))
+        find_dym = stack.enter_context(patch("openlibrary.fastapi.work_search.find_did_you_mean_async", new_callable=AsyncMock, return_value=None))
+        render_body = stack.enter_context(patch("openlibrary.fastapi.work_search.render_work_search_body", return_value="rendered"))
+        client.get("/search?q=industril+applications")
+
+    assert find_dym.await_count == 1
+    assert find_dym.call_args.args[2] == 17
+    assert render_body.call_args.args[0].did_you_mean is None
+
+
+def test_search_passes_did_you_mean_none_without_a_correction(client):
+    with ExitStack() as stack:
+        patched_search(stack, _response(num_found=0, spellcheck={"suggestions": []}))
+        find_dym = stack.enter_context(patch("openlibrary.fastapi.work_search.find_did_you_mean_async", new_callable=AsyncMock, return_value=None))
+        render_body = stack.enter_context(patch("openlibrary.fastapi.work_search.render_work_search_body", return_value="rendered"))
+        client.get("/search?q=industril+applications")
+
+    assert find_dym.await_count == 1
+    assert render_body.call_args.args[0].did_you_mean is None
 
 
 def test_only_has_fulltext_clears_the_query(client):

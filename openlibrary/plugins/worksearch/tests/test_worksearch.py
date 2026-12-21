@@ -1,14 +1,22 @@
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 import pytest
 import web
+from markupsafe import Markup
 
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.worksearch import code
 from openlibrary.plugins.worksearch.code import (
+    DidYouMean,
     SearchResponse,
+    SpellCheckResult,
     _prepare_solr_query_params,
+    find_did_you_mean_async,
     get_doc,
+    iter_spellcheck_alternating_pairs,
     process_facet,
 )
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
@@ -198,6 +206,285 @@ def test_prepare_solr_query_params_author_facet_filters_by_author_key(param):
     assert 'author_key:"OL26320A"' in fqs
 
 
+def _spellcheck_q(param: dict, spellcheck_count: int = 3) -> str | None:
+    """Return the `spellcheck.q` param OL would send for `param`, if any."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), param, spellcheck_count=spellcheck_count)
+    values = [v for k, v in params if k == "spellcheck.q"]
+    assert len(values) <= 1, "spellcheck.q must not be sent more than once"
+    return values[0] if values else None
+
+
+def test_prepare_solr_query_params_spellcheck_q_is_raw_user_query():
+    """The spellchecker must be handed the raw free-text query.
+
+    SpellCheckComponent falls back to parsing the raw `q` request param when
+    `spellcheck.q` is absent, and OL's `q` is an edismax local-param wrapper
+    full of OL's own field names. Spellchecking that produced corrections for
+    `lccn`, `chapter`, `subject`, ... rather than anything the user typed."""
+    assert _spellcheck_q({"q": "harry potter"}) == "harry potter"
+    # Raw, i.e. not the luqum-processed/escaped form OL builds `q` from.
+    assert _spellcheck_q({"q": "the hobbit's tale"}) == "the hobbit's tale"
+
+
+def test_prepare_solr_query_params_spellcheck_q_excludes_structured_terms():
+    """`spellcheck.q` must carry only the free-text part, never `userWorkQuery`.
+
+    `userWorkQuery` merges free text with structured clauses, so reusing it
+    would feed `author_name` / `author_alternative_name` back in as
+    spellcheck candidates -- the same class of bug as spellchecking `q`."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "tolkien ring", "author": "J. R. R."}, spellcheck_count=3)
+    d = dict(params)
+    assert d["spellcheck.q"] == "tolkien ring"
+    # The structured terms are still in the search query, just not spellchecked.
+    assert "author_name" in d["userWorkQuery"]
+    assert "author_name" not in d["spellcheck.q"]
+
+
+def test_prepare_solr_query_params_no_spellcheck_q_without_free_text():
+    """Searches with no free-text query (author/isbn/subject browse) must not
+    ask for spellchecking at all. With no `spellcheck.q` to send, the checker
+    would fall back to the edismax wrapper in `q` and "correct" OL's field
+    names on every browse."""
+    scheme = WorkSearchScheme()
+    assert _spellcheck_q({"author": "Tolkien"}) is None
+    assert _spellcheck_q({"isbn": "9780261102217"}) is None
+    assert _spellcheck_q({}) is None
+    for param in ({"author": "Tolkien"}, {"isbn": "9780261102217"}, {}):
+        params, _ = _prepare_solr_query_params(scheme, param)
+        assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
+def test_prepare_solr_query_params_normal_q_unchanged_by_spellcheck_q():
+    """Adding spellcheck.q must not perturb the actual search: `q` stays the
+    edismax wrapper and `userWorkQuery` still carries the processed text."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "harry potter"}, spellcheck_count=3)
+    d = dict(params)
+    assert "{!edismax" in d["q"]
+    assert d["userWorkQuery"] == "harry potter"
+    # An explicit opt-in requests spellcheck, plus the new spellcheck.q.
+    assert d["spellcheck"] == "true"
+    assert d["spellcheck.count"] == 3
+    assert d["spellcheck.q"] == "harry potter"
+
+
+def test_prepare_solr_query_params_omitted_count_disables_spellcheck():
+    """Spellchecking is opt-in; callers that omit a count get no spellcheck params."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "harry potter"})
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
+@pytest.mark.parametrize("q", ["othelloo author:foobar", "title:othello", "(foo OR author:bar)", "*:*"])
+def test_prepare_solr_query_params_skips_spellcheck_for_field_qualified_queries(q):
+    """Explicit Solr fields must not be fed to the spellchecker."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": q})
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
+@pytest.mark.parametrize("q", ["(foo OR author:bar", "author:", '"unclosed'])
+def test_prepare_solr_query_params_skips_spellcheck_for_malformed_queries(q):
+    """Malformed input must not be inferred to be safe free text."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": q})
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
+def test_prepare_solr_query_params_spellcheck_count_zero_omits_all_spellcheck_params():
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), {"q": "harry potter"}, spellcheck_count=0)
+    assert not [k for k, _ in params if k.startswith("spellcheck")]
+
+
+def _solr_result(**extra) -> dict:
+    """A minimal but realistic Solr /select payload, with optional extras merged in."""
+    result = {
+        "responseHeader": {"status": 0, "QTime": 3},
+        "response": {
+            "numFound": 2,
+            "start": 0,
+            "numFoundExact": True,
+            "docs": [
+                {"key": "/works/OL1W", "title": "Test Book", "edition_count": 3},
+                {"key": "/works/OL2W", "title": "Other Book", "edition_count": 1},
+            ],
+        },
+        "highlighting": {"OL1W": {"title": ["<em>Test</em> Book"]}},
+        # Solr returns facet_fields as a flat [val, count, ...] array. A neutral
+        # field is used so this stays independent of get_language_name/req_context.
+        "facet_counts": {"facet_fields": {"subject": ["science", 2]}},
+    }
+    result.update(extra)
+    return result
+
+
+def _response(**extra) -> SearchResponse:
+    """Parse `_solr_result(**extra)` through the real from_solr_result entry point."""
+    return SearchResponse.from_solr_result(_solr_result(**extra), sort="", solr_select="/select", time=0.01)
+
+
+def test_spellcheck_absent_leaves_response_untouched():
+    """A Solr response with no `spellcheck` section must behave exactly as before.
+
+    Every pre-existing field is asserted here, so the Phase 2 addition cannot
+    quietly change what callers read."""
+    result = _response()
+    assert result.spellcheck is None
+
+    # Pre-existing fields are unchanged.
+    assert result.num_found == 2
+    assert result.num_found_exact is True
+    assert len(result.docs) == 2
+    assert result.docs[0]["title"] == "Test Book"
+    assert result.sort == ""
+    assert result.spellcheck is None
+    assert result.highlighting == {"OL1W": {"title": ["<em>Test</em> Book"]}}
+    assert result.facet_counts == {"subject": [("science", "science", 2)]}
+    assert result.error is None
+    assert result.time == 0.01
+    # raw_resp keeps the whole Solr payload, spellcheck section included.
+    assert result.raw_resp == _solr_result()
+
+
+def test_spellcheck_suggestion_is_preserved():
+    """A single correction is preserved, including the token it corrects.
+
+    This is the flat shape Solr sends by default, as captured from a live
+    OL-shaped Solr index in Phase 1.
+    """
+    result = _response(
+        spellcheck={
+            "suggestions": [
+                "Nitrogenn",
+                {
+                    "numFound": 2,
+                    "startOffset": 0,
+                    "endOffset": 9,
+                    "suggestion": [
+                        {"word": "nitrogen", "freq": 1234},
+                        {"word": "nitrogenio", "freq": 12},
+                    ],
+                },
+            ]
+        }
+    )
+    assert result.spellcheck is not None
+    (suggestion,) = result.spellcheck.suggestions
+    assert suggestion.original_token == "Nitrogenn"
+    assert suggestion.suggestions == ["nitrogen", "nitrogenio"]
+    assert suggestion.start_offset == 0
+    assert suggestion.end_offset == 9
+    # Nothing else about the search moved.
+    assert result.num_found == 2
+    assert len(result.docs) == 2
+
+
+def test_spellcheck_multiple_suggestions_are_not_lost():
+    """Several misspelled tokens and several corrections each are all kept.
+
+    Also covers Solr's `extendedResults` shape, where corrections arrive as
+    `{'word': ..., 'freq': ...}` objects with an explicit `originalToken`.
+    """
+    result = _response(
+        spellcheck={
+            "correctlySpelled": False,
+            "suggestions": [
+                "telivision",
+                {
+                    "originalToken": "telivision",
+                    "startOffset": 0,
+                    "endOffset": 10,
+                    "origFreq": 7,
+                    "suggestion": [
+                        {"word": "television", "freq": 310},
+                        {"word": "televise", "freq": 22},
+                    ],
+                },
+                "bibliograpy",
+                {
+                    "originalToken": "bibliograpy",
+                    "startOffset": 11,
+                    "endOffset": 22,
+                    "origFreq": 2,
+                    "suggestion": [{"word": "bibliography", "freq": 88}],
+                },
+            ],
+        }
+    )
+    spellcheck = result.spellcheck
+    assert spellcheck is not None
+    assert [s.original_token for s in spellcheck.suggestions] == ["telivision", "bibliograpy"]
+    assert spellcheck.suggestions[0].suggestions == ["television", "televise"]
+    assert spellcheck.suggestions[0].original_freq == 7
+    assert spellcheck.suggestions[1].suggestions == ["bibliography"]
+    assert spellcheck.suggestions[1].start_offset == 11
+    assert spellcheck.correctly_spelled is False
+    # The untouched payload is retained, so nothing is lost by parsing.
+    assert spellcheck.raw["suggestions"][0] == "telivision"
+
+
+def test_spellcheck_no_suggestions_creates_no_dym_state():
+    """An empty spellcheck section must not look like a did-you-mean opportunity."""
+    assert _response(spellcheck={"suggestions": []}).spellcheck is None
+    assert _response(spellcheck={}).spellcheck is None
+    assert _response(spellcheck={"correctlySpelled": True, "suggestions": []}).spellcheck is None
+    # Results are still served normally.
+    assert _response(spellcheck={"suggestions": []}).num_found == 2
+
+
+def test_spellcheck_collations_are_preserved_when_present():
+    """Collation data is parsed even though OL sets `spellcheck.collate=false`.
+
+    If that config ever flips, the data still reaches the next phase.
+    """
+    result = _response(
+        spellcheck={
+            "suggestions": ["telivision", {"suggestion": [{"word": "television", "freq": 1}]}],
+            "collations": [
+                "television",
+                {
+                    "collationQuery": "television",
+                    "hits": 5,
+                    "misspellingsAndCorrections": [["telivision", "television"]],
+                },
+            ],
+        }
+    )
+    (collation,) = result.spellcheck.collations
+    assert collation.collation_query == "television"
+    assert collation.hits == 5
+    assert collation.misspellings_and_corrections == [["telivision", "television"]]
+
+
+def test_spellcheck_does_not_change_search_result_set():
+    """The central Phase 2 guarantee: the docs Solr returned are identical
+    whether or not a spellcheck section rides along."""
+    without = _response()
+    with_spellcheck = _response(spellcheck={"suggestions": ["harry", {"suggestion": [{"word": "harry", "freq": 1}]}]})
+    assert without.docs == with_spellcheck.docs
+    assert without.num_found == with_spellcheck.num_found
+    assert without.num_found_exact == with_spellcheck.num_found_exact
+    assert without.highlighting == with_spellcheck.highlighting
+    assert without.facet_counts == with_spellcheck.facet_counts
+    # Only the parsed spellcheck data differs.
+    assert with_spellcheck.spellcheck is not None
+    assert without.spellcheck is None
+
+
+def _with_req_context(fn):
+    """Run `fn` with a req_context set (the readable-count query reads
+    solr_editions off it)."""
+    token = req_context.set(
+        RequestContextVars(
+            x_forwarded_for=None,
+            user_agent=None,
+            lang="en",
+            solr_editions=True,
+            print_disabled=False,
+        )
+    )
+    try:
+        return fn()
+    finally:
+        req_context.reset(token)
+
+
 @pytest.mark.parametrize(
     ("work_keys", "fq"),
     [
@@ -274,3 +561,441 @@ class TestRunWorkSearch:
     async def test_no_readable_count_when_no_results(self):
         _, _, readable_count = await self._run({"q": "zzzz"}, self._fake_solr(0, 0, []))
         assert readable_count is None
+
+
+# ---------------------------------------------------------------------------
+# Phase 3: did-you-mean candidate validation
+# ---------------------------------------------------------------------------
+
+
+def _spellcheck(payload: dict):
+    """Parse a Solr spellcheck payload the way the pipeline would."""
+    return SpellCheckResult.from_dict(payload)
+
+
+_ONE_TYPO = {
+    "suggestions": [
+        "industril",
+        {"startOffset": 0, "endOffset": 9, "suggestion": ["industrial"]},
+    ]
+}
+_TWO_TYPOS = {
+    "suggestions": [
+        "competiton",
+        {"startOffset": 0, "endOffset": 10, "suggestion": ["competition"]},
+        "polciy",  # codespell:ignore polciy
+        {"startOffset": 11, "endOffset": 17, "suggestion": ["policy"]},
+    ]
+}
+
+
+def test_spellcheck_result_from_dict_parses_suggestions_and_collations():
+    """Normal Solr payloads parse into typed suggestions/collations and keep raw."""
+    raw = {
+        "suggestions": [
+            "telivision",
+            {"startOffset": 0, "endOffset": 10, "suggestion": [{"word": "television", "freq": 310}]},
+        ],
+        "collations": [
+            "collation",
+            {"collationQuery": "television", "hits": 7, "misspellingsAndCorrections": ["telivision", "television"]},
+        ],
+        "correctlySpelled": False,
+    }
+    result = SpellCheckResult.from_dict(raw)
+
+    assert result is not None
+    assert result.suggestions[0] == code.SpellCheckSuggestion(
+        original_token="telivision",
+        suggestions=["television"],
+        start_offset=0,
+        end_offset=10,
+        original_freq=None,
+    )
+    assert result.collations[0].collation_query == "television"
+    assert result.collations[0].hits == 7
+    assert result.collations[0].misspellings_and_corrections == ["telivision", "television"]
+    assert result.correctly_spelled is False
+    assert result.raw == raw
+
+
+def test_spellcheck_result_from_dict_returns_none_for_missing_or_empty():
+    """Missing/empty spellcheck payloads are not actionable."""
+    assert SpellCheckResult.from_dict(None) is None
+    assert SpellCheckResult.from_dict({}) is None
+    assert SpellCheckResult.from_dict({"correctlySpelled": True, "suggestions": []}) is None
+
+
+def test_iter_spellcheck_alternating_pairs_ignores_malformed_entries():
+    """Malformed flat Solr entries are skipped without crashing."""
+    entries = [
+        42,
+        "telivision",
+        "ignored-extra-token",
+        {"startOffset": 0, "suggestion": ["television"]},
+        {"suggestion": ["orphan"]},
+        "trailing",
+    ]
+    assert list(iter_spellcheck_alternating_pairs(entries)) == [
+        ("ignored-extra-token", {"startOffset": 0, "suggestion": ["television"]}),
+        (None, {"suggestion": ["orphan"]}),
+    ]
+
+
+@pytest.mark.parametrize("entries", [None, 42, "not a spellcheck list", {}])
+def test_iter_spellcheck_alternating_pairs_ignores_malformed_top_level_inputs(entries):
+    assert list(iter_spellcheck_alternating_pairs(entries)) == []
+
+
+def test_spellcheck_suggestion_from_dict_ignores_malformed_entries():
+    suggestion = code.SpellCheckSuggestion.from_dict(
+        "industril",
+        {"startOffset": 0, "endOffset": 9, "suggestion": [{"word": "industrial"}, {"freq": 1}, {"word": 123}, "television", None]},
+    )
+
+    assert suggestion.original_token == "industril"
+    assert suggestion.suggestions == ["industrial", "television"]
+
+
+def test_spellcheck_collation_from_dict_handles_malformed_container():
+    collation = code.SpellCheckCollation.from_dict(
+        "collation",
+        {"collationQuery": "television", "hits": 7, "misspellingsAndCorrections": "bad"},
+    )
+
+    assert collation.collation_query == "television"
+    assert collation.misspellings_and_corrections == []
+
+
+def test_build_corrected_query_applies_every_correction():
+    """One pass over the query fixes every misspelled token Solr flagged."""
+    assert _spellcheck(_ONE_TYPO).build_corrected_query("industril applications") == "industrial applications"
+    assert _spellcheck(_TWO_TYPOS).build_corrected_query("competiton polciy") == "competition policy"  # codespell:ignore polciy
+
+
+def test_build_corrected_query_without_offsets_replaces_whole_words_only():
+    """With no offsets Solr reported, fall back to a word-boundary replacement.
+
+    Substring matches must survive: correcting `cat` may not wreck `concatenate`.
+    """
+    sc = _spellcheck({"suggestions": ["cat", {"suggestion": ["cart"]}]})
+    assert sc.build_corrected_query("concatenate cat catalogue") == "concatenate cart catalogue"
+
+
+def test_build_corrected_query_without_offsets_inserts_suggestion_literally():
+    """Backslashes in a suggestion must not be interpreted as re.sub escapes."""
+    sc = _spellcheck(
+        {
+            "suggestions": [
+                "teh",  # codespell:ignore teh
+                {"startOffset": None, "endOffset": None, "suggestion": [r"the\path"]},
+            ]
+        }
+    )
+
+    assert sc.build_corrected_query("teh book") == r"the\path book"  # codespell:ignore teh
+
+
+def test_build_corrected_query_returns_none_when_nothing_to_do():
+    """Never return the query unchanged -- that would look like a usable suggestion."""
+    assert _spellcheck(_ONE_TYPO).build_corrected_query("") is None
+    # A "correction" identical to the original token is not a correction.
+    same = _spellcheck({"suggestions": ["potter", {"startOffset": 6, "endOffset": 12, "suggestion": ["potter"]}]})
+    assert same.build_corrected_query("harry potter") is None
+
+
+def test_primary_correction_is_solrs_top_ranked():
+    sc = _spellcheck(_TWO_TYPOS)
+    assert sc.primary_correction() == ("competiton", "competition")
+    no_usable = SpellCheckResult.from_dict({"suggestions": ["competiton", {"suggestion": []}]})
+    assert no_usable is not None
+    assert no_usable.primary_correction() is None
+
+
+class _StubSolr:
+    """Captures the validation query and returns a fixed result count."""
+
+    def __init__(self, num_found: int):
+        self.num_found = num_found
+        self.calls: list[dict] = []
+
+    async def __call__(self, scheme, param=None, **kwargs):
+        self.calls.append({"scheme": scheme, "param": dict(param or {}), **kwargs})
+        return SearchResponse(facet_counts=None, sort="", docs=[], num_found=self.num_found, solr_select="/select")
+
+
+async def _run_dym(param, spellcheck, num_found, main_num_found=0):
+    """Run the did-you-mean decision.
+
+    `num_found` is what the *validation* query finds; `main_num_found` is what the
+    original search found, i.e. the low-result gate. It defaults to 0 because that is
+    the common case for a candidate that reaches validation.
+    """
+    stub = _StubSolr(num_found)
+    with patch.object(code, "run_solr_query_async", stub):
+        return await find_did_you_mean_async(param, spellcheck, main_num_found), stub
+
+
+@pytest.mark.asyncio
+async def test_dym_candidate_with_results_is_accepted():
+    """A corrected query that matches documents is a proven-safe candidate."""
+    param = {"q": "industril applications"}
+    dym, stub = await _run_dym(param, _spellcheck(_ONE_TYPO), 2888)
+
+    assert dym is not None
+    assert dym.original_query == "industril applications"
+    assert dym.corrected_query == "industrial applications"
+    assert dym.original_token == "industril"
+    assert dym.suggestion == "industrial"
+    assert dym.num_found == 2888
+
+    # Validation must be a cheap count that cannot recurse into the spellchecker.
+    (call,) = stub.calls
+    assert call["rows"] == 0
+    assert call["spellcheck_count"] == 0
+    assert call["facet"] is False
+    assert call["request_label"] == "BOOK_SEARCH_DID_YOU_MEAN"
+    # "editions" keeps the edition block-join, so the count matches real results.
+    assert "editions" in call["fields"]
+
+
+@pytest.mark.asyncio
+async def test_dym_candidate_with_zero_results_is_rejected():
+    """A correction that matches nothing must not be offered."""
+    dym, _ = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 0)
+    assert dym is None
+
+
+@pytest.mark.asyncio
+async def test_dym_preserves_filters_and_structured_terms():
+    """Validation must re-run under the user's own filters and structured terms.
+
+    A correction that finds books, but none the user can actually see because of
+    their filters, is not a safe suggestion.
+    """
+    param = {
+        "q": "competiton polciy",  # codespell:ignore polciy
+        "language": ["eng", "spa"],
+        "author": "Tolkien",
+        "has_fulltext": "true",
+    }
+    original = dict(param)
+    dym, stub = await _run_dym(param, _spellcheck(_TWO_TYPOS), 12)
+
+    assert dym is not None
+    assert dym.corrected_query == "competition policy"
+    (call,) = stub.calls
+    assert call["param"]["q"] == "competition policy"
+    assert call["param"]["language"] == ["eng", "spa"]
+    assert call["param"]["author"] == "Tolkien"
+    assert call["param"]["has_fulltext"] == "true"
+    # The caller's params must not be mutated.
+    assert param == original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "param",
+    [
+        {"author": "Tolkien"},
+        {"isbn": "9780261102217"},
+        {"subject": "science"},
+        {},
+    ],
+    ids=["author", "isbn", "subject", "empty"],
+)
+async def test_dym_structured_only_searches_are_never_candidates(param):
+    """author/isbn/subject browse has no free text to correct, so never a candidate.
+
+    It must not even reach Solr: Phase 1 already stopped asking for spellcheck on
+    these, and validation must not undo that by issuing its own query.
+    """
+    dym, stub = await _run_dym(param, _spellcheck(_ONE_TYPO), 500)
+    assert dym is None
+    assert stub.calls == []
+
+
+@pytest.mark.asyncio
+async def test_dym_rejected_candidate_leaves_the_search_response_untouched():
+    """The central Phase 3 guarantee.
+
+    When no valid candidate exists the search must be exactly what it was before
+    did-you-mean existed: same params, same parsed response.
+    """
+    param = {"q": "industril applications", "language": "eng"}
+    solr = _solr_result()
+    solr["spellcheck"] = _ONE_TYPO
+    response = SearchResponse.from_solr_result(solr, sort="", solr_select="/select", time=0.01)
+
+    before_docs = response.docs
+    before_num_found = response.num_found
+    before_params = dict(param)
+
+    # A correction that matches nothing -> rejected.
+    dym, _ = await _run_dym(param, response.spellcheck, 0)
+    assert dym is None
+
+    # Nothing about the search moved.
+    assert response.docs is before_docs
+    assert response.docs == before_docs
+    assert response.num_found == before_num_found
+    assert param == before_params
+    # The spellcheck data itself is still there for a later phase to use.
+    assert response.spellcheck is not None
+    assert response.spellcheck.suggestions[0].original_token == "industril"
+
+
+# ---------------------------------------------------------------------------
+# The low-result gate, and /search integration
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("main_num_found", [10, 17])
+async def test_dym_gate_skips_validation_at_or_above_threshold(main_num_found):
+    """A search with 10 or more results must not offer a correction.
+
+    The gate must be decided *before* any Solr work, so a populated search page pays
+    nothing -- no correction lookup, no rows=0 validation query.
+    """
+    dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=main_num_found)
+
+    assert dym is None
+    # No validation query was issued at all, even though one would have matched.
+    assert stub.calls == []
+
+
+@pytest.mark.asyncio
+async def test_dym_gate_treats_a_missing_result_count_as_no_candidate():
+    """An errored search reports num_found=None; it must not become a candidate."""
+    dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=None)
+
+    assert dym is None
+    assert stub.calls == []
+
+
+@pytest.mark.asyncio
+async def test_dym_gate_lets_a_zero_result_search_through():
+    """The gate must not swallow the case it exists for."""
+    dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=0)
+
+    assert dym is not None
+    assert dym.corrected_query == "industrial applications"
+    assert len(stub.calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("main_num_found", [1, 5, 9])
+async def test_dym_gate_lets_low_result_searches_through(main_num_found):
+    """A search with 1-9 results may offer a validated correction."""
+    dym, stub = await _run_dym({"q": "industril applications"}, _spellcheck(_ONE_TYPO), 2888, main_num_found=main_num_found)
+
+    assert dym is not None
+    assert dym.corrected_query == "industrial applications"
+    assert len(stub.calls) == 1
+
+
+def _a_dym(param=None):
+    return DidYouMean(
+        original_query="industril applications",
+        corrected_query="industrial applications",
+        original_token="industril",
+        suggestion="industrial",
+        num_found=2888,
+    )
+
+
+def test_did_you_mean_query_params_preserves_repeated_filters():
+    """The DYM link keeps list filters, drops empty ones and swaps in the correction."""
+    param = {"q": "industril applications", "language": ["eng", "spa"], "sort": "old", "page": ""}
+
+    query = _a_dym().query_params(param)
+
+    assert query == {"language": ["eng", "spa"], "sort": "old", "q": "industrial applications"}
+
+
+def test_work_search_template_escapes_the_corrected_query_and_its_url():
+    """Jinja escapes the corrected query text and the href produced by urlencode."""
+    dym = DidYouMean(
+        original_query="<script>alert(1)</script>",
+        corrected_query='<script>alert("xss")</script>',
+        original_token="script",
+        suggestion="scripts",
+        num_found=3,
+    )
+    param = {"q": dym.original_query, "language": ["eng", "spa"]}
+
+    html = _with_req_context(lambda: _render_work_search_template([], dym, param))
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+    assert 'href="/search?language=eng&amp;language=spa&amp;q=%3Cscript%3Ealert%28%22xss%22%29%3C%2Fscript%3E"' in html
+    assert 'data-ol-link-track="Search|DidYouMean"' in html
+
+
+def _render_work_search_template(docs, dym, param=None):
+    """Render the real search body with just enough context for the DYM markup."""
+    if param is None:
+        param = {"q": "industril applications"}
+    nav = SimpleNamespace(
+        path="/search",
+        q_query="q=industril+applications",
+        advanced_href="/advancedsearch",
+    )
+    search_response = SearchResponse(facet_counts={}, sort="", docs=docs, num_found=len(docs), solr_select="/select")
+    return render_jinja_template(
+        "work_search.html.jinja",
+        q=param.get("q", ""),
+        q_param=param.get("q", ""),
+        search_response=search_response,
+        param=param,
+        page=1,
+        rows=20,
+        readable_count=None,
+        author_suggestions=[],
+        layout="details",
+        nav=nav,
+        sort_menu=[],
+        quality_criteria=[],
+        is_librarian=False,
+        is_admin=False,
+        has_solr_editions_enabled=True,
+        debug=False,
+        debug_fulltext=False,
+        search_status=None,
+        did_you_mean=dym,
+        urlencode=urlencode,
+        passage_query=False,
+        fulltext_exclude=[],
+        total_pages=1,
+        result_rows=[],
+        facets_html=Markup(""),
+        selected_facets_html=Markup(""),
+        urlsafe=lambda value: value,
+        coverstore_url=lambda value, **_kwargs: value,
+    )
+
+
+def test_work_search_template_renders_did_you_mean_with_results():
+    """The corrected query is encoded in the link when results are present."""
+    dym = _a_dym()
+    docs = [{"key": "/works/OL1W", "title": "Industrial applications", "edition_count": 1}]
+    html = _with_req_context(lambda: _render_work_search_template(docs, dym, {"q": dym.original_query}))
+
+    assert 'class="resultsContainer search-results-container"' in html
+    assert "Did you mean" in html
+    assert 'class="search-did-you-mean__link"' in html
+    assert 'href="/search?q=industrial+applications"' in html
+    assert ">industrial applications</a>" in html
+    assert html.count('class="search-did-you-mean"') == 1
+
+
+def test_work_search_template_keeps_zero_results_did_you_mean_rendering():
+    """The DYM suggestion appears once in the zero-results state."""
+    dym = _a_dym()
+    html = _with_req_context(lambda: _render_work_search_template([], dym, {"q": dym.original_query}))
+
+    assert "No matching books or authors" in html
+    assert "Did you mean" in html
+    assert 'href="/search?q=industrial+applications"' in html
+    assert html.count('class="search-did-you-mean"') == 1

@@ -6,7 +6,8 @@ import functools
 import logging
 import re
 import time
-from collections.abc import Iterable, Mapping
+import urllib.parse
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from math import ceil
 from pathlib import Path
@@ -14,6 +15,8 @@ from typing import TYPE_CHECKING, Any, cast
 from unicodedata import normalize
 
 import web
+from luqum.exceptions import ParseError
+from luqum.tree import SearchField
 from markupsafe import Markup
 
 from infogami import config
@@ -39,7 +42,7 @@ from openlibrary.plugins.worksearch.schemes.works import (
 )
 from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.solr.query_utils import fully_escape_query
+from openlibrary.solr.query_utils import fully_escape_query, luqum_parser, luqum_traverse
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
 from openlibrary.utils.request_context import get_request_lang, req_context, site
@@ -67,11 +70,15 @@ re_olid = re.compile(r"^OL\d+([AMW])$")
 
 plurals = {f + "s": f for f in ("publisher", "author")}
 
-default_spellcheck_count = 10
+
+DID_YOU_MEAN_MAX_NUM_FOUND = 9
+"""Maximum original hit count for which a did-you-mean is offered."""
+
+default_spellcheck_count = 0
+"""Implicit spellcheck count; callers must pass a positive count to opt in."""
+
 if hasattr(config, "plugin_worksearch"):
     solr_select_url = config.plugin_worksearch.get("solr_base_url", "localhost") + "/select"
-
-    default_spellcheck_count = config.plugin_worksearch.get("spellcheck_count", 10)
 
 
 def compute_work_search_html_fields(sort: str | None, sfw: bool) -> list[str]:
@@ -351,6 +358,19 @@ def get_remembered_layout():
     return "details"
 
 
+def _has_explicit_search_fields(query: str) -> bool:
+    """Whether a raw user query contains explicit Solr field clauses.
+
+    Returns True for a parse failure so callers never infer that malformed input
+    is safe to spellcheck.
+    """
+    try:
+        tree = luqum_parser(query)
+    except ParseError:
+        return True
+    return any(isinstance(node, SearchField) for node, _ in luqum_traverse(tree))
+
+
 def _prepare_solr_query_params(  # noqa: PLR0912
     scheme: SearchScheme,
     param: dict | None = None,
@@ -403,7 +423,13 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     if spellcheck_count is None:
         spellcheck_count = default_spellcheck_count
 
-    if spellcheck_count:
+    # Only request spellchecking for simple free text. A structured-only search
+    # has no `spellcheck.q` to send, and a field-qualified query such as
+    # `othelloo author:foobar` would make the checker suggest OL's field names.
+    spellcheck_q = param.get("q")
+    if spellcheck_q and _has_explicit_search_fields(spellcheck_q):
+        spellcheck_q = None
+    if spellcheck_count and spellcheck_q:
         params.append(("spellcheck", "true"))
         params.append(("spellcheck.count", spellcheck_count))
 
@@ -460,6 +486,15 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     q = None
     if param.get("q"):
         q = scheme.process_user_query(param["q"])
+        # Point the spellchecker at the raw free-text query instead of letting it
+        # fall back to the assembled `q` param, which is an edismax local-param
+        # wrapper. SpellCheckComponent parses the raw `q` as user text when
+        # `spellcheck.q` is absent, which makes OL's own field names (`lccn`,
+        # `chapter`, `subject`, ...) spellcheck candidates. Only the free-text
+        # part is spellcheckable -- `userWorkQuery` also carries structured terms
+        # like `author_name:(...)`, so it must not be used here.
+        if spellcheck_count and spellcheck_q:
+            params.append(("spellcheck.q", spellcheck_q))
 
     if params_q := scheme.build_q_from_params(param):
         q = f"{q} {params_q}" if q else params_q
@@ -571,6 +606,205 @@ def load_stopwords(lang: str = "en") -> set[str]:
 
 
 @dataclass
+class SpellCheckSuggestion:
+    """A single token Solr flagged as misspelled, plus the corrections it offered."""
+
+    original_token: str
+    """The misspelled token as it appeared in the user's query."""
+    suggestions: list[str]
+    """Correction words, best (most frequent) first, as ranked by Solr."""
+    start_offset: int | None = None
+    """Character offset of the token within the query, if Solr reported one."""
+    end_offset: int | None = None
+    original_freq: int | None = None
+    """How often the misspelling occurs in the index, if Solr reported it."""
+
+    @classmethod
+    def from_dict(cls, token: str | None, details: dict[str, Any]) -> SpellCheckSuggestion:
+        """Build a suggestion from one Solr suggestion-details dict.
+
+        `token` is the query token Solr paired with `details` in its flat
+        alternating `suggestions` list. `details` is the object Solr sent for that
+        token (offsets/frequency/suggestion list). Solr may represent each suggested
+        word as either a bare string or a `{"word": ..., "freq": ...}` dict.
+        """
+
+        def words(raw_suggestions: Any) -> list[str]:
+            found: list[str] = []
+            if not isinstance(raw_suggestions, list):
+                return found
+            for entry in raw_suggestions:
+                word = entry.get("word") if isinstance(entry, dict) else entry
+                if isinstance(word, str) and word:
+                    found.append(word)
+            return found
+
+        return cls(
+            original_token=details.get("originalToken") or token or "",
+            suggestions=words(details.get("suggestion")),
+            start_offset=details.get("startOffset"),
+            end_offset=details.get("endOffset"),
+            original_freq=details.get("origFreq"),
+        )
+
+
+@dataclass
+class SpellCheckCollation:
+    """Solr's re-run of the whole query with corrections substituted.
+
+    Open Library sets `spellcheck.collate=false` (see `conf/solr/conf/solrconfig.xml`),
+    so Solr does not currently produce this. It is parsed anyway so the data survives
+    if that setting is ever turned on.
+    """
+
+    collation_query: str | None
+    hits: int | None
+    misspellings_and_corrections: list[str | list[str]]
+
+    @classmethod
+    def from_dict(cls, token: str | None, details: dict[str, Any]) -> SpellCheckCollation:
+        """Build a collation from one Solr collation-details dict.
+
+        `token` is the alternating-list token paired with `details`; Solr also
+        includes the collation query inside `details`.
+        """
+        misspellings_and_corrections = details.get("misspellingsAndCorrections") or []
+        if not isinstance(misspellings_and_corrections, list):
+            misspellings_and_corrections = []
+
+        return cls(
+            collation_query=details.get("collationQuery") or token,
+            hits=details.get("hits"),
+            misspellings_and_corrections=[
+                value
+                for value in misspellings_and_corrections
+                if isinstance(value, str) or (isinstance(value, list) and all(isinstance(item, str) for item in value))
+            ],
+        )
+
+
+@dataclass
+class SpellCheckResult:
+    """Parsed form of Solr's top-level `spellcheck` section."""
+
+    suggestions: list[SpellCheckSuggestion]
+    collations: list[SpellCheckCollation]
+    correctly_spelled: bool | None
+    """Solr's verdict, but only sent when `spellcheck.extendedResults` is set."""
+    raw: dict
+    """The untouched `spellcheck` dict, so parsing never loses information."""
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any] | None) -> SpellCheckResult | None:
+        """Parse Solr's top-level `spellcheck` section.
+
+        Returns None when there is nothing actionable, so callers can treat "Solr sent
+        no spellcheck data" and "Solr found nothing to suggest" the same way.
+
+        >>> SpellCheckResult.from_dict({'suggestions': [
+        ...     'telivision',
+        ...     {'startOffset': 0, 'endOffset': 10,
+        ...      'suggestion': [{'word': 'television', 'freq': 310}]},
+        ... ]}).suggestions[0]
+        SpellCheckSuggestion(original_token='telivision', suggestions=['television'], start_offset=0, end_offset=10, original_freq=None)
+
+        >>> SpellCheckResult.from_dict({'suggestions': [
+        ...     'telivision', {'startOffset': 0, 'suggestion': ['television', 'televise']}]}).suggestions[0].suggestions
+        ['television', 'televise']
+
+        >>> SpellCheckResult.from_dict({'correctlySpelled': True, 'suggestions': []}) is None
+        True
+        >>> SpellCheckResult.from_dict(None) is None
+        True
+        """
+        spellcheck = raw if isinstance(raw, dict) else {}
+        suggestions = [SpellCheckSuggestion.from_dict(token, details) for token, details in iter_spellcheck_alternating_pairs(spellcheck.get("suggestions"))]
+        collations = [SpellCheckCollation.from_dict(token, details) for token, details in iter_spellcheck_alternating_pairs(spellcheck.get("collations"))]
+
+        if not suggestions and not collations:
+            return None
+
+        return cls(
+            suggestions=suggestions,
+            collations=collations,
+            correctly_spelled=spellcheck.get("correctlySpelled"),
+            raw=spellcheck,
+        )
+
+    def primary_correction(self) -> tuple[str, str] | None:
+        """Return Solr's highest-ranked correction as `(original_token, suggestion)`.
+
+        Solr ranks suggestions by frequency in the index, so the first usable entry
+        is its best guess.
+        """
+        for entry in self.suggestions:
+            if entry.original_token and entry.suggestions:
+                return entry.original_token, entry.suggestions[0]
+        return None
+
+    def build_corrected_query(self, query: str) -> str | None:
+        """Apply this result's corrections to `query`, or None if nothing applies.
+
+        Solr reports character offsets for each misspelled token within `spellcheck.q`
+        (the raw query Open Library sent), so corrections are spliced at those offsets.
+        If offsets are missing, whole-word token replacement is used as a fallback.
+        Returns None when there is no usable correction or the query would be unchanged.
+        """
+        if not query:
+            return None
+
+        corrections = [
+            (entry.original_token, entry.suggestions[0], entry.start_offset, entry.end_offset)
+            for entry in self.suggestions
+            if entry.original_token and entry.suggestions
+        ]
+        if not corrections:
+            return None
+
+        if all(start is not None and end is not None for _, _, start, end in corrections):
+            # Splice back-to-front so the offsets of the remaining edits stay valid.
+            corrected = query
+            for _, word, start, end in sorted(corrections, key=lambda c: c[2], reverse=True):
+                corrected = corrected[:start] + word + corrected[end:]
+        else:
+            # No offsets: fall back to replacing the token on word boundaries, which
+            # leaves other words containing it as a substring alone.
+            corrected = query
+            for token, word, _, _ in corrections:
+                corrected = re.sub(
+                    rf"\b{re.escape(token)}\b",
+                    lambda _match, word=word: word,
+                    corrected,
+                    flags=re.IGNORECASE,
+                )
+
+        return corrected if corrected != query else None
+
+
+def iter_spellcheck_alternating_pairs(entries: Any) -> Iterator[tuple[str | None, dict]]:
+    """Yield `(token, details)` pairs from Solr's flat alternating spellcheck lists.
+
+    Solr sends `suggestions` and `collations` as `[name, details, name, details, ...]`
+    (e.g. `['telivision', {'startOffset': 0, 'suggestion': [...]}]`). This helper
+    accepts that raw list (or None/empty) and yields each details dict paired with
+    the most recent string token seen before it. Irregular entries are handled
+    defensively: non-string/non-dict items are ignored, a details dict with no
+    preceding token yields `(None, details)`, and a new token replaces any previous
+    unused token.
+    """
+    if not isinstance(entries, list):
+        return
+
+    token: str | None = None
+    for entry in entries:
+        if isinstance(entry, str):
+            token = entry
+        elif isinstance(entry, dict):
+            yield token, entry
+            token = None
+
+
+@dataclass
 class SearchResponse:
     facet_counts: dict[str, list[tuple[str, str, int]]] | None
     sort: str
@@ -584,6 +818,13 @@ class SearchResponse:
     error: str = None
     time: float = None
     """Seconds to execute the query"""
+    spellcheck: SpellCheckResult | None = None
+    """Parsed Solr spellcheck output, or None when Solr offered no corrections.
+
+    Read from the top-level `spellcheck` section of the Solr response. This is data
+    carried internally only; no API response exposes it yet, and nothing consumes it
+    yet. Which of these suggestions is worth showing is deliberately undecided.
+    """
 
     @staticmethod
     def from_solr_result(
@@ -615,6 +856,7 @@ class SearchResponse:
                 highlighting=highlighting,
                 solr_select=solr_select,
                 time=time,
+                spellcheck=SpellCheckResult.from_dict(solr_result.get("spellcheck")),
             )
 
     @staticmethod
@@ -671,6 +913,107 @@ class SearchResponse:
                 del highlighting[key]
 
         return highlighting or None
+
+
+@dataclass
+class DidYouMean:
+    """A correction that has been *proven* to match documents.
+
+    Only ever constructed after the corrected query has been run against Solr and
+    matched at least one document under the same filters and structured terms as the
+    original search. Holding one of these means the correction is safe to offer.
+    """
+
+    original_query: str
+    corrected_query: str
+    original_token: str
+    """The misspelled word, as it appeared in the user's query."""
+    suggestion: str
+    """The word Solr proposed in its place."""
+    num_found: int
+    """How many documents the corrected query matches under the same filters."""
+
+    def query_params(self, param: dict) -> dict:
+        """Params for the DYM link: every user filter plus the corrected query."""
+        query = {key: value for key, value in param.items() if value and key != "q"}
+        query["q"] = self.corrected_query
+        return query
+
+
+async def find_did_you_mean_async(
+    param: dict,
+    spellcheck: SpellCheckResult,
+    num_found: int | None,
+    solr_editions: bool = True,
+    request_label: SolrRequestLabel = "BOOK_SEARCH_DID_YOU_MEAN",
+) -> DidYouMean | None:
+    """Decide whether Solr's correction is safe to offer as a did-you-mean.
+
+    Returns a `DidYouMean` only when the corrected query actually matches documents;
+    otherwise None. Callers must treat None as "behave exactly as before", because a
+    search with no valid candidate has to look untouched.
+
+    `num_found` is the original search's own hit count and is a hard precondition: a
+    did-you-mean is only offered when that search returned at most
+    `DID_YOU_MEAN_MAX_NUM_FOUND` results. Above that, a correction beside a populated
+    result list is noise. The gate is cheap because searches with a correction are
+    usually already low-result, and it costs no extra Solr query.
+
+    `correctlySpelled` is deliberately not the gate: Open Library does not request
+    `extendedResults`, so Solr does not send it at all, and even when it is present it
+    only describes the query, not whether the correction finds anything.
+
+    Validation deliberately reuses the normal search pipeline -- same scheme, same
+    `param` with only `q` swapped -- so filters, sorting and structured clauses carry
+    over by construction instead of being reimplemented here. `spellcheck_count=0`
+    keeps the checker off so validation cannot recurse into another validation.
+    """
+    if num_found is None or num_found > DID_YOU_MEAN_MAX_NUM_FOUND:
+        # Too many results (or no count): nothing to second-guess, so do not spend a query.
+        return None
+
+    if not param.get("q"):
+        # A structured-only search (author/isbn/subject browse) has no free text to
+        # correct, and must never become a did-you-mean candidate.
+        return None
+
+    primary = spellcheck.primary_correction()
+    if not primary:
+        return None
+
+    corrected = spellcheck.build_corrected_query(param["q"])
+    if not corrected:
+        return None
+
+    # Only `q` changes; every filter and structured term the user applied is kept.
+    validation_param = copy.deepcopy(param)
+    validation_param["q"] = corrected
+
+    response = await run_solr_query_async(
+        WorkSearchScheme(solr_editions=solr_editions),
+        validation_param,
+        rows=0,
+        spellcheck_count=0,  # never ask for spellcheck here: no recursion
+        facet=False,
+        # "editions" opts into the same edition block-join as /search, so the count
+        # reflects the parent/child filtering the real results are subject to.
+        fields=["key", "editions"],
+        request_label=request_label,
+    )
+    if not response.num_found:
+        return None
+
+    original_token, suggestion = primary
+    return DidYouMean(
+        original_query=param["q"],
+        corrected_query=corrected,
+        original_token=original_token,
+        suggestion=suggestion,
+        num_found=response.num_found,
+    )
+
+
+find_did_you_mean = async_bridge.wrap(find_did_you_mean_async, "find_did_you_mean")
 
 
 def get_doc(doc: SolrDocument):
@@ -964,6 +1307,7 @@ class WorkSearchPageData:
     debug_fulltext: bool
     # Only FastAPI fills it; the notice above the results needs it.
     search_status: SearchStatus | None = None
+    did_you_mean: DidYouMean | None = None
 
 
 def render_work_search_body(data: WorkSearchPageData) -> str:
@@ -1001,6 +1345,8 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         debug=data.debug,
         debug_fulltext=data.debug_fulltext,
         search_status=data.search_status,
+        did_you_mean=data.did_you_mean,
+        urlencode=urllib.parse.urlencode,
         passage_query=is_passage_query(data.q),
         fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
         total_pages=ceil((data.search_response.num_found or 0) / data.rows),

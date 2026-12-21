@@ -2648,12 +2648,11 @@ export class SearchModal extends LitElement {
             });
     }
 
-    // q + spellcheck shared by every /search.json request the modal makes;
+    // q shared by every /search.json request the modal makes;
     // callers layer on limit/fields and the availability/language filters.
     _baseSearchParams(query) {
         const params = new URLSearchParams();
         params.set('q', query);
-        params.set('_spellcheck_count', '0');
         return params;
     }
 

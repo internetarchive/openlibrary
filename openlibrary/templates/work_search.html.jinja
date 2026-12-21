@@ -5,7 +5,7 @@
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
    is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None for non-librarians),
-   passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
+   did_you_mean and urlencode, passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.
 #}
 {% from "search/searchbox.html.jinja" import searchbox %}
@@ -22,6 +22,17 @@
          data-exclude="{{ ','.join(exclude or []) }}">
         {{ loading_indicator(_("Checking Search Inside matches")) }}
     </div>
+{% endmacro %}
+{% macro did_you_mean_message(did_you_mean, param, urlencode) %}
+    {% if did_you_mean %}
+        {% set href = "/search?" ~ urlencode(did_you_mean.query_params(param), doseq=True) %}
+        {% set link -%}
+            <a class="search-did-you-mean__link"
+               href="{{ href }}"
+               data-ol-link-track="Search|DidYouMean">{{ did_you_mean.corrected_query }}</a>
+        {%- endset %}
+        <p class="search-did-you-mean">{{ _("Did you mean %(link)s?", link=link) }}</p>
+    {% endif %}
 {% endmacro %}
 <div>
     <div id="contentHead">
@@ -143,6 +154,7 @@
                 </div>
             {% endif %}
         {% endif %}
+        {{ did_you_mean_message(did_you_mean, param, urlencode) }}
         {% if param and not search_response.docs %}
             <div class="search-no-direct-match">
                 <p class="search-no-direct-match__message">{{ _("No matching books or authors") }}</p>
