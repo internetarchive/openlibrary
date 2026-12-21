@@ -64,7 +64,7 @@ class TestMutatingActionsArePostOnly:
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"))
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_user_waiting_loans"))
             p(patch("openlibrary.plugins.upstream.borrow.home_member"))
-            p(patch("openlibrary.plugins.upstream.borrow.stats"))
+            p(patch("openlibrary.plugins.upstream.borrow.app_metrics"))
             s3_loan_api = p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
             result = await borrow.handle_borrow_async(
                 "/books/OL1M",
@@ -127,7 +127,7 @@ class TestBorrowInvalidatesPatronCaches:
             p(patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"s3_key": "x"}))
             p(patch(f"openlibrary.plugins.upstream.borrow.lending.{memoized_name}", memoized))
             p(patch("openlibrary.plugins.upstream.borrow.home_member"))
-            p(patch("openlibrary.plugins.upstream.borrow.stats"))
+            p(patch("openlibrary.plugins.upstream.borrow.app_metrics"))
             p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"))
             await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(action=action), s3_cookie="s3-token", is_post=True)
 
@@ -221,7 +221,7 @@ class TestBorrowPostCore:
             patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"s3_key": "x"}),
             patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"),
             patch("openlibrary.plugins.upstream.borrow.home_member"),
-            patch("openlibrary.plugins.upstream.borrow.stats"),
+            patch("openlibrary.plugins.upstream.borrow.app_metrics") as app_metrics,
             patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"),
             patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"),
             patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user", side_effect=AssertionError("sync lookup used")),
@@ -235,6 +235,7 @@ class TestBorrowPostCore:
         assert result == borrow.BorrowRedirect("https://archive.org/reader")
         assert get_loans.await_args_list == [(("/people/reader",),)] * 2
         assert auth_link.call_args.args[0] == "loan-ocaid123"
+        app_metrics.loan_request.assert_called_once_with("borrow", "started")
 
 
 class TestArchiveOrgFailures:
@@ -261,7 +262,7 @@ class TestArchiveOrgFailures:
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"))
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_user_waiting_loans"))
             p(patch("openlibrary.plugins.upstream.borrow.home_member"))
-            p(patch("openlibrary.plugins.upstream.borrow.stats"))
+            p(patch("openlibrary.plugins.upstream.borrow.app_metrics"))
             p(patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"))
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user_async", get_loans or AsyncMock(return_value=[])))
             p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async", s3_loan_api or AsyncMock()))

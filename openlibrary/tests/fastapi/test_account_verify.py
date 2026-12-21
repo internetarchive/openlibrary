@@ -103,8 +103,8 @@ def test_a_failed_verification_for_a_logged_in_patron_goes_to_their_books(fastap
 
 
 def test_a_verified_patron_is_logged_in(fastapi_client, verify, audit, monkeypatch):
-    increment = MagicMock()
-    monkeypatch.setattr(fastapi_account.stats, "increment", increment)
+    app_metrics = MagicMock()
+    monkeypatch.setattr(fastapi_account, "app_metrics", app_metrics)
 
     response = fastapi_client.get(URL, params={"t": "good-token", "redirect": "/works/OL1W"}, follow_redirects=False)
 
@@ -116,7 +116,8 @@ def test_a_verified_patron_is_logged_in(fastapi_client, verify, audit, monkeypat
     assert any(cookie.startswith(f"{LOGIN_COOKIE_NAME}=") for cookie in set_cookies)
     assert any(cookie.startswith("s3=") for cookie in set_cookies)
     assert any(cookie.startswith("ol_activation=1") and "Max-Age=300" in cookie for cookie in set_cookies)
-    assert [call.args[0] for call in increment.call_args_list] == ["ol.account.verify.success", "ol.account.xauth.login"]
+    app_metrics.email_verification.assert_called_once_with("ok")
+    app_metrics.login.assert_called_once_with("email_verification")
 
 
 def test_the_audit_gets_the_verified_s3_keys(fastapi_client, verify, audit):

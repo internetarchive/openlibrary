@@ -32,7 +32,7 @@ from openlibrary.accounts.model import (
     generate_login_code_for_user,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import async_cache, ia, lending, stats
+from openlibrary.core import app_metrics, async_cache, ia, lending
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.env import get_ol_env
@@ -610,8 +610,7 @@ async def login(
     # Perform any post-login action (same as web.py's perform_post_login_action)
     await _perform_post_login_action(response, action, ol_account)
 
-    # Increment stats (same as web.py)
-    stats.increment("ol.account.xauth.login")
+    app_metrics.login("password")
 
     return response
 
@@ -683,7 +682,7 @@ async def account_verify(
 
     result = await run_in_threadpool(InternetArchiveAccount.verify, token=t)
     if "error" in result:
-        stats.increment("ol.account.verify.fail")
+        app_metrics.email_verification("failed")
         if await run_in_threadpool(accounts.get_current_user):
             return Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/account/books"})
         response = Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/account/create"})
@@ -694,7 +693,7 @@ async def account_verify(
         )
         return response
 
-    stats.increment("ol.account.verify.success")
+    app_metrics.email_verification("ok")
     flashes: list[tuple[FlashType, str]] = [("success", _("Your email has been verified. You are now logged in."))]
 
     audit = await _audit_accounts(
@@ -745,7 +744,7 @@ async def account_verify(
         response.delete_cookie("pda")
     set_flash_cookies(response, flashes)
 
-    stats.increment("ol.account.xauth.login")
+    app_metrics.login("email_verification")
     return response
 
 
@@ -1132,32 +1131,32 @@ async def anonymize_account(
     if "error" in xauthn_response:
         if xauthn_response.get("code") in (401, 403):
             # IA rejected the keys
-            stats.increment("ol.account.anonymize.ia_auth_failed")
+            app_metrics.anonymize_request("ia_auth_failed")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
         # Anything else (IA down, rate limited, an unexpected answer) means the keys weren't checked
-        stats.increment("ol.account.anonymize.ia_auth_unavailable")
+        app_metrics.anonymize_request("ia_auth_unavailable")
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Bad Gateway")
 
     itemname = xauthn_response.get("itemname", "")
     if not itemname or (signed_itemname is not None and signed_itemname != itemname):
         # The S3 keys belong to a different account than the one IA signed for
-        stats.increment("ol.account.anonymize.itemname_mismatch")
+        app_metrics.anonymize_request("itemname_mismatch")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
     if signed_itemname is None:
         # TODO: refuse the legacy form once this counter stays at zero after IA deploys the bound form
-        stats.increment("ol.account.anonymize.legacy_msg")
+        app_metrics.anonymize_legacy_message()
 
     try:
         ol_account = OpenLibraryAccount.get_by_link(itemname)
     except Exception as e:  # noqa: BLE001
         # Couldn't look: never answer "no linked account" for that
         logger.error(e)
-        stats.increment("ol.account.anonymize.failed")
+        app_metrics.anonymize_request("lookup_failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
     if not ol_account:
         # No OL account, or it was already anonymized: nothing to do here. anonymize() removes the link only after
         # everything else has succeeded, so a half-finished anonymization still has its link and is retried below.
-        stats.increment("ol.account.anonymize.no_linked_account")
+        app_metrics.anonymize_request("no_linked_account")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NO_LINKED_ACCOUNT)
 
     try:
@@ -1169,11 +1168,11 @@ async def anonymize_account(
             result = await ol_account.anonymize(client_ip, test=test_mode)
     except Exception as e:  # noqa: BLE001
         logger.error(e)
-        stats.increment("ol.account.anonymize.failed")
+        app_metrics.anonymize_request("anonymize_failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
 
     if not test_mode:
-        stats.increment("ol.account.anonymize.success")
+        app_metrics.anonymize_request("anonymized")
     return AnonymizeResponse(**result)
 
 
@@ -1223,6 +1222,7 @@ def account_migration(
 
         if ia_account := InternetArchiveAccount.get(email=ol_account.email.lower()):
             ol_account.link(ia_account.itemname)
+            app_metrics.ia_account_link_change("link", "migration")
             return JSONResponse(
                 {
                     "username": ol_account.username,
@@ -1262,7 +1262,7 @@ async def verify_human(
     next: Annotated[str, Query()] = "/",
 ) -> SitePage:
     """Render the human verification challenge page."""
-    stats.increment("ol.verify_human.challenged")
+    app_metrics.human_check_challenge()
     return SitePage(
         render_jinja_template("verify_human.html.jinja", next_url=_safe_redirect(next)),
         page=PageMeta(title=_("Human Verification"), disable_analytics=True),
@@ -1282,7 +1282,7 @@ async def verify_human_challenge() -> Response:
         httponly=True,
         samesite="lax",
     )
-    stats.increment("ol.verify_human.verified")
+    app_metrics.human_check_cookie_issued()
     return response
 
 

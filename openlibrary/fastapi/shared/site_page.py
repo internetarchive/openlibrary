@@ -29,7 +29,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
 from openlibrary.accounts.model import HUMAN_CHECK_EXEMPT_PATHS, check_human_cookies
-from openlibrary.core import stats
+from openlibrary.core import app_metrics
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
@@ -133,7 +133,7 @@ def _human_check_response(request: Request) -> Response | None:
         response = RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
         if check.spoofed:
             # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
-            stats.increment("ol.verify_human.spoofed_cookie")
+            app_metrics.human_check_invalid_cookie(check.spoofed)
             response.delete_cookie(check.spoofed, secure=True, httponly=True)
         return response
     return None
