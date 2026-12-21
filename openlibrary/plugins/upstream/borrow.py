@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
-import httpx
+import httpx2
 import web
 from markupsafe import Markup, escape
 from pydantic import BaseModel, Field
@@ -288,7 +288,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
                             ia_userid=ia_itemname,
                         )
                     )
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         logger.exception("archive.org lending call failed during %s of %s", action, key)
         stats.increment("ol.loans.iaUnavailable")
         if action in ("borrow", "browse", "read"):
