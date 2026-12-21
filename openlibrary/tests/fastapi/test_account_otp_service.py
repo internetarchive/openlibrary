@@ -6,6 +6,7 @@ import logging
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 from openlibrary.fastapi import account as fastapi_account
 
@@ -90,6 +91,15 @@ def test_rejected_keys_are_401(fastapi_client, s3auth):
 def test_an_auth_service_outage_is_503(fastapi_client, s3auth):
     """A 5xx from xauthn is our problem, not the caller's."""
     s3auth.return_value = {"error": "service error", "code": 503}
+
+    response = fastapi_client.post(ISSUE_URL, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
+
+    assert response.status_code == 503
+    assert response.json() == {"error": "auth_service_unavailable"}
+
+
+def test_an_unreachable_auth_service_is_503(fastapi_client, s3auth):
+    s3auth.side_effect = requests.Timeout("timed out")
 
     response = fastapi_client.post(ISSUE_URL, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
 
