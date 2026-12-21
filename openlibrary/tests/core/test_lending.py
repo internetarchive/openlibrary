@@ -303,25 +303,25 @@ async def test_get_loans_of_user_async_rehydrates_the_cache(monkeypatch):
 
 @pytest.mark.asyncio
 class TestLendingApiPostAsync:
-    LOAN_API = httpx.Request("POST", "https://archive.org/services/openlibrary.php")
+    LOAN_API = httpx2.Request("POST", "https://archive.org/services/openlibrary.php")
 
     @pytest.fixture
     def respond(self, monkeypatch):
         def respond(status: int, content: bytes):
-            post = AsyncMock(return_value=httpx.Response(status, content=content, request=self.LOAN_API))
+            post = AsyncMock(return_value=httpx2.Response(status, content=content, request=self.LOAN_API))
             monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
 
         return respond
 
     async def test_a_server_error_raises_instead_of_reading_as_no_loans(self, respond):
         respond(503, b"<html>Service Unavailable</html>")
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(httpx2.HTTPStatusError):
             await lending.ia_lending_api.find_loans_async(userid="@reader")
 
     @pytest.mark.parametrize("status", [302, 403, 429])
     async def test_a_non_json_error_raises_instead_of_reading_as_no_loans(self, respond, status):
         respond(status, b"<html>Too Many Requests</html>")
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(httpx2.HTTPStatusError):
             await lending.ia_lending_api.find_loans_async(userid="@reader")
 
     async def test_a_client_error_body_is_still_read(self, respond):

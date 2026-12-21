@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import unquote
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -138,9 +138,9 @@ class TestBorrowRoute:
     @pytest.mark.parametrize(
         "error",
         [
-            httpx.ReadTimeout("timed out"),
-            httpx.ConnectError("refused"),
-            httpx.HTTPStatusError("503", request=httpx.Request("POST", "https://archive.org"), response=httpx.Response(503)),
+            httpx2.ReadTimeout("timed out"),
+            httpx2.ConnectError("refused"),
+            httpx2.HTTPStatusError("503", request=httpx2.Request("POST", "https://archive.org"), response=httpx2.Response(503)),
         ],
     )
     def test_an_archive_org_failure_is_a_flash_message_not_a_500(self, fastapi_client, error):
@@ -156,7 +156,7 @@ class TestBorrowRoute:
         """The read/borrow buttons post to /borrow/ia/<ocaid>, which runs the borrow in-process."""
         with (
             patch("openlibrary.fastapi.borrow._resolve_ocaid_to_olid", return_value="OL1M"),
-            patch("openlibrary.fastapi.borrow.handle_borrow_async", side_effect=httpx.ReadTimeout("timed out")),
+            patch("openlibrary.fastapi.borrow.handle_borrow_async", side_effect=httpx2.ReadTimeout("timed out")),
         ):
             response = fastapi_client.post("/borrow/ia/someocaid", data={"action": "borrow"}, follow_redirects=False)
 
