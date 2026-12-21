@@ -2568,7 +2568,7 @@ const SIMILAR_MAX_SET = 100000;
 
 /**
  * @typedef {object} SimilarFeature
- * @property {'author'|'audience'|'subject'|'genre'|'person'|'place'|'time'|'class'|'era'} kind
+ * @property {'author'|'audience'|'subject'|'genre'|'person'|'place'|'time'|'class'|'era'|'length'} kind
  * @property {string} label - heading of its own carousel, e.g. "Set in" or "Dewey 618"
  * @property {string} name - e.g. "Boston"
  * @property {string} q - search.json query for works with it
@@ -2586,7 +2586,8 @@ const FEATURE_KIND_NAMES = {
     place: 'Place',
     time: 'Time',
     class: 'Class',
-    era: 'Era'
+    era: 'Era',
+    length: 'Length'
 };
 const FEATURE_KINDS = Object.keys(FEATURE_KIND_NAMES);
 /** Kinds whose features pair with each other; two eras, classes or places mostly restate one another. */
@@ -2603,12 +2604,17 @@ const FICTION_QUERY = [
     `lcc_sort:${FICTION_LCC}*`,
     ...FICTION_DDC.filter(prefix => /^\d/.test(prefix)).map(prefix => `ddc_sort:${prefix}*`)
 ].join(' OR ');
+/**
+ * A Library of Congress class outside language and literature (P), as lcc_sort writes it: nonfiction.
+ * Checked on fetched works rather than searched, as a range this broad times search out.
+ */
+const NONFICTION_LCC = /^[A-NQ-Z]/;
 /** Works the catalogue marks as nonfiction: the Nonfiction tag, or a Dewey class outside literature. */
 const NONFICTION_QUERY = 'literary_form_key:OL184T OR ddc_sort:[000 TO 799.99] OR ddc_sort:[900 TO 999.99]';
 
 /**
  * Whether a work is fiction or nonfiction, as far as the catalogue can tell (see isFiction), the
- * Fiction subject and a Dewey class outside literature counting too; null when it can't tell.
+ * Fiction subject and a Dewey or LCC class outside literature counting too; null when it can't tell.
  * @param {any} work
  * @param {import('./services/tags.js').WorkTags} tags
  * @param {any} solr - the work's search doc, with ddc_sort and lcc_sort
@@ -2617,7 +2623,7 @@ const NONFICTION_QUERY = 'literary_form_key:OL184T OR ddc_sort:[000 TO 799.99] O
 function detectForm(work, tags, solr) {
     if (tags.literaryForms.some(t => t.name.toLowerCase() === 'nonfiction')) return 'nonfiction';
     if (isFiction(tags, solr) || (work.subjects || []).some(s => /\bfiction\b/i.test(s))) return 'fiction';
-    if (/^[0-79]\d\d/.test(solr.ddc_sort || '')) return 'nonfiction';
+    if (/^[0-79]\d\d/.test(solr.ddc_sort || '') || NONFICTION_LCC.test(solr.lcc_sort || '')) return 'nonfiction';
     return null;
 }
 
@@ -2702,9 +2708,21 @@ function listEras(year) {
 }
 
 /**
+ * A work's length as a feature, if it's notably short or long: in between says little.
+ * Under 200 pages is the usual line for a quick read (most novellas and short novels).
+ * @param {number|undefined} pages - its median page count
+ * @returns {{name: string, q: string}[]}
+ */
+function findLength(pages) {
+    if (pages && pages < 200) return [{ name: 'Quick reads', q: 'number_of_pages_median:[1 TO 199]' }];
+    if (pages >= 600) return [{ name: 'Long-haul reads', q: 'number_of_pages_median:[600 TO *]' }];
+    return [];
+}
+
+/**
  * Everything a work could share with others for "Similar to this": its audience if for children, its authors, subjects (bar
  * isFillerSubject), genres, people, places, time,
- * Dewey and LCC classes, and publication eras, spellings of one feature collapsed (see collapseSimilarFeatures).
+ * Dewey and LCC classes, publication eras and length, spellings of one feature collapsed (see collapseSimilarFeatures).
  * @param {any} work
  * @param {any} solr - the work's search doc
  * @param {import('./services/tags.js').WorkTags} tags
@@ -2734,7 +2752,8 @@ function listSimilarFeatures(work, solr, tags, classes) {
         ...(work.subject_places || []).slice(0, 4).map(p => ({ kind: 'place', label: 'Set in', name: p, q: `place:${quote(p)}` })),
         ...(time ? [{ kind: 'time', label: 'Set in', name: time, q: `time:${quote(time)}` }] : []),
         ...classes.map(c => ({ kind: 'class', label: `${c.scheme === 'DDC' ? 'Dewey' : 'LCC'} ${c.code}`, name: c.shortName, q: `${c.field}:${c.query}` })),
-        ...listEras(solr.first_publish_year).map(e => ({ kind: 'era', label: 'Published', name: e.name, q: e.q }))
+        ...listEras(solr.first_publish_year).map(e => ({ kind: 'era', label: 'Published', name: e.name, q: e.q })),
+        ...findLength(solr.number_of_pages_median).map(l => ({ kind: 'length', label: 'Length', name: l.name, q: l.q }))
     ]);
 }
 
@@ -3014,7 +3033,7 @@ async function renderSimilar(work, solr, classes) {
         });
         if (run !== latest) return;
         if (plan) showSimilarDebug(section, work, features, filters, form, plan);
-        showSimilarRows(section, plan?.rows || [], filters, readable);
+        showSimilarRows(section, plan?.rows || [], filters, readable, form);
     };
     const debug = section.querySelector('.mk-similar-debug');
     debug.addEventListener('toggle', () => section.classList.toggle('mk-similar-debugging', debug.open));
@@ -3032,8 +3051,9 @@ async function renderSimilar(work, solr, classes) {
  * @param {SimilarRow[]} rows
  * @param {string} filters - query clauses every carousel adds
  * @param {boolean} readable - whether filters keep only books that can be read or borrowed
+ * @param {'fiction'|'nonfiction'|null} form - the work's, from detectForm
  */
-function showSimilarRows(section, rows, filters, readable) {
+function showSimilarRows(section, rows, filters, readable, form) {
     const container = section.querySelector('.mk-similar-rows');
     const queries = rows.map(r => `(${r.q}) ${filters}`);
     container.innerHTML = '<div class="mk-similar-list"></div><button type="button" class="mk-show-more" hidden>Show more carousels</button>';
@@ -3061,10 +3081,12 @@ function showSimilarRows(section, rows, filters, readable) {
     /** @param {HTMLElement} row */
     const loadRow = row => {
         const i = Number(row.dataset.index);
-        const fetched = fetchSimilarWorks(queries[i], rows[i].sort, SIMILAR_ROW_SIZE * 2).catch(e => {
-            console.warn('similar works failed', queries[i], e);
-            return { works: [] };
-        });
+        const fetched = fetchSimilarWorks(queries[i], rows[i].sort, SIMILAR_ROW_SIZE * 2)
+            .then(found => (form === 'fiction' ? { ...found, works: found.works.filter(w => !NONFICTION_LCC.test(w.lcc || '')) } : found))
+            .catch(e => {
+                console.warn('similar works failed', queries[i], e);
+                return { works: [] };
+            });
         // Relevance-sorted carousels rank by likeness, so only the others need a narrow enough set
         const total = rows[i].sort ? countWorks(rows[i].q).catch(() => 0) : 0;
         decided = decided.then(async () => {

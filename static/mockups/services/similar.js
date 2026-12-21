@@ -142,7 +142,7 @@ function fetchMemoized(url) {
 export async function fetchSimilarWorks(q, sort = '', limit = 12) {
     const params = new URLSearchParams({
         q,
-        fields: 'key,title,cover_i,cover_width,cover_height,author_name,editions,editions.key,editions.title,editions.cover_i,editions.cover_width,editions.cover_height',
+        fields: 'key,title,cover_i,cover_width,cover_height,author_name,lcc_sort,editions,editions.key,editions.title,editions.cover_i,editions.cover_width,editions.cover_height',
         limit: String(limit),
         lang: siteLang
     });
@@ -158,7 +158,8 @@ export async function fetchSimilarWorks(q, sort = '', limit = 12) {
             cover_i: cover.cover_i,
             cover_width: cover.cover_width,
             cover_height: cover.cover_height,
-            author: work.author_name?.[0]
+            author: work.author_name?.[0],
+            lcc: work.lcc_sort
         };
     });
     return { works, total: data.numFound };
