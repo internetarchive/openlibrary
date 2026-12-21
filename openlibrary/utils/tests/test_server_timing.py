@@ -231,6 +231,50 @@ def test_each_http_call_is_observed_by_outcome(timings):
     assert {outcome: call_count("svc-calls", outcome) - n for outcome, n in before.items()} == {"ok": 1, "error": 1, "timeout": 1}
 
 
+def test_pool_timeouts_are_told_apart_from_backend_timeouts(timings):
+    def handler(request):
+        raise httpx.PoolTimeout("no free connection", request=request)
+
+    before = {outcome: call_count("svc-pool", outcome) for outcome in ("timeout", "pool_timeout")}
+    with httpx.Client(transport=server_timing.TimedSyncTransport("svc-pool", httpx.MockTransport(handler))) as client, pytest.raises(httpx.PoolTimeout):
+        client.get("http://svc/")
+    with pytest.raises(httpx.PoolTimeout), server_timing.timed("svc-pool"):
+        raise httpx.PoolTimeout("no free connection")
+    assert {outcome: call_count("svc-pool", outcome) - n for outcome, n in before.items()} == {"timeout": 0, "pool_timeout": 2}
+
+
+@pytest.mark.asyncio
+async def test_pool_stats_counts_connections_by_state():
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def serve(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        started.set()
+        await release.wait()
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        await writer.drain()
+        await reader.read()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+    transport = server_timing.TimedTransport("svc-pool-stats")
+    async with httpx.AsyncClient(transport=transport) as client:
+        request = asyncio.create_task(client.get(url))
+        await started.wait()
+        # A connection made for a request that gave up before connecting: httpcore 1.0.9 never removes it.
+        transport._transport._pool._connections.append(httpcore.AsyncHTTPConnection(origin=httpcore.Origin(b"http", b"svc", 80)))
+        assert server_timing.pool_stats()["svc-pool-stats"] == {"connecting": 1, "active": 1, "idle": 0, "waiting": 0}
+        release.set()
+        await request
+        assert server_timing.pool_stats()["svc-pool-stats"] == {"connecting": 1, "active": 0, "idle": 1, "waiting": 0}
+    server.close()
+
+
+def test_pool_stats_skips_transports_without_a_pool():
+    server_timing.TimedTransport("svc-mock", httpx.MockTransport(lambda request: httpx.Response(200)))
+    assert "svc-mock" not in server_timing.pool_stats()
+
+
 def test_calls_outside_a_request_are_observed():
     before = call_count("svc-background", "ok")
     with httpx.Client(transport=server_timing.TimedSyncTransport("svc-background", httpx.MockTransport(lambda request: httpx.Response(200)))) as client:

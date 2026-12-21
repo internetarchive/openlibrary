@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
@@ -42,7 +43,8 @@ CALL_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60
 CALL_SECONDS = Histogram(
     "ol_backend_call_seconds",
     "Time of each call to a backend: an HTTP request until its body is read, or a timed() block. "
-    "server is fastapi or webpy; call is the timing name, e.g. ia-metadata or solr; outcome is ok, error (a 5xx or an exception) or timeout.",
+    "server is fastapi or webpy; call is the timing name, e.g. ia-metadata or solr; outcome is ok, error (a 5xx or an exception), timeout, "
+    "or pool_timeout (no free connection in our own HTTP client's pool, so the backend was never asked).",
     ("server", "call", "outcome"),
     buckets=CALL_BUCKETS,
 )
@@ -58,8 +60,15 @@ def set_server(server: str) -> None:
 _TIMEOUTS = (httpx.TimeoutException, requests.Timeout, TimeoutError, redis.exceptions.TimeoutError)
 
 
-def _outcome(failed: bool, timed_out: bool) -> str:
-    return "timeout" if timed_out else "error" if failed else "ok"
+def _timeout(error: BaseException) -> str | None:
+    """The outcome for a timeout: pool_timeout if our client had no free connection, timeout for any other, None if not one."""
+    if isinstance(error, httpx.PoolTimeout):
+        return "pool_timeout"
+    return "timeout" if isinstance(error, _TIMEOUTS) else None
+
+
+def _outcome(failed: bool, timeout: str | None) -> str:
+    return timeout or ("error" if failed else "ok")
 
 
 class RequestTimings:
@@ -151,7 +160,7 @@ class Call:
     """Set ``failed`` for errors that don't raise, e.g. a 5xx response."""
 
     failed = False
-    timed_out = False
+    timeout: str | None = None
 
 
 @contextmanager
@@ -164,13 +173,13 @@ def timed(name: str) -> Iterator[Call]:
     except Exception as e:  # not BaseException: a cancelled request isn't a backend failure
         call.failed = True
         # cashews wraps a Redis error in CacheBackendInteractionError.
-        call.timed_out = any(isinstance(err, _TIMEOUTS) for err in (e, e.__cause__))
+        call.timeout = next((t for err in (e, e.__cause__) if err is not None and (t := _timeout(err))), None)
         raise
     finally:
         seconds = time.perf_counter() - started
         if (timings := _current.get()) is not None:
             timings.record(name, seconds, call.failed)
-        CALL_SECONDS.labels(_server, name, _outcome(call.failed, call.timed_out)).observe(seconds)
+        CALL_SECONDS.labels(_server, name, _outcome(call.failed, call.timeout)).observe(seconds)
 
 
 class _HttpCall:
@@ -181,7 +190,7 @@ class _HttpCall:
         self.name = name
         self.started = time.perf_counter()
         self.failed = False
-        self.timed_out = False
+        self.timeout: str | None = None
         self._recorded = False
 
     @classmethod
@@ -190,7 +199,7 @@ class _HttpCall:
 
     def fail(self, error: Exception) -> None:
         self.failed = True
-        self.timed_out |= isinstance(error, httpx.TimeoutException)
+        self.timeout = self.timeout or _timeout(error)
 
     def finish(self) -> None:
         if not self._recorded:
@@ -198,7 +207,7 @@ class _HttpCall:
             seconds = time.perf_counter() - self.started
             if self.timings is not None:
                 self.timings.record(self.name, seconds, self.failed)
-            CALL_SECONDS.labels(_server, self.name, _outcome(self.failed, self.timed_out)).observe(seconds)
+            CALL_SECONDS.labels(_server, self.name, _outcome(self.failed, self.timeout)).observe(seconds)
 
     def got_response(self, response: httpx.Response) -> bool:
         """Note the response; True if its body is still to be read, so needs wrapping."""
@@ -226,6 +235,7 @@ class TimedTransport(httpx.AsyncBaseTransport):
     def __init__(self, name: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.name = name
         self._transport = transport or httpx.AsyncHTTPTransport()
+        _transports.add(self)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         call = _HttpCall.start(request, self.name)
@@ -250,6 +260,7 @@ class TimedSyncTransport(httpx.BaseTransport):
     def __init__(self, name: str, transport: httpx.BaseTransport | None = None) -> None:
         self.name = name
         self._transport = transport or httpx.HTTPTransport()
+        _transports.add(self)
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         call = _HttpCall.start(request, self.name)
@@ -267,6 +278,32 @@ class TimedSyncTransport(httpx.BaseTransport):
 
     def close(self) -> None:
         self._transport.close()
+
+
+_transports: weakref.WeakSet[TimedTransport | TimedSyncTransport] = weakref.WeakSet()
+POOL_STATES = ("connecting", "active", "idle")
+
+
+def pool_stats() -> dict[str, dict[str, int]]:
+    """Each timed client's pooled connections by state (``POOL_STATES``) and its requests ``waiting`` for one, summed by name.
+
+    A connection stays ``connecting`` only for its handshake. httpcore 1.0.9 can leave one there for good when the
+    request it was made for gives up first; it keeps a pool slot, and once all slots are taken every call fails with
+    ``httpx.PoolTimeout``.
+    """
+    stats: dict[str, dict[str, int]] = {}
+    for transport in list(_transports):
+        # httpx's own transports keep their httpcore pool in _pool; others (e.g. httpx.MockTransport) have none.
+        if (pool := getattr(transport._transport, "_pool", None)) is None:
+            continue
+        counts = stats.setdefault(transport.name, dict.fromkeys((*POOL_STATES, "waiting"), 0))
+        for connection in list(pool.connections):
+            if connection.is_idle():
+                counts["idle"] += 1
+            else:
+                counts["connecting" if connection.info() == "CONNECTING" else "active"] += 1
+        counts["waiting"] += sum(1 for request in list(pool._requests) if request.is_queued())
+    return stats
 
 
 def timed_async_client(name: str, **kwargs) -> httpx.AsyncClient:
