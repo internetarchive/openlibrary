@@ -72,6 +72,7 @@ fastapiRoutes:
     - POST /api/link
     - GET /api/monthly_logins.json
     - POST /api/unlink
+    - POST /api/unlink.json
     - GET /api/volumes/{brief_or_full}/json/{req}
     - GET /api/volumes/{brief_or_full}/json/{req}.json
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}
