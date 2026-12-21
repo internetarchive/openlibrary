@@ -15,6 +15,11 @@ AUTH = {"Authorization": "LOW access:secret"}
 SERVICE_IP = "203.0.113.7"
 
 
+@pytest.fixture(autouse=True)
+def otp_service_enabled(monkeypatch):
+    monkeypatch.setattr(fastapi_account, "OTP_SERVICE_ENABLED", True)
+
+
 @pytest.fixture
 def s3auth(monkeypatch):
     mock = MagicMock(return_value={"success": True, "itemname": "@testuser"})
@@ -42,6 +47,17 @@ def sendmail(monkeypatch):
 
 def _headers(**extra):
     return {**AUTH, "X-Forwarded-For": SERVICE_IP, **extra}
+
+
+@pytest.mark.parametrize("url", [ISSUE_URL, REDEEM_URL])
+def test_a_disabled_service_is_503_without_checking_keys(fastapi_client, s3auth, monkeypatch, url):
+    monkeypatch.setattr(fastapi_account, "OTP_SERVICE_ENABLED", False)
+
+    response = fastapi_client.post(url, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
+
+    assert response.status_code == 503
+    assert response.json() == {"error": "otp_service_disabled"}
+    s3auth.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -245,6 +261,7 @@ def test_mask_email(email, expected):
 def test_every_error_code_has_a_status():
     """A code with no mapping silently degrades to 400. Keep them in step."""
     emitted = {
+        "otp_service_disabled",
         "missing_or_invalid_authorization",
         "unauthorized",
         "auth_service_unavailable",
