@@ -20,6 +20,7 @@ import { OLHardBreak } from './hard-break.js';
  * @param {Function} options.onTransaction - Called on every transaction (for re-renders)
  * @param {boolean} [options.enableCode] - Enable inline code and fenced code blocks
  * @param {boolean} [options.transformCopiedText] - Transform copied text to markdown when pasting
+ * @param {string} [options.sourceBlockLabel] - Label shown on the HTML/source block's header (default: 'HTML')
  * @returns {Editor}
  */
 export function createEditor({
