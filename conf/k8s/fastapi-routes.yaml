@@ -123,6 +123,7 @@ fastapiRoutes:
     - GET /prices.json
     - GET /publishers/{key:path}.json
     - GET /qrcode
+    - GET HEAD /query.json
     - GET HEAD /redoc
     - GET /search.json
     - GET /search/editions.json
