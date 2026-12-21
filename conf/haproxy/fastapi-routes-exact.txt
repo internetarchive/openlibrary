@@ -130,6 +130,7 @@ POST /account/otp/issue
 POST /account/otp/redeem
 POST /api/link
 POST /api/unlink
+POST /api/unlink.json
 POST /authors/merge.json
 POST /availability/v2
 POST /hide_banner
