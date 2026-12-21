@@ -86,6 +86,7 @@ class PublicQueryOptions(BaseModel):
     """
 
     q: str = Field("", description="The search query string.")
+    internal_q: str | None = Field(None, description="Internal browse scope (server-generated). Not user-entered text.")
 
     # from public_api_params in works.py
     title: str | None = None
@@ -813,9 +814,12 @@ class SearchNav:
     def from_query(cls, path: str, params: Mapping[str, str]) -> Self:
         """``params`` holds one value per key, the last if repeated, as ``web.input()`` does."""
         query = {k: v for k, v in params.items() if k != "page"}
+        q_params: dict[str, str] = {"q": query.get("q", "")}
+        if internal_q := query.get("internal_q"):
+            q_params["internal_q"] = internal_q
         return cls(
             path=path,
-            q_query=urlencode({"q": query.get("q", "")}),
+            q_query=urlencode(q_params),
             advanced_href="/advancedsearch" + (f"?{urlencode(query)}" if query else ""),
         )
 

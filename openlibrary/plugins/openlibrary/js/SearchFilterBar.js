@@ -190,6 +190,17 @@ function maybeApplyStickyFilters(surface, params) {
  */
 function navigateWithParams(mutate) {
     const params = new URLSearchParams(window.location.search);
+    // Keep the user's current (possibly cleared) search text. The URL may still
+    // contain a stale q if the input was cleared without submitting.
+    const qInput = document.querySelector('input.searchbox__input[name="q"]');
+    if (qInput) {
+        const qValue = qInput.value.trim();
+        if (qValue) {
+            params.set('q', qValue);
+        } else {
+            params.delete('q');
+        }
+    }
     mutate(params);
     params.delete('page');
     window.location.assign(`${window.location.pathname}?${params.toString()}`);

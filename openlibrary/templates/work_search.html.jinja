@@ -55,6 +55,7 @@
                 {# `sticky` params are re-sent on submit, so a new query keeps the filters. #}
                 {% set sticky = [
                     "sort",
+                    "internal_q",
                     "author_facet",
                     "language",
                     "first_publish_year",

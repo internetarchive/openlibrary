@@ -425,7 +425,7 @@ class TestFeaturedStack:
         assert home.home_genres.solr_query(FEATURED) == "trending_score_hourly_sum:[1 TO *] AND readinglog_count:[4 TO *]"
         assert (
             home.home_genres.search_url(FEATURED)
-            == "/search?q=trending_score_hourly_sum%3A%5B1+TO+%2A%5D+AND+readinglog_count%3A%5B4+TO+%2A%5D&sort=trending&has_fulltext=true"
+            == "/search?internal_q=trending_score_hourly_sum%3A%5B1+TO+%2A%5D+AND+readinglog_count%3A%5B4+TO+%2A%5D&sort=trending&has_fulltext=true"
         )
 
     def test_name_is_translated(self):

@@ -840,8 +840,11 @@ class CarouselPartial:
         )
         # Build eager data here. Keep lazy logic in build_carousel_placeholder_config.
         # Apply safe_mode to the query for the book carousel as build_carousel_placeholder_config does for lazy.
-        effective_query = f"{params.query} {_SAFE_MODE_FILTER}" if params.safe_mode else params.query
-        url = params.url or "/search?" + urlencode({"q": effective_query, "sort": params.sort})
+        if params.safe_mode and _SAFE_MODE_FILTER not in params.query:
+            effective_query = f"{params.query} {_SAFE_MODE_FILTER}".strip()
+        else:
+            effective_query = params.query
+        url = params.url or "/search?" + urlencode({"internal_q": effective_query, "sort": params.sort})
         book_data = get_book_carousel_data(
             books=[web.storage(b) for b in books["docs"]],
             title=params.title,
@@ -1288,7 +1291,7 @@ def build_carousel_placeholder_config(**params: Unpack[CarouselQueryParams]) -> 
     ``safe_mode`` adds the content_warning filter. For QueryCarousel.html.
     """
     query = params["query"]
-    if params.get("safe_mode", True):
+    if params.get("safe_mode", True) and _SAFE_MODE_FILTER not in query:
         query = f"{query} {_SAFE_MODE_FILTER}"
     config: dict[str, Any] = {
         "query": query,

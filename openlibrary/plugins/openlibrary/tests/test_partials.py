@@ -131,6 +131,11 @@ class TestQueryCarousel:
             "fallback": False,
         }
 
+    def test_safe_mode_not_duplicated(self):
+        html = query_carousel('subject:mystery -subject:"content_warning:cover"')
+        config = json.loads(BeautifulSoup(html, "lxml").select_one(".lazy-carousel")["data-config"])
+        assert config["query"] == 'subject:mystery -subject:"content_warning:cover"'
+
     @pytest.mark.parametrize("macro_name", ["QueryCarousel", "ListCarousel"])
     @pytest.mark.parametrize("layout", ["ol-carousel", "carousel", "grid"])
     def test_legacy_wrappers_match_direct_call(self, render_template, macro_name, layout):
@@ -228,7 +233,7 @@ class TestHomeGenreNarrow:
         with patch("openlibrary.plugins.openlibrary.home_genres.user_language_clause", return_value=""):
             params = HomeGenrePartial.narrow(row.model_copy(update={"safe_mode": False}), featured)
         assert params.query == "want_to_read_count:[10 TO *]"
-        assert params.url == "/search?q=want_to_read_count%3A%5B10+TO+%2A%5D&has_fulltext=true&sort=want_to_read"
+        assert params.url == "/search?internal_q=want_to_read_count%3A%5B10+TO+%2A%5D&has_fulltext=true&sort=want_to_read"
 
     def test_unknown_subgenre_falls_back_to_the_genre(self):
         params = self.narrow("romance")
