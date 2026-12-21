@@ -80,7 +80,7 @@ class ChangeQuery:
         return self.path + (f"?{encoded}" if encoded else "")
 
 
-pages = APIRouter(route_class=SitePageRoute)
+pages = APIRouter(route_class=SitePageRoute, dependencies=[Depends(require_login)])
 
 
 @pages.get("/merges")
