@@ -383,7 +383,7 @@ def test_get_amazon_metadata(affiliate_server) -> None:
 async def test_get_amazon_metadata_async(affiliate_server) -> None:
     """
     Async version of get_amazon_metadata: mock a reply from the affiliate
-    server via the shared httpx async session and verify the metadata is
+    server via the shared httpx2 async session and verify the metadata is
     returned without blocking.
     """
 

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["httpx", "lxml", "pillow", "playwright"]
+# dependencies = ["httpx2", "lxml", "pillow", "playwright"]
 # ///
 """Snapshot GET pages from one server and compare them with another's.
 
@@ -50,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-import httpx
+import httpx2
 from lxml import etree
 from lxml import html as lxml_html
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
@@ -193,9 +193,9 @@ def normalize_aria(aria: str) -> list[str]:
 def fetch_html(base: str, path: str, cookies: dict[str, str]) -> tuple[int, list[int], str, str]:
     """Status, the status of each redirect followed, final path and body."""
     try:
-        with httpx.Client(follow_redirects=True, timeout=60, cookies=cookies, headers={"User-Agent": USER_AGENT}) as client:
+        with httpx2.Client(follow_redirects=True, timeout=60, cookies=cookies, headers={"User-Agent": USER_AGENT}) as client:
             response = client.get(base + path)
-    except httpx.HTTPError as e:
+    except httpx2.HTTPError as e:
         sys.exit(f"Can't reach {base}{path}: {e!r}. Is the server running?")
     final = urlsplit(str(response.url))
     redirects = [hop.status_code for hop in response.history]

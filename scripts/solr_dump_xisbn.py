@@ -32,7 +32,7 @@ import sys
 from collections.abc import AsyncGenerator
 from typing import Literal
 
-import httpx
+import httpx2
 
 # EG http://localhost:8983/solr/openlibrary/select?editions.fl=key%2Cisbn&editions.q=(%7B!terms%20f%3D_root_%20v%3D%24row.key%7D)%20AND%20language%3Aeng%20AND%20isbn%3A*%20AND%20type%3Aedition&editions.rows=1000000&fl=key%2Ceditions%3A%5Bsubquery%5D&fq=type%3Awork&indent=true&q=isbn%3A*%20AND%20NOT%20subject%3Atextbook%20AND%20_query_%3A(%7B!parent%20which%3Dtype%3Awork%20v%3D%22language%3Aeng%20AND%20ia_box_id%3A*%22%20filters%3D%22type%3Aedition%22%7D)&sort=key%20asc&wt=json
 
@@ -46,7 +46,7 @@ async def fetch_docs(
     params = params.copy()
     params["rows"] = page_size
 
-    async with httpx.AsyncClient() as client:
+    async with httpx2.AsyncClient() as client:
         for attempt in range(5):
             try:
                 response = await client.get(
@@ -56,7 +56,7 @@ async def fetch_docs(
                 )
                 response.raise_for_status()
                 break
-            except httpx.RequestError, httpx.HTTPStatusError:
+            except httpx2.RequestError, httpx2.HTTPStatusError:
                 if attempt == 4:
                     raise
                 await asyncio.sleep(2)
@@ -77,8 +77,8 @@ async def stream_bounds(
     seen = 0
 
     # Keep session open and retry on connection errors
-    transport = httpx.AsyncHTTPTransport()
-    async with httpx.AsyncClient(transport=transport) as client:
+    transport = httpx2.AsyncHTTPTransport()
+    async with httpx2.AsyncClient(transport=transport) as client:
         while True:
             print(f"FETCH {params['cursorMark']}", file=sys.stderr)
             if numFound:
@@ -93,7 +93,7 @@ async def stream_bounds(
                     )
                     response.raise_for_status()
                     break
-                except httpx.RequestError, httpx.HTTPStatusError:
+                except httpx2.RequestError, httpx2.HTTPStatusError:
                     if attempt == 4:
                         raise
                     await asyncio.sleep(2)

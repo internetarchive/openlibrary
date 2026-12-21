@@ -49,7 +49,7 @@
       "matchPackageNames": [
         "fastapi",
         "gunicorn",
-        "httpx",
+        "httpx2",
         "multipart",
         "prometheus-fastapi-instrumentator",
         "pydantic",

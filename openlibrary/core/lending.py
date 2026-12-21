@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from json import JSONDecodeError
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
-import httpx
+import httpx2
 import web
 
 from infogami.utils import delegate
@@ -190,14 +190,14 @@ async def get_groundtruth_availability_async(ocaid, s3_keys=None):
     try:
         response = await ia.get_async_session().post(url + params, data=s3_keys, timeout=timeout, extensions={"server_timing": "ia-loans"})
         response.raise_for_status()
-    except httpx.TimeoutException:
+    except httpx2.TimeoutException:
         if get_ol_env().LOCAL_DEV:
             logger.warning("Availability request timed out in LOCAL_DEV environment. Returning empty dictionary.")
             return {}
         else:
             logger.error("Availability request timed out in non-LOCAL_DEV environment. Re-raising the exception.")
             raise  # Re-raise the timeout exception if not in LOCAL_DEV
-    except httpx.HTTPStatusError:
+    except httpx2.HTTPStatusError:
         # IA answers 400 for identifiers it doesn't know (e.g. darked items); callers treat {} as not lendable.
         # 5xx responses are already counted in ol_backend_call_seconds{call="ia-loans", outcome="error"}.
         return {}

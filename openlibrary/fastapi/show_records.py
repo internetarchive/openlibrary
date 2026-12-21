@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal, NamedTuple
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
@@ -46,11 +46,11 @@ TIMEOUT = 10.0
 re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
 
 
-def archive_org_error(error: httpx.HTTPError) -> SitePage:
+def archive_org_error(error: httpx2.HTTPError) -> SitePage:
     """The one-line "ERROR: ..." page for a failed archive.org read."""
-    if isinstance(error, httpx.TimeoutException):
+    if isinstance(error, httpx2.TimeoutException):
         return SitePage("ERROR: archive.org timed out")
-    if isinstance(error, httpx.HTTPStatusError):
+    if isinstance(error, httpx2.HTTPStatusError):
         response = error.response
         kind = "Server" if response.status_code >= 500 else "Client"
         return SitePage(escape(f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}"))
@@ -124,7 +124,7 @@ async def show_marc(
             "https://archive.org/download/" + filename,
             {"Range": f"bytes={offset}-{offset + size + NEXT_LENGTH_BYTES - 1}"},
         )
-    except httpx.HTTPError as e:
+    except httpx2.HTTPError as e:
         return archive_org_error(e)
 
     try:
@@ -152,8 +152,8 @@ async def show_marc(
 async def show_ia(ia: str) -> Response:
     try:
         data = await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.mrc")
-    except httpx.HTTPError as e:
-        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == status.HTTP_404_NOT_FOUND:
+    except httpx2.HTTPError as e:
+        if isinstance(e, httpx2.HTTPStatusError) and e.response.status_code == status.HTTP_404_NOT_FOUND:
             return await show_item(ia)
         return archive_org_error(e)
 
@@ -184,7 +184,7 @@ async def show_item(ia: str) -> Response:
     """Send an item with no MARC file to its archive.org page, or show why it can't be read."""
     try:
         await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.xml")
-    except httpx.HTTPError as e:
+    except httpx2.HTTPError as e:
         return archive_org_error(e)
     return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
 
