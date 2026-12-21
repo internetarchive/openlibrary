@@ -16,6 +16,7 @@ const FIELDS = 'key,title,author_name,first_publish_year,cover_i,already_read_co
  * @property {number} [already_read_count]
  * @property {string[]} [series_key] - bare ids, e.g. OL326107L
  * @property {string[]} [series_position] - the work's place in each of series_key
+ * @property {string} [edition] - the edition whose cover cover_i is, e.g. /books/OL1M
  */
 
 /** @type {Map<string, Promise<ContextWork[]>>} */
@@ -112,12 +113,54 @@ async function fetchTopsByQuery(queries, perQuery) {
 }
 
 /**
- * A reader's already-read shelf, as works; empty if it's private.
+ * Give each read work the cover of the edition the reader logged, else of the edition search.json
+ * picks for the browser's language; the work's own cover when that edition has none.
+ * @param {ContextWork[]} works - with edition set to the logged edition, if any
+ */
+async function pickReadEditions(works) {
+    const lang = (navigator.language || 'en').split('-')[0];
+    const logged = works.filter(w => w.edition);
+    const unlogged = works.filter(w => !w.edition);
+    const queries = [];
+    for (let i = 0; i < logged.length; i += 100) {
+        queries.push({
+            q: `edition_key:(${logged
+                .slice(i, i + 100)
+                .map(w => w.edition.split('/').pop())
+                .join(' OR ')})`
+        });
+    }
+    for (let i = 0; i < unlogged.length; i += 100) {
+        queries.push({
+            q: `key:(${unlogged
+                .slice(i, i + 100)
+                .map(w => `"${w.key}"`)
+                .join(' OR ')})`,
+            lang
+        });
+    }
+    const byWork = new Map(works.map(w => [w.key, w]));
+    for (const params of queries) {
+        const qs = new URLSearchParams({ ...params, fields: 'key,editions,editions.key,editions.cover_i', limit: '100' });
+        const r = await fetch(`${OL}/search.json?${qs}`).catch(() => null);
+        if (!r?.ok) continue;
+        for (const doc of (await r.json()).docs) {
+            const edition = doc.editions?.docs?.[0];
+            const w = byWork.get(doc.key);
+            if (!w || !edition) continue;
+            w.edition = edition.key;
+            if (edition.cover_i) w.cover_i = edition.cover_i;
+        }
+    }
+}
+
+/**
+ * A reader's already-read shelf, as works shown by their logged (or best) edition; empty if it's private.
  * @param {string} username
  * @returns {Promise<ContextWork[]>}
  */
 export async function fetchReadWorks(username) {
-    const id = `read:${username}`;
+    const id = `read:v2:${username}`;
     if (!memo.has(id)) {
         const p = (async () => {
             try {
@@ -139,11 +182,13 @@ export async function fetchReadWorks(username) {
                         title: e.work.title,
                         author_name: e.work.author_names,
                         first_publish_year: e.work.first_publish_year,
-                        cover_i: e.work.cover_id
+                        cover_i: e.work.cover_id,
+                        edition: e.logged_edition || undefined
                     }))
                 );
                 if (!entries.length || works.length >= (d.numFound || 0)) break;
             }
+            await pickReadEditions(works);
             try {
                 localStorage.setItem(CACHE_PREFIX + id, JSON.stringify({ at: Date.now(), value: works }));
             } catch {
