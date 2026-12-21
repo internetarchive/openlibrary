@@ -58,21 +58,29 @@ def test_xauth_http_error_with_json(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_anonymize_test_mode_awaits_all_sql_models(monkeypatch):
+async def test_anonymize_maps_column_counts_to_named_result(monkeypatch):
     account = OpenLibraryAccount(_key="/people/testuser")
-    methods = {
-        "booknotes": (model.Booknotes, "delete_all_by_username", 2),
-        "ratings": (model.Ratings, "update_username", 3),
-        "observations": (model.Observations, "update_username", 4),
-        "bookshelves": (model.Bookshelves, "update_username", 5),
-        "edits": (model.CommunityEditsQueue, "update_submitter_name", 6),
-        "bestbooks": (model.Bestbook, "update_username", 7),
+    # anonymize_patron_tables returns rows affected per "table.column" (the shared
+    # USERNAME_COLUMNS list); _anonymize_tables maps those onto the named counts the
+    # admin page and the API response expect. follows_count sums both follow sides.
+    column_counts = {
+        "booknotes.username": 2,
+        "ratings.username": 3,
+        "observations.username": 4,
+        "bookshelves_books.username": 5,
+        "bookshelves_events.username": 6,
+        "community_edits_queue.submitter": 7,
+        "community_edits_queue.reviewer": 8,
+        "community_edits_queue.comments": 9,
+        "bestbooks.username": 10,
+        "follows.subscriber": 11,
+        "follows.publisher": 14,
+        "likes.username": 12,
+        "waitingloan.user_key": 15,
+        "yearly_reading_goals.username": 13,
     }
-    mocks = {}
-    for key, (klass, name, count) in methods.items():
-        async_mock = AsyncMock(return_value=count)
-        monkeypatch.setattr(klass, name, async_mock)
-        mocks[key] = async_mock
+    tables_mock = AsyncMock(return_value=column_counts)
+    monkeypatch.setattr(model, "anonymize_patron_tables", tables_mock)
 
     with mock.patch.object(OpenLibraryAccount, "get_activation_link", return_value=model.Link(code="abc123")):
         result = await account.anonymize("203.0.113.7", test=True)
@@ -83,12 +91,17 @@ async def test_anonymize_test_mode_awaits_all_sql_models(monkeypatch):
         "ratings_count": 3,
         "observations_count": 4,
         "bookshelves_count": 5,
-        "merge_request_count": 6,
-        "bestbooks_count": 7,
+        "bookshelves_events_count": 6,
+        "merge_request_count": 7,
+        "reviewer_count": 8,
+        "comment_count": 9,
+        "bestbooks_count": 10,
+        "follows_count": 25,
+        "likes_count": 12,
+        "waiting_loans_count": 15,
+        "yearly_reading_goals_count": 13,
     }
-    mocks["booknotes"].assert_awaited_once_with("testuser", _test=True)
-    for key in ("ratings", "observations", "bookshelves", "edits", "bestbooks"):
-        mocks[key].assert_awaited_once_with("testuser", "anonymous-abc123", _test=True)
+    tables_mock.assert_awaited_once_with("testuser", "anonymous-abc123", _test=True)
 
 
 @pytest.mark.asyncio

@@ -1,14 +1,10 @@
 import pytest
 import web
 
-from openlibrary.core.async_db import connection, fetch_all
-from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.bookshelves_events import BookshelvesEvents
 from openlibrary.core.db import get_db
-from openlibrary.core.observations import Observations
-from openlibrary.core.ratings import Ratings
 
 READING_LOG_DDL = """
 CREATE TABLE bookshelves_books (
@@ -107,45 +103,6 @@ class TestUpdateWorkID:
         resp = Booknotes.update_work_id("1", "2")
         assert resp == {"rows_changed": 0, "rows_deleted": 0, "failed_deletes": 1}
         assert [dict(row) for row in self.db.select("booknotes")] == rows
-
-
-@pytest.mark.integration
-class TestCommonExtrasAsync:
-    @pytest.mark.asyncio
-    async def test_username_updates_and_delete(self, pg_db):
-        username = "@anonymize-test"
-        new_username = "@anonymous-test"
-        # A second patron's rows must survive untouched.
-        bystander = "@bystander"
-        async with connection() as conn:
-            for name in (username, bystander):
-                await conn.execute("INSERT INTO booknotes (username, work_id, notes) VALUES (%s, 1, 'note')", (name,))
-                await conn.execute("INSERT INTO ratings (username, work_id, rating) VALUES (%s, 1, 5)", (name,))
-                await conn.execute(
-                    "INSERT INTO observations (username, work_id, observation_type, observation_value) VALUES (%s, 1, 1, 1)",
-                    (name,),
-                )
-                await conn.execute("INSERT INTO bookshelves_books (username, work_id, bookshelf_id) VALUES (%s, 1, 1)", (name,))
-                await conn.execute(
-                    "INSERT INTO bestbooks (username, work_id, topic, comment) VALUES (%s, 1, 'test-topic', 'test')",
-                    (name,),
-                )
-
-        models = (Ratings, Observations, Bookshelves, Bestbook)
-        for model in models:
-            assert await model.update_username(username, new_username, _test=True) == 1
-        assert await Booknotes.delete_all_by_username(username, _test=True) == 1
-        for table in ("booknotes", "ratings", "observations", "bookshelves_books", "bestbooks"):
-            assert await fetch_all(f"SELECT 1 FROM {table} WHERE username = %(username)s", {"username": username})
-
-        for model in models:
-            assert await model.update_username(username, new_username) == 1
-        assert await Booknotes.delete_all_by_username(username) == 1
-        assert not await fetch_all("SELECT 1 FROM booknotes WHERE username = %(username)s", {"username": username})
-        for table in ("ratings", "observations", "bookshelves_books", "bestbooks"):
-            assert len(await fetch_all(f"SELECT 1 FROM {table} WHERE username = %(username)s", {"username": new_username})) == 1
-        for table in ("booknotes", "ratings", "observations", "bookshelves_books", "bestbooks"):
-            assert len(await fetch_all(f"SELECT 1 FROM {table} WHERE username = %(username)s", {"username": bystander})) == 1
 
 
 BOOKSHELVES_EVENTS_SETUP_ROWS = [

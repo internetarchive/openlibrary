@@ -25,12 +25,7 @@ from infogami.infobase.client import ClientException
 from infogami.utils.view import public, render_template
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import helpers, stats
-from openlibrary.core.bestbook import Bestbook
-from openlibrary.core.booknotes import Booknotes
-from openlibrary.core.bookshelves import Bookshelves
-from openlibrary.core.edits import CommunityEditsQueue
-from openlibrary.core.observations import Observations
-from openlibrary.core.ratings import Ratings
+from openlibrary.core.patron_rename import anonymize_patron_tables
 from openlibrary.plugins.openlibrary.pd import get_pd_org
 from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge
@@ -346,8 +341,15 @@ class AccountAnonymizationResult(TypedDict):
     ratings_count: int
     observations_count: int
     bookshelves_count: int
+    bookshelves_events_count: int
     merge_request_count: int
+    reviewer_count: int
+    comment_count: int
     bestbooks_count: int
+    follows_count: int
+    likes_count: int
+    waiting_loans_count: int
+    yearly_reading_goals_count: int
 
 
 class Account(web.storage):
@@ -585,24 +587,26 @@ class Account(web.storage):
         uuid = activation_link["code"] if isinstance(activation_link, Link) else generate_uuid()
         new_username = f"anonymous-{uuid}"
 
-        # Delete all of the patron's book notes:
-        booknotes_count = await Booknotes.delete_all_by_username(self.username, _test=test)
-
-        # Anonymize patron's username in OL DB tables:
-        ratings_count = await Ratings.update_username(self.username, new_username, _test=test)
-        observations_count = await Observations.update_username(self.username, new_username, _test=test)
-        bookshelves_count = await Bookshelves.update_username(self.username, new_username, _test=test)
-        merge_request_count = await CommunityEditsQueue.update_submitter_name(self.username, new_username, _test=test)
-        bestbooks_count = await Bestbook.update_username(self.username, new_username, _test=test)
+        # One atomic pass over patron_rename.USERNAME_COLUMNS, the same list a
+        # rename drives: the deletion and rename paths cannot cover different
+        # tables. The named counts below are presentation; coverage is the list's.
+        counts = await anonymize_patron_tables(self.username, new_username, _test=test)
 
         return {
             "new_username": new_username,
-            "booknotes_count": booknotes_count,
-            "ratings_count": ratings_count,
-            "observations_count": observations_count,
-            "bookshelves_count": bookshelves_count,
-            "merge_request_count": merge_request_count,
-            "bestbooks_count": bestbooks_count,
+            "booknotes_count": counts["booknotes.username"],
+            "ratings_count": counts["ratings.username"],
+            "observations_count": counts["observations.username"],
+            "bookshelves_count": counts["bookshelves_books.username"],
+            "bookshelves_events_count": counts["bookshelves_events.username"],
+            "merge_request_count": counts["community_edits_queue.submitter"],
+            "reviewer_count": counts["community_edits_queue.reviewer"],
+            "comment_count": counts["community_edits_queue.comments"],
+            "bestbooks_count": counts["bestbooks.username"],
+            "follows_count": counts["follows.subscriber"] + counts["follows.publisher"],
+            "likes_count": counts["likes.username"],
+            "waiting_loans_count": counts["waitingloan.user_key"],
+            "yearly_reading_goals_count": counts["yearly_reading_goals.username"],
         }
 
     @property
