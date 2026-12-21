@@ -7,7 +7,7 @@ import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from json import JSONDecodeError
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
 import httpx2
 import web
@@ -343,6 +343,8 @@ class AvailabilityStatusV2(AvailabilityStatus):
     is_restricted: bool
     is_browseable: bool | None
     __src__: str
+    # Built from Solr's ebook_access, not asked of the availability service: "borrowable" may have every copy out.
+    from_ebook_access: NotRequired[bool]
 
 
 def get_ebook_access_availability(ocaid: str, ebook_access: EbookAccess) -> AvailabilityStatusV2:
@@ -374,6 +376,7 @@ def get_ebook_access_availability(ocaid: str, ebook_access: EbookAccess) -> Avai
         "is_restricted": ebook_access <= EbookAccess.BORROWABLE,
         "is_browseable": ebook_access == EbookAccess.BORROWABLE,
         "__src__": "core.models.lending.get_ebook_access_availability",
+        "from_ebook_access": True,
     }
 
 
@@ -534,6 +537,16 @@ def get_availabilities(items: list) -> dict:
     return result
 
 
+def add_ebook_access_availability(items: list) -> list:
+    """Adds 'availability' built from Solr's ebook_access to the items that have it, without asking archive.org."""
+    from openlibrary.book_providers import EbookAccess
+
+    for item in items:
+        if (ocaid := get_ocaid(item)) and item.get("ebook_access"):
+            item["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(item["ebook_access"]))
+    return items
+
+
 async def add_availability_async(
     items: list,
     mode: Literal["identifier", "openlibrary_work"] = "identifier",
@@ -543,14 +556,10 @@ async def add_availability_async(
     :param items: items with fields containing ocaids
     """
     if mode == "identifier":
-        from openlibrary.book_providers import EbookAccess
         from openlibrary.plugins.openlibrary.code import is_bot
 
         if is_bot() and items and "ebook_access" in items[0]:
-            for item in items:
-                ocaid = get_ocaid(item)
-                if ocaid:
-                    item["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(item["ebook_access"]))
+            add_ebook_access_availability(items)
         else:
             ocaids = [ocaid for ocaid in map(get_ocaid, items) if ocaid]
             availabilities = await get_availability_async("identifier", ocaids)

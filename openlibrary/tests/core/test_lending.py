@@ -67,6 +67,17 @@ class TestAddAvailability:
         print(r)
         assert r[0]["availability"]["status"] == "error"
 
+    def test_ebook_access_availability_never_asks_the_service(self, monkeypatch):
+        monkeypatch.setattr(lending, "get_availability_async", AsyncMock(side_effect=AssertionError("asked the availability service")))
+
+        borrowable, public, unknown = lending.add_ebook_access_availability(
+            [{"ia": ["foo"], "ebook_access": "borrowable"}, {"ia": ["bar"], "ebook_access": "public"}, {"ia": ["baz"], "ebook_access": None}]
+        )
+        assert borrowable["availability"]["status"] == "borrow_available"
+        assert borrowable["availability"]["from_ebook_access"]
+        assert public["availability"]["status"] == "open"
+        assert "availability" not in unknown
+
 
 class TestGetAvailability:
     @pytest.fixture(autouse=True)

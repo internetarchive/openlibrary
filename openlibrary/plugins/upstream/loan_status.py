@@ -7,7 +7,7 @@ The caller passes the user, so the FastAPI page can use its own request's.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -171,6 +171,16 @@ class LoanStatus:
         if self.lending_state == "printdisabled":
             return self.is_book_page and bool(self.availability.get("is_printdisabled") or self.availability.get("is_lendable"))
         return self.is_book_page and self.lending_state in PREVIEW_STATES
+
+    @property
+    def load_availability(self) -> bool:
+        """A Borrow built from Solr's ebook_access, which can't tell whether a copy is free; load-availability.js checks."""
+        return self.lending_state == "borrowable" and bool(self.ocaid and self.availability.get("from_ebook_access"))
+
+    @property
+    def waitlist_status(self) -> LoanStatus:
+        """This book's call to action if every copy turns out to be out."""
+        return replace(self, lending_state="waitlist", ia_button=None, timings=None)
 
     @property
     def show_return_form(self) -> bool:

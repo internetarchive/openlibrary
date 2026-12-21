@@ -35,6 +35,7 @@ def test_get_doc():
             "edition_count": 14,
             "first_publish_year": 1981,
             "has_fulltext": True,
+            "ebook_access": "borrowable",
             "ia": ["computerglossary00free"],
             "key": "/works/OL1820355W",
             "lending_edition_s": "OL1111795M",
@@ -54,6 +55,7 @@ def test_get_doc():
             "ia": ["computerglossary00free"],
             "collections": [],
             "has_fulltext": True,
+            "ebook_access": "borrowable",
             "public_scan": False,
             "lending_edition": "OL1111795M",
             "lending_identifier": None,
@@ -242,7 +244,6 @@ class TestRunWorkSearch:
         try:
             with (
                 patch.object(code, "run_solr_query_async", side_effect=fake_solr),
-                patch.object(code, "add_availability_async", side_effect=lambda items: items),
             ):
                 return await code._run_work_search_async(param, rows=20, page=1, sort=None, solr_internals_params=None)
         finally:
