@@ -2362,6 +2362,9 @@ async function renderContext(work, edition, solr, classes, authorRecords, series
     const add = (w, color, note) => {
         if (!w.first_publish_year || entries.has(w.key)) return;
         const label = [w.title, (w.author_name || []).join(', '), w.first_publish_year, note].filter(Boolean).join(' · ');
+        // Opens on the edition shown, as /works/ does with ?edition=
+        const base = mockupHref(w.key);
+        const href = w.edition ? `${base}${base.includes('?') ? '&' : '?'}edition=key:${encodeURIComponent(w.edition)}` : base;
         entries.set(w.key, {
             color,
             item: {
@@ -2370,7 +2373,7 @@ async function renderContext(work, edition, solr, classes, authorRecords, series
                 span: 1,
                 label,
                 image: w.cover_i ? `https://covers.openlibrary.org/b/id/${w.cover_i}-M.jpg` : undefined,
-                href: mockupHref(w.key),
+                href,
                 pinned: color === THIS_COLOR,
                 lane: LANES.get(color),
                 row: BELOW.has(color) ? 'below' : 'above'
