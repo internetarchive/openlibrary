@@ -33,7 +33,7 @@ from openlibrary.core.vendors import (
 )
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_genres, home_member
-from openlibrary.plugins.openlibrary.code import is_bot
+from openlibrary.plugins.openlibrary.code import is_bot, is_recognized_bot
 from openlibrary.plugins.openlibrary.lists import (
     get_lists_async,
     get_user_lists,
@@ -1458,6 +1458,8 @@ class NearbyBooksPartial:
 
     @classmethod
     async def generate_async(cls, params: NearbyBooksParams, full_path: str = "/") -> dict:
+        if is_recognized_bot():
+            return {"partials": ""}
         books = await gather_nearby_books_async(
             work_key=params.work_key,
             language=params.language,
