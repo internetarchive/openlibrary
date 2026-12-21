@@ -770,7 +770,7 @@ class IA_Lending_API:
 
     async def find_loans_async(self, **kw):
         try:
-            return (await self._post_async(method="loan.query", **kw)).get("result", [])
+            return (await self._post_async(method="loan.query", **kw)).get("result") or []
         except JSONDecodeError:
             return []
 
@@ -805,6 +805,10 @@ class IA_Lending_API:
 
     def query(self, **params):
         response = self._post(method="waitinglist.query", **params)
+        return response.get("result")
+
+    async def query_async(self, **params):
+        response = await self._post_async(method="waitinglist.query", **params)
         return response.get("result")
 
     def request(self, method, **arguments):
@@ -842,15 +846,24 @@ class IA_Lending_API:
                 timeout=config_http_request_timeout,
                 extensions={"server_timing": "ia-loans"},
             )
+            # A 5xx body (often an HTML error page) would otherwise read as "no loans", and that empty list gets cached.
+            if resp.is_server_error:
+                resp.raise_for_status()
             jsontext = resp.json()
             logger.info("POST response: %s", jsontext)
-            return jsontext
         except JSONDecodeError:
+            # Likewise a 3xx or 4xx without a JSON body (a login redirect, a rate-limit page) is a failure, not "no loans".
+            if not resp.is_success:
+                resp.raise_for_status()
             logger.exception("POST failed to openlibrary.php, no json")
             return {}
         except Exception:  # TODO: Narrow exception scope
             logger.exception("POST failed")
             raise
+        if not isinstance(jsontext, dict):
+            logger.error("POST to openlibrary.php returned %s, not a JSON object", type(jsontext).__name__)
+            return {}
+        return jsontext
 
 
 ia_lending_api = IA_Lending_API()

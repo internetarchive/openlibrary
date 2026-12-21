@@ -194,6 +194,9 @@ class account_create(delegate.page):
 
 
 del delegate.pages["/account/register"]
+# Infogami's password reset logs in as the Infobase admin user. Open Library
+# resets passwords through Internet Archive accounts instead.
+del delegate.pages["/account/forgot_password"]
 
 
 def _set_login_cookies(
@@ -908,19 +911,6 @@ class account_waitlist(delegate.page):
 #
 #     def GET(self, path):
 #         return render.notfound(path, create=False)
-
-
-def as_admin(f):
-    """Infobase allows some requests only from admin user. This decorator logs in as admin, executes the function and clears the admin credentials."""
-
-    def g(*a, **kw):
-        try:
-            delegate.admin_login()
-            return f(*a, **kw)
-        finally:
-            web.ctx.headers = []
-
-    return g
 
 
 class GoodreadsCSVError(ValueError):
