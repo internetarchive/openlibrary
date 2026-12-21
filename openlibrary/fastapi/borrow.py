@@ -7,12 +7,15 @@ its result into redirects, flash cookies, 404s, or the interstitial page.
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core import stats
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.plugins.upstream.borrow import (
@@ -20,8 +23,11 @@ from openlibrary.plugins.upstream.borrow import (
     BorrowParams,
     BorrowRedirect,
     handle_borrow_async,
+    ia_unavailable_message,
 )
 from openlibrary.utils.request_context import site
+
+logger = logging.getLogger("openlibrary.fastapi.borrow")
 
 router = APIRouter()
 # Routes that can return the interstitial page, which needs the site shell and its JS bundle.
@@ -46,7 +52,8 @@ def _resolve_ocaid_to_olid(ocaid: str) -> str | None:
     # An IA item with no OL edition comes back as a placeholder /type/edition, not a redirect, so it has no location.
     if not ia_edition or not ia_edition.location:
         return None
-    edition = site.get().get(ia_edition.location)
+    if not (edition := site.get().get(ia_edition.location)):
+        return None
     return edition.key.removeprefix("/books/")
 
 
@@ -60,15 +67,20 @@ async def borrow(
 ) -> Response:
     """Called when the user wants to borrow the edition."""
     key = f"/books/{olid}"
-    # is_post gates the state-changing actions off GET (CSRF,
-    # GHSA-f6c7-fpxc-7r63); checkout_with_ocaid_post reaches here with a POST
-    # request, so its forwarded borrows are POSTs too.
-    result = await handle_borrow_async(
-        key,
-        params,
-        s3_cookie=request.cookies.get("s3"),
-        is_post=request.method == "POST",
-    )
+    try:
+        # is_post gates the state-changing actions off GET (CSRF,
+        # GHSA-f6c7-fpxc-7r63); checkout_with_ocaid_post reaches here with a POST
+        # request, so its forwarded borrows are POSTs too.
+        result = await handle_borrow_async(
+            key,
+            params,
+            s3_cookie=request.cookies.get("s3"),
+            is_post=request.method == "POST",
+        )
+    except httpx.HTTPError:
+        logger.exception("archive.org lending call failed during %s of %s", params.action, key)
+        stats.increment("ol.loans.iaUnavailable")
+        result = BorrowRedirect(key, flash=("error", ia_unavailable_message()))
 
     match result:
         case BorrowNotFound():
