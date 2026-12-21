@@ -13,6 +13,7 @@ fastapiRoutes:
     - GET HEAD /explore
     - GET HEAD /languages
     - GET HEAD /lists
+    - GET HEAD POST /merges
     - GET HEAD /people/{username}/followers
     - GET HEAD /people/{username}/following
     - GET HEAD /publishers

@@ -26,6 +26,7 @@ GET /internal/account/migration
 GET /languages
 GET /languages.json
 GET /lists
+GET /merges
 GET /observations.json
 GET /openapi.json
 GET /partials/AffiliateLinks.json
@@ -94,6 +95,7 @@ HEAD /docs/oauth2-redirect
 HEAD /explore
 HEAD /languages
 HEAD /lists
+HEAD /merges
 HEAD /openapi.json
 HEAD /publishers
 HEAD /recentchanges
@@ -134,6 +136,7 @@ POST /authors/merge.json
 POST /availability/v2
 POST /hide_banner
 POST /import/preview.json
+POST /merges
 POST /reading-goal.json
 POST /search/status.json
 POST /tasks/admin/new

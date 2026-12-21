@@ -1,0 +1,89 @@
+{# One merge request row. Takes `request`, `username` and `can_merge`. #}
+{% macro table_row(request, username, can_merge) %}
+    {% set js_href = "javascript:;" %}
+    {% set request_title = request.get('title', _('An untitled work') if request['mr_type'] != 2 else _('An unnamed author')) %}
+    {% set comments = request.get('comments', {}).get('comments', []) %}
+    {% set is_open = request['status'] == 1 %}
+    {% set review_url = "%s&mrid=%s" % (request['url'], request['id']) %}
+    {% set is_submitter = username == request['submitter'] %}
+    {% set status_dot_mapping = {0: 'dot--closed', 1: 'dot--open', 2: 'dot--merged'} %}
+    <tr id="mrid-{{ request['id'] }}"
+        class="mr-table-row"
+        data-mrid="{{ request['id'] }}">
+        <td class="mr-info">
+            {% set dot_status_class = status_dot_mapping[request['status']] %}
+            {% set status = _('Open request') if is_open else _('Closed request') %}
+            <div class="dot {{ dot_status_class }}" title="{{ status }}"></div>
+            <div class="mr-details">
+                {% if is_open %}
+                    <span class="mr-details__request-title">{{ request_title }}</span>
+                {% else %}
+                    <a href="{{ review_url }}" class="mr-title-link"><span class="mr-details__request-title">{{ request_title }}</span></a>
+                {% endif %}
+                <div class="mr-details__comment-preview">
+                    {% set latest_comment = comments[-1]['message'] if comments else _('No comments yet.') %}
+                    {{ latest_comment }}
+                </div>
+                <div class="comment-panel hidden">
+                    <div class="comment-panel__comment-display">
+                        {% for c in comments %}
+                            <div class="comment-panel__comment"><span class="commenter">@{{ c['username'] }}</span> {{ c['message'] }}</div>
+                        {% endfor %}
+                    </div>
+                    {% if is_submitter or can_merge %}
+                        <div class="comment-panel__input">
+                            <textarea class="comment-panel__reply-input"
+                                      rows="1"
+                                      placeholder="{{ _('Add a comment...') }}"></textarea>
+                            <input class="comment-panel__reply-btn"
+                                   type="button"
+                                   value="{{ _('Reply') }}">
+                        </div>
+                    {% endif %}
+                </div>
+                <span class="mr-details__opened-by">
+                    {{ _('MR #%(id)s opened %(date)s by <a href="/people/%(submitter)s" class="commenter">@%(submitter)s</a>', id=request['id'], date=request['created'] | datestr, submitter=request['submitter']) | safe }}
+                    {% if is_open and is_submitter %}
+                        <a class="mr-close-link"
+                           title="{{ _('Click to close this Merge Request') }}"
+                           href="{{ js_href }}">×</a>
+                    {% endif %}
+                </span>
+            </div>
+        </td>
+        <td class="mr-review-actions">
+            {% set show_review_button = is_open and can_merge and not request.get('reviewer', '') %}
+            <div class="mr-review-actions__assignee {{ 'hidden' if show_review_button else '' }}">
+                {% set request_reviewer = request.get('reviewer', '') %}
+                {% if request_reviewer %}
+                    {% set request_reviewer = '@' ~ request_reviewer %}
+                {% endif %}
+                {% if is_open %}
+                    {% set icon_classes = "mr-review-actions__unassign" %}
+                    {% if not can_merge %}
+                        {% set icon_classes = icon_classes ~ ' hidden' %}
+                    {% endif %}
+                    {% set icon_content = "×" %}
+                {% else %}
+                    {% set icon_classes = "mr-review-actions__checkmark" %}
+                    {% set icon_content = "✓" %}
+                {% endif %}
+                <span class="mr-review-actions__assignee-name">{{ request_reviewer }}</span>
+                <span class="{{ icon_classes }}">{{ icon_content }}</span>
+            </div>
+            <a href="{{ review_url }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="cta-btn mr-review-actions__review-btn {{ '' if show_review_button else 'hidden' }}">{{ _("Review <!-- (merge request) -->") | safe }}</a>
+        </td>
+        <td class="mr-comment-toggle">
+            <a href="{{ js_href }}"
+               class="mr-comment-toggle__comment-expand cta-btn">
+                <span class="mr-comment-toggle__comment-count">{{ comments | length }}</span>
+                <img class="mr-comment-review-cell__speech mr-comment-toggle__speech-bubble"
+                     src="{{ static_url('images/speech-bubble.svg') }}"
+                     alt="{{ _('comments') }}">
+            </a>
+        </td>
+    </tr>
+{% endmacro %}
