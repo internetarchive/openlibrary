@@ -801,8 +801,13 @@ async def login_otp_redeem(
     return response
 
 
+#: The lending-partner OTP service below answers 503 to every call while it is off.
+#: It is off pending a redesign of how lending nodes verify patrons; see docs/core/otp-service.md.
+OTP_SERVICE_ENABLED = False
+
 #: HTTP status for each way a lending partner's OTP request can be refused.
 OTP_ERROR_STATUS: Final = {
+    "otp_service_disabled": status.HTTP_503_SERVICE_UNAVAILABLE,
     "missing_or_invalid_authorization": status.HTTP_401_UNAUTHORIZED,
     "unauthorized": status.HTTP_401_UNAUTHORIZED,
     "auth_service_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -885,6 +890,8 @@ async def otp_service_issue(
     sendmail: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     """Issue a one-time password to a lending partner's patron."""
+    if not OTP_SERVICE_ENABLED:
+        return _otp_error("issue", "otp_service_disabled", request.headers.get("x-forwarded-for", ""))
     if err := await _require_s3_auth(request, "issue"):
         return err
 
@@ -931,6 +938,8 @@ async def otp_service_redeem(
     otp: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     """Redeem a one-time password a lending partner's patron submitted."""
+    if not OTP_SERVICE_ENABLED:
+        return _otp_error("redeem", "otp_service_disabled", request.headers.get("x-forwarded-for", ""))
     if err := await _require_s3_auth(request, "redeem"):
         return err
 
