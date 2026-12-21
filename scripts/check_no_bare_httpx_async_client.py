@@ -27,7 +27,7 @@ def main(files: list[str]) -> int:
 
     if found:
         sys.stderr.write(
-            "\nhttpx.AsyncClient() assigned directly is unsafe to share across "
+            "\nhttpx2.AsyncClient() assigned directly is unsafe to share across "
             "this codebase's event loops (AsyncBridge's background loop vs. a "
             "caller's own loop). Wrap it with cache_per_event_loop instead, e.g.:\n"
             "    get_async_session = cache_per_event_loop(httpx2.AsyncClient)\n"

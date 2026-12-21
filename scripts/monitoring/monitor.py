@@ -242,7 +242,7 @@ PINNED_PARTNER_UAS = """
      20 BetterReads/0.1 (book-tracking-app; ***@betterreadsapp.com)
      20 Gleeph/1.0 (***@gleeph.net)
      20 ReadingList/2.8.11 (***@readinglist.app)
-     18 LitCore/1.0 (https://litcore.io; ***@litcore.io) httpx2/0.27
+     18 LitCore/1.0 (https://litcore.io; ***@litcore.io) httpx/0.27
      12 ISBN.nu Book Price Comparison (***@isbn.nu)
      11 montheque/0.1 (personal project; contact: ***@proton.me)
      10 rare-books-intel/1.0 (***@gmail.com)
