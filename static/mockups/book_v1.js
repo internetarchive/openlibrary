@@ -2767,11 +2767,11 @@ const GENRE_OF_ALIAS = new Map(
 
 /**
  * What a feature means, the same for every spelling of it: its GENRE_ALIASES genre, else for a
- * subject or genre its normalized name, else its query.
+ * subject, genre or class its normalized name (so a subject named like a class is that class), else its query.
  * @param {SimilarFeature} f
  */
 function findFeatureIdentity(f) {
-    const name = f.kind === 'subject' ? normalizeSubject(f.name) : f.kind === 'genre' ? f.name.toLowerCase() : null;
+    const name = f.kind === 'subject' ? normalizeSubject(f.name) : f.kind === 'genre' || f.kind === 'class' ? f.name.toLowerCase() : null;
     const genre = GENRE_OF_ALIAS.get(`q:${f.q}`) || (f.kind === 'subject' && GENRE_OF_ALIAS.get(`subject:${name}`));
     if (genre) return `alias:${genre}`;
     return name === null ? `${f.kind}:${f.q}` : `name:${name}`;
@@ -2794,8 +2794,12 @@ function collapseSimilarFeatures(features) {
             ...new Set([...(aliases.queries || []), ...members.filter(f => f.kind !== 'subject').map(f => f.q)]),
             ...(subjects.length ? [buildSubjectQuery(...subjects)] : [])
         ];
-        // Named as a genre if any member is one, else by its plainest spelling, e.g. "Librarians" over "Librarians--Fiction"
-        const base = members.find(f => f.kind === 'genre') || members.find(f => normalizeSubject(f.name) === f.name.toLowerCase()) || members[0];
+        // Named as a genre if any member is one, else a class, else by its plainest spelling, e.g. "Librarians" over "Librarians--Fiction"
+        const base =
+            members.find(f => f.kind === 'genre') ||
+            members.find(f => f.kind === 'class') ||
+            members.find(f => normalizeSubject(f.name) === f.name.toLowerCase()) ||
+            members[0];
         return {
             kind: genre ? 'genre' : base.kind,
             label: genre ? 'Genre' : base.label,
