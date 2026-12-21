@@ -8,7 +8,7 @@ import os
 import time
 from collections.abc import Iterable
 
-import httpx
+import httpx2
 
 from scripts.monitoring.fail2ban_monitor import get_fail2ban_counts, get_jail_list
 from scripts.monitoring.promotion import (
@@ -242,7 +242,7 @@ PINNED_PARTNER_UAS = """
      20 BetterReads/0.1 (book-tracking-app; ***@betterreadsapp.com)
      20 Gleeph/1.0 (***@gleeph.net)
      20 ReadingList/2.8.11 (***@readinglist.app)
-     18 LitCore/1.0 (https://litcore.io; ***@litcore.io) httpx/0.27
+     18 LitCore/1.0 (https://litcore.io; ***@litcore.io) httpx2/0.27
      12 ISBN.nu Book Price Comparison (***@isbn.nu)
      11 montheque/0.1 (personal project; contact: ***@proton.me)
      10 rare-books-intel/1.0 (***@gmail.com)
@@ -298,7 +298,7 @@ async def monitor_partner_useragents():
 @limit_server(["ol-www1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 async def monitor_empty_homepage():
-    async with httpx.AsyncClient() as client:
+    async with httpx2.AsyncClient() as client:
         ts = int(time.time())
         response = await client.get("https://openlibrary.org")
         book_count = response.text.count('<div class="book ')

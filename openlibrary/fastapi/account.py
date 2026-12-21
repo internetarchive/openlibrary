@@ -14,7 +14,7 @@ from math import ceil
 from typing import Annotated, Any, Final
 from urllib.parse import unquote, urlencode, urlparse
 
-import httpx
+import httpx2
 import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
@@ -1011,7 +1011,7 @@ async def _ia_username_exists(username: str) -> bool | None:
         # archive.org takes about 2.5 s to answer for a username it doesn't have.
         response = await ia.get_async_session().get(url, timeout=5, extensions={"server_timing": "ia-username"})
         return bool(response.json())
-    except httpx.HTTPError, ValueError:
+    except httpx2.HTTPError, ValueError:
         return None
 
 

@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
-import httpx
+import httpx2
 import redis.exceptions
 import requests
 import web
@@ -57,12 +57,12 @@ def set_server(server: str) -> None:
     _server = server
 
 
-_TIMEOUTS = (httpx.TimeoutException, requests.Timeout, TimeoutError, redis.exceptions.TimeoutError)
+_TIMEOUTS = (httpx2.TimeoutException, requests.Timeout, TimeoutError, redis.exceptions.TimeoutError)
 
 
 def _timeout(error: BaseException) -> str | None:
     """The outcome for a timeout: pool_timeout if our client had no free connection, timeout for any other, None if not one."""
-    if isinstance(error, httpx.PoolTimeout):
+    if isinstance(error, httpx2.PoolTimeout):
         return "pool_timeout"
     return "timeout" if isinstance(error, _TIMEOUTS) else None
 
@@ -194,7 +194,7 @@ class _HttpCall:
         self._recorded = False
 
     @classmethod
-    def start(cls, request: httpx.Request, default_name: str) -> _HttpCall:
+    def start(cls, request: httpx2.Request, default_name: str) -> _HttpCall:
         return cls(_current.get(), request.extensions.get("server_timing", default_name))
 
     def fail(self, error: Exception) -> None:
@@ -209,35 +209,35 @@ class _HttpCall:
                 self.timings.record(self.name, seconds, self.failed)
             CALL_SECONDS.labels(_server, self.name, _outcome(self.failed, self.timeout)).observe(seconds)
 
-    def got_response(self, response: httpx.Response) -> bool:
+    def got_response(self, response: httpx2.Response) -> bool:
         """Note the response; True if its body is still to be read, so needs wrapping."""
         self.failed = response.is_server_error
-        if response.is_closed:  # body was already in memory, e.g. from httpx.MockTransport
+        if response.is_closed:  # body was already in memory, e.g. from httpx2.MockTransport
             self.finish()
             return False
         return True
 
 
-class TimedTransport(httpx.AsyncBaseTransport):
-    """Times every request an ``httpx.AsyncClient`` sends, e.g.
-    ``httpx.AsyncClient(transport=TimedTransport("solr"))``. That client ignores the
+class TimedTransport(httpx2.AsyncBaseTransport):
+    """Times every request an ``httpx2.AsyncClient`` sends, e.g.
+    ``httpx2.AsyncClient(transport=TimedTransport("solr"))``. That client ignores the
     proxy environment variables; for one that must keep them, use ``timed_async_client``.
 
     Requests are timed as ``name`` unless they name themselves, e.g.
     ``client.get(url, extensions={"server_timing": "ia-loans"})``.
 
     Each timing runs until the response body is closed, so it includes the download;
-    httpx reads the body only after the transport returns. A response streamed with
+    httpx2 reads the body only after the transport returns. A response streamed with
     ``stream=True`` and never closed isn't recorded. 5xx responses and transport
     errors (timeouts, refused connections) count as failed; each redirect is its own call.
     """
 
-    def __init__(self, name: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(self, name: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
         self.name = name
-        self._transport = transport or httpx.AsyncHTTPTransport()
+        self._transport = transport or httpx2.AsyncHTTPTransport()
         _transports.add(self)
 
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         call = _HttpCall.start(request, self.name)
         try:
             response = await self._transport.handle_async_request(request)
@@ -246,7 +246,7 @@ class TimedTransport(httpx.AsyncBaseTransport):
             call.finish()
             raise
         if call.got_response(response):
-            assert isinstance(response.stream, httpx.AsyncByteStream)
+            assert isinstance(response.stream, httpx2.AsyncByteStream)
             response.stream = _TimedAsyncStream(response.stream, call)
         return response
 
@@ -254,15 +254,15 @@ class TimedTransport(httpx.AsyncBaseTransport):
         await self._transport.aclose()
 
 
-class TimedSyncTransport(httpx.BaseTransport):
-    """``TimedTransport`` for a sync ``httpx.Client``."""
+class TimedSyncTransport(httpx2.BaseTransport):
+    """``TimedTransport`` for a sync ``httpx2.Client``."""
 
-    def __init__(self, name: str, transport: httpx.BaseTransport | None = None) -> None:
+    def __init__(self, name: str, transport: httpx2.BaseTransport | None = None) -> None:
         self.name = name
-        self._transport = transport or httpx.HTTPTransport()
+        self._transport = transport or httpx2.HTTPTransport()
         _transports.add(self)
 
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
         call = _HttpCall.start(request, self.name)
         try:
             with _blocking(self.name):
@@ -272,7 +272,7 @@ class TimedSyncTransport(httpx.BaseTransport):
             call.finish()
             raise
         if call.got_response(response):
-            assert isinstance(response.stream, httpx.SyncByteStream)
+            assert isinstance(response.stream, httpx2.SyncByteStream)
             response.stream = _TimedSyncStream(response.stream, call)
         return response
 
@@ -287,13 +287,12 @@ POOL_STATES = ("connecting", "active", "idle")
 def pool_stats() -> dict[str, dict[str, int]]:
     """Each timed client's pooled connections by state (``POOL_STATES``) and its requests ``waiting`` for one, summed by name.
 
-    A connection stays ``connecting`` only for its handshake. httpcore 1.0.9 can leave one there for good when the
-    request it was made for gives up first; it keeps a pool slot, and once all slots are taken every call fails with
-    ``httpx.PoolTimeout``.
+    A connection stays ``connecting`` only for its handshake, so a ``connecting`` count that keeps rising means connections
+    are stuck holding pool slots; once all slots are taken every call fails with ``httpx2.PoolTimeout``.
     """
     stats: dict[str, dict[str, int]] = {}
     for transport in list(_transports):
-        # httpx's own transports keep their httpcore pool in _pool; others (e.g. httpx.MockTransport) have none.
+        # httpx2's own transports keep their httpcore2 pool in _pool; others (e.g. httpx2.MockTransport) have none.
         if (pool := getattr(transport._transport, "_pool", None)) is None:
             continue
         counts = stats.setdefault(transport.name, dict.fromkeys((*POOL_STATES, "waiting"), 0))
@@ -306,25 +305,25 @@ def pool_stats() -> dict[str, dict[str, int]]:
     return stats
 
 
-def timed_async_client(name: str, **kwargs) -> httpx.AsyncClient:
-    """An ``httpx.AsyncClient(**kwargs)`` whose requests are timed as ``name``.
+def timed_async_client(name: str, **kwargs) -> httpx2.AsyncClient:
+    """An ``httpx2.AsyncClient(**kwargs)`` whose requests are timed as ``name``.
 
     Unlike ``AsyncClient(transport=TimedTransport(name))``, it keeps ``HTTP(S)_PROXY`` and
-    ``NO_PROXY`` from the environment: httpx drops them when given a transport, so calls to
+    ``NO_PROXY`` from the environment: httpx2 drops them when given a transport, so calls to
     hosts that are only reachable through the proxy (e.g. BetterWorldBooks) would hang.
     """
-    return _time_transports(name, httpx.AsyncClient(**kwargs))
+    return _time_transports(name, httpx2.AsyncClient(**kwargs))
 
 
-# Separate from timed_async_client so no line assigns httpx.AsyncClient(), which the no-bare-httpx-async-client hook rejects.
-def _time_transports(name: str, client: httpx.AsyncClient) -> httpx.AsyncClient:
+# Separate from timed_async_client so no line assigns httpx2.AsyncClient(), which the no-bare-httpx2-async-client hook rejects.
+def _time_transports(name: str, client: httpx2.AsyncClient) -> httpx2.AsyncClient:
     client._transport = TimedTransport(name, client._transport)
     client._mounts = {pattern: transport and TimedTransport(name, transport) for pattern, transport in client._mounts.items()}
     return client
 
 
-class _TimedAsyncStream(httpx.AsyncByteStream):
-    def __init__(self, stream: httpx.AsyncByteStream, call: _HttpCall) -> None:
+class _TimedAsyncStream(httpx2.AsyncByteStream):
+    def __init__(self, stream: httpx2.AsyncByteStream, call: _HttpCall) -> None:
         self._stream = stream
         self._call = call
 
@@ -343,8 +342,8 @@ class _TimedAsyncStream(httpx.AsyncByteStream):
             self._call.finish()
 
 
-class _TimedSyncStream(httpx.SyncByteStream):
-    def __init__(self, stream: httpx.SyncByteStream, call: _HttpCall) -> None:
+class _TimedSyncStream(httpx2.SyncByteStream):
+    def __init__(self, stream: httpx2.SyncByteStream, call: _HttpCall) -> None:
         self._stream = stream
         self._call = call
 

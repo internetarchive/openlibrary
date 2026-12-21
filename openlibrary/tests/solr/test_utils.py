@@ -2,7 +2,7 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from httpx import ConnectError, Response
+from httpx2 import ConnectError, Response
 
 from openlibrary.solr import utils
 from openlibrary.solr.utils import SolrUpdateRequest, solr_update

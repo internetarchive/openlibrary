@@ -8,7 +8,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import httpx
+import httpx2
 import pytest
 import web
 from fastapi import APIRouter, FastAPI, Request
@@ -349,12 +349,12 @@ def webpy_leftovers(monkeypatch) -> str:
 
 
 @pytest.fixture
-def fetch_concurrently() -> Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx.Response]]:
+def fetch_concurrently() -> Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]:
     """GET each ``(url, headers)`` from ``app`` at once, so the requests interleave; responses in order."""
 
-    def fetch(app: FastAPI, requests: list[tuple[str, dict[str, str]]]) -> list[httpx.Response]:
+    def fetch(app: FastAPI, requests: list[tuple[str, dict[str, str]]]) -> list[httpx2.Response]:
         async def main():
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://testserver") as client:
                 return await asyncio.gather(*(client.get(url, headers=headers) for url, headers in requests))
 
         return asyncio.run(main())

@@ -2,7 +2,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-import httpx
+import httpx2
 import pytest
 from bs4 import BeautifulSoup
 
@@ -22,8 +22,8 @@ class TestGroundtruthAvailability:
         return post
 
     async def test_raises_transport_errors(self, post):
-        post.side_effect = httpx.ConnectError("Availability server unavailable")
-        with pytest.raises(httpx.ConnectError):
+        post.side_effect = httpx2.ConnectError("Availability server unavailable")
+        with pytest.raises(httpx2.ConnectError):
             await lending.get_groundtruth_availability_async("test-item", {})
 
     @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ class TestGroundtruthAvailability:
         ],
     )
     async def test_http_errors_return_no_lending_status(self, post, status, content):
-        post.return_value = httpx.Response(status, content=content, request=httpx.Request("POST", "https://archive.org/services/loans/loan/"))
+        post.return_value = httpx2.Response(status, content=content, request=httpx2.Request("POST", "https://archive.org/services/loans/loan/"))
         assert await lending.get_groundtruth_availability_async("test-item", {}) == {}
 
 
