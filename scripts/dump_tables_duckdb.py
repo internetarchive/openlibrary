@@ -156,6 +156,11 @@ def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: 
     return rows["old"], rows["new"], only_old, only_new, sample("old", "new") if only_old else [], sample("new", "old") if only_new else []
 
 
+def show(rows: list) -> str:
+    """Formats sample rows for the log, with long values cut: a document can be megabytes."""
+    return str([tuple(value[:200] + "…" if isinstance(value, str) and len(value) > 200 else value for value in row) for row in rows])
+
+
 def judge(old_rows: int, new_rows: int, only_old: int, only_new: int, max_ratio: float) -> tuple[str, bool]:
     """Returns the verdict for a table, and whether it fails: more rows differ than the share of its rows that is allowed."""
     differing = max(only_old, only_new)
@@ -210,7 +215,7 @@ def main(tables: list[str], upto: date, store: str, reference: str) -> int:
             print(f"{table}: {new_rows} rows, psql version {old_rows} rows: {verdict}")
             if only_old or only_new:
                 metrics.set("differing_rows", max(only_old, only_new), table=table)
-                print(f"  only in psql: {only_old}, first 5: {sample_old}\n  only in duckdb: {only_new}, first 5: {sample_new}")
+                print(f"  only in psql: {only_old}, first 5: {show(sample_old)}\n  only in duckdb: {only_new}, first 5: {show(sample_new)}")
             if fails:
                 failed.append(table)
             metrics.progress(i + 1, len(tables))

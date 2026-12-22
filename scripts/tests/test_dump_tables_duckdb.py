@@ -10,7 +10,7 @@ import pytest
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.dump_tables_duckdb import compare, judge, limit_resources, write
+from scripts.dump_tables_duckdb import compare, judge, limit_resources, show, write
 
 UPTO = date(2026, 12, 21)
 
@@ -130,3 +130,7 @@ def test_write_to_s3_without_endpoint_fails_the_table_not_the_run(con, monkeypat
     con.execute("INSERT INTO pg.public.cover VALUES (1, 2, 3, '2026-01-01')")
     with pytest.raises(duckdb.Error, match="AWS_ENDPOINT_URL"):
         write(con, "covers-metadata", "pg", UPTO, "s3://bucket/x.gz")
+
+
+def test_show_cuts_long_values():
+    assert show([("a", 1, "x" * 300)]) == str([("a", 1, "x" * 200 + "…")])
