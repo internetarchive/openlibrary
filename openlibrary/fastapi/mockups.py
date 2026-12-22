@@ -11,8 +11,10 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field
 
 from infogami import config
-from openlibrary.core import cache
-from openlibrary.fastapi.auth import require_librarian
+from openlibrary.core import cache, infobase_async
+from openlibrary.core.async_db import fetch_all
+from openlibrary.core.follows import PubSub
+from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user, require_librarian
 
 PROD = "https://openlibrary.org"
 # Seconds to wait on a Tocky job per request; the client asks again while it's still running
@@ -178,3 +180,164 @@ async def tocky_result(response: Response, job_type: Literal["description", "toc
     if found["done"]:
         response.headers["Cache-Control"] = "private, max-age=86400"
     return found
+
+
+SHELF_NAMES = {1: "Want to Read", 2: "Currently Reading", 3: "Already Read", 4: "Stopped Reading"}
+CHECK_IN_NAMES = {1: "start", 2: "update", 3: "finish"}
+
+
+def to_edition_key(edition_id: int | None) -> str | None:
+    """bookshelves tables store a missing edition as NULL or -1."""
+    return f"/books/OL{edition_id}M" if edition_id and edition_id > 0 else None
+
+
+def get_seed_key(seed: dict | str) -> str | None:
+    """A list seed is a key, a reference, or a reference with notes ({"thing": {"key": ...}, "notes": ...})."""
+    if isinstance(seed, str):
+        return seed
+    return seed.get("key") or (seed.get("thing") or {}).get("key")
+
+
+# Books either side of this one in a list's card
+LIST_NEIGHBOURS = 10
+
+
+async def find_lists_with_work(username: str, work_key: str) -> list[dict]:
+    """The reader's lists that have the work, or one of its editions, as a seed, with that seed's notes."""
+    prefix = f"/people/{username}/lists/"
+    rows = await fetch_all(
+        "SELECT key FROM thing WHERE key LIKE %(pattern)s AND type = (SELECT id FROM thing WHERE key = '/type/list')",
+        {"pattern": prefix.replace("%", r"\%") + "%"},
+    )
+    lists = await infobase_async.get_many(row["key"] for row in rows if row["key"].startswith(prefix))
+    edition_keys = {key for lst in lists.values() for seed in lst.get("seeds") or [] if (key := get_seed_key(seed)) and key.startswith("/books/")}
+    editions = await infobase_async.get_many(edition_keys)
+    of_work = {key for key, edition in editions.items() if any(w.get("key") == work_key for w in edition.get("works") or [])} | {work_key}
+    work_of = {key: (edition.get("works") or [{}])[0].get("key") for key, edition in editions.items()}
+    found = []
+    for key, lst in lists.items():
+        seeds = lst.get("seeds") or []
+        index = next((i for i, s in enumerate(seeds) if get_seed_key(s) in of_work), None)
+        if index is None:
+            continue
+        seed = seeds[index]
+        notes = seed.get("notes") if isinstance(seed, dict) else None
+        # The works either side of this one, for the list's card
+        near = [get_seed_key(s) for s in seeds[max(0, index - LIST_NEIGHBOURS) : index + LIST_NEIGHBOURS + 1]]
+        books = list(dict.fromkeys(k if k.startswith("/works/") else work_of.get(k) for k in near if k and k.startswith(("/works/", "/books/"))))
+        found.append(
+            {
+                "key": key,
+                "name": lst.get("name") or "Untitled list",
+                "seed": get_seed_key(seed),
+                "notes": notes,
+                "seed_count": len(seeds),
+                "books": [b for b in books if b],
+            }
+        )
+    return found
+
+
+# Books either side of this one in the shelf card
+SHELF_NEIGHBOURS = 10
+
+
+async def find_shelf_neighbours(username: str, work_id: int, bookshelf_id: int) -> dict:
+    """The reader's shelf around the work, in the order they read (or shelved) its books: by their latest finish
+    date, else the date they shelved it."""
+    rows = await fetch_all(
+        "SELECT b.work_id, b.created, MAX(e.event_date) AS finished FROM bookshelves_books b "
+        "LEFT JOIN bookshelves_events e ON e.username = b.username AND e.work_id = b.work_id AND e.event_type = 3 "
+        "WHERE b.username = %(username)s AND b.bookshelf_id = %(bookshelf_id)s GROUP BY b.work_id, b.created",
+        {"username": username, "bookshelf_id": bookshelf_id},
+    )
+    books = sorted(
+        ({"key": f"/works/OL{row['work_id']}W", "date": row["finished"] or row["created"].date().isoformat()} for row in rows), key=lambda b: b["date"]
+    )
+    i = next((i for i, b in enumerate(books) if b["key"] == f"/works/OL{work_id}W"), 0)
+    start = max(0, i - SHELF_NEIGHBOURS)
+    year = books[i]["date"][:4] if books else None
+    same_year = [b for b in books if b["date"][:4] == year]
+    return {
+        "shelf": SHELF_NAMES.get(bookshelf_id),
+        "year": year,
+        "year_position": same_year.index(books[i]) + 1 if books else 0,
+        "year_total": len(same_year),
+        "books": books[start : i + SHELF_NEIGHBOURS + 1],
+    }
+
+
+async def find_reads(username: str) -> list[dict]:
+    """Every book the reader has finished, oldest first, once per finish date."""
+    rows = await fetch_all(
+        "SELECT work_id, event_date FROM bookshelves_events WHERE username = %(username)s AND event_type = 3 ORDER BY event_date",
+        {"username": username},
+    )
+    return [{"key": f"/works/OL{row['work_id']}W", "date": row["event_date"]} for row in rows]
+
+
+@router.get("/mockup/api/you/works/OL{work_id}W", include_in_schema=False)
+async def you_and_yours(
+    work_id: Annotated[int, Path(gt=0)],
+    user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
+    response: Response,
+) -> dict:
+    """Everything tying the logged-in reader to a work: shelf, check-ins, rating, notes, lists, and the shelves, ratings and
+    finish dates of people they follow whose reading logs are public (the rule their feed follows)."""
+    username = user.username
+    params = {"username": username, "work_id": work_id}
+    shelves = await fetch_all(
+        "SELECT bookshelf_id, edition_id, created FROM bookshelves_books WHERE username = %(username)s AND work_id = %(work_id)s",
+        params,
+    )
+    check_ins = await fetch_all(
+        "SELECT event_type, event_date, edition_id FROM bookshelves_events WHERE username = %(username)s AND work_id = %(work_id)s ORDER BY event_date",
+        params,
+    )
+    ratings = await fetch_all("SELECT rating, created FROM ratings WHERE username = %(username)s AND work_id = %(work_id)s", params)
+    notes = await fetch_all(
+        "SELECT edition_id, notes, updated FROM booknotes WHERE username = %(username)s AND work_id = %(work_id)s ORDER BY updated DESC",
+        params,
+    )
+    following = [f["publisher"] for f in await PubSub.get_following(username, exclude_disabled=True)]
+    friends: dict[str, dict] = {}
+    if following:
+        friend_params = {"usernames": following, "work_id": work_id}
+        for row in await fetch_all(
+            "SELECT username, bookshelf_id, created FROM bookshelves_books WHERE work_id = %(work_id)s AND username = ANY(%(usernames)s)",
+            friend_params,
+        ):
+            friends.setdefault(row["username"], {})["shelf"] = SHELF_NAMES.get(row["bookshelf_id"])
+            friends[row["username"]]["shelved"] = row["created"].isoformat()
+        for row in await fetch_all(
+            "SELECT username, rating FROM ratings WHERE work_id = %(work_id)s AND username = ANY(%(usernames)s)",
+            friend_params,
+        ):
+            friends.setdefault(row["username"], {})["rating"] = row["rating"]
+        for row in await fetch_all(
+            "SELECT username, MAX(event_date) AS event_date FROM bookshelves_events "
+            "WHERE work_id = %(work_id)s AND event_type = 3 AND username = ANY(%(usernames)s) GROUP BY username",
+            friend_params,
+        ):
+            friends.setdefault(row["username"], {})["finished"] = row["event_date"]
+    response.headers["Cache-Control"] = "private, no-store"
+    return {
+        "username": username,
+        "shelves": [
+            {
+                "shelf": SHELF_NAMES.get(row["bookshelf_id"]),
+                "edition": to_edition_key(row["edition_id"]),
+                "shelved": row["created"].isoformat(),
+            }
+            for row in shelves
+        ],
+        "check_ins": [
+            {"type": CHECK_IN_NAMES.get(row["event_type"]), "date": row["event_date"], "edition": to_edition_key(row["edition_id"])} for row in check_ins
+        ],
+        "rating": ratings[0]["rating"] if ratings else None,
+        "notes": [{"edition": to_edition_key(row["edition_id"]), "notes": row["notes"], "updated": row["updated"].isoformat()} for row in notes],
+        "lists": await find_lists_with_work(username, f"/works/OL{work_id}W"),
+        "reads": await find_reads(username),
+        "shelf_books": await find_shelf_neighbours(username, work_id, shelves[0]["bookshelf_id"]) if shelves else None,
+        "friends": [{"username": name, **info} for name, info in sorted(friends.items())],
+    }
