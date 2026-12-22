@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterator
 from datetime import datetime
 from io import BytesIO
@@ -25,6 +26,7 @@ from babel.support import Translations
 from .validators import check_source_string, render_errors, validate
 
 root = os.path.dirname(__file__)
+I18N_REPO = "https://github.com/internetarchive/openlibrary-i18n"
 
 
 def error_color_fn(text: str) -> str:
@@ -276,15 +278,20 @@ def check_source_strings(catalog: Catalog) -> list[str]:
     return problems
 
 
-def compile_translations(locales: list[str]):
+def compile_translations(locales: list[str], source: str | None = None):
+    """Compile ``<source>/<locale>/messages.po`` for the server and the browser.
+
+    ``source`` defaults to this directory, which is also where the ``.mo`` files are written.
+    """
     locales_to_update = locales or get_locales()
     javascript_msgids = _javascript_msgids()
 
     for locale in locales_to_update:
-        po_path = os.path.join(root, locale, "messages.po")
+        po_path = os.path.join(source or root, locale, "messages.po")
         mo_path = os.path.join(root, locale, "messages.mo")
 
         if os.path.exists(po_path):
+            os.makedirs(os.path.dirname(mo_path), exist_ok=True)
             _compile_translation(po_path, mo_path)
             _write_javascript_catalog(locale, javascript_msgids)
 
@@ -356,6 +363,21 @@ def install_translations(source: str, dest: str = root) -> dict[str, list[str]]:
         if not results[locale]:
             os.makedirs(os.path.join(dest, locale), exist_ok=True)
             shutil.copyfile(src_po, os.path.join(dest, locale, "messages.po"))
+    return results
+
+
+def pull_translations(repo: str = I18N_REPO) -> dict[str, list[str]]:
+    """Compile openlibrary-i18n's translations, leaving the committed ``.po`` files alone.
+
+    Returns each locale's problems, as ``install_translations`` does.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        for args in (["init", "-q"], ["fetch", "-q", "--depth=1", repo, "main"], ["checkout", "-q", "FETCH_HEAD"]):
+            subprocess.run(["git", "-C", tmp, *args], check=True)
+        # Install over a copy, so a rejected locale still compiles from its committed file
+        merged = shutil.copytree(root, os.path.join(tmp, "merged"))
+        results = install_translations(os.path.join(tmp, "locale"), merged)
+        compile_translations(list(results), merged)
     return results
 
 

@@ -1,5 +1,6 @@
 import functools
 import re
+import subprocess
 from gettext import c2py
 from io import BytesIO
 from pathlib import Path
@@ -166,6 +167,38 @@ def _write_locale(base, lang, body):
     path.mkdir(parents=True, exist_ok=True)
     (path / "messages.po").write_text(PO_HEADER + body, encoding="utf-8")
     return path / "messages.po"
+
+
+def test_pull_translations(tmp_path, monkeypatch):
+    repo, dest = tmp_path / "repo", tmp_path / "dest"
+    _write_locale(repo / "locale", "de", 'msgid "a"\nmsgstr "pulled"\n')
+    _write_locale(repo / "locale", "hr", 'msgid "by %(name)s"\nmsgstr "od %(author)s"\n')
+    _write_locale(repo / "locale", "xx", 'msgid "a"\nmsgstr "new language"\n')
+    committed = [
+        _write_locale(dest, "de", 'msgid "a"\nmsgstr "committed"\n'),
+        _write_locale(dest, "hr", 'msgid "a"\nmsgstr "committed"\n'),
+    ]
+    before = [path.read_bytes() for path in committed]
+    for args in (
+        ["init", "-q", "-b", "main"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "t"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *args], check=True)
+    monkeypatch.setattr(i18n, "root", str(dest))
+    monkeypatch.setattr(i18n, "_javascript_msgids", list)
+    monkeypatch.setattr(i18n, "_write_javascript_catalog", lambda locale, msgids: None)
+
+    results = i18n.pull_translations(str(repo))
+
+    def compiled(lang):
+        with open(dest / lang / "messages.mo", "rb") as f:
+            return Translations(f).gettext("a")
+
+    assert [locale for locale, errors in results.items() if errors] == ["hr"]
+    assert {lang: compiled(lang) for lang in ("de", "hr", "xx")} == {"de": "pulled", "hr": "committed", "xx": "new language"}
+    assert [path.read_bytes() for path in committed] == before
+    assert not (dest / "xx" / "messages.po").exists()
 
 
 class Test_install_translations:
