@@ -3,19 +3,7 @@ $# :param list[dict] series: e.g. {name: str, key: str}
 $# :param str name_path: form path for the user-visible series name
 $# :param str dict_path: form path for the series dict
 
-$jsdef render_series_autocomplete_item(item):
-    $if item.key == "__new__":
-        <div class="ac_author ac_addnew" title="$_('Add a new series')">
-            <span class="action">$_("Create a new record for") </span>
-            <span class="name">$item.name</span>
-        </div>
-    $else:
-        <div class="ac_work">
-            <div class="olid">$item.key</div>
-            <div>$item.name</div>
-        </div>
-
-$jsdef render_series(name_path, dict_path, readonly, i, series):
+$def render_series(i, series, readonly=False):
     <div class="input ac-input mia__input">
         $# detect-missing-i18n-skip-line
         <div class="mia__reorder">≡</div>
@@ -44,9 +32,9 @@ $jsdef render_series(name_path, dict_path, readonly, i, series):
         <a class="mia__remove" href="javascript:;" title="$_('Remove this series')">[&times;]</a>&nbsp;
     </div>
 
-$ config = {'name_path': name_path, 'dict_path': dict_path}
-<div class="multi-input-autocomplete multi-input-autocomplete--series" data-config="$json_encode(config)">
+<div class="multi-input-autocomplete multi-input-autocomplete--series">
     $for series in (series or [storage(name="", key="", position="")]):
-        $:render_series(name_path, dict_path, readonly, loop.index0, series)
+        $:render_series(loop.index0, series, readonly)
     <a href="javascript:;" class="mia__add">$_("Add another series?")</a>
+    <template class="mia__template">$:render_series(0, storage(name="", key="", position=""))</template>
 </div>
