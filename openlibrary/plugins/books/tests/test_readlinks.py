@@ -1,5 +1,6 @@
 import asyncio
 import copy
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -189,3 +190,25 @@ async def test_find_editions_by_ocaid_batches_and_sorts(monkeypatch):
 
     assert keys == ["/books/OL2M", "/books/OL9M", "/books/OL10M"]
     assert [len(q["ocaid"]) for q in queries] == [500, 1]
+
+
+@pytest.mark.asyncio
+async def test_a_work_missing_from_solr_does_not_blank_the_response(monkeypatch, mock_site):
+    docs = {}
+    for n in (1, 2):
+        mock_site.quicksave(f"/works/OL{n}W", "/type/work", title="A work")
+        docs[f"olid:OL{n}M"] = {"key": f"/books/OL{n}M", "title": "An edition", "works": [{"key": f"/works/OL{n}W"}]}
+
+    async def get_many(keys):
+        return {key: copy.deepcopy(mock_site.docs[key]) for key in keys}
+
+    monkeypatch.setattr(readlinks.infobase_async, "get_many", get_many)
+    monkeypatch.setattr(readlinks.dynlinks, "query_docs", AsyncMock(return_value=docs))
+    monkeypatch.setattr(readlinks.dynlinks, "add_availability", AsyncMock(return_value=docs))
+    monkeypatch.setattr(readlinks.lending, "get_checked_out_async", AsyncMock(return_value=set()))
+    monkeypatch.setattr(readlinks, "get_solr_fields_for_works", AsyncMock(return_value={"/works/OL1W": []}))
+
+    result = await readlinks.readlinks("olid:OL1M|olid:OL2M", {})
+
+    assert set(result) == {"olid:OL1M", "olid:OL2M"}
+    assert result["olid:OL2M"]["items"] == []
