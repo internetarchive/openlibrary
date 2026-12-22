@@ -319,6 +319,26 @@ def test_invalid_internal_q_is_dropped(client):
     assert "internal_q" not in parsed
 
 
+def test_internal_q_escapes_regex_delimiters(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response())
+        response = client.get("/search?internal_q=subject%3A%2Fx%2F")
+
+    assert response.status_code != 500
+    (param,) = solr.call_args.args
+    assert param["internal_q"] == r"subject:\/x\/"
+
+
+def test_internal_q_unbalanced_slash_does_not_raise(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response())
+        response = client.get("/search?internal_q=subject%3A%2Fx")
+
+    assert response.status_code != 500
+    (param,) = solr.call_args.args
+    assert param["internal_q"] == r"subject:\/x"
+
+
 @pytest.mark.usefixtures("render_template", "webpy_leftovers")
 def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch):
     macro.load_macros("openlibrary", lazy=True)

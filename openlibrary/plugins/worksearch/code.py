@@ -986,7 +986,8 @@ def validate_internal_q(value: Any) -> str | None:
 
         from openlibrary.solr.query_utils import luqum_parser, luqum_traverse
 
-        tree = luqum_parser(q.replace("/", "\\/"))
+        escaped_q = q.replace("/", "\\/")
+        tree = luqum_parser(escaped_q)
     except ParseError, ValueError:
         return None
 
@@ -1004,7 +1005,7 @@ def validate_internal_q(value: Any) -> str | None:
                 return None
         else:
             return None
-    return q if saw_field else None
+    return escaped_q if saw_field else None
 
 
 _LEGACY_INTERNAL_Q_MARKERS = (
