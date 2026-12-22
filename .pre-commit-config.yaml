@@ -232,7 +232,7 @@ repos:
       types_or: [python, html, jinja, javascript, vue]
       language: python
       pass_filenames: false
-      # Renovate bumps these alongside requirements.txt (same package rules, same PRs).
+      # Renovate bumps these alongside pyproject.toml (same package rules, same PRs).
       additional_dependencies:
         - Babel==2.18.0
         - Jinja2==3.1.6

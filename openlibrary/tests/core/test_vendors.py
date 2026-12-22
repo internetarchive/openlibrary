@@ -881,7 +881,7 @@ def test_amazon_creatorsapi_lazy_import_resolves() -> None:
 
     This matters more since #13277 removed the legacy PA-API fallback: there is no
     longer a second client to degrade to, so a broken import is a total outage. The
-    module ships inside `python-amazon-paapi` (requirements.txt), which is not an
+    module ships inside `python-amazon-paapi` (pyproject.toml), which is not an
     obvious place to look, so a dependency bump can break it with nothing else failing.
     """
     module = importlib.import_module("amazon_creatorsapi")

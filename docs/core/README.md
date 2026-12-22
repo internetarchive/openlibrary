@@ -54,7 +54,7 @@ async def my_feature(): ...
 
 1. Before replacing the handler, record what clients can send (method, path, query parameters, body and credentials) and what web.py returns. Include a successful request, invalid input and, for protected endpoints, an unauthorized request.
 2. Implement the route in the domain's FastAPI router. Run the same requests against the new route and keep regression tests for the JSON shape, status codes, errors and authentication behavior. If you intentionally change behavior, put that change in its own commit and explain it in the PR.
-3. In the same PR, run `uv run --with-requirements requirements_test.txt python -m scripts.generate_fastapi_routes` and commit the changed Kubernetes and HAProxy route lists. Delete the web.py methods the gateway will no longer send traffic to. If only `POST` moves, keep any `GET` handler and helpers it still uses. [The migration of `POST /account/login.json`](https://github.com/internetarchive/openlibrary/pull/15278) shows the route, tests, routing files and removal together.
+3. In the same PR, run `uv run python -m scripts.generate_fastapi_routes` and commit the changed Kubernetes and HAProxy route lists. Delete the web.py methods the gateway will no longer send traffic to. If only `POST` moves, keep any `GET` handler and helpers it still uses. [The migration of `POST /account/login.json`](https://github.com/internetarchive/openlibrary/pull/15278) shows the route, tests, routing files and removal together.
 
 ## Subcomponents and Architecture
 

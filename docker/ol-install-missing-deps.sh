@@ -2,7 +2,7 @@
 #
 # Helper: install Python deps that may have been added/updated since the
 # Docker image was built.  This lets developers pull a branch that adds a
-# new dependency (e.g. to requirements.txt) and run `docker compose up`
+# new dependency (e.g. to pyproject.toml) and run `docker compose up`
 # without needing an explicit `docker compose build` first.
 #
 # Usage: add `source docker/ol-install-missing-deps.sh` to a startup script
