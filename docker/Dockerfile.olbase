@@ -26,8 +26,8 @@ FROM python:3.14.5-slim-trixie AS psycopg2-wheel
 
 RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential libpq-dev \
  && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt /tmp/
-RUN pip wheel --no-deps --wheel-dir /wheels "$(grep -E '^psycopg2==' /tmp/requirements.txt)"
+COPY pyproject.toml /tmp/
+RUN pip wheel --no-deps --wheel-dir /wheels "$(grep -oE 'psycopg2==[0-9.]+' /tmp/pyproject.toml)"
 
 FROM python:3.14.5-slim-trixie
 
@@ -88,25 +88,37 @@ RUN mkdir -p /var/log/openlibrary /var/lib/openlibrary && chown openlibrary:open
 WORKDIR /openlibrary
 
 USER openlibrary
-COPY --chown=openlibrary:openlibrary requirements*.txt ./
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-# This is needed so we install packages into the system python instead of needing venv
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
+# Dependencies go into the system Python, not a venv: crontabs on our hosts set their own
+# PATH and expect the `python` there to have them.
+# UV_SYSTEM_PYTHON makes `uv pip` in images built from this one install there too.
 ENV UV_SYSTEM_PYTHON=1
+# Use the image's Python, never one uv downloads
+ENV UV_PYTHON_DOWNLOADS=never
 # Util to make scripts like copydocs work without needing to manually specify PYTHONPATH
 ENV PYTHONPATH=/openlibrary
 USER root
-RUN uv pip install --upgrade wheel "pip>=26.2.2"
+RUN uv pip install --no-cache --upgrade wheel "pip>=26.2.2"
+# Installs what uv.lock says. --inexact keeps pip and wheel, and psycopg2 comes from the wheel
+# built above, since this image has no compiler. Bytecode is compiled here because the
+# openlibrary user can't write it at run time.
+# `uv cache prune --ci` keeps just the git dependencies in uv's cache: images built on this one
+# need them to install anything on hosts that can't reach GitHub.
 # icukit-pyicu also ships ICU's developer kit, unused: the icu module loads its own ICU from pyicu.libs.
-# Its files are hardlinked into the uv cache, so that copy has to go too.
 # luqum's bundled parsetab.py doesn't match its grammar on Python 3.13+ (docstrings are dedented), so it's
 # rebuilt here while site-packages is writable; otherwise every process rebuilds it and warns.
-RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
-    uv pip install --find-links /wheels -r requirements.txt \
+RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
+    export UV_COMPILE_BYTECODE=1 \
+ && UV_PROJECT_ENVIRONMENT=/usr/local uv sync --locked --no-dev --inexact --no-install-package psycopg2 \
+ && uv pip install --no-deps /wheels/*.whl \
  && ICUKIT=$(python -c 'import icukit_pyicu; print(icukit_pyicu.get_prefix())') \
  && test -n "$ICUKIT" \
  && rm -rf "$ICUKIT/lib" "$ICUKIT/include" "$ICUKIT/bin" /usr/local/bin/icukit-config \
- && uv cache clean icukit-pyicu \
- && python -c "import luqum.parser"
+ && uv cache prune --ci \
+ && python -c "import luqum.parser" \
+ && python -m compileall -q "$(python -c 'import luqum, os; print(os.path.dirname(luqum.__file__))')"
 
 USER openlibrary
 # So jobs read and write S3 and Postgres without downloading DuckDB's extensions at run time

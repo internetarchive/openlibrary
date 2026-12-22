@@ -10,8 +10,15 @@ USER root
 # olbase has no compiler; Cython needs one
 RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential \
  && rm -rf /var/lib/apt/lists/*
-COPY requirements*.txt ./
-RUN uv pip install -r requirements_test.txt
+# Exported and installed with `uv pip`, not `uv sync`: IA's hosts build this through a package
+# mirror, and `uv sync` downloads from the URLs written in uv.lock.
+# No cache mount: it would hide the git dependencies olbase keeps in uv's cache.
+RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv export --frozen --no-emit-project -o /tmp/requirements.txt \
+ && uv pip install -r /tmp/requirements.txt \
+ && uv cache prune --ci \
+ && rm /tmp/requirements.txt
 
 WORKDIR /openlibrary/scripts/solr_builder
 
