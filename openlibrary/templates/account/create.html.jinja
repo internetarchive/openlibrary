@@ -1,14 +1,14 @@
 {# djlint:off H021 #}
 {# Takes `form` (RegisterForm), `pd_options`, `user` (ShellUser or None), `displayname`, `third_party_login_url`, `icon_sprite`, and `recaptcha_public_key`. #}
-{% macro field(input, suffix='') %}
-    <div class="formElement ol-signup-form__input ol-signup-form__input--{{ input.id }}">
+{% macro field(input, input_id, suffix='') %}
+    <div class="formElement ol-signup-form__input ol-signup-form__input--{{ input_id }}">
         <div class="label">
-            <label for="{{ input.id }}">{{ input.description }}</label>
+            <label for="{{ input_id }}">{{ input.description }}</label>
             {% if input.help %}
                 <div class="ol-signup-form__note">{{ input.help }}</div>
             {% endif %}
         </div>
-        <div class="ol-signup-form__error" id="{{ input.id }}Message">{{ input.note or "" }}</div>
+        <div class="ol-signup-form__error" id="{{ input_id }}Message">{{ input.note or "" }}</div>
         <div class="input">
             {{ input.render() | safe }}
             {% if input.name == 'password' %}
@@ -71,9 +71,9 @@
                     </div>
                 {% endif %}
                 {% set screenname_url %}{{ _("Your URL") }}: https://openlibrary.org/people/<span id="userUrl">{{ form.username.value or _("screenname") }}</span>{% endset %}
-                {{ field(form.email) }}
-                {{ field(form.username, screenname_url) }}
-                {{ field(form.password) }}
+                {{ field(form.email, 'emailAddr') }}
+                {{ field(form.username, 'username', screenname_url) }}
+                {{ field(form.password, 'password') }}
                 <div class="ol-signup-form__checkbox">
                     <input type="checkbox" id="ia_newsletter" name="ia_newsletter" />
                     <label for="ia_newsletter">{{ _("I want to receive news, announcements, and resources from the <a href=\"https://archive.org/\">Internet Archive</a>, the non-profit that runs Open Library.") | safe }}</label>
