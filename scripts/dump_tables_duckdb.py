@@ -105,21 +105,28 @@ def write(con: duckdb.DuckDBPyConnection, table: str, db: str, upto: date, targe
 def upload(files: list[Path], target: str) -> None:
     """Streams the files, joined, to an s3:// target with rclone."""
     url = urlsplit(target)
-    env = {
-        **os.environ,
-        "RCLONE_S3_PROVIDER": "Ceph",
-        "RCLONE_S3_ENV_AUTH": "true",
-        "RCLONE_S3_ENDPOINT": os.environ["AWS_ENDPOINT_URL"],
-        "RCLONE_S3_NO_CHECK_BUCKET": "true",
-        "RCLONE_S3_CHUNK_SIZE": "64M",
-        "RCLONE_CONFIG": "",
-    }
-    with subprocess.Popen([os.environ.get("RCLONE", "rclone"), "rcat", f":s3:{url.netloc}{url.path}"], stdin=subprocess.PIPE, env=env) as rclone:
-        assert rclone.stdin
-        for file in files:
-            with file.open("rb") as part:
-                shutil.copyfileobj(part, rclone.stdin)
-        rclone.stdin.close()
+    try:
+        env = {
+            **os.environ,
+            "RCLONE_S3_PROVIDER": "Ceph",
+            "RCLONE_S3_ENV_AUTH": "true",
+            "RCLONE_S3_ENDPOINT": os.environ["AWS_ENDPOINT_URL"],
+            "RCLONE_S3_NO_CHECK_BUCKET": "true",
+            "RCLONE_S3_CHUNK_SIZE": "64M",
+            "RCLONE_CONFIG": "",
+        }
+        with subprocess.Popen([os.environ.get("RCLONE", "rclone"), "rcat", f":s3:{url.netloc}{url.path}"], stdin=subprocess.PIPE, env=env) as rclone:
+            assert rclone.stdin
+            try:
+                for file in files:
+                    with file.open("rb") as part:
+                        shutil.copyfileobj(part, rclone.stdin)
+                rclone.stdin.close()
+            except BrokenPipeError:
+                # rclone gave up early; its exit status below says why
+                pass
+    except (KeyError, OSError) as e:
+        raise duckdb.Error(f"upload to {target} failed: {e!r}") from e
     if rclone.returncode:
         raise duckdb.Error(f"rclone rcat {target} exited {rclone.returncode}")
 
@@ -144,6 +151,16 @@ def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: 
         return con.execute(query).fetchall()
 
     return rows["old"], rows["new"], only_old, only_new, sample("old", "new") if only_old else [], sample("new", "old") if only_new else []
+
+
+def judge(old_rows: int, new_rows: int, only_old: int, only_new: int, max_ratio: float) -> tuple[str, bool]:
+    """Returns the verdict for a table, and whether it fails: more rows differ than the share of its rows that is allowed."""
+    differing = max(only_old, only_new)
+    if not differing:
+        return "same", False
+    if failed := differing > max_ratio * max(old_rows, new_rows):
+        return f"{differing} rows differ: DIFFERENT", failed
+    return f"{differing} rows differ, within the allowed share", failed
 
 
 def limit_resources(con: duckdb.DuckDBPyConnection) -> None:
@@ -186,14 +203,12 @@ def main(tables: list[str], upto: date, store: str, reference: str) -> int:
                 failed.append(table)
                 continue
             metrics.set("rows", new_rows, table=table)
-            differing = max(only_old, only_new)
-            allowed = float(os.environ.get("OL_DUCKDB_MAX_DIFF_RATIO", "0")) * max(old_rows, new_rows)
-            verdict = "same" if not differing else f"{differing} rows differ" + (", within the allowed share" if differing <= allowed else ": DIFFERENT")
+            verdict, fails = judge(old_rows, new_rows, only_old, only_new, float(os.environ.get("OL_DUCKDB_MAX_DIFF_RATIO", "0")))
             print(f"{table}: {new_rows} rows, psql version {old_rows} rows: {verdict}")
-            if differing:
-                metrics.set("differing_rows", differing, table=table)
+            if only_old or only_new:
+                metrics.set("differing_rows", max(only_old, only_new), table=table)
                 print(f"  only in psql: {only_old}, first 5: {sample_old}\n  only in duckdb: {only_new}, first 5: {sample_new}")
-            if differing > allowed:
+            if fails:
                 failed.append(table)
             metrics.progress(i + 1, len(tables))
         metrics.set("failed_tables", len(failed))

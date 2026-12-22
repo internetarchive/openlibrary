@@ -1,4 +1,5 @@
 import gzip
+import re
 import sys
 from datetime import date
 from unittest.mock import MagicMock
@@ -9,7 +10,7 @@ import pytest
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.dump_tables_duckdb import compare, limit_resources, write
+from scripts.dump_tables_duckdb import compare, judge, limit_resources, write
 
 UPTO = date(2026, 12, 21)
 
@@ -97,3 +98,35 @@ def test_write_uploads_to_s3_with_rclone(con, monkeypatch, tmp_path):
     write(con, "covers-metadata", "pg", UPTO, "s3://bucket/runs/x/ol_dump_covers-metadata.txt.gz")
     assert (tmp_path / "args").read_text().strip() == "rcat :s3:bucket/runs/x/ol_dump_covers-metadata.txt.gz"
     assert text(tmp_path / "body.gz") == "1\t2\t3\t2026-01-01\n"
+
+
+@pytest.mark.parametrize(
+    ("only_old", "only_new", "ratio", "fails"),
+    [(0, 0, 0, False), (1, 0, 0, True), (0, 1, 0, True), (10, 3, 0.001, False), (3, 10, 0.001, False), (11, 0, 0.001, True), (0, 11, 0.001, True)],
+)
+def test_judge_allows_a_share_of_the_larger_side(only_old, only_new, ratio, fails):
+    # 10,000 rows, so 0.1% is 10 rows: the larger of the two sides counts, and the limit itself is allowed
+    assert judge(10000, 10000, only_old, only_new, ratio)[1] is fails
+
+
+def test_judge_words(capsys):
+    assert judge(100, 100, 0, 0, 0.5)[0] == "same"
+    assert judge(100, 100, 5, 0, 0.5)[0] == "5 rows differ, within the allowed share"
+    assert judge(100, 100, 60, 0, 0.5)[0] == "60 rows differ: DIFFERENT"
+
+
+def test_write_to_s3_without_rclone_fails_the_table_not_the_run(con, monkeypatch, tmp_path):
+    monkeypatch.setenv("RCLONE", str(tmp_path / "no-such-rclone"))
+    monkeypatch.setenv("AWS_ENDPOINT_URL", "http://s3.example:80")
+    con.execute("CREATE TABLE pg.public.cover (id INT, width INT, height INT, created TIMESTAMP)")
+    con.execute("INSERT INTO pg.public.cover VALUES (1, 2, 3, '2026-01-01')")
+    with pytest.raises(duckdb.Error, match=re.escape("upload to s3://bucket/x.gz failed")):
+        write(con, "covers-metadata", "pg", UPTO, "s3://bucket/x.gz")
+
+
+def test_write_to_s3_without_endpoint_fails_the_table_not_the_run(con, monkeypatch):
+    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
+    con.execute("CREATE TABLE pg.public.cover (id INT, width INT, height INT, created TIMESTAMP)")
+    con.execute("INSERT INTO pg.public.cover VALUES (1, 2, 3, '2026-01-01')")
+    with pytest.raises(duckdb.Error, match="AWS_ENDPOINT_URL"):
+        write(con, "covers-metadata", "pg", UPTO, "s3://bucket/x.gz")
