@@ -1,0 +1,133 @@
+{# djlint:off H021 #}
+{# Edit an author. Takes `page`, `title`, `links`, `identifiers_html`, `infobox`,
+   `comment`, `is_super_librarian` and `is_logged_in`. #}
+{% with form_ref="addAuthor" %}
+    {% include "HiddenSaveButton.html.jinja" %}
+{% endwith %}
+<div id="contentHead">
+    {% with key=page.key %}
+        {% include "databarEdit.html.jinja" %}
+    {% endwith %}
+    {% if is_super_librarian %}
+        <span class="adminOnly right">
+            <button type="submit"
+                    value="{{ _('Delete Record') }}"
+                    name="_delete"
+                    title="{{ _('Delete Record') }}"
+                    id="delete"
+                    form="addAuthor">{{ _("Delete Record") }}</button>
+        </span>
+    {% endif %}
+    <h1>{{ _("Edit Author") }}</h1>
+    {% if not is_logged_in %}
+        <p>{{ _('Please <a href="%(url)s">log in</a> to edit this page.', url=login_url) | safe }}</p>
+    {% endif %}
+</div>
+<div id="contentBody">
+    <form id="addAuthor"
+          name="edit"
+          method="post"
+          action=""
+          class="olform books">
+        <div class="formElement title">
+            <div class="formElement">
+                <div class="label">
+                    <label for="name">{{ _("Name") }}</label>
+                    <span class="tip">{{ _("Please use natural order. For example: <strong>Leo Tolstoy</strong> not <strong>Tolstoy, Leo</strong>.") | safe }} <span class="attn"><em>* {{ _("Required field") }}.</em></span></span>
+                </div>
+                <div class="input">
+                    <input type="text"
+                           name="author--name"
+                           id="name"
+                           value="{{ page.get('name', '') }}"
+                           required />
+                </div>
+            </div>
+        </div>
+        <div id="about">
+            <fieldset class="major collapse">
+                <div class="formElement">
+                    <div class="label">
+                        <label for="author--bio">{{ _("A short bio?") }}</label>
+                        <span class="tip">{{ _("If you \"borrow\" information from somewhere, please make sure to cite the source.") }}</span>
+                    </div>
+                    <div class="input">
+                        <textarea name="author--bio" id="author--bio">{{ page.get('bio', '') }}</textarea>
+                        <ol-markdown-editor target-id="author--bio">
+                        </ol-markdown-editor>
+                    </div>
+                </div>
+                <div class="formElement contentQuarter" id="birthDate">
+                    <div class="label">
+                        <label for="birth_date">{{ _("Date of birth") }}</label>
+                    </div>
+                    <div class="input">
+                        <input type="text"
+                               name="author--birth_date"
+                               id="birth_date"
+                               value="{{ page.get('birth_date', '') }}" />
+                    </div>
+                </div>
+                <div class="formElement contentQuarter" id="deathDate">
+                    <div class="label">
+                        <label for="death_date">{{ _("Date of death") }}</label>
+                    </div>
+                    <div class="input">
+                        <input type="text"
+                               name="author--death_date"
+                               id="death_date"
+                               value="{{ page.get('death_date', '') }}" />
+                    </div>
+                </div>
+                <div class="formElement contentQuarter">
+                    <div class="label tipAcc"><span class="tip">{{ _("We're not storing structured dates (yet) so a date like \"21 May 2000\" is recommended.") }}</span></div>
+                </div>
+                <div class="clearfix"></div>
+                {% if page.get('date') %}
+                    <div class="formElement contentQuarter" id="date">
+                        <div class="label">
+                            <label for="date">{{ _("Date") }}</label>
+                        </div>
+                        <div class="input">
+                            <input type="text"
+                                   name="author--date"
+                                   id="date"
+                                   value="{{ page.get('date') }}" />
+                        </div>
+                    </div>
+                    <div class="formElement contentQuarter">
+                        <span class="tip">{{ _("This is a deprecated field. You can help improve this record by removing this date and populating the \"Date of birth\" and \"Date of death\" fields. Thanks!") }}</span>
+                    </div>
+                    <div class="clearfix"></div>
+                {% endif %}
+                <div class="formElement">
+                    <div class="label">
+                        <label for="alternate_names">{{ _("Does this author go by any other names?") }}</label>
+                        <span class="tip">{{ _("For example: Lev Nikolayevich Tolstoy was also known as Leo Tolstoy. Please list one name per line.") }}</span>
+                    </div>
+                    <div class="input">
+                        <textarea name="author--alternate_names" id="alternate_names" rows="6">{{ (page.get('alternate_names') or []) | join('\n') }}</textarea>
+                    </div>
+                </div>
+                <div class="label">{{ _("Identifiers") }} <a href="/help/faq/editing.en#author-identifiers-purpose">{{ _("Author Identifiers Purpose") }}</a></div>
+                <div id="id-errors-author" class="note" style="display: none"></div>
+                <div id="hiddenAuthorIdentifiers"></div>
+                <div id="identifiers-display">{{ identifiers_html | safe }}</div>
+                <br />
+                <fieldset class="major">
+                    <legend>{{ _("Links") }}</legend>
+                    <div class="formBack">
+                        {% with prefix="author--" %}
+                            {% include "books/edit/web.html.jinja" %}
+                        {% endwith %}
+                    </div>
+                </fieldset>
+            </fieldset>
+        </div>
+        {% with images_id="edit" %}
+            {% include "authors/infobox.html.jinja" %}
+        {% endwith %}
+        <div class="clearfix"></div>
+        <div class="formElement bottom">{% include "EditButtons.html.jinja" %}</div>
+    </form>
+</div>
