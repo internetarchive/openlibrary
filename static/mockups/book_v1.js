@@ -12,7 +12,7 @@ const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
 const { fetchPraise, findPraiseAuthor } = await import(`./services/praise.js${bust}`);
-const { fetchYouAndYours } = await import(`./services/you.js${bust}`);
+const { fetchYouAndYours, fetchEditionCovers } = await import(`./services/you.js${bust}`);
 const { fetchTockyResult } = await import(`./services/tocky.js${bust}`);
 const { fetchRankedWorks, fetchRankings, findGenreQueries, ordinal } = await import(`./services/rankings.js${bust}`);
 const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
@@ -2390,8 +2390,8 @@ function renderYourReadingCard(you, describeEdition) {
 }
 
 /**
- * The card for the reader's shelf around this book, in the order they read it: the books either side
- * under the dates they finished them, and where this one falls among that year's. Its books load once
+ * The card for the reader's shelf around this book: the books either side under the dates they finished
+ * them (or added them, off Already Read), and for Already Read where this one falls among that year's. Its books load once
  * it's on the page. With a timeline, it opens the full row to every book the reader has finished, and starts open.
  * @param {NonNullable<import('./services/you.js').YouAndYours['shelf_books']>} shelf
  * @param {string} username
@@ -2402,7 +2402,7 @@ function renderShelfCard(shelf, username, withTimeline) {
     return `
         <div class="mk-you-card mk-you-shelf-card">
           <div class="mk-you-card-head">
-            <span class="mk-you-card-title">#${shelf.year_position} of ${shelf.year_total} from ${esc(shelf.year)}</span>
+            <span class="mk-you-card-title">${shelf.shelf === 'Already Read' && shelf.year ? `#${shelf.year_position} of ${shelf.year_total} from ${esc(shelf.year)}` : esc(shelf.shelf)}</span>
             <div class="mk-you-head-actions">
               <a class="mk-you-link" href="${OL}/people/${encodeURIComponent(username)}/books/${slug}">Your shelf</a>
               ${withTimeline ? `<button type="button" class="mk-you-expand" title="All your reads" aria-label="Show all your reads" aria-expanded="false">${ICON_EXPAND}</button>` : ''}
@@ -2414,16 +2414,35 @@ function renderShelfCard(shelf, username, withTimeline) {
 }
 
 /**
+ * Works as fetchRankedWorks gives them, but showing the given editions (the reader's own) where they have covers.
+ * @param {string[]} keys - work keys
+ * @param {string[]} editions - edition keys
+ */
+async function fetchBooks(keys, editions) {
+    const [works, covers] = await Promise.all([
+        fetchRankedWorks(keys),
+        fetchEditionCovers(editions).catch(e => {
+            console.warn('edition covers failed', e);
+            return new Map();
+        })
+    ]);
+    return works.map(w => {
+        const e = covers.get(w.workKey);
+        return e ? { ...w, key: e.key, title: e.title || w.title, cover_i: e.cover_i, cover_width: e.cover_width, cover_height: e.cover_height } : w;
+    });
+}
+
+/**
  * Fill a card's carousel with works, centred on this one.
  * @param {HTMLElement} panel - the card's .mk-rank-books
  * @param {string[]} keys - work keys, in order
  * @param {string} workKey - this work, ringed
  * @param {string} label - the carousel's
- * @param {(key: string) => string} [describe] - text under a work's cover
- * @param {string} [badge] - HTML over this work's cover
+ * @param {{describe?: (key: string) => string, badge?: string, editions?: string[]}} [options] - the text
+ *   under a work's cover, HTML over this work's cover, and the editions whose covers to show for their works
  */
-async function showNearbyBooks(panel, keys, workKey, label, describe = () => '', badge = '') {
-    const works = await fetchRankedWorks(keys).catch(e => {
+async function showNearbyBooks(panel, keys, workKey, label, { describe = () => '', badge = '', editions = [] } = {}) {
+    const works = await fetchBooks(keys, editions).catch(e => {
         console.warn(`${label} failed`, e);
         return null;
     });
@@ -2500,7 +2519,9 @@ async function showReadsTimeline(card, reads, workKey) {
     const keys = [...new Set(reads.map(r => r.key))];
     const works = new Map();
     for (let i = 0; i < keys.length; i += READS_PER_SEARCH) {
-        const found = await fetchRankedWorks(keys.slice(i, i + READS_PER_SEARCH)).catch(e => {
+        const chunk = keys.slice(i, i + READS_PER_SEARCH);
+        const editions = reads.filter(r => r.edition && chunk.includes(r.key)).map(r => r.edition);
+        const found = await fetchBooks(chunk, editions).catch(e => {
             console.warn('reads failed', e);
             return [];
         });
@@ -2592,17 +2613,25 @@ async function renderYouAndYours(data) {
         });
         const badge = `<button type="button" class="mk-you-note-toggle${list.notes ? ' mk-you-note-toggle--has' : ''}"
             title="${esc(list.notes || 'Add a note')}" aria-label="${list.notes ? 'Your note on this book' : 'Add a note on this book'}" aria-expanded="false">${ICON_NOTE}</button>`;
-        showNearbyBooks(card.querySelector('.mk-rank-books'), list.books, data.work.key, list.name, undefined, badge);
+        showNearbyBooks(card.querySelector('.mk-rank-books'), list.books, data.work.key, list.name, { badge, editions: list.editions });
     });
     const shelfCard = section.querySelector('.mk-you-shelf-card:not(.mk-you-list-card)');
     if (shelfCard) {
-        const dates = new Map(you.shelf_books.books.map(b => [b.key, b.date]));
+        const shelf = you.shelf_books;
+        const byKey = new Map(shelf.books.map(b => [b.key, b]));
+        // Already Read shows when each was finished; a date shelved there would read as one
+        const describe = (/** @type {string} */ key) =>
+            shelf.shelf === 'Already Read'
+                ? byKey.get(key)?.finished
+                    ? formatReadDate(byKey.get(key).finished)
+                    : 'No date'
+                : formatReadDate(byKey.get(key)?.date);
         showNearbyBooks(
             shelfCard.querySelector('.mk-rank-books'),
-            you.shelf_books.books.map(b => b.key),
+            shelf.books.map(b => b.key),
             data.work.key,
             'Your shelf',
-            key => formatReadDate(dates.get(key))
+            { describe, editions: shelf.books.map(b => b.edition).filter(Boolean) }
         );
         const expand = shelfCard.querySelector('.mk-you-expand');
         expand?.addEventListener('click', () => {
