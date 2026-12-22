@@ -1,10 +1,10 @@
 /**
- * Swaps a Borrow button for Join Waitlist when every copy is out.
+ * Swaps a Borrow button for Join Waitlist, or for what a checked-out book shows, when every copy is out.
  *
  * The server builds a Borrow button from Solr's ebook_access, which can't tell whether a copy is
- * free, and renders the Join Waitlist version in a `<template data-ol-load-availability="<ocaid>">`
- * right after it (LoanStatus.html.jinja). If the lookup fails, the Borrow buttons stay; the borrow
- * flow checks again when one is clicked.
+ * free, and renders both alternatives right after it in `<template data-ol-load-availability="<ocaid>"
+ * data-ol-availability="waitlist|checkedout">`s (LoanStatus.html.jinja). If the lookup fails, the Borrow
+ * buttons stay; the borrow flow checks again when one is clicked.
  *
  * @module load-availability
  */
@@ -23,7 +23,7 @@ const SELECTOR = 'template[data-ol-load-availability]';
 const requested = new WeakSet();
 
 /**
- * Look up these templates' books and show Join Waitlist for the ones with every copy out.
+ * Look up these templates' books and swap in the matching template for the ones with every copy out.
  *
  * @param {Iterable<HTMLTemplateElement>} templates
  * @returns {Promise<void>}
@@ -33,15 +33,16 @@ export async function loadAvailability(templates) {
     const ocaids = [...new Set(templates.map(template => template.dataset.olLoadAvailability))];
     const chunks = [];
     for (let i = 0; i < ocaids.length; i += BATCH_SIZE) chunks.push(ocaids.slice(i, i + BATCH_SIZE));
-    const allCopiesOut = new Set((await Promise.all(chunks.map(fetchAllCopiesOut))).flat());
+    const states = new Map((await Promise.all(chunks.map(fetchAllCopiesOut))).flat());
     for (const template of templates) {
-        if (allCopiesOut.has(template.dataset.olLoadAvailability)) showWaitlist(template);
+        if (states.get(template.dataset.olLoadAvailability) === template.dataset.olAvailability) swapIn(template);
     }
 }
 
 /**
  * @param {string[]} ocaids
- * @returns {Promise<string[]>} the ocaids that are lendable with no copy free to borrow or browse
+ * @returns {Promise<[string, 'waitlist' | 'checkedout'][]>} the lendable books with no copy free to borrow or browse,
+ *     and whether their waitlist is open
  */
 async function fetchAllCopiesOut(ocaids) {
     const params = new URLSearchParams({
@@ -56,32 +57,31 @@ async function fetchAllCopiesOut(ocaids) {
         return docs
             .map(doc => doc.availability)
             .filter(a => a?.is_lendable && !a.available_to_borrow && !a.available_to_browse)
-            .map(a => a.identifier);
+            .map(a => [a.identifier, a.available_to_waitlist ? 'waitlist' : 'checkedout']);
     } catch {
         return [];
     }
 }
 
 /** @param {HTMLTemplateElement} template */
-function showWaitlist(template) {
-    const borrowButton = template.previousElementSibling;
-    if (!template.isConnected || !borrowButton) return;
+function swapIn(template) {
+    let borrowButton = template.previousElementSibling;
+    while (borrowButton.matches(SELECTOR)) borrowButton = borrowButton.previousElementSibling;
+    const alternatives = [];
+    for (let el = borrowButton.nextElementSibling; el?.matches(SELECTOR); el = el.nextElementSibling) alternatives.push(el);
     const hadFocus = borrowButton.contains(document.activeElement);
-    const waitlist = template.content.cloneNode(true);
-    const firstControl = waitlist.querySelector('button, a');
-    borrowButton.replaceWith(waitlist);
-    template.remove();
+    const replacement = template.content.cloneNode(true);
+    const firstControl = replacement.querySelector('button, a, ol-button');
+    borrowButton.replaceWith(replacement);
+    alternatives.forEach(el => el.remove());
     if (hadFocus) firstControl?.focus();
 }
 
-/**
- * Look up every template on the page not looked up yet.
- * @returns {Promise<void>}
- */
-export function loadNewAvailability() {
+/** Look up every template on the page not looked up yet. */
+function loadNewAvailability() {
     const fresh = [...document.querySelectorAll(SELECTOR)].filter(template => !requested.has(template));
     fresh.forEach(template => requested.add(template));
-    return fresh.length ? loadAvailability(fresh) : Promise.resolve();
+    loadAvailability(fresh);
 }
 
 /**

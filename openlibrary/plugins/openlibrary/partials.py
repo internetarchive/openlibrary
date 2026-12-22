@@ -898,11 +898,7 @@ _SAFE_MODE_FILTER = '-subject:"content_warning:cover"'
 
 
 def add_carousel_availability(docs: list[dict]) -> list[dict]:
-    """Give each card availability from Solr's `ebook_access` (`_CAROUSEL_FIELDS`), so a carousel never waits on archive.org.
-
-    A Borrow built this way can't tell whether a copy is free; load-availability.js asks after the cards
-    are on the page and swaps in Join Waitlist when every copy is out.
-    """
+    """Availability from Solr's ebook_access, on the edition each card shows, so a carousel never waits on archive.org."""
     add_ebook_access_availability([editions[0] if (editions := (doc.get("editions") or {}).get("docs")) else doc for doc in docs])
     return docs
 

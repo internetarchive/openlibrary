@@ -179,8 +179,13 @@ class LoanStatus:
 
     @property
     def waitlist_status(self) -> LoanStatus:
-        """This book's call to action if every copy turns out to be out."""
+        """This book's call to action if every copy turns out to be out and its waitlist is open."""
         return replace(self, lending_state="waitlist", ia_button=None, timings=None)
+
+    @property
+    def checked_out_status(self) -> LoanStatus:
+        """This book's call to action if every copy turns out to be out and its waitlist is closed."""
+        return replace(self, lending_state="checkedout", ia_button=None, timings=None)
 
     @property
     def show_return_form(self) -> bool:

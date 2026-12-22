@@ -252,6 +252,7 @@ def test_a_borrow_from_ebook_access_carries_its_waitlist_button():
     assert borrow.select_one("a.cta-btn").get_text() == "Borrow"
     assert template.name == "template"
     assert template["data-ol-load-availability"] == "abook00"
+    assert template["data-ol-availability"] == "waitlist"
 
     form = template.select_one("form.join-waitlist")
     assert form["method"] == "post"
@@ -260,6 +261,15 @@ def test_a_borrow_from_ebook_access_carries_its_waitlist_button():
     button = form.select_one("button.cta-btn")
     assert "js-login-intent" in button["class"]
     assert button["data-ol-link-track"] == "CTAClick|JoinWaitlist"
+
+
+def test_a_borrow_from_ebook_access_carries_its_checked_out_version():
+    """With every copy out and the waitlist closed, a card links to the book's page, as it does from the availability service."""
+    html = _render(LoanStatus.build(_edition(is_lendable=True, available_to_borrow=True, from_ebook_access=True), user=None))
+    template = html.select_one('template[data-ol-availability="checkedout"]')
+    assert template["data-ol-load-availability"] == "abook00"
+    assert template.select_one("ol-button")["href"] == "/books/OL1M"
+    assert not template.select_one("form")
 
 
 def test_a_borrow_from_the_availability_service_has_no_waitlist_template():

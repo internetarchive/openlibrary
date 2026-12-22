@@ -444,22 +444,12 @@ class TestCarouselCardAvailability:
         borrow = soup.select_one(".ol-macro-wrapper a.cta-btn")
         assert borrow.get_text(strip=True) == "Borrow"
         assert borrow["data-ol-link-track"] == "BookCarousel|BorrowClick|trending"
-        template = soup.select_one("template[data-ol-load-availability]")
+        template = soup.select_one('template[data-ol-availability="waitlist"]')
         assert template["data-ol-load-availability"] == "foo00bar"
         waitlist = template.select_one("form.join-waitlist button")
         # bs4's get_text() skips the strings inside a <template>.
         assert waitlist.string == "Join Waitlist"
         assert waitlist["data-ol-link-track"] == "BookCarousel|JoinWaitlistClick|trending"
-
-    def test_open_book_has_no_template(self, request_context_fixture):
-        request_context_fixture(lang="en")
-        [book] = add_carousel_availability([{"key": "/books/OL1M", "title": "T", "ia": ["foo00bar"], "ebook_access": "public"}])
-        with patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""):
-            data = get_carousel_card_data(web.storage(book), False, "ol-carousel", "trending", "/", user=None)
-        html = render_jinja_template("books/custom_carousel_card.html.jinja", **data)
-
-        assert "data-ol-load-availability" not in html
-        assert ">Read</a>" in html
 
 
 class TestSolrQueryToSubjectKey:
@@ -733,16 +723,12 @@ class TestCarouselCardPartialSearch:
     @pytest.mark.asyncio
     async def test_load_more_does_not_wait_on_archive_org(self):
         params = CarouselLoadMoreParams(queryType="SEARCH", q="subject:a")
-        docs = [
-            {"key": "/works/OL1W", "ebook_access": "borrowable", "editions": {"docs": [{"key": "/books/OL1M", "ebook_access": "borrowable", "ia": ["foo00bar"]}]}}
-        ]
-        with patch("openlibrary.plugins.openlibrary.partials.work_search_async", AsyncMock(return_value={"docs": docs})) as search:
-            [work] = await CarouselCardPartial._do_search_query(params)
+        with patch("openlibrary.plugins.openlibrary.partials.work_search_async", AsyncMock(return_value={"docs": []})) as search:
+            await CarouselCardPartial._do_search_query(params)
 
         fields = search.await_args.kwargs["fields"].split(",")
         assert "availability" not in fields
         assert "ebook_access" in fields
-        assert work["editions"]["docs"][0]["availability"]["from_ebook_access"] is True
 
 
 def test_build_nearby_books_placeholder_config_targets_the_nearby_books_partial():

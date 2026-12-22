@@ -7,10 +7,13 @@ function cards(...ocaids) {
             ocaid => `
             <div class="result" id="${ocaid}">
                 <div class="cta-button-group"><a class="cta-btn" href="/borrow/ia/${ocaid}?ref=ol">Borrow</a></div>
-                <template data-ol-load-availability="${ocaid}">
+                <template data-ol-load-availability="${ocaid}" data-ol-availability="waitlist">
                     <form method="post" action="/borrow/ia/${ocaid}" class="join-waitlist">
                         <div class="cta-button-group"><button type="submit" class="cta-btn">Join Waitlist</button></div>
                     </form>
+                </template>
+                <template data-ol-load-availability="${ocaid}" data-ol-availability="checkedout">
+                    <div class="cta-button-group"><a class="cta-btn" href="/books/${ocaid}">Learn More</a></div>
                 </template>
             </div>`
         )
@@ -29,7 +32,10 @@ function respond(docs, ok = true) {
     global.fetch = vi.fn(() => Promise.resolve({ ok, json: () => Promise.resolve({ docs }) }));
 }
 
-const out = identifier => ({ availability: { identifier, is_lendable: true, available_to_borrow: false, available_to_browse: false } });
+const out = identifier => ({
+    availability: { identifier, is_lendable: true, available_to_borrow: false, available_to_browse: false, available_to_waitlist: true }
+});
+const waitlistClosed = identifier => ({ availability: { ...out(identifier).availability, available_to_waitlist: false } });
 const free = identifier => ({ availability: { identifier, is_lendable: true, available_to_borrow: true, available_to_browse: false } });
 const cta = ocaid => document.getElementById(ocaid).querySelector('.cta-btn');
 
@@ -55,6 +61,14 @@ describe('loadAvailability', () => {
 
         expect(cta('b00').textContent).toBe('Borrow');
         expect(document.querySelector('#b00 template')).not.toBeNull();
+    });
+
+    test('swaps in the checked-out version when the waitlist is closed', async () => {
+        respond([waitlistClosed('a00')]);
+        await loadAvailability(mount('a00'));
+
+        expect(cta('a00').textContent).toBe('Learn More');
+        expect(document.querySelector('#a00 template')).toBeNull();
     });
 
     test('keeps keyboard focus on the button', async () => {

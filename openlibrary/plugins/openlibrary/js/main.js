@@ -413,7 +413,7 @@ function initPage() {
     }
 
     // Borrow buttons built from Solr, on the page or in carousels still to load: check whether every copy is out.
-    if (document.querySelector('template[data-ol-load-availability], .lazy-carousel, .browse-stacks')) {
+    if (document.querySelector('template[data-ol-load-availability], .lazy-carousel, .lazy-carousel-loaded, .browse-stacks')) {
         import('./load-availability').then(module => module.initLoadAvailability());
     }
 
