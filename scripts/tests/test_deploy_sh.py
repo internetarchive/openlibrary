@@ -275,6 +275,28 @@ def test_k8s_command_stops_unless_confirmed(run):
     assert not [c for c in calls if c.startswith("deploy_k8s")], calls
 
 
+def test_k8s_command_with_auto_deploys_without_asking(run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + "AUTO=1; deploy_k8s_command < /dev/null", jq_answer="Add a thing (#1)")
+    assert rc == 0, out
+    assert "Add a thing (#1)" in out
+    assert calls[-1] == f"deploy_k8s {'d' * 40}", calls
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ("--auto", "AUTO=1 args="),
+        ("k8s --auto", "AUTO=1 args=k8s"),
+        (f"k8s --auto {SHA} --push", f"AUTO=1 args=k8s {SHA} --push"),
+        (f"k8s {SHA}", f"AUTO= args=k8s {SHA}"),
+    ],
+)
+def test_the_auto_flag_sets_auto_and_is_removed_from_the_arguments(args, expected, run):
+    rc, out, _ = run(f'set -- {args}; source "$DEPLOY_FUNCS"; echo "AUTO=$AUTO args=$*"')
+    assert rc == 0, out
+    assert out.splitlines()[-1] == expected
+
+
 def test_k8s_command_passes_a_sha_through_without_asking(run):
     rc, out, calls = run(K8S_COMMAND_STUBS + f"deploy_k8s_command {SHA} --push < /dev/null")
     assert rc == 0, out
@@ -637,8 +659,8 @@ def test_the_wizard_skips_the_pull(setup, run, tmp_path):
     assert "went on" in out
 
 
-def test_the_auto_command_sets_auto_for_the_restart_and_deploy_k8s(run):
-    rc, out, _ = run('set -- auto; source "$DEPLOY_FUNCS"; bash -c \'echo "child AUTO=$AUTO"\'')
+def test_the_auto_flag_sets_auto_for_the_restart_and_deploy_k8s(run):
+    rc, out, _ = run('set -- --auto; source "$DEPLOY_FUNCS"; bash -c \'echo "child AUTO=$AUTO"\'')
     assert rc == 0, out
     assert "child AUTO=1" in out
 
