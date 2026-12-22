@@ -141,7 +141,7 @@ class DownloadOptionsResponse(BaseModel):
 
 
 @nonblocking
-@router.get("/download_options/ia/{ocaid}.json", description="Returns the download links for an Internet Archive item")
+@router.get("/download_options/ia/{ocaid}.json", include_in_schema=False)
 async def download_options(
     ocaid: Annotated[str, Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$", max_length=100, description="Internet Archive identifier")],
 ) -> DownloadOptionsResponse:
