@@ -14,10 +14,11 @@ from openlibrary import i18n
 def help():
     print("utility to manage i18n messages")
     print()
-    print("USAGE: %s [extract|compile|update|validate]" % sys.argv[0])
+    print("USAGE: %s [extract|compile|pull|update|validate]" % sys.argv[0])
     print()
     print("Available Commands:")
     print("  compile  - compile the message files (.po) to .mo")
+    print("  pull     - compile openlibrary-i18n's latest translations, without changing .po files")
     print("  extract  - extract i18n messages from templates and macros")
     print("  update   - update the existing translations by adding newly added string to it.")
     print("  status   - check completeness and warnings/error summary of translations")
@@ -59,6 +60,15 @@ def main(cmd, args):
             sys.exit(1)
     elif cmd == "compile":
         i18n.compile_translations(args)
+    elif cmd == "pull":
+        results = i18n.pull_translations()
+        for locale, errors in results.items():
+            if errors:
+                print(f"REJECTED {locale}: not compiled from openlibrary-i18n", file=sys.stderr)
+                for e in errors:
+                    print(f"    {e}", file=sys.stderr)
+        print(f"Compiled {sum(not errors for errors in results.values())} languages from openlibrary-i18n.")
+        print("Restart web and fast_web to see them.")
     elif cmd == "update":
         i18n.update_translations(args)
     elif cmd == "add":

@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterator
 from datetime import datetime
 from io import BytesIO
@@ -66,7 +67,7 @@ def _compile_translation(po, mo):
 
         with open(mo, "wb") as mo_file:
             write_mo(mo_file, catalog)
-        print("compiled", po, file=web.debug)
+        print("compiled", mo, file=web.debug)
     except Exception as e:
         print("failed to compile", po, file=web.debug)
         raise e
@@ -276,15 +277,20 @@ def check_source_strings(catalog: Catalog) -> list[str]:
     return problems
 
 
-def compile_translations(locales: list[str]):
+def compile_translations(locales: list[str], source: str | None = None):
+    """Compile ``<source>/<locale>/messages.po`` for the server and the browser.
+
+    ``source`` defaults to this directory, which is also where the ``.mo`` files are written.
+    """
     locales_to_update = locales or get_locales()
     javascript_msgids = _javascript_msgids()
 
     for locale in locales_to_update:
-        po_path = os.path.join(root, locale, "messages.po")
+        po_path = os.path.join(source or root, locale, "messages.po")
         mo_path = os.path.join(root, locale, "messages.mo")
 
         if os.path.exists(po_path):
+            os.makedirs(os.path.dirname(mo_path), exist_ok=True)
             _compile_translation(po_path, mo_path)
             _write_javascript_catalog(locale, javascript_msgids)
 
@@ -356,6 +362,23 @@ def install_translations(source: str, dest: str = root) -> dict[str, list[str]]:
         if not results[locale]:
             os.makedirs(os.path.join(dest, locale), exist_ok=True)
             shutil.copyfile(src_po, os.path.join(dest, locale, "messages.po"))
+    return results
+
+
+def pull_translations() -> dict[str, list[str]]:
+    """Compile openlibrary-i18n's translations, leaving the committed ``.po`` files alone.
+
+    The ``I18N_REPO`` environment variable overrides the repository URL.
+    Returns each locale's problems, as ``install_translations`` does.
+    """
+    repo = os.environ.get("I18N_REPO") or "https://github.com/internetarchive/openlibrary-i18n"
+    with tempfile.TemporaryDirectory() as tmp:
+        clone = os.path.join(tmp, "openlibrary-i18n")
+        subprocess.run(["git", "clone", "-q", "--depth=1", "--branch=main", repo, clone], check=True)
+        # Install over a copy, so a rejected locale still compiles from its committed file
+        merged = shutil.copytree(root, os.path.join(tmp, "merged"))
+        results = install_translations(os.path.join(clone, "locale"), merged)
+        compile_translations(list(results), merged)
     return results
 
 
