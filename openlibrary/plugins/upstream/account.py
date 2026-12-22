@@ -825,13 +825,6 @@ class account_loan_history_json(delegate.page):
         return delegate.RawText(json.dumps(data))
 
 
-class account_waitlist(delegate.page):
-    path = "/account/waitlist"
-
-    def GET(self):
-        raise web.seeother("/account/loans")
-
-
 # Disabling because it prevents account_my_books_redirect from working for some reason.
 # The purpose of this class is to not show the "Create" link for /account pages since
 # that doesn't make any sense.
