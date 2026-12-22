@@ -88,7 +88,8 @@ def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: 
 
 def main(tables: list[str], upto: date, store: str, reference: str) -> int:
     load_settings(None)
-    con = connect(store)
+    # One S3 secret serves every s3:// path, so either store can ask for it
+    con = connect(store if store.startswith("s3://") else reference)
     con.execute("LOAD postgres")
     attached = {}
     failed = []
