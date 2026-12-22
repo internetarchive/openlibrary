@@ -27,8 +27,8 @@ from openlibrary.accounts import (
     encrypt_s3_keys,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core import app_metrics, lending
 from openlibrary.core import helpers as h
-from openlibrary.core import lending, stats
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
@@ -105,8 +105,10 @@ class internal_audit(delegate.page):
                 result.enc_password = "REDACTED"
                 if i.new_itemname:
                     result.link(i.new_itemname)
+                    app_metrics.ia_account_link_change("link", "admin")
                 if i.unlink:
                     result.unlink()
+                    app_metrics.ia_account_link_change("unlink", "admin")
             except ValueError as e:
                 result = {"error": str(e)}
 
@@ -294,7 +296,7 @@ class account_login(delegate.page):
             redirect = "/account/books"
         else:
             web.setcookie("pending_action", "", expires=-1)
-        stats.increment("ol.account.xauth.login")
+        app_metrics.login("password")
         raise web.seeother(redirect)
 
 
@@ -327,8 +329,8 @@ class account_privacy(delegate.page):
     def POST(self):
         i = web.input(public_readlog="", safe_mode="")
         user = accounts.get_current_user()
-        if user.get_safe_mode() != "yes" and i.safe_mode == "yes":
-            stats.increment("ol.account.safe_mode")
+        if (user.get_safe_mode() == "yes") != (i.safe_mode == "yes"):
+            app_metrics.safe_mode_change("on" if i.safe_mode == "yes" else "off")
 
         user.save_preferences(i)
         username = user.key.split("/")[-1]

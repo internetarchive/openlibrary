@@ -1,18 +1,13 @@
 """Hooks for collecting performance stats."""
 
 import logging
-import os
-import re
-import sys
 import traceback
-from types import TracebackType
 from typing import Any
 
 import web
 
 import openlibrary.plugins.openlibrary.filters as stats_filters
 from infogami.utils import stats
-from infogami.utils.app import find_mode, find_page, find_view
 from openlibrary.core import stats as graphite_stats
 
 logger = logging.getLogger("openlibrary.stats")
@@ -84,11 +79,6 @@ def stats_hook():
         # don't let errors in stats collection break the app.
         print(str(e), file=web.debug)
 
-    # This name is misleading. It gets incremented for more than just pages.
-    # E.g. *.json requests (even ajax), image requests. Although I can't
-    # see any *.js requests? So not sure exactly when we're called here.
-    graphite_stats.increment("ol.pageviews")
-
     for name, value in stats_summary.items():
         name = name.replace(".", "_")
         time = value.get("time", 0.0) * 1000
@@ -129,97 +119,6 @@ def process_stats(stats):
 def register_filter(name, function):
 
     filters[name] = function
-
-
-def _encode_key_part(key_part: str) -> str:
-    return key_part.replace(".", "_")
-
-
-def _get_path_page_name() -> str:
-    pageClass, _ = find_page()
-    if pageClass is None:  # Check for view handlers
-        pageClass, _ = find_view()
-    if pageClass is None:  # Check for mode handlers
-        pageClass, _ = find_mode()
-
-    result = pageClass.__name__
-    if hasattr(pageClass, "encoding") and not result.endswith(pageClass.encoding):
-        result += "_" + pageClass.encoding
-
-    return result
-
-
-def _get_top_level_path_for_metric(full_path: str) -> str:
-    """
-    Normalize + shorten the string since it could be user-entered
-    :param str full_path:
-    """
-    path_parts = full_path.strip("/").split("/")
-    path = path_parts[0] or "home"
-    return path.replace(".", "_")[:50]
-
-
-def increment_error_count(key: str) -> None:
-    """
-    :param str key: e.g. ol.exceptions or el.internal-errors-segmented
-    """
-    top_url_path = "none"
-    page_class = "none"
-    if web.ctx and hasattr(web.ctx, "path") and web.ctx.path:
-        top_url_path = _get_top_level_path_for_metric(web.ctx.path)
-        page_class = _get_path_page_name()
-
-    # Code that follows relies on these not being falsey, so alert ASAP if they are.
-    exception_type, exception_value, tback = sys.exc_info()
-    assert exception_type
-    assert exception_value
-
-    exception_type_name = exception_type.__name__
-    # Log exception file
-    top_path_in_tback = find_topmost_useful_file(exception_value, tback)
-    path = os.path.split(top_path_in_tback)
-
-    # log just filename, unless it's code.py (cause that's useless!)
-    ol_file = path[1]
-    if path[1] in ("code.py", "index.html", "edit.html", "view.html"):
-        ol_file = os.path.split(path[0])[1] + "_" + _encode_key_part(path[1])
-
-    metric_parts = [
-        top_url_path,
-        "class_" + page_class,
-        ol_file,
-        exception_type_name,
-        "count",
-    ]
-    metric = ".".join([_encode_key_part(p) for p in metric_parts])
-    graphite_stats.increment(key + "." + metric)
-
-
-TEMPLATE_SYNTAX_ERROR_RE = re.compile(r"File '([^']+?)'")
-
-
-def find_topmost_useful_file(exception: BaseException, tback: TracebackType | None) -> str:
-    """
-    Find the topmost path in the traceback stack that's useful to report.
-
-    :param BaseException exception: error from e.g. sys.exc_inf()
-    :param TracebackType tback: traceback from e.g. sys.exc_inf()
-    :return: full path
-    """
-    file_path = "none"
-
-    while tback is not None:
-        cur_file = tback.tb_frame.f_code.co_filename
-        if "/openlibrary" in cur_file:
-            file_path = cur_file
-        tback = tback.tb_next
-
-    if file_path.endswith("template.py") and hasattr(exception, "args"):
-        m = TEMPLATE_SYNTAX_ERROR_RE.search(exception.args[1])
-        if m:
-            file_path = m.group(1)
-
-    return file_path
 
 
 def setup():
