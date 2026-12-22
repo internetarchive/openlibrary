@@ -11,7 +11,7 @@ const { loadLoanStatus, loadScan } = await import(`./services/scans.js${bust}`);
 const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
-const { fetchPraise } = await import(`./services/praise.js${bust}`);
+const { fetchPraise, findPraiseAuthor } = await import(`./services/praise.js${bust}`);
 const { fetchTockyResult } = await import(`./services/tocky.js${bust}`);
 const { fetchRankedWorks, fetchRankings, findGenreQueries, ordinal } = await import(`./services/rankings.js${bust}`);
 const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
@@ -81,17 +81,20 @@ const extractYear = s => (String(s || '').match(/\d{4}/) || [])[0];
 
 /** Tiny markdown subset for descriptions: paragraphs, line breaks, links, bold, italics. @param {string} md */
 function renderMarkdown(md) {
-    return esc(md.trim())
+    return md
+        .trim()
         .split(/\n\s*\n/)
-        .map(
-            para =>
-                `<p>${para
-                    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>')
-                    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-                    .replace(/(^|\W)[*_]([^*_]+)[*_](?=\W|$)/g, '$1<i>$2</i>')
-                    .replace(/\n/g, '<br>')}</p>`
-        )
+        .map(para => `<p>${renderInlineMarkdown(para)}</p>`)
         .join('');
+}
+
+/** The inline part of renderMarkdown, for a single paragraph. @param {string} md */
+function renderInlineMarkdown(md) {
+    return esc(md)
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>')
+        .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+        .replace(/(^|\W)[*_]([^*_]+)[*_](?=\W|$)/g, '$1<i>$2</i>')
+        .replace(/\n/g, '<br>');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1350,7 +1353,7 @@ function renderPraisePerson(a) {
         <div class="mk-praise-photo mk-author-initials" aria-hidden="true">${esc(initials)}</div>
         <div>
           <span class="mk-praise-who">${name}</span>
-          <span class="mk-praise-cred">${a.description ? esc(a.description) : ''}</span>
+          <span class="mk-praise-cred">${a.description ? renderInlineMarkdown(a.description) : ''}</span>
         </div>
       </div>`;
 }
@@ -1365,7 +1368,7 @@ function renderPraiseCard(p) {
           ${(p.authors || []).map(renderPraisePerson).join('')}
           ${source || year ? `<span class="mk-praise-source">${[source, esc(year || '')].filter(Boolean).join(', ')}</span>` : ''}
         </figcaption>
-        <blockquote>${p.quotes.map(q => `<p>${esc(q)}</p>`).join('')}</blockquote>
+        <blockquote>${p.quotes.map(q => `<p>${renderInlineMarkdown(q)}</p>`).join('')}</blockquote>
         ${p.link ? `<a class="mk-praise-link" href="${esc(p.link)}" rel="noopener">Read the full review</a>` : ''}
       </figure>`;
 }
@@ -2071,6 +2074,8 @@ async function renderAuthors(authors, workKey) {
 
 /** Fewest pages a book needs for Tocky to look for its table of contents. */
 const TOCKY_TOC_MIN_PAGES = 80;
+/** Books published before this aren't read for a blurb, reviews or author bios */
+const TOCKY_TEXTS_MIN_YEAR = 1940;
 
 /**
  * For nonfiction, what Tocky reads off the preview's scan (fiction's blurbs and quotes say less, and
@@ -2088,9 +2093,16 @@ async function renderTockyParts(data, ocaid, { described, praised, authorsRender
     // A TOC without page numbers is usually a poor one, e.g. a cataloguer's contents note
     const toc = await olToc;
     const wantsToc = pages > TOCKY_TOC_MIN_PAGES && !toc?.some(e => e.pagenum);
-    const markDone = showAnalyzingPill(wantsToc ? ['Blurb, reviews and author bio', 'Table of contents'] : ['Blurb, reviews and author bio']);
-    renderScanTexts(data, ocaid, from, described, praised, authorsRendered).finally(() => markDone(0));
-    if (wantsToc) renderScanToc(ocaid, from, Boolean(toc)).finally(() => markDone(1));
+    // Older books rarely have a publisher's blurb or printed praise
+    const year = Number(extractYear(scanEdition ? scanEdition.publish_date : data.edition.publish_date));
+    const wantsTexts = !(year < TOCKY_TEXTS_MIN_YEAR);
+    const jobs = [
+        wantsTexts && { label: 'Blurb, reviews and author bio', run: () => renderScanTexts(data, ocaid, from, described, praised, authorsRendered) },
+        wantsToc && { label: 'Table of contents', run: () => renderScanToc(ocaid, from, Boolean(toc)) }
+    ].filter(Boolean);
+    if (!jobs.length) return;
+    const markDone = showAnalyzingPill(jobs.map(j => j.label));
+    jobs.forEach((j, i) => j.run().finally(() => markDone(i)));
 }
 
 /** How long a job can take before the analyzing pill shows, so cached results don't flash it. */
@@ -2162,11 +2174,7 @@ async function renderScanTexts(data, ocaid, from, described, praised, authorsRen
 
     const praise = await praised;
     if (found.reviews.length) {
-        const printed = found.reviews.map(r => ({
-            kind: /** @type {'blurb'} */ ('blurb'),
-            quotes: [r.quote],
-            source: r.attribution ? { name: r.attribution } : undefined
-        }));
+        const printed = await Promise.all(found.reviews.map(toPrintedPraise));
         showPraise([...praise, ...printed], data.work.title || data.edition.title);
     }
 
@@ -2182,6 +2190,30 @@ async function renderScanTexts(data, ocaid, from, described, praised, authorsRen
         if (links) links.insertAdjacentHTML('beforebegin', html);
         else card.querySelector('.mk-author-body').insertAdjacentHTML('beforeend', html);
     }
+}
+
+/**
+ * A review quote printed in the book as praise: the people it credits (linked to their Open Library
+ * author when the credit names their works) and the publication, if any.
+ * @param {import('./services/tocky.js').ScanReview} review
+ * @returns {Promise<import('./services/praise.js').Praise>}
+ */
+async function toPrintedPraise(review) {
+    const credited = review.authors || [];
+    const publication = credited.find(a => a.type === 'organization');
+    const authors = [];
+    for (const a of credited.filter(a => a.type !== 'organization')) {
+        const author = a.works?.length
+            ? await findPraiseAuthor(a.name, a.works).catch(e => {
+                  console.warn('praise author search failed', a.name, e);
+                  return null;
+              })
+            : null;
+        authors.push({ name: a.name, description: a.description || undefined, author: author || undefined });
+    }
+    // Older Tocky results have only the credit as printed
+    const sourceName = publication?.name || (!credited.length && review.attribution);
+    return { kind: 'blurb', quotes: [review.quote], authors, source: sourceName ? { name: sourceName } : undefined };
 }
 
 /** Fade the strip's edges only on a side with more to scroll to. @param {HTMLElement} strip */

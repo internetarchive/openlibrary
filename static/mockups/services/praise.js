@@ -41,3 +41,53 @@ export async function fetchPraise(work) {
     const list = work.praise || (await fetchPreloaded())[work.key] || [];
     return list.filter(p => p.quotes?.length);
 }
+
+const AUTHOR_CACHE_PREFIX = 'mk:praise-author:v1:';
+const AUTHOR_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Compare names ignoring case, accents, spacing and punctuation ("J.K. Rowling" = "J. K. Rowling"). @param {string} s */
+const normalizeName = s =>
+    s
+        .normalize('NFD')
+        .toLowerCase()
+        .replace(/[^\p{L}]/gu, '');
+
+/**
+ * Find a credited person's Open Library author record from the works their credit names, e.g. "Foo Bar,
+ * author of *Some Book*": the first search result by them that has one of those titles.
+ * @param {string} name
+ * @param {string[]} works - titles
+ * @returns {Promise<{key: string}|null>}
+ */
+export async function findPraiseAuthor(name, works) {
+    const cacheKey = AUTHOR_CACHE_PREFIX + JSON.stringify([name, works]);
+    try {
+        const parsed = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (parsed && Date.now() - parsed.at < AUTHOR_CACHE_TTL_MS) return parsed.value;
+    } catch {
+        // ignore unreadable cache entries
+    }
+    const phrase = (/** @type {string} */ s) => `"${s.replace(/["\\]/g, ' ')}"`;
+    const params = new URLSearchParams({
+        q: `author:${phrase(name)} AND (${works.map(w => `title:${phrase(w)}`).join(' OR ')})`,
+        fields: 'author_key,author_name',
+        limit: '10'
+    });
+    const r = await fetch(`https://openlibrary.org/search.json?${params}`);
+    if (!r.ok) throw new Error(`${r.status} searching for ${name}`);
+    const target = normalizeName(name);
+    let found = null;
+    for (const doc of (await r.json()).docs) {
+        const i = (doc.author_name || []).findIndex((/** @type {string} */ n) => normalizeName(n) === target);
+        if (i >= 0) {
+            found = { key: `/authors/${doc.author_key[i]}` };
+            break;
+        }
+    }
+    try {
+        localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), value: found }));
+    } catch {
+        // quota or storage disabled
+    }
+    return found;
+}

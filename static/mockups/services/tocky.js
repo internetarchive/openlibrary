@@ -9,10 +9,18 @@ const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_TRIES = 8;
 
 /**
+ * @typedef {object} ScanReview
+ * @property {string} quote - markdown
+ * @property {string|null} attribution - markdown; the whole credit as printed
+ * @property {{name: string, type: 'person'|'organization', description: string|null, works: string[]}[]} [authors]
+ *   - who the credit names; description is markdown, e.g. "author of *Some Book*"
+ */
+
+/**
  * @typedef {object} ScanTexts
- * @property {string|null} description
- * @property {{quote: string, attribution: string|null}[]} reviews
- * @property {{bio: string, name: string|null}[]} author_bios
+ * @property {string|null} description - markdown
+ * @property {ScanReview[]} reviews
+ * @property {{bio: string, name: string|null}[]} author_bios - bio is markdown
  */
 
 /**
