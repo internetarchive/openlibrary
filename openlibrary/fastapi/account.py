@@ -1409,7 +1409,9 @@ def account_create(
             verified=False,
             retries=legacy_account.USERNAME_RETRIES,
         )
+        app_metrics.signup("ok")
     except OLAuthenticationError as e:
+        app_metrics.signup("failed")
         form.note = get_login_error(str(e))
         if sentry and sentry.enabled:
             extra = {"response": e.response} if hasattr(e, "response") else None

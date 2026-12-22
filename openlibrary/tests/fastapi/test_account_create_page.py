@@ -135,6 +135,20 @@ def test_a_valid_signup_creates_the_internet_archive_account(client, create):
     )
 
 
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [(None, "ok"), (OLAuthenticationError("username_registered"), "failed")],
+)
+def test_signups_are_counted_by_outcome(client, create, monkeypatch, error, outcome):
+    create.side_effect = error
+    app_metrics = MagicMock()
+    monkeypatch.setattr(fastapi_account, "app_metrics", app_metrics)
+
+    client.post(URL, data=_signup())
+
+    app_metrics.signup.assert_called_once_with(outcome)
+
+
 def test_the_newsletter_checkbox_subscribes_to_both_lists(client, create):
     client.post(URL, data=_signup(ia_newsletter="on"))
 
