@@ -33,7 +33,7 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: account.html.jinja databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
+#: account.html.jinja databarHistory.html databarTemplate.html databarView.html databarView.html.jinja reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
 msgid "Edit"
 msgstr ""
 
@@ -256,6 +256,27 @@ msgstr ""
 
 #: BookPreview.html.jinja PreviewSearchInside.html.jinja add_provider.js batch_import_view.html book_providers/read_button.html.jinja books/edit/edition.html editpage.html import_preview.html
 msgid "Preview"
+msgstr ""
+
+#: databarHistory.html databarView.html databarView.html.jinja
+#, python-format
+msgid "Last edited by %(author_link)s"
+msgstr ""
+
+#: databarHistory.html databarView.html databarView.html.jinja
+msgid "Last edited anonymously"
+msgstr ""
+
+#: databarTemplate.html databarView.html databarView.html.jinja
+msgid "View this template's edit history"
+msgstr ""
+
+#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html databarView.html.jinja lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "History"
+msgstr ""
+
+#: databarHistory.html databarView.html databarView.html.jinja type/edition/compact_title.html
+msgid "Edit this page"
 msgstr ""
 
 #: diff.html
@@ -751,7 +772,7 @@ msgstr ""
 msgid "See all works"
 msgstr ""
 
-#: merge/authors.html publishers/view.html.jinja subjects.html type/author/view.html
+#: merge/authors.html publishers/view.html.jinja subjects.html type/author/view.html type/author/view.html.jinja
 #, python-format
 msgid "%(count)d work"
 msgid_plural "%(count)d works"
@@ -864,11 +885,11 @@ msgstr ""
 msgid "Solr Editions"
 msgstr ""
 
-#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html work_search.html.jinja
+#: account/reading_log.html openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/author/view.html type/author/view.html.jinja work_search.html.jinja
 msgid "Readable Only"
 msgstr ""
 
-#: account/reading_log.html search/inside.html.jinja type/author/view.html work_search.html.jinja
+#: account/reading_log.html search/inside.html.jinja type/author/view.html type/author/view.html.jinja work_search.html.jinja
 msgid "Filter by availability"
 msgstr ""
 
@@ -1923,7 +1944,7 @@ msgstr ""
 msgid "This Month"
 msgstr ""
 
-#: admin/history.html admin/imports.html authors/infobox.html type/author/edit.html
+#: admin/history.html admin/imports.html authors/infobox.html authors/infobox.html.jinja type/author/edit.html
 msgid "Date"
 msgstr ""
 
@@ -2282,7 +2303,7 @@ msgstr ""
 msgid "Admin Center"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "People"
 msgstr ""
 
@@ -2915,17 +2936,35 @@ msgstr ""
 msgid "including <i>%(topwork)s</i>"
 msgstr ""
 
-#: authors/infobox.html
+#: authors/infobox.html authors/infobox.html.jinja
 #, python-format
 msgid "View on %(site)s"
 msgstr ""
 
-#: authors/infobox.html
+#: authors/infobox.html authors/infobox.html.jinja
 msgid "Born"
 msgstr ""
 
-#: authors/infobox.html
+#: authors/infobox.html authors/infobox.html.jinja
 msgid "Died"
+msgstr ""
+
+#: authors/infobox.html.jinja covers/author_photo.html
+msgid "Pull up a larger author photo"
+msgstr ""
+
+#: authors/infobox.html.jinja covers/author_photo.html search/authors.html.jinja
+#, python-format
+msgid "Photo of %(author)s"
+msgstr ""
+
+#: authors/infobox.html.jinja covers/author_photo.html
+#, python-format
+msgid "We need a photo of %(author)s"
+msgstr ""
+
+#: authors/infobox.html.jinja covers/change.html
+msgid "Manage Author Photos"
 msgstr ""
 
 #: book_providers/cita_press_download_options.html book_providers/gutenberg_download_options.html book_providers/ia_download_options.html book_providers/librivox_download_options.html book_providers/openstax_download_options.html book_providers/runeberg_download_options.html book_providers/standard_ebooks_download_options.html book_providers/wikisource_download_options.html
@@ -3857,7 +3896,7 @@ msgstr ""
 msgid "Copy subjects to new work"
 msgstr ""
 
-#: books/edit/edition.html type/author/view.html
+#: books/edit/edition.html type/author/view.html type/author/view.html.jinja
 msgid "ID Numbers"
 msgstr ""
 
@@ -4822,26 +4861,8 @@ msgstr ""
 msgid "The project runs from the start of its start date through the end of its end date, UTC. A future start date schedules it; no start date makes it a draft. Either takes a live project off the Tasks page."
 msgstr ""
 
-#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "History"
-msgstr ""
-
 #: contribute/admin/project.html.jinja
 msgid "No changes have been made here yet."
-msgstr ""
-
-#: covers/author_photo.html
-msgid "Pull up a larger author photo"
-msgstr ""
-
-#: covers/author_photo.html search/authors.html.jinja
-#, python-format
-msgid "Photo of %(author)s"
-msgstr ""
-
-#: covers/author_photo.html
-#, python-format
-msgid "We need a photo of %(author)s"
 msgstr ""
 
 #: covers/book_cover.html
@@ -4865,10 +4886,6 @@ msgstr ""
 
 #: covers/change.html lit/OlCoverManager.js
 msgid "Change the photo"
-msgstr ""
-
-#: covers/change.html
-msgid "Manage Author Photos"
 msgstr ""
 
 #: covers/change.html lit/OlCoverManager.js
@@ -5169,36 +5186,40 @@ msgstr ""
 msgid "This doc was last edited anonymously"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Download catalog record:"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "RDF"
 msgstr ""
 
-#: lib/exports.html type/list/exports.html
+#: lib/exports.html lib/exports.html.jinja type/list/exports.html
 msgid "JSON"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "OPDS"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Wikipedia citation"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Cite this on Wikipedia"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Copy and paste this code into your Wikipedia page."
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Copy Wikipedia citation"
+msgstr ""
+
+#: lib/exports.html.jinja
+msgid "Copy"
 msgstr ""
 
 #: lib/history.html
@@ -6846,7 +6867,7 @@ msgstr ""
 msgid "Opening a task, or the drawer on a book's page, isn't counted here. See the %(link_start)sTaskForm and BookFill events in Matomo%(link_end)s."
 msgstr ""
 
-#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py subjects/notfound.html type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py subjects/notfound.html type/author/view.html type/list/view_body.html
 msgid "Subjects"
 msgstr ""
 
@@ -6935,7 +6956,7 @@ msgstr ""
 msgid "Author Identifiers Purpose"
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/partials.py type/author/view.html
+#: openlibrary/fastapi/authors.py openlibrary/plugins/openlibrary/partials.py type/author/view.html
 msgid "name missing"
 msgstr ""
 
@@ -6944,54 +6965,54 @@ msgstr ""
 msgid "%(page_title)s | Open Library"
 msgstr ""
 
-#: type/author/view.html
+#: openlibrary/fastapi/authors.py type/author/view.html
 #, python-format
 msgid "Author of %(book_titles)s"
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 msgid "Add another?"
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 #, python-format
 msgid "Search %(author)s books"
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 #, python-format
 msgid "There are no more works on this page. %(link_start)sBack to page 1%(link_end)s."
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html openlibrary/fastapi/authors.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "Places"
 msgstr ""
 
-#: Profile.html type/author/view.html
+#: Profile.html openlibrary/fastapi/authors.py type/author/view.html
 msgid "Time"
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 msgid "OLID"
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 msgid "Inventaire.io:"
 msgstr ""
 
-#: type/author/view.html type/edition/view.html type/work/view.html
+#: type/author/view.html type/author/view.html.jinja type/edition/view.html type/work/view.html
 msgid "Links <span class=\"gray small sansserif\">outside Open Library</span>"
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 msgid "No links yet."
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 msgid "Add one"
 msgstr ""
 
-#: type/author/view.html
+#: type/author/view.html type/author/view.html.jinja
 msgid "Alternative names"
 msgstr ""
 
@@ -7029,10 +7050,6 @@ msgstr ""
 
 #: SearchResultsWork.html.jinja type/edition/admin_bar.html
 msgid "Orphaned Edition"
-msgstr ""
-
-#: databarHistory.html databarView.html type/edition/compact_title.html
-msgid "Edit this page"
 msgstr ""
 
 #: type/edition/modal_links.html
@@ -8220,19 +8237,6 @@ msgstr ""
 
 #: databarEdit.html.jinja
 msgid "View this page (exit Edit mode)"
-msgstr ""
-
-#: databarHistory.html databarView.html
-#, python-format
-msgid "Last edited by %(author_link)s"
-msgstr ""
-
-#: databarHistory.html databarView.html
-msgid "Last edited anonymously"
-msgstr ""
-
-#: databarTemplate.html databarView.html
-msgid "View this template's edit history"
 msgstr ""
 
 #: databarTemplate.html
