@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import duckdb
 import pytest
 
-# dump_tables imports _init_path (for its side effect), which only works from the scripts directory.
+# The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
 from scripts.dump_tables_duckdb import compare, write
@@ -45,12 +45,21 @@ def test_wikidata_csv_quotes_what_postgres_quotes(con, tmp_path):
     assert text(tmp_path / "out.txt.gz") == 'Q1\t"{""a"": ""x\ny""}"\t\nQ,2\t""\t2025-05-05 05:05:05.5\n'
 
 
-def test_compare_ignores_row_order_and_finds_differences(con, tmp_path):
-    def file(name, rows):
-        path = tmp_path / name
-        path.write_bytes(gzip.compress("".join(f"{row}\n" for row in rows).encode()))
-        return str(path)
+def file(tmp_path, name, rows):
+    path = tmp_path / name
+    path.write_bytes(gzip.compress("".join(f"{row}\n" for row in rows).encode()))
+    return str(path)
 
-    reference = file("a.txt.gz", ["1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02", "4\t5\t6\t2026-01-02"])
-    assert compare(con, "covers-metadata", reference, file("same.txt.gz", ["4\t5\t6\t2026-01-02", "1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02"])) == (3, 3, 0, 0)
-    assert compare(con, "covers-metadata", reference, file("other.txt.gz", ["1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02", "9\t9\t9\t2026-01-09"])) == (3, 3, 1, 1)
+
+def test_compare_ignores_row_order_and_shows_differences(con, tmp_path):
+    reference = file(tmp_path, "a.txt.gz", ["1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02", "4\t5\t6\t2026-01-02"])
+    same = file(tmp_path, "same.txt.gz", ["4\t5\t6\t2026-01-02", "1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02"])
+    other = file(tmp_path, "other.txt.gz", ["1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02", "9\t9\t9\t2026-01-09"])
+    assert compare(con, "covers-metadata", reference, same) == (3, 3, [], [])
+    assert compare(con, "covers-metadata", reference, other) == (3, 3, [("4", "5", "6", "2026-01-02")], [("9", "9", "9", "2026-01-09")])
+
+
+def test_compare_tells_an_empty_string_from_null(con, tmp_path):
+    empty_string = file(tmp_path, "a.txt.gz", ['Q1\t""\t'])
+    null = file(tmp_path, "b.txt.gz", ["Q1\t\t"])
+    assert compare(con, "wikidata", empty_string, null) == (1, 1, [("Q1", "", None)], [("Q1", None, None)])
