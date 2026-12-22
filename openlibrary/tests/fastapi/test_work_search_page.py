@@ -22,6 +22,8 @@ from openlibrary.fastapi.work_search import pages
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
+from openlibrary.plugins.worksearch.subjects import SUBJECTS
+from openlibrary.solr.query_utils import query_dict_to_str
 from openlibrary.utils.request_context import site as site_context
 
 
@@ -350,6 +352,39 @@ def test_user_fielded_query_with_q2_not_migrated_to_internal_q(client):
     assert parsed.get("q") == "tolkien ddc:813 AND language:eng"
     assert "internal_q" not in parsed
     assert "q2" not in parsed
+
+
+@pytest.mark.parametrize(
+    ("subject_name", "path"),
+    [
+        ("subject", "fantasy"),
+        ("person", "jane_austen"),
+        ("place", "new_york"),
+        ("time", "20th_century"),
+    ],
+)
+def test_subject_scope_internal_q_is_valid_and_reaches_solr(client, subject_name, path):
+    # Prevents person/place/time subject-page scopes (person_key/place_key/time_key)
+    # from being dropped by validate_internal_q() when passed as internal_q.
+
+    engine = next(e for e in SUBJECTS if e.name == subject_name)
+    scope = query_dict_to_str({engine.facet_key: engine.normalize_key(path)}, phrase=True)
+
+    assert worksearch_code.validate_internal_q(scope) == scope
+
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        response = client.get("/search", params={"internal_q": scope})
+
+    assert response.status_code == 200
+    (param,) = solr.call_args.args
+    assert param["internal_q"] == scope
+    solr_params, _ = worksearch_code._prepare_solr_query_params(
+        worksearch_code.WorkSearchScheme(),
+        param,
+    )
+    q = next(v for k, v in solr_params if k == "userWorkQuery")
+    assert scope in q
 
 
 def test_fielded_user_q_with_q2_not_treated_as_internal_scope(client):
