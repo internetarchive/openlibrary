@@ -21,7 +21,7 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date
-from scripts.dump_tables_duckdb import DIALECTS, compare, judge, limit_resources, write_rows
+from scripts.dump_tables_duckdb import DIALECTS, compare, judge, limit_resources, show, write_rows
 
 # Postgres's text format escapes backslash, newline, carriage return and tab; the backslash is
 # swapped out first so that an escaped backslash followed by `n` is not read as an escaped newline.
@@ -102,7 +102,7 @@ def main(upto: str, data: str, target: str, reference: str, max_lines: int) -> i
         print(f"cdump: {new_rows} lines, oldump.py's {old_rows} lines: {verdict}")
         if only_old or only_new:
             metrics.set("differing_rows", max(only_old, only_new), table="cdump")
-            print(f"  only in oldump.py's: {only_old}, first 5: {sample_old}\n  only in duckdb's: {only_new}, first 5: {sample_new}")
+            print(f"  only in oldump.py's: {only_old}, first 5: {show(sample_old)}\n  only in duckdb's: {only_new}, first 5: {show(sample_new)}")
         metrics.set("failed_tables", int(fails))
     return int(fails)
 
