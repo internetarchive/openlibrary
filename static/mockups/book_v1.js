@@ -12,6 +12,7 @@ const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
 const { fetchPraise } = await import(`./services/praise.js${bust}`);
+const { fetchScanTexts } = await import(`./services/tocky.js${bust}`);
 const { fetchRankedWorks, fetchRankings, findGenreQueries, ordinal } = await import(`./services/rankings.js${bust}`);
 const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
 const { fetchEditions, fetchEditionAccess, slimEdition } = await import(`./services/editions.js${bust}`);
@@ -411,11 +412,7 @@ function openPreview(ocaid, { page, pageLabel, query, text } = {}) {
     const banner = dialog.querySelector('.mk-preview-banner');
     const other = previewEditions.get(ocaid);
     banner.hidden = !other;
-    if (other) {
-        const label = [extractYear(other.publish_date), (other.publishers || [])[0]].filter(Boolean).join(', ');
-        const link = `<a href="${esc(mockupHref(other.key))}">${label ? `${esc(label)} edition` : 'another edition'}</a>`;
-        banner.innerHTML = `${ICON_EYE}<span>Preview from ${label ? 'the ' : ''}${link}</span>`;
-    }
+    if (other) banner.innerHTML = `${ICON_EYE}<span>Preview from ${renderEditionLink(other)}</span>`;
     dialog.open = true;
 }
 
@@ -1141,28 +1138,42 @@ function renderEditionRow(e, currentKey) {
 }
 
 /**
+ * A link to another edition, named by its year and publisher when known, e.g. "the 2011, Penguin edition".
+ * @param {{key: string, publish_date?: string, publishers?: string[]}} ed
+ */
+function renderEditionLink(ed) {
+    const label = [extractYear(ed.publish_date), (ed.publishers || [])[0]].filter(Boolean).join(', ');
+    return `${label ? 'the ' : ''}<a href="${esc(mockupHref(ed.key))}">${label ? `${esc(label)} edition` : 'another edition'}</a>`;
+}
+
+/**
  * Fill in the description from the description service; says where it came from when it isn't
  * the edition being shown.
  * @param {any} work @param {any} edition
+ * @returns {Promise<import('./services/descriptions.js').BestDescription|null>}
  */
 async function renderDescription(work, edition) {
-    const slot = root.querySelector('.mk-blurb-slot');
     const best = await fetchBestDescription(work, edition).catch(e => {
         console.warn('description failed', e);
         return null;
     });
+    const note = best?.source === 'other-edition' ? `<p class="mk-blurb-source">From ${renderEditionLink(best.from)}</p>` : '';
+    showDescription(best?.text, note);
+    return best;
+}
+
+/**
+ * @param {string|undefined} text - markdown; clears the slot when empty
+ * @param {string} note - HTML saying where it's from, if not the edition shown
+ */
+function showDescription(text, note) {
+    const slot = root.querySelector('.mk-blurb-slot');
     slot.removeAttribute('aria-busy');
-    if (!best) {
+    if (!text) {
         slot.innerHTML = '';
         return;
     }
-    let note = '';
-    if (best.source === 'other-edition') {
-        const ed = best.from;
-        const label = [extractYear(ed.publish_date), (ed.publishers || [])[0]].filter(Boolean).join(', ');
-        note = `<p class="mk-blurb-source">From ${label ? 'the ' : ''}<a href="${esc(mockupHref(ed.key))}">${label ? `${esc(label)} edition` : 'another edition'}</a></p>`;
-    }
-    slot.innerHTML = `<ol-read-more class="mk-blurb" max-height="180px" style="min-height: 221px">${renderMarkdown(best.text)}${note}</ol-read-more>`;
+    slot.innerHTML = `<ol-read-more class="mk-blurb" max-height="180px" style="min-height: 221px">${renderMarkdown(text)}${note}</ol-read-more>`;
     setUpReadMoreFade(slot.querySelector('ol-read-more'));
 }
 
@@ -1481,6 +1492,15 @@ async function renderPraise(work, title) {
         console.warn('praise failed', e);
         return [];
     });
+    showPraise(praise, title);
+    return praise;
+}
+
+/**
+ * @param {import('./services/praise.js').Praise[]} praise
+ * @param {string} title
+ */
+function showPraise(praise, title) {
     if (!praise.length) return;
     const section = root.querySelector('.mk-praise');
     section.innerHTML = `
@@ -2041,6 +2061,55 @@ async function renderAuthors(authors, workKey) {
         const top = await topWorks[i];
         if (top?.works.length) card.insertAdjacentHTML('beforeend', renderAuthorWorks(shown[i].key, profiles[i].name, top));
     });
+}
+
+/**
+ * For nonfiction, what Tocky reads off the preview's scan: the printed blurb stands in for a
+ * description the shown edition lacks, its review quotes join the praise, and each "About the
+ * author" goes in its author's card. Fiction's blurbs and quotes say less, and give away plot.
+ * @param {any} data - from loadBook
+ * @param {string} ocaid - the scan previewed, in the shown edition's language
+ * @param {Promise<import('./services/descriptions.js').BestDescription|null>} described - from renderDescription
+ * @param {Promise<import('./services/praise.js').Praise[]>} praised - from renderPraise
+ * @param {Promise<void>} authorsRendered - from renderAuthors
+ */
+async function renderScanTexts(data, ocaid, described, praised, authorsRendered) {
+    const tags = await fetchWorkTags(data.work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] }));
+    if (detectForm(data.work, tags, data.solr) !== 'nonfiction') return;
+    const found = await fetchScanTexts(ocaid).catch(e => {
+        console.warn('tocky failed', e);
+        return null;
+    });
+    if (!found) return;
+    const scanEdition = previewEditions.get(ocaid);
+    const from = scanEdition ? renderEditionLink(scanEdition) : 'this edition';
+
+    if (found.description && (await described)?.source !== 'edition') {
+        showDescription(found.description, `<p class="mk-blurb-source">Printed in ${from}</p>`);
+    }
+
+    const praise = await praised;
+    if (found.reviews.length) {
+        const printed = found.reviews.map(r => ({
+            kind: /** @type {'blurb'} */ ('blurb'),
+            quotes: [r.quote],
+            source: r.attribution ? { name: r.attribution } : undefined
+        }));
+        showPraise([...praise, ...printed], data.work.title || data.edition.title);
+    }
+
+    await authorsRendered;
+    const cards = [...root.querySelectorAll('.mk-author-card')];
+    const surname = (/** @type {string} */ s) => s.trim().split(/\s+/).pop().toLowerCase();
+    for (const { bio, name } of found.author_bios) {
+        // A bio names its author; with one author, an unnamed bio is theirs
+        const card = name ? cards.find(c => surname(c.querySelector('.mk-author-name a').textContent) === surname(name)) : cards.length === 1 && cards[0];
+        if (!card || card.querySelector('.mk-author-bio')) continue;
+        const html = `<ol-read-more class="mk-author-bio" max-height="96px">${renderMarkdown(bio)}<p class="mk-blurb-source">Printed in ${from}</p></ol-read-more>`;
+        const links = card.querySelector('.mk-author-links');
+        if (links) links.insertAdjacentHTML('beforebegin', html);
+        else card.querySelector('.mk-author-body').insertAdjacentHTML('beforeend', html);
+    }
 }
 
 /** Fade the strip's edges only on a side with more to scroll to. @param {HTMLElement} strip */
@@ -3198,16 +3267,16 @@ async function main() {
     setUpEditionsToggle();
     setUpEditions(data);
     setUpIndependentBar(data);
-    renderDescription(data.work, data.edition);
+    const described = renderDescription(data.work, data.edition);
     renderToc(data.work, data.edition, data.solr);
     const classes = Promise.all([fetchDdcClass(data.solr.ddc_sort), fetchLccClass(data.solr.lcc_sort)])
         .then(found => found.filter(Boolean))
         .catch(() => []);
     renderTags(data.work, classes);
     renderRankings(data.work, data.solr, classes);
-    renderPraise(data.work, data.work.title || data.edition.title);
+    const praised = renderPraise(data.work, data.work.title || data.edition.title);
     const snippetsRendered = renderSnippets(data.work);
-    renderAuthors(data.authors, data.work.key);
+    const authorsRendered = renderAuthors(data.authors, data.work.key);
     renderTimeline(data.work);
     renderContext(data.work, data.edition, data.solr, classes, data.authors, data.series);
     renderSimilar(data.work, data.solr, classes);
@@ -3215,6 +3284,7 @@ async function main() {
     const hasPreview = data.edition.ocaid ? await renderScanParts(data.edition.ocaid, data.edition.key, data.work.key) : false;
     const previewOcaid = hasPreview ? data.edition.ocaid : await renderOtherEditionPreview(data.work, data.edition);
     if (previewOcaid) snippetsRendered.then(() => renderSnippetLinks(previewOcaid));
+    if (previewOcaid) renderScanTexts(data, previewOcaid, described, praised, authorsRendered);
 }
 
 main().catch(e => {

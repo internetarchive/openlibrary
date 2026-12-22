@@ -1788,6 +1788,15 @@ body {
   line-height: 1.4;
   margin: 2px 0 0;
 }
+.mk-author-bio {
+  color: #45454a;
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 8px 0 4px;
+}
+.mk-author-bio p {
+  margin: 0 0 6px;
+}
 .mk-author-links {
   display: flex;
   flex-wrap: wrap;
