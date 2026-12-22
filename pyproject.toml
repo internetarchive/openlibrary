@@ -40,7 +40,7 @@ filterwarnings = [
     # Ignore sqlite3 default timestamp converter warnings from web.py (Python 3.14 deprecation)
     'ignore:The default timestamp converter is deprecated:DeprecationWarning:web',
 ]
-addopts = "-m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_modules"
+addopts = "-p openlibrary.mocks.alias_httpx -m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_modules"
 # So --doctest-modules can import docker/gunicorn_prometheus_conf.py, which imports openlibrary
 pythonpath = ["."]
 markers = [

@@ -605,6 +605,10 @@ class TestNearbyBooksParams:
 
 
 class TestNearbyBooksPartial:
+    @pytest.fixture(autouse=True)
+    def setup_context(self, request_context_fixture):
+        request_context_fixture(lang="en")
+
     @pytest.mark.asyncio
     async def test_generate_async_returns_empty_partial_when_no_neighbours(self):
         with patch(
@@ -614,6 +618,18 @@ class TestNearbyBooksPartial:
             params = Mock(work_key="/works/OL1W", language=None, limit=20)
             result = await NearbyBooksPartial.generate_async(params)
 
+        assert result == {"partials": ""}
+
+    @pytest.mark.asyncio
+    async def test_generate_async_skips_solr_for_recognized_bots(self):
+        with (
+            patch("openlibrary.plugins.openlibrary.partials.is_recognized_bot", return_value=True),
+            patch("openlibrary.plugins.openlibrary.partials.gather_nearby_books_async", AsyncMock()) as gather,
+        ):
+            params = Mock(work_key="/works/OL1W", language=None, limit=20)
+            result = await NearbyBooksPartial.generate_async(params)
+
+        gather.assert_not_awaited()
         assert result == {"partials": ""}
 
     @pytest.mark.asyncio

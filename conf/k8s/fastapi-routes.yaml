@@ -5,6 +5,7 @@ fastapiRoutes:
     # Pages (SitePageRoute)
     - GET HEAD /about/team
     - GET HEAD POST /account/email/forgot-ia
+    - GET HEAD /account/waitlist
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner
@@ -76,6 +77,7 @@ fastapiRoutes:
     - POST /api/link
     - GET /api/monthly_logins.json
     - POST /api/unlink
+    - POST /api/unlink.json
     - GET /api/volumes/{brief_or_full}/json/{req}
     - GET /api/volumes/{brief_or_full}/json/{req}.json
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}
@@ -129,6 +131,7 @@ fastapiRoutes:
     - GET /prices.json
     - GET /publishers/{key:path}.json
     - GET /qrcode
+    - GET HEAD /query.json
     - GET HEAD /redoc
     - GET /search.json
     - GET /search/editions.json

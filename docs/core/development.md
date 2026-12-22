@@ -60,7 +60,7 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 **Book/edition pages need solr *and* mockservices.** `home` brings up solr (`home` → `db`, `solr`), but
 nothing depends on mockservices, so name it in your `up` list (`web` → `db`, `valkey` only). Trimming the stack with `--no-deps` to dodge
 port collisions makes missing containers masquerade as application bugs: an edition page 500s with
-`httpx.ConnectError` to `http://solr:8983/solr/openlibrary/get?id=...` without solr, and with an
+`httpx2.ConnectError` to `http://solr:8983/solr/openlibrary/get?id=...` without solr, and with an
 `UnboundLocalError` referencing `http://mockservices:8090/services/loans/loan/` without mockservices.
 Shift the ports, not the dependency graph.
 
@@ -83,11 +83,11 @@ docker compose run web make test
 # Specific pytest file
 docker compose run web pytest openlibrary/plugins/importapi/tests/test_import_validator.py
 
-# JS lint only
+# Lint JavaScript and CSS
 docker compose exec web npm run lint
 
-# JS lint autofix
-docker compose exec web npm run lint:fix
+# Autofix JavaScript and CSS lint errors
+docker compose exec web npm run lint-fix
 
 # Regenerate i18n POT
 docker compose run --rm home python ./scripts/i18n-messages extract
@@ -95,7 +95,7 @@ docker compose run --rm home python ./scripts/i18n-messages extract
 
 **Running vitest on the host (outside Docker), e.g. in a fresh worktree.** Verified 2026-09-28 on #13745 [PR lead auto-assign]. Three traps, each of which fails quietly or blames the wrong thing:
 
-- **`npm ci` refuses any Node other than 24.** `.npmrc` sets `engine-strict=true` and `package.json` pins `"node": "^24.0.0"`. Under Node 25 it prints `EBADENGINE` and installs nothing, **but a `| tail` pipeline still exits 0**, so check that `node_modules/.bin/vitest` exists. Workaround: `npm ci --ignore-scripts --engine-strict=false`. Then say in the PR that you ran on a different Node than CI.
+- **`npm ci` refuses any Node other than 26.** `.npmrc` sets `engine-strict=true` and `package.json` pins `"node": "^26.0.0"`. Under Node 24 it prints `EBADENGINE` and installs nothing, **but a `| tail` pipeline still exits 0**, so check that `node_modules/.bin/vitest` exists. Workaround: `npm ci --ignore-scripts --engine-strict=false`. Then say in the PR that you ran on a different Node than CI.
 - **7 test files fail to load until you run `make icons`.** They fail with `Failed to resolve import "./icons.generated.js"`. The file is gitignored build output from `scripts/build_icon_sprite.mjs`, which CI builds via `make components`. Those files hold ~300 tests, so a suite without the icons reports **"900 passed"** and looks complete. With them it's 61/61 files and 1200 tests. Run `make icons` before trusting a count.
 - **`$TMPDIR` may be unset in an agent shell.** Then `"$TMPDIR/x"` becomes `/x`, which fails on the read-only root. In a `cp … && sed …` mutation check, that silently skips the mutation, and the "mutated" run is green against unmodified source. Use `W=$(mktemp -d "$SCRATCH/agent-XXXXXXXX")`, and print a count proving the mutation applied before you read the result.
 

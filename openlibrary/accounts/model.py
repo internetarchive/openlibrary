@@ -32,6 +32,7 @@ from openlibrary.core.edits import CommunityEditsQueue
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.plugins.openlibrary.pd import get_pd_org
+from openlibrary.settings import get_settings
 from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import site, web_ctx_ip
@@ -921,10 +922,14 @@ class InternetArchiveAccount(web.storage):
                     verified=verified,
                     service="openlibrary",
                 )
+            except requests.Timeout:
+                raise OLAuthenticationError("request_timeout")
             except requests.HTTPError as err:
                 status_code = err.response.status_code
                 if status_code == 504:
                     raise OLAuthenticationError("request_timeout")
+                raise OLAuthenticationError("undefined_error")
+            except requests.RequestException:
                 raise OLAuthenticationError("undefined_error")
 
             if response.get("success"):
@@ -988,9 +993,19 @@ class InternetArchiveAccount(web.storage):
         if test:
             params["developer"] = test
 
-        with server_timing.timed("ia-xauthn") as call:
-            response = requests.post(url, params=params, json=data, headers=headers or {})
-            call.failed = response.status_code >= 500
+        timeout = lending.config_http_request_timeout or get_settings().http_request_timeout
+        try:
+            with server_timing.timed("ia-xauthn") as call:
+                response = requests.post(url, params=params, json=data, headers=headers or {}, timeout=timeout)
+                call.failed = response.status_code >= 500
+        except requests.Timeout:
+            if op == "create":
+                raise
+            return {"error": "request_timeout", "code": 504}
+        except requests.RequestException as e:
+            if op == "create":
+                raise
+            return {"error": str(e), "code": 502}
         if response.status_code == 403:
             raise OLAuthenticationError("security_error")
         if response.status_code == 504 and op == "create":
@@ -1013,6 +1028,7 @@ class InternetArchiveAccount(web.storage):
         if not isinstance(url, str):
             raise TypeError(f"Expected 'url' to be a string, got {type(url).__name__} instead")
 
+        timeout = lending.config_http_request_timeout or get_settings().http_request_timeout
         try:
             with server_timing.timed("ia-s3auth") as call:
                 response = requests.get(
@@ -1021,6 +1037,7 @@ class InternetArchiveAccount(web.storage):
                         "Content-Type": "application/json",
                         "authorization": f"LOW {access_key}:{secret_key}",
                     },
+                    timeout=timeout,
                 )
                 call.failed = response.status_code >= 500
             response.raise_for_status()
@@ -1050,9 +1067,9 @@ class InternetArchiveAccount(web.storage):
         email = email.strip().lower()
         response = cls.xauth("authenticate", test=test, email=email, password=password)
         if not response.get("success"):
-            reason = response["values"].get("reason")
-            if reason == "account_not_verified":
-                response["values"]["reason"] = "ia_account_not_verified"
+            values = response.get("values") or {}
+            if values.get("reason") == "account_not_verified":
+                values["reason"] = "ia_account_not_verified"
         return response
 
     @classmethod
@@ -1161,7 +1178,12 @@ def audit_accounts(  # noqa: PLR0912
 
     ia_token: str | None = None
     if s3_access_key and s3_secret_key:
-        r = InternetArchiveAccount.s3auth(s3_access_key, s3_secret_key)
+        try:
+            r = InternetArchiveAccount.s3auth(s3_access_key, s3_secret_key)
+        except requests.Timeout:
+            return {"error": "request_timeout"}
+        except requests.RequestException:
+            return {"error": "undefined_error"}
         if not r.get("authorized", False):
             return {"error": "invalid_s3keys"}
         ia_login = {
@@ -1173,12 +1195,14 @@ def audit_accounts(  # noqa: PLR0912
         if not valid_email(email):
             return {"error": "invalid_email"}
         ia_login = InternetArchiveAccount.authenticate(email, password)
-        ia_token = ia_login.get("values", {}).get("token")
+        ia_token = (ia_login.get("values") or {}).get("token")
 
     if "values" in ia_login and any(ia_login["values"].get("reason") == err for err in ["account_blocked", "account_locked"]):
         return {"error": "account_locked"}
 
     if not ia_login.get("success"):
+        if "error" in ia_login:
+            return {"error": "request_timeout" if ia_login.get("code") == 504 else "undefined_error"}
         # Prioritize returning other errors over `account_not_found`
         if ia_login["values"].get("reason") != "account_not_found":
             return {"error": ia_login["values"].get("reason")}
@@ -1186,6 +1210,8 @@ def audit_accounts(  # noqa: PLR0912
 
     else:
         ia_account = InternetArchiveAccount.get(email=email, test=test)
+        if not ia_account:
+            return {"error": "undefined_error"}
 
         # Get the OL account which links to this IA account
         ol_account = OpenLibraryAccount.get_by_link(ia_account.itemname)
