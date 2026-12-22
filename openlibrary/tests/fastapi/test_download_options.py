@@ -61,7 +61,6 @@ def test_rejects_what_is_not_an_identifier(fastapi_client, archive_org):
 
 
 def test_concurrent_first_lookups_share_one_fetch(archive_org):
-    """Also checks that a stored value is found under the key ``get_download_options`` looks for."""
     archive_org.return_value = item("americana", "foo.pdf")
 
     async def lookups():
@@ -70,7 +69,6 @@ def test_concurrent_first_lookups_share_one_fetch(archive_org):
     results = asyncio.run(lookups())
     assert all(result == results[0] for result in results)
     archive_org.assert_called_once()
-    assert asyncio.run(async_cache.cache.exists("early:v2:ia.download_options:foo"))
 
 
 def test_failure_is_not_retried_straight_away(fastapi_client, archive_org):

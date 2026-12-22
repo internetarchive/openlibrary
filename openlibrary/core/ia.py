@@ -120,12 +120,11 @@ async def _fetch_item_metadata(itemid: str, failed_key: str, http_timeout: float
     return extract_item_metadata(item)
 
 
-_DOWNLOAD_OPTIONS_KEY = "ia.download_options:{itemid}"
-
-
-@async_cache.cache.early(ttl="7d", early_ttl="1d", key=_DOWNLOAD_OPTIONS_KEY)
+# ``early`` serves a day-old value while one caller refreshes it, but lets every process fetch a new item at once.
+# The locked cache under it is only reached when ``early`` calls through, so hits never lock.
+@async_cache.cache.early(ttl="7d", early_ttl="1d")
+@async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
 async def _get_download_options_cached(itemid: str) -> dict:
-    """Fresh for a day. After that the old value is returned while one caller's background task refreshes it."""
     # Nothing waits on this but the browser. Connecting and waiting for a pooled connection stay short,
     # so an unreachable archive.org can't tie up the pool that other lookups share.
     metadata = await _fetch_item_metadata(itemid, f"ia.download_options.failed:{itemid}", httpx2.Timeout(10, connect=3, pool=3))
@@ -137,13 +136,8 @@ async def _get_download_options_cached(itemid: str) -> dict:
 
 async def get_download_options(itemid: str) -> dict | None:
     """``{"restricted": bool, "formats": {format: url}}`` for an item, or None if archive.org didn't say."""
-    key = f"early:v2:{_DOWNLOAD_OPTIONS_KEY.format(itemid=itemid)}"  # where cashews stores it
     try:
-        if await async_cache.cache.exists(key):
-            return await _get_download_options_cached(itemid)
-        # ``early`` only coordinates refreshes across processes, not the first fetch of an item.
-        async with async_cache.cache.lock(f"{key}:first", expire=20, check_interval=0.2):
-            return await _get_download_options_cached(itemid)
+        return await _get_download_options_cached(itemid)
     except MetadataUnavailableError:
         return None
 
