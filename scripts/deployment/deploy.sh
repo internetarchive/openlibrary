@@ -552,7 +552,7 @@ watch_olbase_amd64_build() {
         # Empty while the build is going. "docker" is olbase.yaml's amd64 job; the run's
         # own conclusion covers a run that ends before that job exists.
         if conclusion=$(gh run view "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --json conclusion,jobs \
-            --jq '(.jobs[] | select(.name == "docker") | .conclusion | select(. != "" and . != null)) // .conclusion'); then
+            --jq '(.jobs[] | select(.name == "docker") | .conclusion | select(. != "" and . != null)) // .conclusion // empty'); then
             gh_failures=0
             [ -n "$conclusion" ] && break
         elif [ $((gh_failures += 1)) -ge 3 ]; then
