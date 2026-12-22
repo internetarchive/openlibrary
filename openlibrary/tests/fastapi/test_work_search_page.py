@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 import web
@@ -21,6 +22,8 @@ from openlibrary.fastapi.work_search import pages
 from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
+from openlibrary.plugins.worksearch.subjects import SUBJECTS
+from openlibrary.solr.query_utils import query_dict_to_str
 from openlibrary.utils.request_context import site as site_context
 
 
@@ -129,6 +132,27 @@ def test_query_reaches_solr(client):
     (param,) = solr.call_args.args
     assert param == {"q": "tolkien", "page": "2", "sort": "old", "subject_facet": ["fantasy"]}
     assert solr.call_args.kwargs == {"rows": 20, "page": 2, "sort": "old", "solr_internals_params": None}
+
+
+def test_internal_scope_combined_with_user_query_reaches_solr(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        client.get("/search?q=dragons&internal_q=subject_key%3Afantasy+readinglog_count%3A%5B4+TO+%2A%5D")
+
+    (param,) = solr.call_args.args
+    assert param == {"q": "dragons", "internal_q": "subject_key:fantasy readinglog_count:[4 TO *]"}
+
+
+def test_internal_scope_alone_reaches_solr(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        client.get("/search?internal_q=subject_key%3Afantasy+readinglog_count%3A%5B4+TO+%2A%5D&sort=trending&has_fulltext=true")
+
+    (param,) = solr.call_args.args
+    assert param["internal_q"] == "subject_key:fantasy readinglog_count:[4 TO *]"
+    assert param["sort"] == "trending"
+    assert param["has_fulltext"] == "true"
+    assert "q" not in param
 
 
 def test_only_has_fulltext_clears_the_query(client):
@@ -255,6 +279,228 @@ def test_search_q_list_fielded_terms():
         "title:Rings",
         "author:Tolkien",
     ]
+
+
+def test_search_q_list_ignores_internal_q():
+    assert search_q_list({"q": "tolkien", "internal_q": "subject_key:fantasy language:eng"}) == ["tolkien"]
+
+
+def test_legacy_browse_q_redirects_to_internal_q(client):
+    response = client.get(
+        "/search?q=trending_score_hourly_sum%3A%5B1+TO+%2A%5D+readinglog_count%3A%5B4+TO+%2A%5D+language%3Aeng&sort=trending",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    location = response.headers["location"]
+    parsed = dict(parse_qsl(urlsplit(location).query))
+    assert parsed["internal_q"] == "trending_score_hourly_sum:[1 TO *] readinglog_count:[4 TO *] language:eng"
+    assert "q" not in parsed
+    assert parsed["sort"] == "trending"
+
+
+def test_legacy_browse_scope_preserved_when_internal_q_invalid(client):
+    response = client.get(
+        "/search?q=subject_key%3Aopen_library_staff_picks&internal_q=INVALID",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed.get("internal_q") == "subject_key:open_library_staff_picks"
+    assert "q" not in parsed
+
+
+def test_legacy_collection_search_splits_scope_and_user_text(client):
+    response = client.get(
+        "/search?q=subject_key%3Afantasy+language%3Aeng&q2=tolkien",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed["q"] == "tolkien"
+    assert parsed["internal_q"] == "subject_key:fantasy language:eng"
+    assert "q2" not in parsed
+
+
+def test_invalid_internal_q_is_dropped(client):
+    response = client.get(
+        "/search?q=dragons&internal_q=foo+OR+bar",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed.get("q") == "dragons"
+    assert "internal_q" not in parsed
+
+
+def test_user_fielded_query_not_migrated_to_internal_q(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        response = client.get("/search?q=ddc%3A813")
+
+    assert response.status_code == 200
+    (param,) = solr.call_args.args
+    assert param == {"q": "ddc:813"}
+
+
+def test_user_single_field_browse_field_not_migrated(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        response = client.get("/search?q=first_publish_year%3A2020")
+
+    assert response.status_code == 200
+    (param,) = solr.call_args.args
+    assert param == {"q": "first_publish_year:2020"}
+
+
+def test_user_fielded_query_with_q2_not_migrated_to_internal_q(client):
+    response = client.get(
+        "/search?q=ddc%3A813+AND+language%3Aeng&q2=tolkien",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    # No internal scope detected: ordinary merge, no internal_q.
+    assert parsed.get("q") == "tolkien ddc:813 AND language:eng"
+    assert "internal_q" not in parsed
+    assert "q2" not in parsed
+
+
+@pytest.mark.parametrize(
+    ("subject_name", "path"),
+    [
+        ("subject", "fantasy"),
+        ("person", "jane_austen"),
+        ("place", "new_york"),
+        ("time", "20th_century"),
+    ],
+)
+def test_subject_scope_internal_q_is_valid_and_reaches_solr(client, subject_name, path):
+    # Prevents person/place/time subject-page scopes (person_key/place_key/time_key)
+    # from being dropped by validate_internal_q() when passed as internal_q.
+
+    engine = next(e for e in SUBJECTS if e.name == subject_name)
+    scope = query_dict_to_str({engine.facet_key: engine.normalize_key(path)}, phrase=True)
+
+    assert worksearch_code.validate_internal_q(scope) == scope
+
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        response = client.get("/search", params={"internal_q": scope})
+
+    assert response.status_code == 200
+    (param,) = solr.call_args.args
+    assert param["internal_q"] == scope
+    solr_params, _ = worksearch_code._prepare_solr_query_params(
+        worksearch_code.WorkSearchScheme(),
+        param,
+    )
+    q = next(v for k, v in solr_params if k == "userWorkQuery")
+    assert scope in q
+
+
+def test_fielded_user_q_with_q2_not_treated_as_internal_scope(client):
+    response = client.get(
+        "/search?q=subject_key%3Afantasy+AND+title%3Atolkien&q2=asimov",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert "internal_q" not in parsed
+    assert "q2" not in parsed
+    assert parsed.get("q") == "asimov subject_key:fantasy AND title:tolkien"
+
+
+def test_invalid_internal_q_removed_before_q2_redirect(client):
+    response = client.get(
+        "/search?q=tolkien&q2=lotr&internal_q=INVALID",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed.get("q") == "lotr tolkien"
+    assert "internal_q" not in parsed
+    assert "q2" not in parsed
+
+
+def test_q2_with_invalid_internal_q_and_no_q_not_stranded(client):
+    response = client.get(
+        "/search?q2=tolkien&internal_q=INVALID",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed.get("q") == "tolkien"
+    assert "internal_q" not in parsed
+    assert "q2" not in parsed
+
+
+def test_q2_alone_promoted_to_q(client):
+    response = client.get("/search?q2=tolkien", follow_redirects=False)
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed.get("q") == "tolkien"
+    assert "q2" not in parsed
+
+
+def test_q2_with_valid_internal_q_preserves_user_q(client):
+    response = client.get(
+        "/search?q=tolkien&q2=lotr&internal_q=subject_key%3Afantasy",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed.get("q") == "lotr tolkien"
+    assert parsed.get("internal_q") == "subject_key:fantasy"
+    assert "q2" not in parsed
+
+
+def test_legacy_fielded_user_query_is_not_migrated(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response(_work(), num_found=1))
+        response = client.get(
+            "/search?q=ddc%3A813+AND+language%3Aeng",
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 200
+
+    (param,) = solr.call_args.args
+    assert param["q"] == "ddc:813 AND language:eng"
+    assert "internal_q" not in param
+
+
+def test_internal_q_escapes_regex_delimiters(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response())
+        response = client.get("/search?internal_q=subject%3A%2Fx%2F")
+
+    assert response.status_code != 500
+    (param,) = solr.call_args.args
+    # Validated once (canonical/unescaped) at the request boundary.
+    assert param["internal_q"] == "subject:/x/"
+    params, _ = worksearch_code._prepare_solr_query_params(
+        worksearch_code.WorkSearchScheme(),
+        param,
+    )
+    q = next(v for k, v in params if k == "userWorkQuery")
+    # Escaped once for the Solr query.
+    assert q == r"subject:\/x\/"
+
+
+def test_internal_q_unbalanced_slash_does_not_raise(client):
+    with ExitStack() as stack:
+        solr, _ = patched_search(stack, _response())
+        response = client.get("/search?internal_q=subject%3A%2Fx")
+
+    assert response.status_code != 500
+    (param,) = solr.call_args.args
+    assert param["internal_q"] == "subject:/x"
+    params, _ = worksearch_code._prepare_solr_query_params(
+        worksearch_code.WorkSearchScheme(),
+        param,
+    )
+    q = next(v for k, v in params if k == "userWorkQuery")
+    assert q == r"subject:\/x"
 
 
 @pytest.mark.usefixtures("render_template", "webpy_leftovers")

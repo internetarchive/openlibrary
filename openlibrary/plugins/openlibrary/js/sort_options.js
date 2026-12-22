@@ -22,6 +22,18 @@ export function initSortOptions(menu, navigate = url => window.location.assign(u
         if (!item) return;
         // Shadow root, so data-ol-link-track can't see it — report by hand.
         trackEvent('SearchSort', item.track);
-        navigate(item.url);
+        // Keep the user's current (possibly cleared) search text. Sort links are
+        // server-built from the page URL and would otherwise resurrect a stale q.
+        const url = new URL(item.url, window.location.origin);
+        const qInput = document.querySelector('input.searchbox__input[name="q"]');
+        if (qInput) {
+            const qValue = qInput.value.trim();
+            if (qValue) {
+                url.searchParams.set('q', qValue);
+            } else {
+                url.searchParams.delete('q');
+            }
+        }
+        navigate(`${url.pathname}${url.search}`);
     });
 }

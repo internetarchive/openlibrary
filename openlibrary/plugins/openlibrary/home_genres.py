@@ -219,7 +219,7 @@ def subgenres_for(genre: Genre, marc: str | None) -> list[GenreNode]:
 def search_url(node: GenreNode, has_fulltext: bool = True, parent: GenreNode | None = None, lang_clause: str = "") -> str:
     from openlibrary.plugins.upstream.utils import urlencode
 
-    params = {"q": solr_query(node, parent) + lang_clause, "sort": "trending"}
+    params = {"internal_q": solr_query(node, parent) + lang_clause, "sort": "trending"}
     if has_fulltext:
         params["has_fulltext"] = "true"
     return "/search?" + urlencode(params)

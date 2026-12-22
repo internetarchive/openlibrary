@@ -14,6 +14,21 @@ from typing import TYPE_CHECKING, Any, cast
 from unicodedata import normalize
 
 import web
+from luqum.exceptions import ParseError
+from luqum.tree import (
+    AndOperation,
+    BaseGroup,
+    FieldGroup,
+    Group,
+    Not,
+    OrOperation,
+    Plus,
+    Prohibit,
+    Range,
+    SearchField,
+    Term,
+    UnknownOperation,
+)
 from markupsafe import Markup
 
 from infogami import config
@@ -39,7 +54,7 @@ from openlibrary.plugins.worksearch.schemes.works import (
 )
 from openlibrary.plugins.worksearch.search import execute_solr_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.solr.query_utils import fully_escape_query
+from openlibrary.solr.query_utils import fully_escape_query, luqum_parser, luqum_traverse
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
 from openlibrary.utils.request_context import get_request_lang, req_context, site
@@ -461,6 +476,12 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     if param.get("q"):
         q = scheme.process_user_query(param["q"])
 
+    if internal_q := validate_internal_q(param.get(INTERNAL_Q_PARAM)):
+        # Escape for Solr here (once). validate_internal_q() returns the canonical
+        # unescaped value so URL/param handling does not double-escape.
+        internal_q = internal_q.replace("/", r"\/")
+        q = f"{q} {internal_q}" if q else internal_q
+
     if params_q := scheme.build_q_from_params(param):
         q = f"{q} {params_q}" if q else params_q
 
@@ -766,8 +787,31 @@ SEARCH_LIST_PARAMS = (
 SEARCH_ROWS = 20
 
 # The request params that reach Solr; every other param is preserved in links only.
+INTERNAL_Q_PARAM = "internal_q"
+# Field names allowed in server-generated internal browse scopes. This is a
+# security boundary: internal_q is combined into the Solr query but never shown
+# in the search input, so only known browse-filter fields are accepted.
+_ALLOWED_INTERNAL_Q_FIELDS = frozenset(
+    {
+        "trending_score_hourly_sum",
+        "readinglog_count",
+        "language",
+        "subject",
+        "subject_key",
+        "person_key",
+        "place_key",
+        "time_key",
+        "first_publish_year",
+        "ddc",
+        "publish_year",
+        "public_scan_b",
+        "want_to_read_count",
+    }
+)
+
 SEARCH_QUERY_PARAMS = (
     "q",
+    INTERNAL_Q_PARAM,
     "title",
     "author",
     "page",
@@ -853,18 +897,60 @@ def prepare_search_input(i: Mapping[str, Any], path: str = "/search") -> tuple[d
     # Local import: openlibrary.plugins.openlibrary.code imports this module's callers.
     from openlibrary.plugins.openlibrary.code import changequery
 
-    # Enable patrons to search for query q2 within collection q
-    # q2 param gets removed and prepended to q via a redirect
-    q = str(i.get("q") or "").strip()
-    if q and (q2 := str(i.get("q2") or "").strip()):
+    raw_q = str(i.get("q") or "").strip()
+    q2 = str(i.get("q2") or "").strip()
+    raw_internal_q = i.get(INTERNAL_Q_PARAM)
+    internal_q = validate_internal_q(raw_internal_q)
+    invalid_internal_q = raw_internal_q is not None and not internal_q
+
+    # Normalize q2 (collection search / legacy merge) before other redirects.
+    # q2 is user-entered text; it must never be silently discarded.
+    if q2:
+        legacy_scope = _looks_like_legacy_internal_scope(raw_q, allow_collection_composite=True) if raw_q and not internal_q else None
+        scope = internal_q or legacy_scope
         query = {k: v for k, v in i.items() if v != []}
-        return {}, changequery(query=query, _path=path, q=f"{q2} {q}", q2=None)
+        query.pop("q2", None)
+        if invalid_internal_q:
+            query.pop(INTERNAL_Q_PARAM, None)
+        if scope:
+            query[INTERNAL_Q_PARAM] = scope
+            # Preserve non-scope user q text (do not discard it).
+            user_parts = [q2]
+            if raw_q and not legacy_scope:
+                user_parts.append(raw_q)
+            query["q"] = " ".join(user_parts)
+        else:
+            # No valid collection scope: treat q2 as user text and merge with q.
+            user_parts = [q2]
+            if raw_q:
+                user_parts.append(raw_q)
+            query["q"] = " ".join(user_parts)
+        return {}, changequery(query=query, _path=path)
+
+    # Back-compat: old browse links encoded internal scope in q.
+    if raw_q and not internal_q:
+        legacy_scope = _looks_like_legacy_internal_scope(raw_q)
+        if legacy_scope:
+            query = {k: v for k, v in i.items() if v != []}
+            if invalid_internal_q:
+                query.pop(INTERNAL_Q_PARAM, None)
+            query[INTERNAL_Q_PARAM] = legacy_scope
+            query.pop("q", None)
+            return {}, changequery(query=query, _path=path)
+
+    # Drop invalid internal_q values from public requests.
+    if invalid_internal_q:
+        query = {k: v for k, v in i.items() if v != []}
+        query.pop(INTERNAL_Q_PARAM, None)
+        return {}, changequery(query=query, _path=path)
 
     # Send to full-text Search Inside if checkbox checked
     if i.get("search-fulltext"):
-        return {}, "/search/inside?" + urlencode({"q": i.get("q", "")})
+        return {}, "/search/inside?" + urlencode({"q": raw_q})
 
     params = dict(i)
+    if internal_q:
+        params[INTERNAL_Q_PARAM] = internal_q
     if params.get("wisbn"):
         params["isbn"] = params["wisbn"]
 
@@ -892,6 +978,89 @@ def search_param(i: Mapping[str, Any]) -> dict[str, Any]:
     param = {p: i[p] for p in SEARCH_QUERY_PARAMS if i.get(p)}
     # A lone has_fulltext only narrows to ebooks; the page shows its empty state instead.
     return {} if set(param) == {"has_fulltext"} else param
+
+
+def validate_internal_q(value: Any) -> str | None:
+    """Return a validated internal browse scope, or None.
+
+    Internal scopes are server-generated Solr clauses (home carousels, browse
+    shelves). They are combined into the Solr query but never shown in the search
+    input, so we only accept a tight allowlist of fielded clauses.
+    """
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if not isinstance(value, str):
+        return None
+    q = value.strip()
+    if not q or len(q) > 1000:
+        return None
+    try:
+        tree = luqum_parser(q.replace("/", r"\/"))
+    except ParseError, ValueError:
+        return None
+
+    saw_field = False
+    for node, parents in luqum_traverse(tree):
+        if isinstance(node, SearchField):
+            if node.name.lower() not in _ALLOWED_INTERNAL_Q_FIELDS:
+                return None
+            saw_field = True
+        elif isinstance(node, (AndOperation, OrOperation, Not, Group, UnknownOperation, Prohibit, Plus, Range, BaseGroup)):
+            continue
+        elif isinstance(node, Term):
+            # Terminals are only allowed as values inside a field/range.
+            if not any(isinstance(p, (SearchField, Range, FieldGroup)) for p in (parents or [])):
+                return None
+        else:
+            return None
+    return q if saw_field else None
+
+
+_LEGACY_INTERNAL_Q_MARKERS = (
+    "trending_score_hourly_sum:",
+    "readinglog_count:",
+    "want_to_read_count:[",
+    "public_scan_b:",
+    "first_publish_year:[",
+    "publish_year:[",
+    "ddc:[",
+)
+
+
+def _looks_like_legacy_internal_scope(value: Any, *, allow_collection_composite: bool = False) -> str | None:
+    """Back-compat: old browse links put internal scope in q.
+
+    Only migrate values that validate as an internal scope and carry a
+    distinctive browse signature.
+    """
+    q = validate_internal_q(value)
+    if not q:
+        return None
+
+    q_lower = q.lower()
+
+    if any(marker in q_lower for marker in _LEGACY_INTERNAL_Q_MARKERS):
+        return q
+
+    # Known single-field browse scope.
+    if q_lower == "subject_key:open_library_staff_picks":
+        return q
+
+    if allow_collection_composite:
+        # Legacy collection forms (q=scope&q2=user text) used composite browse
+        # scopes such as `subject_key:... language:...`. Restrict to composites
+        # that contain a browse-identity field so ordinary fielded user queries
+        # (e.g. ddc:813, ddc:813 AND language:eng) are not migrated.
+        browse_fields = {"subject_key", "public_scan_b"}
+        try:
+            tree = luqum_parser(q.replace("/", r"\/"))
+        except ParseError, ValueError:
+            return None
+        names = [node.name.lower() for node, _ in luqum_traverse(tree) if isinstance(node, SearchField)]
+        if len(names) >= 2 and any(name in browse_fields for name in names):
+            return q
+
+    return None
 
 
 def search_q_list(i: Mapping[str, Any]) -> list[str]:
