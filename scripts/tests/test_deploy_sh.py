@@ -211,7 +211,7 @@ def test_start_olbase_build_waits_on_a_running_build_of_the_deploy_commit(run):
     assert "run=7" in out
 
 
-# For tests of deploy_k8s: Docker Hub has the image once `gh run watch` has run, and gh and
+# For tests of deploy_k8s: Docker Hub has the image once `gh run view` has run, and gh and
 # python3 calls are logged. The run list finds no build already running.
 K8S_STUBS = r"""
 DEPLOY_SHA=""
@@ -219,7 +219,7 @@ built() { [ -f "$SSH_LOG.built" ] && echo "$JQ_ANSWER"; }
 jq() { cat > /dev/null; built; }
 gh() {
     echo "gh $*" >> "$SSH_LOG"
-    [ "$1 $2" = "run watch" ] && touch "$SSH_LOG.built"
+    [ "$1 $2" = "run view" ] && touch "$SSH_LOG.built" && echo success
     [ "$1" = workflow ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/42"
     return 0
 }
@@ -230,7 +230,7 @@ python3() { echo "python3 $*" >> "$SSH_LOG"; }
 def test_k8s_builds_a_missing_image_before_pushing(run):
     rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA} --push")
     assert rc == 0, out
-    assert [c.split(" --")[0] for c in calls[:3]] == ["gh run list", "gh workflow run olbase.yaml", "gh run watch 42"], calls
+    assert [c.split(" --")[0] for c in calls[:3]] == ["gh run list", "gh workflow run olbase.yaml", "gh run view 42"], calls
     assert calls[3].startswith("python3 "), calls
     assert calls[3].endswith(f"{SHA} --push"), calls
 
@@ -821,20 +821,28 @@ def test_auto_fails_when_kubernetes_does(failing, run):
 # For tests of wait_for_olbase_image: Docker Hub has the image after $BUILT_AFTER sleeps.
 OLBASE_WAIT = r"""
 OLBASE_RUN_ID=42
-sleep() { echo sleep >> "$SSH_LOG"; }
+sleep() { echo "sleep $1" >> "$SSH_LOG"; }
 jq() { cat > /dev/null; [ "$(grep -c sleep "$SSH_LOG")" -ge "$BUILT_AFTER" ] && echo "$JQ_ANSWER"; }
 """
 
 
-def test_auto_waits_a_little_for_docker_hub_after_the_build(run):
+def test_wait_for_olbase_image_goes_on_once_the_image_is_there(run):
     rc, out, calls = run("AUTO=1; BUILT_AFTER=2" + OLBASE_WAIT + 'gh() { return 0; }; wait_for_olbase_image; echo "went on"')
     assert rc == 0, out
-    assert calls == ["sleep", "sleep"]
+    assert calls == ["sleep 5", "sleep 5"]
     assert "went on" in out
 
 
-def test_auto_stops_at_once_when_the_olbase_build_fails(run):
-    rc, out, calls = run("AUTO=1; BUILT_AFTER=99" + OLBASE_WAIT + 'gh() { return 1; }; wait_for_olbase_image; echo "went on"')
+def test_auto_waits_a_little_for_docker_hub_after_the_build(run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=2" + OLBASE_WAIT + 'gh() { echo success; }; wait_for_olbase_image; echo "went on"')
+    assert rc == 0, out
+    assert calls == ["sleep 30", "sleep 30"]
+    assert "went on" in out
+
+
+@pytest.mark.parametrize(("gh", "sleeps"), [("echo failure", 0), ("echo cancelled", 0), ("return 1", 2)])
+def test_auto_stops_when_the_olbase_build_cannot_succeed(gh, sleeps, run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=99" + OLBASE_WAIT + f'gh() {{ {gh}; }}; wait_for_olbase_image; echo "went on"')
     assert rc == 1, out
-    assert calls == []
+    assert calls == ["sleep 5"] * sleeps
     assert "Stopping the unattended deploy" in out

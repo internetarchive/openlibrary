@@ -540,16 +540,35 @@ request_olbase_build() {
     pause "Once you've clicked 'Run workflow', press Enter to continue..."
 }
 
+# Poll until Docker Hub has DEPLOY_SHA's amd64 image, or OLBASE_RUN_ID's job that pushes it
+# has finished. The rest of the run (arm64, the multi-arch manifest) isn't waited for.
+# Returns 1 if that job didn't succeed, gh keeps failing, or Ctrl-C was pressed.
+watch_olbase_amd64_build() {
+    local conclusion gh_failures=0 stopped=""
+    echo "Waiting for the amd64 image; follow the build at https://github.com/internetarchive/openlibrary/actions/runs/$OLBASE_RUN_ID"
+    # Ctrl-C here stops only the watch, not the deploy.
+    trap 'echo ""; echo "Stopped watching; checking the image instead."; stopped=1' SIGINT
+    while [ -z "$stopped" ] && ! fetch_olbase_digest; do
+        # Empty while the build is going. "docker" is olbase.yaml's amd64 job; the run's
+        # own conclusion covers a run that ends before that job exists.
+        if conclusion=$(gh run view "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --json conclusion,jobs \
+            --jq '(.jobs[] | select(.name == "docker") | .conclusion | select(. != "" and . != null)) // .conclusion // empty'); then
+            gh_failures=0
+            [ -n "$conclusion" ] && break
+        elif [ $((gh_failures += 1)) -ge 3 ]; then
+            break
+        fi
+        sleep 5
+    done
+    trap 'handle_exit' SIGINT
+    [ -z "$stopped" ] && [ "$gh_failures" -lt 3 ] && [[ -z "$conclusion" || "$conclusion" == success ]]
+}
+
 # Wait until olbase has built DEPLOY_SHA, watching the build start_olbase_build found or started.
 wait_for_olbase_image() {
     local watch_failed="" rechecks=0
     if [ -n "$OLBASE_RUN_ID" ]; then
-        # Ctrl-C here stops only the watch: while it runs, deploy.sh's own Ctrl-C handler
-        # (which ends the deploy) is swapped for one that just says so. gh still gets the
-        # signal, since a handler, unlike an ignored signal, isn't inherited.
-        trap 'echo ""; echo "Stopped watching; checking the image instead."' SIGINT
-        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || watch_failed=1
-        trap 'handle_exit' SIGINT
+        watch_olbase_amd64_build || watch_failed=1
     fi
     until check_olbase_image_built; do
         if [ -z "$AUTO" ]; then
