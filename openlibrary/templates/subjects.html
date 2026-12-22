@@ -28,7 +28,7 @@ $ q = query_param('q')
     </h1>
     <span class="heading">
         <span class="count" id="coversCount">
-            <strong><span><a href="/search?$urlencode(dict(q=page.solr_query))" title="$_('See all works')">$ungettext("%(count)d work", "%(count)d works", page.work_count, count=page.work_count)</a></span></strong>
+            <strong><span><a href="/search?$urlencode(dict(internal_q=page.solr_query))" title="$_('See all works')">$ungettext("%(count)d work", "%(count)d works", page.work_count, count=page.work_count)</a></span></strong>
         </span>
     </span>
     $if has_tag:
