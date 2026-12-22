@@ -108,7 +108,9 @@ class S3GzipWriter:
         if self.rcat.wait():
             raise RuntimeError(f"rclone rcat {self.target} exited {self.rcat.returncode}")
         command, env = rclone_command("size", "--json", remote(self.target))
-        self.size = json.loads(subprocess.run(command, env=env, check=True, capture_output=True).stdout)["bytes"]
+        # The object is already uploaded, so a size that can't be read only leaves the bytes metric at 0 and must not abort
+        if (listing := subprocess.run(command, env=env, check=False, capture_output=True)).returncode == 0:
+            self.size = json.loads(listing.stdout)["bytes"]
 
     def abort(self) -> None:
         self.gzip.kill()
