@@ -193,7 +193,7 @@ class _NoSite:
 
     def _get_backreferences(self, thing):
         # As on Open Library, where only works and authors have backreferences: reading a missing field
-        # of one queries them, while an edition's missing field costs nothing.
+        # of one loads its type document, while an edition's missing field costs nothing.
         if thing.type.key in ("/type/work", "/type/author"):
             pytest.fail(f"a row queried {thing.key}'s backreferences")
         return {}
