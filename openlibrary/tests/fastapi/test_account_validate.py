@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock
 
-import httpx
+import httpx2
 import pytest
 
 from openlibrary.core import ia
@@ -19,15 +19,15 @@ def accounts(monkeypatch):
     return ol, ia
 
 
-def mock_archive_org(monkeypatch, handler) -> list[httpx.Request]:
+def mock_archive_org(monkeypatch, handler) -> list[httpx2.Request]:
     """Answer ``ia.get_async_session()`` requests with ``handler``; returns the requests sent to it."""
-    sent: list[httpx.Request] = []
+    sent: list[httpx2.Request] = []
 
-    def record(request: httpx.Request) -> httpx.Response:
+    def record(request: httpx2.Request) -> httpx2.Response:
         sent.append(request)
         return handler(request)
 
-    monkeypatch.setattr(ia, "get_async_session", lambda: httpx.AsyncClient(transport=httpx.MockTransport(record)))
+    monkeypatch.setattr(ia, "get_async_session", lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(record)))
     return sent
 
 
@@ -36,9 +36,9 @@ def ia_metadata(monkeypatch):
     """A fake archive.org metadata API that knows the usernames in the returned ``taken`` set."""
     taken: set[str] = set()
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         username = request.url.path.removeprefix("/metadata/@")
-        return httpx.Response(200, json={"itemname": f"@{username}"} if username in taken else {})
+        return httpx2.Response(200, json={"itemname": f"@{username}"} if username in taken else {})
 
     return taken, mock_archive_org(monkeypatch, handler)
 
@@ -129,7 +129,7 @@ def test_a_username_with_every_allowed_character_is_looked_up(fastapi_client, ac
 
 
 def _raise(error: Exception):
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         raise error
 
     return handler
@@ -138,9 +138,9 @@ def _raise(error: Exception):
 @pytest.mark.parametrize(
     "handler",
     [
-        _raise(httpx.ConnectError("refused")),
-        _raise(httpx.ReadTimeout("timed out")),
-        lambda request: httpx.Response(502, text="<html>Bad Gateway</html>"),
+        _raise(httpx2.ConnectError("refused")),
+        _raise(httpx2.ReadTimeout("timed out")),
+        lambda request: httpx2.Response(502, text="<html>Bad Gateway</html>"),
     ],
     ids=["connection-error", "timeout", "non-json-response"],
 )

@@ -39,7 +39,6 @@ if not hasattr(infogami.config, "features"):
     infogami.config.features = []  # type: ignore[attr-defined]
 
 
-import openlibrary.core.stats
 from infogami.core.db import ValidationException
 from infogami.infobase import client
 from infogami.utils import delegate, features, i18n, macro, template
@@ -54,7 +53,6 @@ from infogami.utils.view import (
 from openlibrary.accounts import get_current_user
 from openlibrary.core.lending import get_availability
 from openlibrary.plugins.openlibrary import processors
-from openlibrary.plugins.openlibrary.stats import increment_error_count
 from openlibrary.utils import csp
 from openlibrary.utils.isbn import isbn_13_to_isbn_10
 from openlibrary.utils.sentry import get_sentry
@@ -1072,11 +1070,6 @@ def internalerror():
     name_webpy_error = save_error()
 
     exception_type, exception_value, _ = sys.exc_info()
-
-    # TODO: move this stats stuff to plugins\openlibrary\stats.py
-    # Can't have sub-metrics, so can't add more info
-    openlibrary.core.stats.increment("ol.internal-errors")
-    increment_error_count("ol.internal-errors-segmented")
 
     # TODO: move this to plugins\openlibrary\sentry.py
     from openlibrary.plugins.openlibrary.sentry import sentry

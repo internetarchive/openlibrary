@@ -6,6 +6,7 @@ import logging
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 from openlibrary.fastapi import account as fastapi_account
 
@@ -13,6 +14,11 @@ ISSUE_URL = "/account/otp/issue"
 REDEEM_URL = "/account/otp/redeem"
 AUTH = {"Authorization": "LOW access:secret"}
 SERVICE_IP = "203.0.113.7"
+
+
+@pytest.fixture(autouse=True)
+def otp_service_enabled(monkeypatch):
+    monkeypatch.setattr(fastapi_account, "OTP_SERVICE_ENABLED", True)
 
 
 @pytest.fixture
@@ -42,6 +48,17 @@ def sendmail(monkeypatch):
 
 def _headers(**extra):
     return {**AUTH, "X-Forwarded-For": SERVICE_IP, **extra}
+
+
+@pytest.mark.parametrize("url", [ISSUE_URL, REDEEM_URL])
+def test_a_disabled_service_is_503_without_checking_keys(fastapi_client, s3auth, monkeypatch, url):
+    monkeypatch.setattr(fastapi_account, "OTP_SERVICE_ENABLED", False)
+
+    response = fastapi_client.post(url, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
+
+    assert response.status_code == 503
+    assert response.json() == {"error": "otp_service_disabled"}
+    s3auth.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -74,6 +91,15 @@ def test_rejected_keys_are_401(fastapi_client, s3auth):
 def test_an_auth_service_outage_is_503(fastapi_client, s3auth):
     """A 5xx from xauthn is our problem, not the caller's."""
     s3auth.return_value = {"error": "service error", "code": 503}
+
+    response = fastapi_client.post(ISSUE_URL, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
+
+    assert response.status_code == 503
+    assert response.json() == {"error": "auth_service_unavailable"}
+
+
+def test_an_unreachable_auth_service_is_503(fastapi_client, s3auth):
+    s3auth.side_effect = requests.Timeout("timed out")
 
     response = fastapi_client.post(ISSUE_URL, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
 
@@ -245,6 +271,7 @@ def test_mask_email(email, expected):
 def test_every_error_code_has_a_status():
     """A code with no mapping silently degrades to 400. Keep them in step."""
     emitted = {
+        "otp_service_disabled",
         "missing_or_invalid_authorization",
         "unauthorized",
         "auth_service_unavailable",
