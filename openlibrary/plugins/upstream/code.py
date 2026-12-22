@@ -103,8 +103,8 @@ class edit(core.edit):
         if (redirect := web.input(_method="GET").get("redirect")) and not is_safe_redirect(redirect):
             raise web.badrequest()
         is_profile = re.match("/people/[^/]+", key)
-        if spamcheck.is_spam(web.input(), allow_privileged_edits=not is_profile):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+        if reason := spamcheck.spam_reason(web.input(), allow_privileged_edits=not is_profile):
+            return spamcheck.render_rejection(reason)
         return core.edit.POST(self, key)
 
 
