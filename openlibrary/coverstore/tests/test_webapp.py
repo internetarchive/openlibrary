@@ -311,14 +311,14 @@ class TestIaCoverUrl:
 
     @staticmethod
     def _patch_transport(monkeypatch, payload):
-        import httpx
+        import httpx2
 
         from openlibrary.coverstore import utils as cutils
 
         def handler(request):
-            return httpx.Response(200, json=payload)
+            return httpx2.Response(200, json=payload)
 
-        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
         monkeypatch.setattr(cutils, "get_async_session", lambda: client)
         monkeypatch.setattr(code, "get_async_session", lambda: client)
 
@@ -347,17 +347,17 @@ class TestIaCoverUrl:
 
     @pytest.mark.asyncio
     async def test_network_failure_is_swallowed(self, monkeypatch):
-        import httpx
+        import httpx2
 
         from openlibrary.coverstore import utils as cutils
 
         def boom(request):
-            raise httpx.ConnectTimeout("archive.org is down")
+            raise httpx2.ConnectTimeout("archive.org is down")
 
-        client = httpx.AsyncClient(transport=httpx.MockTransport(boom))
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(boom))
         monkeypatch.setattr(cutils, "get_async_session", lambda: client)
         monkeypatch.setattr(code, "get_async_session", lambda: client)
-        # httpx.RequestError is not an OSError, unlike requests' -- easy to miss when porting
+        # httpx2.RequestError is not an OSError, unlike requests' -- easy to miss when porting
         assert await code.get_ia_cover_url("someitem", "M") is None
 
 

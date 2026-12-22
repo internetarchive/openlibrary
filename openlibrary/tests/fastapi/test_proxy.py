@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
@@ -22,7 +22,7 @@ def _make_app():
 
 
 class FakeResponse:
-    """Stand-in for an httpx response with a streamed body."""
+    """Stand-in for an httpx2 response with a streamed body."""
 
     def __init__(self, chunks, status_code=200, headers=None, events=None):
         self.chunks = chunks
@@ -41,7 +41,7 @@ class FakeResponse:
 
 
 class FakeClient:
-    """Stand-in for httpx.AsyncClient that records how the request was sent."""
+    """Stand-in for httpx2.AsyncClient that records how the request was sent."""
 
     def __init__(self, response):
         self.response = response
@@ -237,7 +237,7 @@ def test_upstream_failure_propagates():
 def test_multiple_set_cookie_headers_are_forwarded():
     """All upstream Set-Cookie headers must reach the client, not only the last one."""
 
-    upstream_headers = httpx.Headers(
+    upstream_headers = httpx2.Headers(
         [
             ("content-type", "text/plain"),
             ("set-cookie", "session=abc; Path=/"),

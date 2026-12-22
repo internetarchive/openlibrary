@@ -421,6 +421,11 @@ function initPage() {
         });
     }
 
+    const loadAvailabilityTemplates = document.querySelectorAll('template[data-ol-load-availability]');
+    if (loadAvailabilityTemplates.length) {
+        import('./load-availability').then(module => module.loadAvailability(loadAvailabilityTemplates));
+    }
+
     const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');
     if (goalSubmitButtons.length) {
         import('./reading-goals').then(module => module.initGoalSubmitButtons(goalSubmitButtons));

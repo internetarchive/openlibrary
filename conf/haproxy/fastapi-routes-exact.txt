@@ -8,6 +8,7 @@ GET /account/loan-history.json
 GET /account/loans.json
 GET /account/validate
 GET /account/validate.json
+GET /account/verify
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
@@ -22,6 +23,7 @@ GET /docs/oauth2-redirect
 GET /explore
 GET /health
 GET /import/preview.json
+GET /internal/account/migration
 GET /languages
 GET /languages.json
 GET /lists
@@ -45,6 +47,7 @@ GET /partials/WorkEditions.json
 GET /prices.json
 GET /publishers
 GET /qrcode
+GET /query.json
 GET /reading-goal.json
 GET /recentchanges
 GET /redoc
@@ -96,6 +99,7 @@ HEAD /languages
 HEAD /lists
 HEAD /openapi.json
 HEAD /publishers
+HEAD /query.json
 HEAD /recentchanges
 HEAD /redoc
 HEAD /search
@@ -119,14 +123,19 @@ HEAD /tasks/faq
 HEAD /trending
 HEAD /verify_human
 POST /account/anonymize.json
+POST /account/audit
 POST /account/create
 POST /account/email/forgot-ia
 POST /account/login
 POST /account/login.json
 POST /account/login/otp/issue
+POST /account/login/otp/redeem
 POST /account/logout
+POST /account/otp/issue
+POST /account/otp/redeem
 POST /api/link
 POST /api/unlink
+POST /api/unlink.json
 POST /authors/merge.json
 POST /availability/v2
 POST /hide_banner

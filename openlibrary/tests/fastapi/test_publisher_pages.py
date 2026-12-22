@@ -64,7 +64,7 @@ def test_publisher_page(client, monkeypatch):
 
     assert response.status_code == 200
     html = response.text
-    get_subject.assert_awaited_once_with("/publishers/Penguin Books", details=True, request_label="SUBJECT_ENGINE_PAGE")
+    get_subject.assert_awaited_once_with("/publishers/Penguin Books", details=True, limit=0, request_label="SUBJECT_ENGINE_PAGE")
     assert "<title>Publisher: Penguin Books | Open Library</title>" in html
     assert "1234 works" in html
     assert "3 ebooks" in html

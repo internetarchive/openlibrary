@@ -3,7 +3,7 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 
 from openlibrary.core import async_cache
@@ -17,8 +17,8 @@ def empty_async_cache():
 
 @pytest.fixture
 def mock_upstream():
-    """Patch the shared httpx client so no real network calls are made."""
-    mock_response = MagicMock(spec=httpx.Response)
+    """Patch the shared httpx2 client so no real network calls are made."""
+    mock_response = MagicMock(spec=httpx2.Response)
     mock_response.content = b"/* mocked JS */"
     mock_response.raise_for_status = MagicMock()
 
@@ -68,7 +68,7 @@ class TestIaJsCdn:
     def test_upstream_error_returns_502(self, fastapi_client, mock_upstream):
         """If the upstream request fails with an HTTP error, a 502 Bad Gateway is returned."""
         _, mock_response = mock_upstream
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
+        mock_response.raise_for_status.side_effect = httpx2.HTTPStatusError(
             "upstream error",
             request=MagicMock(),
             response=MagicMock(status_code=500),
@@ -81,7 +81,7 @@ class TestIaJsCdn:
     def test_upstream_request_error_returns_502(self, fastapi_client, mock_upstream):
         """Network failures (timeout, DNS error, connection refused) return 502."""
         mock_client, _ = mock_upstream
-        mock_client.get.side_effect = httpx.RequestError("connection refused")
+        mock_client.get.side_effect = httpx2.RequestError("connection refused")
 
         response = fastapi_client.get("/cdn/archive.org/donate.js")
 
@@ -94,7 +94,7 @@ class TestIaJsCdn:
         so a 404 from upstream is an upstream problem, not a bad path.
         """
         _, mock_response = mock_upstream
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
+        mock_response.raise_for_status.side_effect = httpx2.HTTPStatusError(
             "not found",
             request=MagicMock(),
             response=MagicMock(status_code=404),
@@ -140,26 +140,26 @@ class ImageUpstream:
     """archive.org stand-in: /download/ redirects to an image server."""
 
     def __init__(self):
-        self.requests: list[httpx.Request] = []
+        self.requests: list[httpx2.Request] = []
         self.redirect_to = IMAGE_SERVER_URL
         self.content_type = "image/jpeg"
         self.status_code = 200
         self.error: Exception | None = None
         self.list_snippets = AsyncMock(return_value=SNIPPETS)
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         if self.error:
             raise self.error
         if request.url.path.startswith("/download/"):
-            return httpx.Response(302, headers={"location": self.redirect_to})
-        return httpx.Response(self.status_code, content=JPEG, headers={"content-type": self.content_type})
+            return httpx2.Response(302, headers={"location": self.redirect_to})
+        return httpx2.Response(self.status_code, content=JPEG, headers={"content-type": self.content_type})
 
 
 @pytest.fixture
 def snippet_image_upstream():
     upstream = ImageUpstream()
-    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(upstream))
     with (
         patch("openlibrary.fastapi.cdn.snippets.list_snippets", new=upstream.list_snippets),
         patch("openlibrary.fastapi.cdn.get_async_session", return_value=client),
@@ -221,7 +221,7 @@ class TestSnippetImage:
         assert fastapi_client.get("/cdn/snippets/1").status_code == 502
 
     def test_network_error_returns_502(self, fastapi_client, snippet_image_upstream):
-        snippet_image_upstream.error = httpx.ConnectError("connection refused")
+        snippet_image_upstream.error = httpx2.ConnectError("connection refused")
         assert fastapi_client.get("/cdn/snippets/1").status_code == 502
 
     def test_list_upstream_error_returns_502(self, fastapi_client, snippet_image_upstream):
@@ -246,7 +246,7 @@ class TestGraphiteGraph:
 
     def test_upstream_failure_is_cached_as_502(self, fastapi_client, mock_upstream):
         mock_client, _ = mock_upstream
-        mock_client.get.side_effect = httpx.ConnectError("down")
+        mock_client.get.side_effect = httpx2.ConnectError("down")
 
         assert [fastapi_client.get("/cdn/graphite/unique-visitors").status_code for _ in range(2)] == [502, 502]
         assert mock_client.get.await_count == 1

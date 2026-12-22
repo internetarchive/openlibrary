@@ -11861,6 +11861,14 @@ msgid "Thank you for registering an Open Library account and requesting special 
 msgstr ""
 
 #: openlibrary/fastapi/account.py
+msgid "Verification failed. The link may be invalid or expired. Please try registering again."
+msgstr ""
+
+#: openlibrary/fastapi/account.py
+msgid "Your email has been verified. You are now logged in."
+msgstr ""
+
+#: openlibrary/fastapi/account.py
 msgid "Username unavailable"
 msgstr ""
 
@@ -12990,14 +12998,6 @@ msgid "Request failed with error code: %(error_code)s"
 msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
-msgid "Verification failed. The link may be invalid or expired. Please try registering again."
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
-msgid "Your email has been verified. You are now logged in."
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
 msgid "Notification preferences have been updated successfully."
 msgstr ""
 
@@ -13046,6 +13046,10 @@ msgid "Choose genres from the list."
 msgstr ""
 
 #: openlibrary/plugins/upstream/borrow.py
+msgid "We couldn't reach the Internet Archive's lending service. Please try again in a few minutes."
+msgstr ""
+
+#: openlibrary/plugins/upstream/borrow.py
 msgid "this book"
 msgstr ""
 
@@ -13061,6 +13065,11 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/borrow.py
 msgid "Your account has hit a lending limit. Please try again later or contact info@archive.org."
+msgstr ""
+
+#: openlibrary/plugins/upstream/borrow.py
+#, python-format
+msgid "Unable to update the waiting list for %s. Please try again later or contact info@archive.org."
 msgstr ""
 
 #: openlibrary/plugins/upstream/forms.py

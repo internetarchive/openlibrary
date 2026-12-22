@@ -5,7 +5,7 @@ import logging
 from collections.abc import Callable, Generator
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import web
 
 from infogami import config
@@ -19,8 +19,8 @@ logger = logging.getLogger("openlibrary.ia")
 IA_BASE_URL = "https://archive.org"
 VALID_READY_REPUB_STATES = ["4", "19", "20", "22"]
 EXEMPT_COLLECTIONS = ["collection:thoth-archiving-network"]
-session = httpx.Client(transport=server_timing.TimedSyncTransport("ia"))
-get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("ia")))
+session = httpx2.Client(transport=server_timing.TimedSyncTransport("ia"))
+get_async_session = cache_per_event_loop(lambda: httpx2.AsyncClient(transport=server_timing.TimedTransport("ia")))
 
 
 def get_api_response(url: str, params: dict | None = None) -> dict:
@@ -33,7 +33,7 @@ def get_api_response(url: str, params: dict | None = None) -> dict:
     stats.begin("archive.org", url=url)
     try:
         r = session.get(url, params=params, timeout=3, extensions={"server_timing": "ia-metadata"})
-        if r.status_code == httpx.codes.OK:
+        if r.status_code == httpx2.codes.OK:
             api_response = r.json()
         else:
             logger.info(f"{r.status_code} response received from {url}")
@@ -71,7 +71,7 @@ def save_page_now(url: str, access_key: str | None = None, secret_key: str | Non
             return result.get("job_id", f"ERROR_NO_JOB_ID_{r.status_code}")
         else:
             return f"ERROR_HTTP_{r.status_code}"
-    except (httpx.RequestException, ValueError) as e:
+    except (httpx2.RequestException, ValueError) as e:
         return f"ERROR_EXCEPTION_{str(e)[:50]}"
 
 
@@ -114,7 +114,7 @@ async def _get_metadata_cached(itemid: str) -> dict:
         r = await get_async_session().get(url, timeout=3, extensions={"server_timing": "ia-metadata"})
         r.raise_for_status()
         item = r.json()
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx2.HTTPError, ValueError) as e:
         logger.exception(f"Could not fetch archive.org metadata for {itemid}.")
         await async_cache.cache.set(failed_key, True, expire=5 * cache.MINUTE_SECS)
         raise MetadataUnavailableError(itemid) from e
