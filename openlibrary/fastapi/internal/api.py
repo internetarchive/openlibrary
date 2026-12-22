@@ -20,7 +20,7 @@ from pydantic import BaseModel, BeforeValidator, Field
 from starlette.responses import RedirectResponse
 
 from openlibrary import accounts
-from openlibrary.core import lending
+from openlibrary.core import ia, lending
 from openlibrary.core.admin import get_unique_logins_since
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.env import get_ol_env
@@ -126,6 +126,29 @@ async def post_book_availability(
     request: AvailabilityRequest,
 ) -> dict:
     return await lending.get_availability_async(id_type, request.ids)
+
+
+class DownloadFormats(BaseModel):
+    pdf: str | None = None
+    txt: str | None = None
+    epub: str | None = None
+    mobi: str | None = None
+
+
+class DownloadOptionsResponse(BaseModel):
+    restricted: bool = Field(description="Whether the public can't download the item's files")
+    formats: DownloadFormats = Field(description="Download URLs; null where the item has no such file, or is restricted")
+
+
+@nonblocking
+@router.get("/download_options/ia/{ocaid}.json", description="Returns the download links for an Internet Archive item")
+async def download_options(
+    ocaid: Annotated[str, Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$", max_length=100, description="Internet Archive identifier")],
+) -> DownloadOptionsResponse:
+    options = await ia.get_download_options(ocaid)
+    if options is None:
+        raise HTTPException(status_code=503, detail="No metadata from archive.org", headers={"Cache-Control": "no-store"})
+    return DownloadOptionsResponse(**options)
 
 
 class TrendingRequestParams(Pagination):

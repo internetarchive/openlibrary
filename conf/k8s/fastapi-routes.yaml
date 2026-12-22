@@ -159,6 +159,7 @@ fastapiRoutes:
     - GET /cdn/graphite/{name}
     - GET /cdn/snippets/{annotation_id}
     - DELETE /check-ins/{check_in_id}
+    - GET /download_options/ia/{ocaid}.json
     - GET /languages.json
     - GET /observations.json
     - GET /partials/ReadingState.json
