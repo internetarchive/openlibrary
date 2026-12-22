@@ -55,7 +55,9 @@ def read_data(path: str, max_lines: int) -> str:
 
 def cdump_query(path: str, upto: str, max_lines: int) -> str:
     """Returns SQL for the cdump's lines."""
-    rewritten = "doc"
+    # The documents carry the row's `id` at the top level, which the cdump leaves out. It sits first, last or between keys.
+    rewritten = """CASE WHEN id IS NULL THEN doc
+        ELSE replace(replace(doc, ', "id": ' || id, ''), '{"id": ' || id || ', ', '{') END"""
     for pattern, replacement in (*REWRITES, *DATETIME_SPACE):
         rewritten = f"regexp_replace({rewritten}, '{pattern}', '{replacement}', 'g')"
     key = """CASE
@@ -67,6 +69,7 @@ def cdump_query(path: str, upto: str, max_lines: int) -> str:
     return f"""
         WITH docs AS (
           SELECT doc,
+            json_extract(doc, '$.id')::VARCHAR AS id,
             json_extract_string(doc, '$.key') AS k,
             json_extract_string(doc, '$.type.key') AS type,
             json_extract(doc, '$.revision')::BIGINT AS revision,

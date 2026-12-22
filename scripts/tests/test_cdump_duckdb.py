@@ -74,3 +74,15 @@ def test_filters(tmp_path):
 def test_max_lines_keeps_the_first_lines(tmp_path):
     keys = [row[1] for row in run(tmp_path, [doc(f"/works/OL{i}W") for i in range(1, 6)], max_lines=2)]
     assert keys == ["/works/OL1W", "/works/OL2W"]
+
+
+def test_the_row_id_is_left_out(tmp_path):
+    iso = "2026-01-02T03:04:05"
+    last = doc("/works/OL1W", modified=iso)[:-1] + ', "id": 7}'
+    first = '{"id": 12, ' + doc("/works/OL2W", modified=iso)[1:]
+    middle = doc("/works/OL3W", modified=iso, notes="x").replace('"revision"', '"id": 345, "revision"')
+    nested = doc("/works/OL4W", modified=iso, links=[{"id": 9, "url": "u"}])
+    bodies = [row[-1] for row in run(tmp_path, [last, first, middle, nested])]
+    assert bodies[:2] == [doc("/works/OL1W", modified=iso), doc("/works/OL2W", modified=iso)]
+    assert bodies[2] == doc("/works/OL3W", modified=iso, notes="x")
+    assert bodies[3] == nested
