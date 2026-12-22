@@ -444,7 +444,7 @@ async def get_availability_async(
 
         if not response["success"]:
             logger.warning(f"AvailabilityServiceError: {response['error']}")
-            app_metrics.ia_availability_service_error()
+            app_metrics.IA_AVAILABILITY_SERVICE_ERRORS.inc()
             return {}
 
         uncached_values = {

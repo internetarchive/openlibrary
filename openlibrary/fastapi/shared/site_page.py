@@ -133,7 +133,7 @@ def _human_check_response(request: Request) -> Response | None:
         response = RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
         if check.spoofed:
             # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
-            app_metrics.human_check_invalid_cookie(check.spoofed)
+            app_metrics.HUMAN_CHECK_INVALID_COOKIES.labels(check.spoofed).inc()
             response.delete_cookie(check.spoofed, secure=True, httponly=True)
         return response
     return None

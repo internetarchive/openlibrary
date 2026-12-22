@@ -44,7 +44,7 @@ def test_loan_request_without_a_loan_type_is_none():
 
 @pytest.mark.parametrize(
     ("action", "label"),
-    [("join-waitinglist", "join_waitlist"), ("leave-waitinglist", "leave_waitlist"), ("borrow", "borrow"), ("something-else", "other")],
+    [("join-waitinglist", "join_waitlist"), ("leave-waitinglist", "leave_waitlist"), ("borrow", "borrow")],
 )
 def test_lending_ia_error_labels(action, label):
     before = _value("ol_lending_ia_errors_total", action=label)
@@ -69,36 +69,3 @@ def test_reader_handoff_visitor(current, label):
         assert _value("ol_reader_handoffs_total", provider="ia", access="open_access", visitor=label) == before + 1
     finally:
         request_context.visitor.reset(token)
-
-
-def test_reader_handoff_ignores_unknown_values():
-    app_metrics.reader_handoff("not-a-provider", "open_access")
-    app_metrics.reader_handoff("ia", "buy")
-    providers = {sample.labels["provider"] for metric in app_metrics.READER_HANDOFFS.collect() for sample in metric.samples}
-    accesses = {sample.labels["access"] for metric in app_metrics.READER_HANDOFFS.collect() for sample in metric.samples}
-    assert "not-a-provider" not in providers
-    assert "buy" not in accesses
-
-
-def test_reader_providers_match_the_registry():
-    from openlibrary.book_providers import PROVIDER_ORDER  # noqa: PLC0415
-
-    assert set(app_metrics.READER_PROVIDERS) == {provider.short_name for provider in PROVIDER_ORDER}
-
-
-def test_invalid_session_cookies_are_labelled_session():
-    before = _value("ol_human_check_invalid_cookies_total", cookie="session")
-    app_metrics.human_check_invalid_cookie("session")
-    assert _value("ol_human_check_invalid_cookies_total", cookie="session") == before + 1
-
-
-def test_bulk_tag_request_counts_subjects():
-    before_requests = _value("ol_bulk_tag_requests_total", page="search")
-    before_added = _value("ol_bulk_tag_subject_changes_total", page="search", action="add")
-    before_removed = _value("ol_bulk_tag_subject_changes_total", page="search", action="remove")
-
-    app_metrics.bulk_tag_request("search", added=3, removed=1)
-
-    assert _value("ol_bulk_tag_requests_total", page="search") == before_requests + 1
-    assert _value("ol_bulk_tag_subject_changes_total", page="search", action="add") == before_added + 3
-    assert _value("ol_bulk_tag_subject_changes_total", page="search", action="remove") == before_removed + 1

@@ -1144,7 +1144,7 @@ async def anonymize_account(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
     if signed_itemname is None:
         # TODO: refuse the legacy form once this counter stays at zero after IA deploys the bound form
-        app_metrics.anonymize_legacy_message()
+        app_metrics.ANONYMIZE_LEGACY_MESSAGES.inc()
 
     try:
         ol_account = OpenLibraryAccount.get_by_link(itemname)
@@ -1262,7 +1262,7 @@ async def verify_human(
     next: Annotated[str, Query()] = "/",
 ) -> SitePage:
     """Render the human verification challenge page."""
-    app_metrics.human_check_challenge()
+    app_metrics.HUMAN_CHECK_CHALLENGES.inc()
     return SitePage(
         render_jinja_template("verify_human.html.jinja", next_url=_safe_redirect(next)),
         page=PageMeta(title=_("Human Verification"), disable_analytics=True),
@@ -1282,7 +1282,7 @@ async def verify_human_challenge() -> Response:
         httponly=True,
         samesite="lax",
     )
-    app_metrics.human_check_cookie_issued()
+    app_metrics.HUMAN_CHECK_COOKIES_ISSUED.inc()
     return response
 
 

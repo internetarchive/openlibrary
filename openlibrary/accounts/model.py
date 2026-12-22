@@ -1245,7 +1245,7 @@ def audit_accounts(  # noqa: PLR0912
                 return {"error": "max_retries_exceeded"}
 
             ol_account.link(ia_account.itemname)
-            app_metrics.account_created_on_ia_login()
+            app_metrics.ACCOUNTS_CREATED_ON_IA_LOGIN.inc()
             app_metrics.ia_account_link_change("link", "auto_create")
 
         # So long as there's either a linked OL account, or an unlinked OL account with

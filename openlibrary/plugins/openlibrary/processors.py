@@ -137,7 +137,7 @@ class CookieValidationProcessor:
         """
         if spoofed:
             # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
-            app_metrics.human_check_invalid_cookie(spoofed)
+            app_metrics.HUMAN_CHECK_INVALID_COOKIES.labels(spoofed).inc()
             web.setcookie(spoofed, "", expires=-1, secure=True, httponly=True)
         next_url = web.ctx.env.get("REQUEST_URI") or web.ctx.env.get("HTTP_X_REQUEST_URI") or web.ctx.path
         raise web.seeother("/verify_human?next=" + quote(next_url))

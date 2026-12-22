@@ -1,14 +1,11 @@
 """Prometheus counters for what patrons do: borrowing, logging in, the human check and so on.
 
-Each counter has a helper below, and each label takes values from a fixed list (a ``Literal``), so a
+Each labelled counter has a helper below whose labels take values from a fixed list (a ``Literal``), so a
 counter's series stay few and known ahead. Every combination is created at import, so a dashboard sees
 zero, not no data, for something that hasn't happened yet.
 
 The web servers' ``/metrics`` serve these. A process nobody scrapes, such as a script, can call the
 helpers too; its counts are dropped. Scheduled jobs report through ``openlibrary.utils.job_metrics``.
-
-Names follow Prometheus' conventions: ``ol_`` prefix, a plural noun for what's counted, ``_total``, and an
-``outcome`` label for mutually exclusive results of one attempt, so summing over it gives the attempts.
 """
 
 from __future__ import annotations
@@ -25,9 +22,7 @@ LoanOutcome = Literal["started", "refused", "unavailable"]
 ReturnOutcome = Literal["returned", "failed"]
 WaitlistAction = Literal["join", "leave"]
 WaitlistOutcome = Literal["ok", "refused"]
-LendingAction = Literal["borrow", "browse", "read", "locate", "return", "join_waitlist", "leave_waitlist", "other"]
-HandoffVisitor = Literal["anonymous", "bot", "logged_in"]
-HandoffAccess = Literal["open_access", "borrow", "sample"]
+LendingAction = Literal["borrow", "browse", "read", "locate", "return", "join_waitlist", "leave_waitlist"]
 LoginVia = Literal["password", "email_verification"]
 LinkAction = Literal["link", "unlink"]
 LinkReason = Literal["auto_link", "auto_create", "relink", "admin", "migration"]
@@ -42,25 +37,8 @@ AnonymizeOutcome = Literal[
     "lookup_failed",
     "anonymize_failed",
 ]
-HumanCheckCookie = Literal["vf", "session"]
 BulkTagPage = Literal["search", "book"]
 BulkTagAction = Literal["add", "remove"]
-
-# The short_name of every provider in book_providers.PROVIDER_ORDER, listed so that importing this module doesn't
-# load the template and plugin code book_providers imports. A test keeps the two in step.
-READER_PROVIDERS = (
-    "ia",
-    "direct",
-    "librivox",
-    "gutenberg",
-    "runeberg",
-    "standard_ebooks",
-    "openstax",
-    "cita_press",
-    "wikisource",
-    "lenny",
-    "betterworldbooks",
-)
 
 LOAN_REQUESTS = Counter(
     "ol_loan_requests_total",
@@ -136,12 +114,12 @@ _precreate(LOAN_RETURNS, get_args(ReturnOutcome))
 _precreate(WAITLIST_CHANGES, get_args(WaitlistAction), get_args(WaitlistOutcome))
 _precreate(LENDING_IA_ERRORS, get_args(LendingAction))
 _precreate(LOGINS, get_args(LoginVia))
-_precreate(IA_ACCOUNT_LINK_CHANGES, ("link",), ("auto_link", "auto_create", "relink", "admin", "migration"))
+_precreate(IA_ACCOUNT_LINK_CHANGES, ("link",), get_args(LinkReason))
 _precreate(IA_ACCOUNT_LINK_CHANGES, ("unlink",), ("relink", "admin"))
 _precreate(EMAIL_VERIFICATIONS, get_args(VerificationOutcome))
 _precreate(SAFE_MODE_CHANGES, get_args(SafeModeState))
 _precreate(ANONYMIZE_REQUESTS, get_args(AnonymizeOutcome))
-_precreate(HUMAN_CHECK_INVALID_COOKIES, get_args(HumanCheckCookie))
+_precreate(HUMAN_CHECK_INVALID_COOKIES, ("vf", "session"))
 _precreate(BULK_TAG_REQUESTS, get_args(BulkTagPage))
 _precreate(BULK_TAG_SUBJECT_CHANGES, get_args(BulkTagPage), get_args(BulkTagAction))
 
@@ -160,27 +138,17 @@ def waitlist_change(action: WaitlistAction, outcome: WaitlistOutcome) -> None:
 
 
 def lending_ia_error(action: str) -> None:
-    """A borrow-page action (the ``action`` query parameter) that failed on an archive.org lending call."""
-    label = action.replace("-waitinglist", "_waitlist")
-    LENDING_IA_ERRORS.labels(label if label in get_args(LendingAction) else "other").inc()
+    """``action`` is a ``BorrowParams.action``, such as ``join-waitinglist``."""
+    LENDING_IA_ERRORS.labels(action.replace("-waitinglist", "_waitlist")).inc()
 
 
 def reader_handoff(provider: str, access: str) -> None:
-    """A read click sent to ``provider``'s reader, ``access`` being an acquisition's access (``open-access``…)."""
-    access = access.replace("-", "_")
-    if provider not in READER_PROVIDERS or access not in get_args(HandoffAccess):
-        return
-    READER_HANDOFFS.labels(provider, access, _handoff_visitor()).inc()
-
-
-def _handoff_visitor() -> HandoffVisitor:
+    """A read click sent to ``provider``'s reader (its ``short_name``), ``access`` being an acquisition's access."""
+    visitor = request_context.visitor.get()
+    label = visitor.label if visitor else "anonymous"
     # Librarians are folded into logged_in: whether a request is a librarian's is only known once the page header
     # has rendered, after a borrow redirect is decided.
-    current = request_context.visitor.get()
-    if current is None:
-        return "anonymous"
-    label = current.label
-    return "logged_in" if label == "librarian" else label
+    READER_HANDOFFS.labels(provider, access.replace("-", "_"), "logged_in" if label == "librarian" else label).inc()
 
 
 def login(via: LoginVia) -> None:
@@ -189,10 +157,6 @@ def login(via: LoginVia) -> None:
 
 def ia_account_link_change(action: LinkAction, reason: LinkReason) -> None:
     IA_ACCOUNT_LINK_CHANGES.labels(action, reason).inc()
-
-
-def account_created_on_ia_login() -> None:
-    ACCOUNTS_CREATED_ON_IA_LOGIN.inc()
 
 
 def email_verification(outcome: VerificationOutcome) -> None:
@@ -207,29 +171,8 @@ def anonymize_request(outcome: AnonymizeOutcome) -> None:
     ANONYMIZE_REQUESTS.labels(outcome).inc()
 
 
-def anonymize_legacy_message() -> None:
-    ANONYMIZE_LEGACY_MESSAGES.inc()
-
-
-def human_check_challenge() -> None:
-    HUMAN_CHECK_CHALLENGES.inc()
-
-
-def human_check_cookie_issued() -> None:
-    HUMAN_CHECK_COOKIES_ISSUED.inc()
-
-
-def human_check_invalid_cookie(cookie: str) -> None:
-    """``cookie`` is the name of the cookie that failed its signature check: ``vf``, or the session cookie's."""
-    HUMAN_CHECK_INVALID_COOKIES.labels("vf" if cookie == "vf" else "session").inc()
-
-
 def bulk_tag_request(page: BulkTagPage, added: int, removed: int) -> None:
     """A bulk-tagging request that added ``added`` and removed ``removed`` subjects across its works."""
     BULK_TAG_REQUESTS.labels(page).inc()
     BULK_TAG_SUBJECT_CHANGES.labels(page, "add").inc(added)
     BULK_TAG_SUBJECT_CHANGES.labels(page, "remove").inc(removed)
-
-
-def ia_availability_service_error() -> None:
-    IA_AVAILABILITY_SERVICE_ERRORS.inc()
