@@ -113,13 +113,14 @@ def test_initiative_counts_read_the_nested_snapshot_and_the_older_flat_keys():
     assert admin.initiative_counts({"saves": 3}) == {}
 
 
-def test_every_initiative_gets_a_column(request_lang):
+def test_every_started_initiative_gets_a_column(request_lang):
+    started = [i for i in initiatives.BUILTIN if i.starts_at]
     projects = loanstats.build_initiatives([])
-    assert [p["slug"] for p in projects] == [i.slug for i in initiatives.BUILTIN]
+    assert [p["slug"] for p in projects] == [i.slug for i in started]
     assert all(p["percent"] == "—" and not p["complete"] for p in projects)
     # Each links to its project on /tasks; the headline one is /tasks itself.
     assert {p["url"] for p in projects if p["slug"] != initiatives.headline().slug} == {
-        f"/tasks?initiative={i.slug}" for i in initiatives.BUILTIN if i.slug != initiatives.headline().slug
+        f"/tasks?initiative={i.slug}" for i in started if i.slug != initiatives.headline().slug
     }
 
 

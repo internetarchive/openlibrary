@@ -22,13 +22,19 @@
                 {% endif %}
             </p>
             <h1 class="contrib-receipt__title">
-                {% if data.saved and data.value %}
+                {% if data.verdict %}
+                    {{ _("%(title)s: %(verdict)s", title=data.book.title, verdict=data.verdict) }}
+                {% elif data.is_check %}
+                    {{ data.book.title }}
+                {% elif data.saved and data.value %}
                     {{ _("%(field)s for %(title)s: %(value)s", field=data.field_label, title=data.book.title, value=data.value) }}
                 {% else %}
                     {{ _("%(field)s for %(title)s", field=data.field_label, title=data.book.title) }}
                 {% endif %}
             </h1>
-            {% if data.saved %}
+            {% if data.unchanged %}
+                <p>{{ _("Nothing on the record changed. The book has been checked, so it leaves the list.") }}</p>
+            {% elif data.saved %}
                 <p>
                     {{ _("The record is updated.") }}
                     <a href="{{ data.history_url }}"

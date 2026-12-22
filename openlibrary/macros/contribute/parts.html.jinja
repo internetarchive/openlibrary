@@ -75,7 +75,9 @@
                         <a href="{{ receipt.url }}" data-ol-link-track="TaskForm|SavedBook">{{ receipt.title }}</a>
                     </div>
                     <div class="contrib-saved__detail">
-                        {% if receipt.value %}
+                        {% if receipt.detail %}
+                            {{ receipt.detail }}
+                        {% elif receipt.value %}
                             {{ _("%(field)s added: %(value)s", field=receipt.field_label, value=receipt.value) }}
                         {% else %}
                             {{ _("%(field)s added", field=receipt.field_label) }}
@@ -97,7 +99,7 @@
     <li class="contrib-row__task" data-task-key="{{ task.key }}">
         <a href="{{ task.url }}"
            data-ol-link-track="{{ track }}|{{ task.field }}">
-            <span class="contrib-row__badge">{{ icon("plus", size="sm") }}</span>
+            <span class="contrib-row__badge">{{ icon(task.icon, size="sm") }}</span>
             <span>{{ task.action_label }}</span>
         </a>
     </li>
@@ -148,6 +150,27 @@
                 <li>{{ trap }}</li>
             {% endfor %}
         </ul>
+    </section>
+{% endmacro %}
+{% macro what_counts(field_guide) %}
+    {#- A tag check's yardstick: the tag's definition, then the books that are one and the ones mistaken for one. -#}
+    <section class="contrib-help">
+        <h2 class="contrib-h">{{ _("What counts") }}</h2>
+        <p class="contrib-counts__definition">{{ field_guide.definition }}</p>
+        <div class="contrib-counts">
+            <div>
+                <h3 class="contrib-counts__label contrib-counts__label--yes">{{ icon("check", size="sm") }}{{ _("Counts") }}</h3>
+                <ul class="contrib-traps">
+                    {% for item in field_guide.counts %}<li>{{ item }}</li>{% endfor %}
+                </ul>
+            </div>
+            <div>
+                <h3 class="contrib-counts__label contrib-counts__label--no">{{ icon("x", size="sm") }}{{ _("Doesn't count") }}</h3>
+                <ul class="contrib-traps">
+                    {% for item in field_guide.not_counts %}<li>{{ item }}</li>{% endfor %}
+                </ul>
+            </div>
+        </div>
     </section>
 {% endmacro %}
 {% macro evidence(blurb) %}
@@ -444,9 +467,10 @@
                             <dt>{{ row.label }}</dt>
                             <dd>
                                 {% if row.get("parts") %}
-                                    {#- A subject behind a suggested genre lights up while that chip is hovered or focused (contribute.js). -#}
+                                    {#- A subject behind a suggested genre lights up while that chip is hovered or focused (contribute.js);
+                                        the subjects a tag check is about stay lit. -#}
                                     {% for part in row.parts %}
-                                        {%- if part.hit %}<span class="contrib-record__subject" data-subject="{{ part.text }}">{{ part.text }}</span>{% else %}{{ part.text }}{% endif %}{% if not loop.last %}, {% endif -%}
+                                        {%- if part.get("lit") %}<mark class="contrib-record__subject contrib-record__subject--lit">{{ part.text }}</mark>{% elif part.hit %}<span class="contrib-record__subject" data-subject="{{ part.text }}">{{ part.text }}</span>{% else %}{{ part.text }}{% endif %}{% if not loop.last %}, {% endif -%}
                                     {% endfor %}
                                 {% else %}
                                     {{ row.value }}
