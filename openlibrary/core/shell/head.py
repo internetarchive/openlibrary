@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from openlibrary.core.shell._util import _safe
+from openlibrary.i18n import PAGE_CATALOG_SOURCES
 
 if TYPE_CHECKING:
     from openlibrary.core.shell.request import PageMeta, ShellRequest
@@ -95,6 +96,8 @@ def javascript_catalog_url(lang: str, page: str | None = None) -> str | None:
 
     # The language comes from the client (``?lang=``), so it mustn't reach the filesystem as a path.
     if lang == "en" or not re.fullmatch(r"[a-z]{2,3}", lang):
+        return None
+    if page and page not in PAGE_CATALOG_SOURCES:
         return None
     try:
         return static_url(f"build/i18n/{lang}.{page}.js" if page else f"build/i18n/{lang}.js")

@@ -666,6 +666,12 @@ def test_javascript_catalog_url_is_none_before_make_i18n(monkeypatch):
     assert javascript_catalog_url("es", "explore") is None
 
 
+def test_javascript_catalog_url_only_serves_known_pages(monkeypatch):
+    monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", lambda path: f"/static/{path}")
+    assert javascript_catalog_url("es", "explore") == "/static/build/i18n/es.explore.js"
+    assert javascript_catalog_url("es", "../../x") is None
+
+
 def test_head_omits_analytics_for_bots(monkeypatch, request_context_fixture):
     """Bots must not get the Matomo setup."""
     request_context_fixture(lang="en", is_bot=True)
