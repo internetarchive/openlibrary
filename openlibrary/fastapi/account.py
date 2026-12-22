@@ -1262,7 +1262,6 @@ async def verify_human(
     next: Annotated[str, Query()] = "/",
 ) -> SitePage:
     """Render the human verification challenge page."""
-    app_metrics.HUMAN_CHECK_CHALLENGES.inc()
     return SitePage(
         render_jinja_template("verify_human.html.jinja", next_url=_safe_redirect(next)),
         page=PageMeta(title=_("Human Verification"), disable_analytics=True),
@@ -1282,7 +1281,6 @@ async def verify_human_challenge() -> Response:
         httponly=True,
         samesite="lax",
     )
-    app_metrics.HUMAN_CHECK_COOKIES_ISSUED.inc()
     return response
 
 

@@ -75,11 +75,6 @@ ANONYMIZE_LEGACY_MESSAGES = Counter(
     "ol_account_anonymize_legacy_messages_total",
     "Anonymize requests whose signed message names no archive.org account.",
 )
-HUMAN_CHECK_CHALLENGES = Counter("ol_human_check_challenges_total", "Human-check challenge pages served.")
-HUMAN_CHECK_COOKIES_ISSUED = Counter(
-    "ol_human_check_cookies_issued_total",
-    "vf cookies issued by POST /verify_human. Nothing is checked first, so this can exceed the challenges.",
-)
 HUMAN_CHECK_INVALID_COOKIES = Counter(
     "ol_human_check_invalid_cookies_total",
     "Requests sent back to the human check because their vf or session cookie failed its signature check: forged, or stale or signed with another key.",
