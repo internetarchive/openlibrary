@@ -1348,20 +1348,17 @@ def _recaptcha() -> recaptcha.Recaptcha | None:
     return None
 
 
-def _third_party_login_url(request: Request) -> str:
+def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser | None, recap: recaptcha.Recaptcha | None) -> SitePage:
     origin = str(request.base_url).rstrip("/").replace("http:", "https:", 1)
     host = ia_host_for_dev(request.query_params.get("dev_host", ""))
-    return f"https://{host}/account/login.thirdparty.php?{urlencode({'origin': origin})}"
-
-
-def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser | None, recap: recaptcha.Recaptcha | None) -> SitePage:
+    third_party_login_url = f"https://{host}/account/login.thirdparty.php?{urlencode({'origin': origin})}"
     body = render_jinja_template(
         "account/create.html.jinja",
         form=form,
         pd_options=get_pd_options(),
         user=user,
         displayname=user.displayname if user else "",
-        third_party_login_url=_third_party_login_url(request),
+        third_party_login_url=third_party_login_url,
         icon_sprite=icon_sprite_url(),
         recaptcha_public_key=recap.public_key if recap else None,
     )
