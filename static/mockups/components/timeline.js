@@ -649,7 +649,7 @@ class MkTimeline extends HTMLElement {
         const dx = slot - x;
         const corner = Math.min(8, Math.abs(dx) / 2);
         const dir = Math.sign(dx);
-        const from = p.y + up * (DOT_H / 2 + 1);
+        const from = p.y + up * (DOT_H / 2);
         const start = below ? Math.max(from, level - corner) : Math.min(from, level + corner);
         const d =
             Math.abs(dx) < 1
@@ -870,6 +870,22 @@ class MkTimeline extends HTMLElement {
             ctx.globalAlpha = 1;
         }
 
+        // A ruler at each new year, or at each tick once ticks are years apart
+        const { step, format } = chooseTicks(this._pxPerYear);
+        const span = Math.max(1, step);
+        const end = this._start + this._width / this._pxPerYear;
+        ctx.strokeStyle = ink;
+        ctx.globalAlpha = 0.1;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let t = Math.ceil(this._start / span) * span; t <= end; t += span) {
+            const x = Math.round(this._x(t)) + 0.5;
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, AXIS_Y);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
         // Axis and ticks
         ctx.strokeStyle = ink;
         ctx.globalAlpha = 0.35;
@@ -887,8 +903,6 @@ class MkTimeline extends HTMLElement {
         }
         ctx.stroke();
         ctx.globalAlpha = 0.35;
-        const { step, format } = chooseTicks(this._pxPerYear);
-        const end = this._start + this._width / this._pxPerYear;
         ctx.font = '12px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
