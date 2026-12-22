@@ -184,3 +184,85 @@ def test_a_bad_macro_call_is_escaped_before_it_reaches_the_page(payload):
     assert "<script>" not in html
     assert "<img" not in html
     assert "&lt;" in html
+
+
+def _capture_query_carousel(monkeypatch) -> list[dict]:
+    """Record the kwargs `QueryCarousel` forwards to `partials.query_carousel`."""
+    calls: list[dict] = []
+
+    def fake(**kwargs):
+        calls.append(kwargs)
+        return "<carousel/>"
+
+    monkeypatch.setattr("openlibrary.plugins.openlibrary.partials.query_carousel", fake)
+    return calls
+
+
+def test_query_carousel_forwards_every_argument(monkeypatch):
+    """Pins the 12-argument hand-off; a swapped keyword would only fail at render time."""
+    calls = _capture_query_carousel(monkeypatch)
+    html = render_wiki_body(
+        '{{QueryCarousel("subject:fiction", title="Fiction", sort="old", key="k", limit=5,'
+        ' search=True, has_fulltext_only=False, url="/u", layout="wide",'
+        " user_lang_only=True, fallback=True, safe_mode=False)}}",
+        lang="fr",
+    )
+    assert "<carousel/>" in html
+    assert calls == [
+        {
+            "query": "subject:fiction",
+            "title": "Fiction",
+            "sort": "old",
+            "key": "k",
+            "limit": 5,
+            "search": True,
+            "has_fulltext_only": False,
+            "url": "/u",
+            "layout": "wide",
+            "user_lang_only": True,
+            "fallback": True,
+            "safe_mode": False,
+            "lang": "fr",
+        }
+    ]
+
+
+def test_query_carousel_defaults_match_the_macro_template(monkeypatch):
+    calls = _capture_query_carousel(monkeypatch)
+    render_wiki_body('{{QueryCarousel("subject:fiction")}}', lang="fr")
+    assert calls[0] == {
+        "query": "subject:fiction",
+        "title": None,
+        "sort": "new",
+        "key": "",
+        "limit": 20,
+        "search": False,
+        "has_fulltext_only": True,
+        "url": None,
+        "layout": "ol-carousel",
+        "user_lang_only": False,
+        "fallback": False,
+        "safe_mode": True,
+        "lang": None,
+    }
+
+
+def test_the_reader_lang_is_only_sent_when_the_macro_asks_for_it(monkeypatch):
+    calls = _capture_query_carousel(monkeypatch)
+    render_wiki_body('{{QueryCarousel("q", user_lang_only=False)}}', lang="fr")
+    render_wiki_body('{{QueryCarousel("q", user_lang_only=True)}}', lang="fr")
+    assert [c["lang"] for c in calls] == [None, "fr"]
+
+
+def test_list_carousel_sends_its_list_key_as_the_query(monkeypatch):
+    calls = _capture_query_carousel(monkeypatch)
+    html = render_wiki_body('{{ListCarousel("/people/mek/lists/OL104L", title="Mek", limit=3, layout="wide")}}')
+    assert "<carousel/>" in html
+    assert calls[0]["query"] == "/people/mek/lists/OL104L"
+    assert calls[0]["title"] == "Mek"
+    assert calls[0]["limit"] == 3
+    assert calls[0]["layout"] == "wide"
+    # A list carousel never searches, and never narrows to the reader's language.
+    assert calls[0]["search"] is False
+    assert calls[0]["user_lang_only"] is False
+    assert calls[0]["lang"] is None
