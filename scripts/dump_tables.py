@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import contextlib
 import gzip
+import json
 import os
 import subprocess
 import time
@@ -81,6 +82,7 @@ class S3GzipWriter:
     """Gzips what is written into an s3:// object through rclone, and counts the rows and compressed bytes.
 
     The table can be bigger than the pod's disk, so nothing is written locally. A stream that is aborted leaves no object behind.
+    gzip runs as its own process so that compressing doesn't take the time this process needs to read the rows.
     """
 
     def __init__(self, target: str) -> None:
@@ -89,44 +91,34 @@ class S3GzipWriter:
         self.size = 0
         command, env = rclone_command("rcat", remote(target))
         self.rcat = subprocess.Popen(command, stdin=subprocess.PIPE, env=env)
+        # -n leaves out the name and time, which keeps the same rows byte-identical between runs
+        self.gzip = subprocess.Popen(["gzip", "-n"], stdin=subprocess.PIPE, stdout=self.rcat.stdin)
         assert self.rcat.stdin
-        # mtime=0 keeps the same rows byte-identical between runs
-        self.gzip = gzip.GzipFile(fileobj=self.Sink(self), mode="wb", mtime=0)  # type: ignore[call-overload]
-
-    class Sink:
-        """Where the gzip stream goes: rclone's input."""
-
-        def __init__(self, writer: S3GzipWriter) -> None:
-            self.writer = writer
-
-        def write(self, data: bytes) -> int:
-            assert self.writer.rcat.stdin
-            self.writer.size += len(data)
-            return self.writer.rcat.stdin.write(data)
-
-        def flush(self) -> None:
-            assert self.writer.rcat.stdin
-            self.writer.rcat.stdin.flush()
+        self.rcat.stdin.close()
 
     def add(self, chunk) -> None:
+        assert self.gzip.stdin
         self.rows += bytes(chunk).count(b"\n")
-        self.gzip.write(chunk)
+        self.gzip.stdin.write(chunk)
 
     def finish(self) -> None:
-        assert self.rcat.stdin
-        self.gzip.close()
-        self.rcat.stdin.close()
+        assert self.gzip.stdin
+        self.gzip.stdin.close()
+        if self.gzip.wait():
+            raise RuntimeError(f"gzip for {self.target} exited {self.gzip.returncode}")
         if self.rcat.wait():
             raise RuntimeError(f"rclone rcat {self.target} exited {self.rcat.returncode}")
+        command, env = rclone_command("size", "--json", remote(self.target))
+        # The object is already uploaded, so a size that can't be read only leaves the bytes metric at 0 and must not abort
+        listing = subprocess.run(command, env=env, check=False, capture_output=True)
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            self.size = json.loads(listing.stdout)["bytes"]
 
     def abort(self) -> None:
-        with contextlib.suppress(OSError):
-            self.gzip.close()
+        self.gzip.kill()
         self.rcat.kill()
+        self.gzip.wait()
         self.rcat.wait()
-        assert self.rcat.stdin
-        with contextlib.suppress(OSError):
-            self.rcat.stdin.close()
         command, env = rclone_command("deletefile", remote(self.target))
         subprocess.run(command, env=env, check=False)
 

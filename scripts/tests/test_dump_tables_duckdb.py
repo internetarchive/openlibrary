@@ -1,5 +1,6 @@
 import gzip
 import re
+import subprocess
 import sys
 from datetime import date
 from unittest.mock import MagicMock
@@ -139,7 +140,7 @@ def test_show_cuts_long_values():
 
 @pytest.fixture
 def fake_s3(monkeypatch, tmp_path):
-    """An rclone over a local directory: lsf, cat, rcat and purge on :s3:<bucket>/<key>."""
+    """An rclone over a local directory: lsf, cat, rcat, size and purge on :s3:<bucket>/<key>."""
     root = tmp_path / "s3"
     root.mkdir()
     rclone = tmp_path / "rclone"
@@ -155,6 +156,7 @@ case $cmd in
   rcat) mkdir -p "$(dirname "$path")" && cat > "$path" ;;
   purge) rm -r "$path" ;;
   deletefile) rm -f "$path" ;;
+  size) echo "{{\\"bytes\\": $(wc -c < "$path" | tr -d ' ')}}" ;;
 esac
 """
     )
@@ -211,3 +213,20 @@ def test_write_empty_gzip(tmp_path):
 def test_write_empty_gzip_to_s3(fake_s3):
     write_empty_gzip("s3://bucket/empty.gz")
     assert gzip.decompress((fake_s3 / "bucket" / "empty.gz").read_bytes()) == b""
+
+
+@pytest.mark.parametrize(("code", "output"), [(1, b""), (0, b"not json"), (0, b"{}")])
+def test_a_size_that_cant_be_read_doesnt_fail_the_upload(fake_s3, monkeypatch, code, output):
+    real_run = subprocess.run
+
+    def run(command, *args, **kwargs):
+        if "size" in command:
+            return subprocess.CompletedProcess(command, code, output, b"")
+        return real_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    writer = S3GzipWriter("s3://bucket/runs/x/data.txt.gz")
+    writer.add(b"1\ta\n")
+    writer.finish()
+    assert (fake_s3 / "bucket" / "runs" / "x" / "data.txt.gz").exists()
+    assert (writer.rows, writer.size) == (1, 0)
