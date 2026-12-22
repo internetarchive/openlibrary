@@ -30,3 +30,4 @@ python -c "import icu" 2>/dev/null || python -m pip install -q --user --index-ur
 python -c "import psycopg, psycopg_pool" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'psycopg[binary,pool]==3.3.5'
 python -c "import cashews" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'cashews[redis] @ git+https://github.com/Krukov/cashews.git@5790733d7a260d16d34bf45b6e659c9441e5effb'
 python -c "import diskcache" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'diskcache==5.6.3'
+python -c "import httpx2" 2>/dev/null || python -m pip install -q --user --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" 'httpx2==2.18.1'

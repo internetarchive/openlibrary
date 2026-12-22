@@ -242,3 +242,27 @@ def test_a_loans_expiry_is_parsed_once_in_python():
 def test_timings_are_kept_only_for_debug():
     assert LoanStatus.build(_edition(), user=None, lending_state="open").timings is None
     assert LoanStatus.build(_edition(), user=None, lending_state="open", debug=True).timings is not None
+
+
+def test_a_borrow_from_ebook_access_carries_its_waitlist_button():
+    """Solr's ebook_access can't tell whether a copy is free, so load-availability.js may swap in the waitlist button."""
+    html = _render(LoanStatus.build(_edition(is_lendable=True, available_to_borrow=True, from_ebook_access=True), user=None))
+    borrow = html.select_one(".cta-button-group")
+    template = borrow.find_next_sibling()
+    assert borrow.select_one("a.cta-btn").get_text() == "Borrow"
+    assert template.name == "template"
+    assert template["data-ol-load-availability"] == "abook00"
+
+    form = template.select_one("form.join-waitlist")
+    assert form["method"] == "post"
+    assert form["action"] == "/borrow/ia/abook00"
+    assert form.select_one("input[name=action]")["value"] == "join-waitinglist"
+    button = form.select_one("button.cta-btn")
+    assert "js-login-intent" in button["class"]
+    assert button["data-ol-link-track"] == "CTAClick|JoinWaitlist"
+
+
+def test_a_borrow_from_the_availability_service_has_no_waitlist_template():
+    html = _render(LoanStatus.build(_edition(is_lendable=True, available_to_borrow=True), user=None))
+    assert html.select_one("a.cta-btn")
+    assert not html.select_one("template")

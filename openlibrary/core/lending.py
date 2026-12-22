@@ -7,9 +7,9 @@ import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from json import JSONDecodeError
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
-import httpx
+import httpx2
 import web
 
 from infogami.utils import delegate
@@ -190,14 +190,14 @@ async def get_groundtruth_availability_async(ocaid, s3_keys=None):
     try:
         response = await ia.get_async_session().post(url + params, data=s3_keys, timeout=timeout, extensions={"server_timing": "ia-loans"})
         response.raise_for_status()
-    except httpx.TimeoutException:
+    except httpx2.TimeoutException:
         if get_ol_env().LOCAL_DEV:
             logger.warning("Availability request timed out in LOCAL_DEV environment. Returning empty dictionary.")
             return {}
         else:
             logger.error("Availability request timed out in non-LOCAL_DEV environment. Re-raising the exception.")
             raise  # Re-raise the timeout exception if not in LOCAL_DEV
-    except httpx.HTTPStatusError:
+    except httpx2.HTTPStatusError:
         # IA answers 400 for identifiers it doesn't know (e.g. darked items); callers treat {} as not lendable.
         # 5xx responses are already counted in ol_backend_call_seconds{call="ia-loans", outcome="error"}.
         return {}
@@ -343,6 +343,8 @@ class AvailabilityStatusV2(AvailabilityStatus):
     is_restricted: bool
     is_browseable: bool | None
     __src__: str
+    # Built from Solr's ebook_access, not asked of the availability service: "borrowable" may have every copy out.
+    from_ebook_access: NotRequired[bool]
 
 
 def get_ebook_access_availability(ocaid: str, ebook_access: EbookAccess) -> AvailabilityStatusV2:
@@ -374,6 +376,7 @@ def get_ebook_access_availability(ocaid: str, ebook_access: EbookAccess) -> Avai
         "is_restricted": ebook_access <= EbookAccess.BORROWABLE,
         "is_browseable": ebook_access == EbookAccess.BORROWABLE,
         "__src__": "core.models.lending.get_ebook_access_availability",
+        "from_ebook_access": True,
     }
 
 
@@ -534,6 +537,16 @@ def get_availabilities(items: list) -> dict:
     return result
 
 
+def add_ebook_access_availability(items: list) -> list:
+    """Adds 'availability' built from Solr's ebook_access to the items that have it, without asking archive.org."""
+    from openlibrary.book_providers import EbookAccess
+
+    for item in items:
+        if (ocaid := get_ocaid(item)) and item.get("ebook_access"):
+            item["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(item["ebook_access"]))
+    return items
+
+
 async def add_availability_async(
     items: list,
     mode: Literal["identifier", "openlibrary_work"] = "identifier",
@@ -543,14 +556,10 @@ async def add_availability_async(
     :param items: items with fields containing ocaids
     """
     if mode == "identifier":
-        from openlibrary.book_providers import EbookAccess
         from openlibrary.plugins.openlibrary.code import is_bot
 
         if is_bot() and items and "ebook_access" in items[0]:
-            for item in items:
-                ocaid = get_ocaid(item)
-                if ocaid:
-                    item["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(item["ebook_access"]))
+            add_ebook_access_availability(items)
         else:
             ocaids = [ocaid for ocaid in map(get_ocaid, items) if ocaid]
             availabilities = await get_availability_async("identifier", ocaids)
@@ -761,7 +770,7 @@ class IA_Lending_API:
 
     async def find_loans_async(self, **kw):
         try:
-            return (await self._post_async(method="loan.query", **kw)).get("result", [])
+            return (await self._post_async(method="loan.query", **kw)).get("result") or []
         except JSONDecodeError:
             return []
 
@@ -796,6 +805,10 @@ class IA_Lending_API:
 
     def query(self, **params):
         response = self._post(method="waitinglist.query", **params)
+        return response.get("result")
+
+    async def query_async(self, **params):
+        response = await self._post_async(method="waitinglist.query", **params)
         return response.get("result")
 
     def request(self, method, **arguments):
@@ -833,15 +846,24 @@ class IA_Lending_API:
                 timeout=config_http_request_timeout,
                 extensions={"server_timing": "ia-loans"},
             )
+            # A 5xx body (often an HTML error page) would otherwise read as "no loans", and that empty list gets cached.
+            if resp.is_server_error:
+                resp.raise_for_status()
             jsontext = resp.json()
             logger.info("POST response: %s", jsontext)
-            return jsontext
         except JSONDecodeError:
+            # Likewise a 3xx or 4xx without a JSON body (a login redirect, a rate-limit page) is a failure, not "no loans".
+            if not resp.is_success:
+                resp.raise_for_status()
             logger.exception("POST failed to openlibrary.php, no json")
             return {}
         except Exception:  # TODO: Narrow exception scope
             logger.exception("POST failed")
             raise
+        if not isinstance(jsontext, dict):
+            logger.error("POST to openlibrary.php returned %s, not a JSON object", type(jsontext).__name__)
+            return {}
+        return jsontext
 
 
 ia_lending_api = IA_Lending_API()

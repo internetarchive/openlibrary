@@ -1,7 +1,7 @@
 import asyncio
 from unittest.mock import patch
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI, Response
 from fastapi.responses import StreamingResponse
@@ -71,7 +71,7 @@ def test_async_and_threadpool_endpoints(client):
 
 @pytest.mark.asyncio
 async def test_concurrent_requests_do_not_mix(app):
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://test") as c:
         a, b = await asyncio.gather(c.get("/concurrent/alpha"), c.get("/concurrent/beta"))
     assert set(parse(a.headers["Server-Timing"])) == {"total", "alpha"}
     assert set(parse(b.headers["Server-Timing"])) == {"total", "beta"}

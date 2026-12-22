@@ -94,7 +94,7 @@ openlibrary/solr/update.py → update_keys()
     │           accumulate adds/deletes
     ▼
 openlibrary/solr/utils.py → solr_update()
-    │  httpx POST to Solr /update?commit=true with JSON body
+    │  httpx2 POST to Solr /update?commit=true with JSON body
     ▼
 Solr (ol-solr0 / ol-solr2 via HAProxy port 8984)
 ```

@@ -21,7 +21,7 @@ from infogami.infobase.client import storify
 from infogami.utils.view import public
 from openlibrary.core.fulltext import is_passage_query
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.core.lending import add_availability_async
+from openlibrary.core.lending import add_availability_async, add_ebook_access_availability
 from openlibrary.core.models import Edition, ThingKey
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
@@ -210,9 +210,8 @@ async def _run_work_search_async(
     sort: str | None,
     solr_internals_params: SolrInternalsParams | None,
 ) -> tuple[SearchResponse, list[web.storage], int | None]:
-    """Run the /search page's Solr queries and availability lookup. The readable
-    count only needs `param`, so it runs alongside the main query and the
-    availability lookup that follows it, rather than after them."""
+    """Run the /search page's Solr queries. The readable count only needs `param`,
+    so it runs alongside the main query rather than after it."""
 
     async def search_with_availability() -> tuple[SearchResponse, list[web.storage]]:
         resp = await run_solr_query_async(
@@ -229,7 +228,8 @@ async def _run_work_search_async(
             solr_internals_params=solr_internals_params,
         )
         works = [get_doc(doc) for doc in resp.docs]
-        await add_availability_async([(w.get("editions") or [None])[0] or w for w in works])
+        # Solr's ebook_access only, so the page never waits on archive.org; load-availability.js fixes Borrow buttons whose copies are all out.
+        add_ebook_access_availability([(w.get("editions") or [None])[0] or w for w in works])
         return resp, works
 
     if get_active_availability(param) == "readable":
@@ -685,6 +685,7 @@ def get_doc(doc: SolrDocument):
         ia=doc.get("ia", []),
         collections=(doc.get("ia_collection") or []),
         has_fulltext=doc.get("has_fulltext", False),
+        ebook_access=doc.get("ebook_access"),
         public_scan=doc.get("public_scan_b", bool(doc.get("ia"))),
         lending_edition=doc.get("lending_edition_s", None),
         lending_identifier=doc.get("lending_identifier_s", None),
@@ -1030,7 +1031,7 @@ async def works_by_author_async(
     query: str | None = None,
     request_label: SolrRequestLabel = "UNLABELLED",
 ):
-    """Search Solr for an author's works, enriched with availability."""
+    """Search Solr for an author's works, with availability built from Solr's ebook_access."""
     param = {"q": query or "*:*"}
     if has_fulltext:
         param["has_fulltext"] = "true"
@@ -1059,7 +1060,7 @@ async def works_by_author_async(
     )
 
     result.docs = [get_doc(doc) for doc in result.docs]
-    await add_availability_async([(work.get("editions") or [None])[0] or work for work in result.docs])
+    add_ebook_access_availability([(work.get("editions") or [None])[0] or work for work in result.docs])
     return result
 
 
