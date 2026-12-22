@@ -1,0 +1,338 @@
+{# djlint:off H015,H020 #}
+{# The /works and /books page. Takes `page`, `book_page_context`, `reader_observations`, `affiliate_links`, `book_cover_html`, `change_cover_html`, `loan_status_html`, `list_widget_html`, `modal_links_desktop`, `modal_links_mobile`, `download_options_html`, `share_links`, `page_url`, `domain`, `path`, `databar`, `add_review_modal_html`, `data_ids`, `component_times`, `nearby_books_html`, `fill_drawer_html`, `is_librarian`, `is_privileged_user`, `user`, `is_bot`, `debug`, `wp_citation`, `cur_v`, `h` #}
+{% from "EditionNavBar.html.jinja" import edition_nav_bar %}
+{% from "StarRatingsStats.html.jinja" import star_ratings_stats %}
+{% from "SubjectTags.html.jinja" import subject_tags %}
+{% from "TableOfContents.html.jinja" import table_of_contents %}
+{% from "databarWork.html.jinja" import databar_work %}
+{% from "databarView.html.jinja" import databar_view %}
+{% from "type/edition/admin_bar.html.jinja" import admin_bar %}
+{% from "type/edition/title_and_author.html.jinja" import title_and_author %}
+{% from "type/edition/compact_title.html.jinja" import compact_title %}
+{% from "type/work/editions_datatable.html.jinja" import editions_datatable %}
+{% from "books/RelatedWorksCarousel.html.jinja" import related_works_carousel %}
+{% from "observations/review_component.html.jinja" import review_component %}
+{% from "lib/exports.html.jinja" import exports %}
+{% from "Profile.html.jinja" import profile %}
+{% macro render_slot(field, label, action) %}
+    {% with field=field, label=label, action=action %}
+        {% include "books/fill/slot.html.jinja" %}
+    {% endwith %}
+{% endmacro %}
+{% macro display_value(label, value, itemprop=none) %}
+    {% if value %}
+        <dt>{{ label }}</dt>
+        <dd{% if itemprop %} itemprop="{{ itemprop }}"{% endif %} class="object">{{ h.thingrepr(value) | safe }}</dd>
+    {% endif %}
+{% endmacro %}
+{% macro display_identifiers(label, ids, itemprop=none) %}
+    {% if label != "Goodreads" %}
+        {% set all_ids = [] %}
+        {% for id in ids %}
+            {% set _ = all_ids.append(id['value'].find('openlib-') != -1) %}
+        {% endfor %}
+        {% if true in all_ids and all_ids | length == 1 %}
+        {% else %}
+            <dt>{{ label }}</dt>
+            <dd class="object"{% if itemprop %} itemprop="{{ itemprop }}"{% endif %}>
+                {% for id in ids %}
+                    {% set sep = '' if loop.last else ', ' %}
+                    {% if id.value.find('openlib-') == -1 %}
+                        {% if id.url %}
+                            <a href="{{ id.url }}{{ ('?tag=' + h.affiliate_id('amazon') ) if 'amazon.' in id.url else '' }}">{{ id.value }}</a>{{ sep }}
+                        {% else %}
+                            {{ id.value }}{{ sep }}
+                        {% endif %}
+                    {% endif %}
+                {% endfor %}
+            </dd>
+        {% endif %}
+    {% endif %}
+{% endmacro %}
+{% macro display_goodreads(label, ids) %}
+    {% if label == "Goodreads" %}
+        <dt>{{ label }}</dt>
+        {% for id in ids %}<dd><a href="{{ id.url }}">{{ id.value }}</a></dd>{% endfor %}
+    {% endif %}
+{% endmacro %}
+{% set work = book_page_context.work %}
+{% set edition = book_page_context.edition %}
+{% set editions = book_page_context.editions %}
+{% set editions_limit = book_page_context.editions_limit %}
+{% set previews = book_page_context.previews %}
+{% set show_observations = book_page_context.show_observations %}
+{% set lending_state = book_page_context.lending_state %}
+{% set fill_slots = book_page_context.fill_slots %}
+{% set ocaid = edition.get('ocaid') %}
+{% set book_title = edition.get('title', '') or (work.title if work else '') %}
+{% set work_title = work.title if work else edition.get('title', '') %}
+{% set authors = (work.get_authors() if work else []) or edition.get_authors() %}
+{% set page_type = page.key.split('/')[1] %}
+{% set overview_desc = none %}
+{% if is_privileged_user %}{{ admin_bar(work, edition, ocaid) }}{% endif %}
+<div id="contentBody"
+     role="main"
+     itemscope
+     itemtype="https://schema.org/Book"
+     data-lending-state="{{ lending_state }}">
+    <div class="workDetails">
+        {% if work and work.key %}<link itemprop="exampleOfWork" href="{{ work.key }}">{% endif %}
+        {{ edition_nav_bar(reader_observations, work.edition_count, show_observations, lending_state=lending_state) }}
+        <a id="overview-mobile"
+           name="overview-mobile"
+           class="section-anchor section-anchor--no-height"></a>
+        {{ title_and_author(page, work, edition, ocaid, work_title, star_ratings_stats(work, mobile=true, microdata=false), for_desktop=false, user=user, share_links=share_links, page_url=page_url, domain=domain, path=path) }}
+        <div class="editionCover">
+            {{ databar_work(edition or work, affiliate_links, editions_page=true, lending_state=lending_state, viewbook=h.viewbook, shelf_badge=shelf_badge, shelf_button_html=shelf_button_html, star_ratings_stats_mobile=star_ratings_stats_mobile, star_ratings_form=star_ratings_form, user=user, cover_config_json=cover_config_json, h=h, loan_status_html=loan_status_html, modal_links_desktop=modal_links_desktop, modal_links_mobile=modal_links_mobile) }}
+        </div>
+        <div class="editionAbout">
+            {{ edition_nav_bar(reader_observations, work.edition_count, show_observations, desktop_only=true, lending_state=lending_state) }}
+            <div class="editionAll">{{ databar_view(databar) }}</div>
+            <a id="overview"
+               name="overview"
+               class="section-anchor section-anchor--no-height"></a>
+            {{ title_and_author(page, work, edition, ocaid, work_title, star_ratings_stats(work), for_desktop=true, user=user, share_links=share_links, page_url=page_url, domain=domain, path=path) }}
+            {% set edit_url = page.key + "?m=edit" %}
+            {{ compact_title(book_title, edit_url) }}
+            {% if (work and work.description) or (edition and edition.description) %}
+                {% if edition and edition.description %}
+                    {% set overview_desc = edition.description %}
+                {% else %}
+                    {% set overview_desc = work.description %}
+                {% endif %}
+                <ol-read-more class="book-description">
+                    {{ h.format_user_text(overview_desc) | safe }}
+                </ol-read-more>
+            {% elif edition %}
+                <div class="book-description">
+                    <div class="book-description-content">
+                        <p class="workHelp">
+                            {% if page_type == "works" %}
+                                {{ _("This work doesn't have a description yet. Can you <b><a href='%(url)s'>add one</a></b>?", url=edition.url('/edit') + "#about/about") | safe }}
+                            {% else %}
+                                {{ _("This edition doesn't have a description yet. Can you <b><a href='%(url)s'>add one</a></b>?", url=edition.url('/edit') + "#edition/description") | safe }}
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            {% endif %}
+            <div>
+                {% if edition %}
+                    <div class="edition-omniline">
+                        {% if edition.publish_date %}
+                            <div class="edition-omniline-item">
+                                <div>{{ _("Publish Date") }}</div>
+                                <span itemprop="datePublished">{{ edition.publish_date }}</span>
+                            </div>
+                        {% elif "publish_date" in fill_slots %}
+                            {{ render_slot("publish_date", _("Publish Date"), fill_slots["publish_date"]) }}
+                        {% endif %}
+                        {% if edition.publishers %}
+                            <div class="edition-omniline-item"><div>{{ _("Publisher") }}</div><span>{% for p in edition.publishers %}<a itemprop="publisher"
+   href="/publishers/{{ p.replace(' ', '_') }}"
+   title="{{ _('Show other books from %(publisher)s', publisher=p) }}">{{ p }}</a>{{ '' if loop.last else ', ' }}{% endfor %}</span></div>
+                        {% elif "publishers" in fill_slots %}
+                            {{ render_slot("publishers", _("Publisher"), fill_slots["publishers"]) }}
+                        {% endif %}
+                        {% if edition.languages %}
+                            <div class="edition-omniline-item">
+                                <div class="language">{{ _("Language") }}</div>
+                                <span itemprop="inLanguage">{{ h.thingrepr(edition.languages) | safe }}</span>
+                            </div>
+                        {% elif "languages" in fill_slots %}
+                            {{ render_slot("languages", _("Language"), fill_slots["languages"]) }}
+                        {% endif %}
+                        {% if edition.number_of_pages %}
+                            <div class="edition-omniline-item">
+                                <div class="pages">{{ _("Pages") }}</div>
+                                <span class="edition-pages" itemprop="numberOfPages">{{ edition.number_of_pages }}</span>
+                            </div>
+                        {% elif "number_of_pages" in fill_slots %}
+                            {{ render_slot("number_of_pages", _("Pages"), fill_slots["number_of_pages"]) }}
+                        {% endif %}
+                        {% if is_librarian %}
+                            {% if ocaid %}<div class="edition-omniline-item"><div>{{ _("Internet Archive") }}</div><span><a href="https://archive.org/details/{{ ocaid }}">{{ ocaid }}</a></span></div>{% endif %}
+                            {% set isbns = [] %}
+                            {% for name, values in edition.get_identifiers().multi_items() %}
+                                {% if name in ["isbn_10", "isbn_13"] %}
+                                    {% for value in values %}
+                                        {% set _ = isbns.append(value['value']) %}
+                                    {% endfor %}
+                                {% endif %}
+                            {% endfor %}
+                            {% if isbns %}<div class="edition-omniline-item"><div>{{ _("ISBNs") }}</div>{% for isbn in isbns %}<span>{{ isbn }}</span>{% endfor %}</div>{% endif %}
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+            {% set seen = [] %}
+            {% if previews %}
+                {% set has_languages = [] %}
+                {% for e in previews %}
+                    {% set _ = has_languages.append(e.languages | length) %}
+                {% endfor %}
+                {% if has_languages | select | list %}
+                    <p class="preview-languages">
+                        Previews available in:
+                        {% for e in previews %}
+                            {% if e.languages[0].name not in seen %}
+                                {% set _ = seen.append(e.languages[0].name) %}
+                                <a href="{{ work.key }}?edition={{ e.ocaid }}">{{ h.get_language_name(e.languages[0].key, h.lang) }}</a>
+                            {% endif %}
+                        {% endfor %}
+                    </p>
+                {% endif %}
+            {% endif %}
+            <div class="subjects">
+                <div class="subjects-content">{{ subject_tags(work, ["Subjects", "People", "Places", "Times"], edit_mode=is_librarian or is_privileged_user, h=h) }}</div>
+            </div>
+            <a id="editions-list" name="editions-list" class="section-anchor"></a>
+            <div class="tab-section">{{ editions_datatable(work, editions=editions, edition=edition, editions_limit=editions_limit, lending_state=lending_state, is_admin=is_privileged_user, debug=debug, h=h) }}</div>
+            <a id="details" name="details" class="section-anchor"></a>
+            <div class="tab-section edition-info">
+                {% if edition %}
+                    <h2 class="details-title" itemprop="name">{{ _("Book Details") }}</h2>
+                    <hr>
+                    {% if edition.first_sentence %}<div><h3>{{ _("First Sentence") }}</h3><p>"{{ edition.first_sentence }}"</p></div>{% endif %}
+                    {% set toc = edition.get_table_of_contents() %}
+                    {% if toc and toc.entries | length > 1 %}
+                        <div class="section">
+                            <h3>{{ _("Table of Contents") }}</h3>
+                            <ol-read-more max-height="200px" style="min-height: 241px">
+                                {{ table_of_contents(toc, ocaid) }}
+                            </ol-read-more>
+                        </div>
+                    {% endif %}
+                    {% if edition.notes or edition.publish_places or edition.series or edition.volume or edition.other_titles or edition.copyright_date or edition.translation_of or edition.translated_from %}
+                        <div class="section">
+                            <h3>{{ _("Edition Notes") }}</h3>
+                            {% if edition.notes %}<div class="edition-notes">{{ h.format_user_text(edition.notes) | safe }}</div>{% endif %}
+                            <dl class="meta">
+                                {{ display_value(_("Published in"), edition.publish_places) }}
+                                {{ display_value(_("Series"), edition.series) }}
+                                {{ display_value(_("Volume"), edition.volume) }}
+                                {{ display_value(_("Other Titles"), edition.other_titles) }}
+                                {{ display_value(_("Copyright Date"), edition.copyright_date) }}
+                                {{ display_value(_("Translation Of"), edition.translation_of) }}
+                                {{ display_value(_("Translated From"), edition.translated_from) }}
+                            </dl>
+                        </div>
+                    {% endif %}
+                    {% set classifications = edition.get_classifications().multi_items() %}
+                    {% if classifications %}
+                        <div class="section">
+                            <h3>{{ _("Classifications") }}</h3>
+                            <dl class="meta">
+                                {% for name, values in classifications %}
+                                    {% set explorer_prefix = 'lcc' if name == 'lc_classifications' else ('ddc' if name == 'dewey_decimal_class' else none) %}
+                                    {% if explorer_prefix %}
+                                        {% for v in values %}
+                                            {% set _ = v.update({'url': '/explore?' + h.urlencode({'jumpTo': explorer_prefix + ':' + v['value']}, plus=false)}) %}
+                                        {% endfor %}
+                                        {{ display_identifiers(values[0].label, values) }}
+                                    {% endif %}
+                                {% endfor %}
+                            </dl>
+                        </div>
+                    {% endif %}
+                    {% set links = [] %}
+                    {% for link in page.get_links() %}
+                        {% if h.is_http_url(link.url) %}
+                            {% set _ = links.append(link) %}
+                        {% endif %}
+                    {% endfor %}
+                    {% if links %}
+                        <div id="external-links"><h3 class="header"><span class="icon download"></span><span class="head">{{ _("External Links") }}</span></h3><div class="panel"><ul class="booklinks sansserif">{% for link in links %}<li><a href="{{ link.url }}">{{ link.title }}</a></li>{% endfor %}</ul></div></div>
+                    {% endif %}
+                    {% if edition.get('contributors') %}
+                        <div class="section"><h3>{{ _("Contributors") }}</h3><dl class="meta">{% for c in edition.get('contributors') %}{{ display_value(c.role, c.name) }}{% endfor %}</dl></div>
+                    {% endif %}
+                    {% if edition.get("physical_format") or edition.get("pagination") or edition.get("physical_dimensions") or edition.get("weight") %}
+                        <div class="section">
+                            <h3>{{ _("The Physical Object") }}</h3>
+                            <dl class="meta">
+                                {{ display_value(_("Format"), edition.physical_format) }}
+                                {{ display_value(_("Pagination"), edition.pagination) }}
+                                {{ display_value(_("Number of pages"), edition.number_of_pages, itemprop="numberOfPages") }}
+                                {{ display_value(_("Dimensions"), edition.get_physical_dimensions_display()) }}
+                                {{ display_value(_("Weight"), edition.get_weight_display()) }}
+                            </dl>
+                        </div>
+                    {% endif %}
+                    <div class="section">
+                        <h3>{{ _("Edition Identifiers") }}</h3>
+                        <dl class="meta">
+                            {{ display_identifiers("Open Library", [{'url': none, 'value': edition.key.split("/")[-1]}]) }}
+                            {% set edition_availability = edition.get("availability") or {} %}
+                            {% set is_viewable_book = edition_availability.get("is_readable", false) or edition_availability.get("is_lendable", false) %}
+                            {% for name, values in edition.get_identifiers().multi_items() %}
+                                {% set identifier_label = values[0].label %}
+                                {% if identifier_label != "Internet Archive" or is_viewable_book or is_librarian or is_privileged_user %}
+                                    {{ display_identifiers(identifier_label, values, itemprop=("isbn" if name in ["isbn_10", "isbn_13"] else none)) }}
+                                {% endif %}
+                            {% endfor %}
+                            {{ display_goodreads("Open Library", [{'url': none, 'value': edition.key.split("/")[-1]}]) }}
+                            {% for name, values in edition.get_identifiers().multi_items() %}{{ display_goodreads(values[0].label, values) }}{% endfor %}
+                        </dl>
+                        <h3>{{ _("Work Identifiers") }}</h3>
+                        <dl class="meta">
+                            {{ display_identifiers("Work ID", [{'url': none, 'value': work.key.split("/")[-1]}]) }}
+                            {% for name, values in work.get_identifiers().multi_items() %}{{ display_identifiers(values[0].label, values) }}{% endfor %}
+                        </dl>
+                    </div>
+                    {% if edition.get('source_records') %}
+                        <div class="section"><h3>{{ _("Source records") }}</h3><ul class="source-records">{% for source_record in edition.get('source_records') %}<li>{{ h.get_source_html(source_record) | safe }}</li>{% endfor %}</ul></div>
+                    {% endif %}
+                    {% if work %}
+                        {% if not work.excerpts and work.first_sentence %}<h4>{{ _("First Sentence") }}</h4><p class="largest" title="{{ _('First Sentence') }}"><em>"{{ work.first_sentence }}"</em></p>{% endif %}
+                        {% if work.description and work.description != overview_desc %}<h4>{{ _("Work Description") }}</h4><ol-read-more>{{ h.format_user_text(work.description) | safe }}</ol-read-more>{% endif %}
+                        {% if work.original_languages %}<div class="sansserif smallest">{{ _("Original languages") }}</div>{{ work.original_languages | map(attribute='name') | join(', ') }}<p></p>{% endif %}
+                        {% if work.excerpts %}
+                            <h4>{{ _("Excerpts") }}</h4>
+                            <div class="section">
+                                {% for excerpt in work.excerpts %}
+                                    <div class="excerpt"><div class="text">{% for line in excerpt.excerpt.split('\n') %}{{ line }}<br />{% endfor %}</div>
+                                        <div class="attribution">
+                                            {% if excerpt.pages %}{{ _("Page %(page)s", page=excerpt.pages) }},{% endif %}
+                                            {% if excerpt.author %}<a href="{{ excerpt.author.key }}">{{ excerpt.author.displayname }}</a> {{ _("added by %(authorlink)s.", authorlink=excerpt.author.displayname) }}{% else %}{{ _("added anonymously.") }}{% endif %}
+                                            {% if excerpt.comment %}{{ h.format_user_text(excerpt.comment) | safe }}{% endif %}
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                        {% set work_links = [] %}
+                        {% for link in work.links %}
+                            {% if h.is_http_url(link.url) %}
+                                {% set _ = work_links.append(link) %}
+                            {% endif %}
+                        {% endfor %}
+                        {% if work_links or h.is_http_url(work.wikipedia) %}
+                            <h4>{{ _("Links <span class=\"gray small sansserif\">outside Open Library</span>") | safe }}</h4>
+                            <div class="section"><ul class="booklinks sansserif">{% if h.is_http_url(work.wikipedia) %}<li><a href="{{ work.wikipedia }}">{{ _("Wikipedia") }}</a></li>{% endif %}{% for link in work_links %}<li><a href="{{ link.url }}">{{ link.title }}</a></li>{% endfor %}</ul></div>
+                        {% endif %}
+                    {% endif %}
+                {% endif %}
+            </div>
+            {% if show_observations %}{{ review_component(work, reader_observations, page.key, add_review_modal_html=add_review_modal_html) }}{% endif %}
+            <a id="lists-section" class="section-anchor"></a>
+            {% if not page.is_fake_record() %}
+                <div class="workFooter tab-section lists-section"
+                     data-ids="{{ data_ids | tojson }}">
+                    <div class="lists-heading">
+                        <h2 class="lists-title">{{ _("Lists") }}</h2>
+                    </div>
+                    <div class="user-book-options">
+                        <div class="Tools tools-override"><span class="loading-indicator">{{ _("Loading Lists") }}</span></div>
+                    </div>
+                </div>
+                <a id="related-work-carousel" class="section-anchor"></a>
+            {% endif %}
+        </div>
+    </div>
+    {{ related_works_carousel(work, is_bot=is_bot, h=h) }}
+    {% if nearby_books_html %}{{ nearby_books_html | safe }}{% endif %}
+    {% if fill_drawer_html %}{{ fill_drawer_html | safe }}{% endif %}
+    {{ exports(page, wp_citation, cur_v) }}
+    {% if debug %}{{ profile(component_times, path) }}{% endif %}
+</div>

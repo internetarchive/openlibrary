@@ -1,0 +1,11 @@
+{# The community-review dialog. Takes `work`, `link_markup`, `id`, `classes`, `reload_id`, `user` and `observation_form_html`. #}
+{% macro observations_modal(work, link_markup, id, classes='', reload_id=none, user=none, observation_form_html='') %}
+    <div class="observations-modal {{ classes }}">
+        {{ link_markup }}
+        {% if user %}
+            <ol-dialog id="{{ id }}-metadata-form" label="{{ _('My Book Review') }}" label-close="{{ _('Close') }}" width="large" data-reload-id="{{ reload_id or '' }}">
+                {{ observation_form_html | safe }}
+            </ol-dialog>
+        {% endif %}
+    </div>
+{% endmacro %}

@@ -1,0 +1,45 @@
+{# The book page sidebar. Takes `page`, `affiliate_links`, `editions_page`, `lending_state`, `viewbook`, `shelf_badge`, `shelf_button_html`, `star_ratings_stats_mobile`, `star_ratings_form`, `user`, `cover_config_json`, `h`, `loan_status_html`, `modal_links_desktop` and `modal_links_mobile`. #}
+{% from "covers/book_cover.html.jinja" import book_cover %}
+{% from "covers/change.html.jinja" import change_cover %}
+{% from "lists/widget.html.jinja" import lists_widget %}
+{% macro databar_work(page, affiliate_links, editions_page=false, lending_state=none, viewbook='', shelf_badge=none, shelf_button_html='', star_ratings_stats_mobile='', star_ratings_form='', user=none, cover_config_json='', h=none, loan_status_html='', modal_links_desktop='', modal_links_mobile='') %}
+    <div class="Tools">
+        <div id="read">
+            {% if page.volumes %}
+                <h3 class="header"><span class="icon read"></span><span class="head">{{ _("Browse") }}</span></h3>
+                {% for v in page.volumes %}
+                    {% if v.ia_id != "-" %}
+                        <div class="panel">
+                            <p><a href="{{ viewbook | replace('XXX', v.ia_id) }}">{{ _('View Volume %(num)d', num=v.volume_number) }}</a></p>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+            <div class="panel">
+                <div class="btn-notice read-options" id="read-options">
+                    <div class="illustration edition-cover">
+                        {{ book_cover(page, preload=true, overlay=shelf_badge, h=h) }}
+                        {% if not page.is_fake_record() %}{{ change_cover(page, cover_selector=".edition-cover .bookCover img", user=user, cover_config_json=cover_config_json) }}{% endif %}
+                    </div>
+                    {{ loan_status_html | safe }}
+                    {% if editions_page %}
+                        <ol-popover class="buy-popover" aria-label="{{ _('Buy this book') }}">
+                            <button slot="trigger"
+                                    type="button"
+                                    class="ol-button-static buy-popover__trigger">{{ _("Buy") }}{{ icon("chevron-down", size="sm", extra_class="buy-popover__chevron") }}</button>
+                            <div class="buy-options">{{ affiliate_links | safe }}</div>
+                        </ol-popover>
+                    {% endif %}
+                    {{ lists_widget(page, include_rating=true, async_load=true, shelf_button_html=shelf_button_html, user=user, star_ratings_html=star_ratings_form) }}
+                    <hr>
+                    {{ modal_links_desktop | safe }}
+                    <div class="readers-stats__wrapper mobile">
+                        {{ star_ratings_stats_mobile | safe }}
+                        <hr>
+                        {{ modal_links_mobile | safe }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endmacro %}

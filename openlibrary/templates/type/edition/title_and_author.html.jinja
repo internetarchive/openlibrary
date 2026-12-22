@@ -1,0 +1,63 @@
+{# The book title, subtitle, byline and share button. Takes `page`, `work`, `edition`, `ocaid`, `work_title`, `star_ratings_stats`, `for_desktop`, `user`, `share_links`, `page_url`, `domain`, `path`. #}
+{% from "BookByline.html.jinja" import book_byline %}
+{% from "ShareModal.html.jinja" import share_modal %}
+{% macro title_and_author(page, work, edition, ocaid, work_title, star_ratings_stats, for_desktop=false, user=none, share_links=none, page_url='', domain='', path='') %}
+    {% macro icon_link(link_class, icon_name, link_text, login_redirect=true, ga_data=none, popover_trigger=false) %}
+        {% set href = "javascript:;" %}
+        <a href="{{ href }}"
+           class="{{ link_class }} icon-link"
+           {% if popover_trigger %}slot="trigger"{% endif %}
+           {% if ga_data %}data-ol-link-track="{{ ga_data }}"{% endif %}>
+            {{ icon(icon_name, size="lg", extra_class="icon-link__image") }}
+            <div class="icon-link__text">{{ link_text }}</div>
+        </a>
+    {% endmacro %}
+    {% set view_type = 'desktop' if for_desktop else 'mobile' %}
+    <div class="work-title-and-author {{ view_type }}">
+        <span>
+            <div class="work-line">
+                {{ _("An edition of") }} <a href="{{ work.key }}?edition={{ ocaid }}">{{ work_title }}{% if work.subtitle %}: {{ work.subtitle }}{% endif %}</a>
+                {% if work.first_publish_year %}
+                    <span class="first-published-date"
+                          title="{{ _('First published in %(year)s', year=work.first_publish_year) }}">({{ work.first_publish_year }})</span>
+                {% endif %}
+            </div>
+            {% set primary_series = work.get_primary_series() if work else none %}
+            {% if primary_series %}
+                <div class="series-line">
+                    <a href="{{ primary_series.series.url() }}">{{ primary_series.series.name }}</a>{% if primary_series.position %}:{% endif %}
+                    {% if primary_series.position %}{{ _("Book %(position)s", position=primary_series.position) }}{% endif %}
+                </div>
+            {% endif %}
+            {% set book_title = edition.get('title', '') or (work.title if work else '') %}
+            <h1 class="work-title" itemprop="name">{{ book_title }}</h1>
+            {% if edition %}
+                {% if edition.subtitle %}<h2 class="work-subtitle">{{ edition.subtitle }}</h2>{% endif %}
+                {% if edition.edition_name %}<div class="work-line">{{ edition.edition_name }}</div>{% endif %}
+            {% endif %}
+            {% set authors = (work or edition).get_authors() %}
+            {% set author_names = (work or edition).author_names %}
+            {% if authors %}
+                <h2 class="edition-byline">
+                    {% set is_librarian = user and user.is_librarian() %}
+                    {% set authors_data = [] %}
+                    {% for author in authors %}
+                        {% set _ = authors_data.append({'name': author.name, 'url': author.url(), 'birth_date': author.birth_date, 'death_date': author.death_date}) %}
+                    {% endfor %}
+                    {{ book_byline(authors_data, attrs='itemprop="author"', show_years=is_librarian) }}
+                </h2>
+            {% elif author_names %}
+                {% set names_data = [] %}
+                {% for name in author_names %}
+                    {% set _ = names_data.append({'name': name}) %}
+                {% endfor %}
+                <h2 class="edition-byline">{{ book_byline(names_data, attrs='itemprop="author"') }}</h2>
+            {% endif %}
+            {{ star_ratings_stats }}
+        </span>
+        {% if not for_desktop %}
+            {% set share_content = icon_link("share-modal-link", "share-2", _("Share"), login_redirect=false, ga_data="ModalLinkClick|ShareIcon", popover_trigger=true) %}
+            {{ share_modal(share_links, page_url, share_content, 'share-modal-wrapper', true, domain, path) }}
+        {% endif %}
+    </div>
+{% endmacro %}
