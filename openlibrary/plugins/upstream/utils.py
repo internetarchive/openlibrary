@@ -401,8 +401,7 @@ def _get_changes_v1_raw(query: dict[str, str | int], revision: int | None = None
         v.created = v.created.isoformat()
         v.author = v.author and v.author.key
 
-        # XXX-Anand: hack to avoid too big data to be stored in memcache.
-        # v.changes is not used and it contributes to memcache bloat in a big way.
+        # Omit unused change data to keep cached history entries small.
         v.changes = "[]"
 
     return versions
@@ -433,8 +432,8 @@ def _get_changes_v2_raw(query: dict[str, str | int], revision: int | None = None
     return [c.dict() for c in changes]
 
 
-# XXX-Anand: disabled temporarily to avoid too much memcache usage.
-# _get_changes_v2_raw = cache.memcache_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
+# XXX-Anand: disabled temporarily to avoid too much cache usage.
+# _get_changes_v2_raw = cache.background_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
 
 
 def get_changes_v2(query: dict[str, str | int], revision: int | None = None) -> list[Changeset]:
@@ -1259,133 +1258,6 @@ def websafe(text: str) -> str:
         return _websafe(text)
 
 
-import memcache
-
-from openlibrary.plugins.upstream import adapter
-from openlibrary.utils import olmemcache
-from openlibrary.utils.olcompress import OLCompressor
-
-
-class UpstreamMemcacheClient:
-    """Wrapper to memcache Client to handle upstream specific conversion and OL specific compression.
-    Compatible with memcache Client API.
-    """
-
-    def __init__(self, servers):
-        self._client = memcache.Client(servers)
-        compressor = OLCompressor()
-        self.compress = compressor.compress
-
-        def decompress(*args, **kw) -> str:
-            d = json.loads(compressor.decompress(*args, **kw))
-            return json.dumps(adapter.unconvert_dict(d))
-
-        self.decompress = decompress
-
-    def get(self, key: str | None):
-        key = adapter.convert_key(key)
-        if key is None:
-            return None
-
-        try:
-            value = self._client.get(web.safestr(key))
-        except memcache.Client.MemcachedKeyError:
-            return None
-
-        return value and self.decompress(value)
-
-    def get_multi(self, keys):
-        keys = [adapter.convert_key(k) for k in keys]
-        keys = [web.safestr(k) for k in keys]
-
-        d = self._client.get_multi(keys)
-        return {str(adapter.unconvert_key(k)): self.decompress(v) for k, v in d.items()}
-
-
-if config.get("upstream_memcache_servers"):
-    olmemcache.Client = UpstreamMemcacheClient  # type: ignore[assignment, misc]
-    # set config.memcache_servers only after olmemcache.Client is updated
-    config.memcache_servers = config.upstream_memcache_servers  # type: ignore[attr-defined]
-
-
-def _get_recent_changes():
-    site = request_context.site.get()
-    web.ctx.setdefault("ip", "127.0.0.1")
-
-    # The recentchanges can have multiple revisions for a document if it has been
-    # modified more than once.  Take only the most recent revision in that case.
-    visited = set()
-
-    def is_visited(key):
-        if key in visited:
-            return True
-        else:
-            visited.add(key)
-            return False
-
-    # ignore reverts
-    re_revert = re.compile(r"reverted to revision \d+")
-
-    def is_revert(r):
-        return re_revert.match(r.comment or "")
-
-    # take the 100 recent changes, filter them and take the first 50
-    q = {"bot": False, "limit": 100}
-    result = site.versions(q)
-    result = [r for r in result if not is_visited(r.key) and not is_revert(r)]
-    result = result[:50]
-
-    def process_thing(thing):
-        t = Storage()
-        for k in ["key", "title", "name", "displayname"]:
-            t[k] = thing[k]
-        t["type"] = Storage(key=thing.type.key)
-        return t
-
-    for r in result:
-        r.author = r.author and process_thing(r.author)
-        r.thing = process_thing(site.get(r.key, r.revision))
-
-    return result
-
-
-def _get_recent_changes2():
-    """New recent changes for around the library.
-
-    This function returns the message to display for each change.
-    The message is get by calling `recentchanges/$kind/message.html` template.
-
-    If `$var ignore=True` is set by the message template, the change is ignored.
-    """
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        request_context.set_context_from_legacy_web_py()
-
-    q = {"bot": False, "limit": 100}
-    changes = request_context.site.get().recentchanges(q)
-
-    def is_ignored(c):
-        return (
-            # c.kind=='update' allow us to ignore update recent changes on people
-            c.kind == "update"
-            or
-            # ignore change if author has been deleted (e.g. spammer)
-            (c.author and c.author.type.key == "/type/delete")
-        )
-
-    def render(c):
-        t = get_template("recentchanges/" + c.kind + "/message") or get_template("recentchanges/default/message")
-        return t(c)
-
-    messages = [render(c) for c in changes if not is_ignored(c)]
-    messages = [m for m in messages if str(m.get("ignore", "false")).lower() != "true"]
-    return messages
-
-
-_get_recent_changes = web.memoize(_get_recent_changes, expires=5 * 60, background=True)
-_get_recent_changes2 = web.memoize(_get_recent_changes2, expires=5 * 60, background=True)
-
-
 def _get_blog_feeds():
     url = "https://blog.openlibrary.org/feed/"
     try:
@@ -1412,7 +1284,7 @@ def _get_blog_feeds():
     return [parse_item(item) for item in tree.findall(".//item")]
 
 
-_get_blog_feeds = cache.memcache_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
+_get_blog_feeds = cache.background_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
 
 
 @public

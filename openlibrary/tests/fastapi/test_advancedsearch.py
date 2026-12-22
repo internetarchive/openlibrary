@@ -1,4 +1,4 @@
-"""/advancedsearch on FastAPI, and its web.py handler while that still exists.
+"""/advancedsearch on FastAPI.
 
 The shell around the page (user, flash messages, language) is tested in
 ``test_site_page.py``; these test the page's own body and inputs.
@@ -11,10 +11,8 @@ import web
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from openlibrary.core.jinja import render_jinja_template
-from openlibrary.fastapi.search import AdvancedSearchForm, SearchNav, pages
+from openlibrary.fastapi.search import SearchNav, pages
 from openlibrary.plugins.openlibrary.code import changequery as templetor_changequery
-from openlibrary.plugins.worksearch import code as worksearch_code
 
 
 @pytest.fixture
@@ -67,22 +65,6 @@ def test_search_nav_matches_templetor_on_both_servers(monkeypatch, query):
     expected = templetor_changequery(_path="/advancedsearch", page=None)
     assert SearchNav.from_request(_starlette_request("/search", query)).advanced_href == expected
     assert SearchNav.from_query("/search", web.input(_method="get")).advanced_href == expected
-
-
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    query = "q=tolkien&title=%3Cb%3E&subject_facet=Fiction&page=2"
-    _webpy_get(monkeypatch, "/advancedsearch", query)
-    result = worksearch_code.advancedsearch().GET()
-    assert result.title == "Advanced Search"  # web.py's layout reads the title from here
-    webpy_body = str(result)
-
-    request = _starlette_request("/advancedsearch", query)
-    form = AdvancedSearchForm.model_validate(dict(request.query_params))
-    assert webpy_body == render_jinja_template("search/advancedsearch.html.jinja", form=form, nav=SearchNav.from_request(request))
-    assert 'value="&lt;b&gt;"' in webpy_body
-    assert 'value="Fiction"' in webpy_body
 
 
 def test_advancedsearch_query_params(client):

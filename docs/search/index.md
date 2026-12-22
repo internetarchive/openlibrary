@@ -43,10 +43,10 @@ Local dev runs a single Solr container at `http://localhost:8983`. The `OL_SOLR_
 | `openlibrary/plugins/worksearch/schemes/authors.py` | `AuthorSearchScheme`. |
 | `openlibrary/plugins/worksearch/schemes/editions.py` | `EditionSearchScheme` — for the edition block-join subquery. |
 | `openlibrary/fastapi/search.py` | FastAPI endpoint definitions: `/search.json`, `/search/carousels.json`, etc. |
-| `scripts/solr_updater/solr_updater.py` | The long-running daemon that reads edits (Infobase write log by default, or the `transaction` table) and calls `update_keys()`. |
-| `scripts/solr_updater/trending_updater.py` | Separate daemon that writes trending scores into Solr. |
+| `scripts/solr_updater/solr_updater.py` | The long-running daemon that reads edits from the `transaction` table and calls `update_keys()`. |
+| `scripts/solr_updater/trending_updater.py` | Hourly job that writes trending scores into Solr from the page view store. |
 | `scripts/solr_builder/` | Full reindex pipeline (Jenkins + Docker). |
-| `docker/ol-solr-updater-start.sh` | Entrypoint for the `solr-updater` container. Starts both daemons. |
+| `docker/ol-solr-updater-start.sh` | Entrypoint for the `solr-updater` container. Starts `solr_updater.py`. |
 
 ## How It Works
 
@@ -67,18 +67,15 @@ Subjects are **not stored as documents**. They are derived at query time from wo
 
 `scripts/solr_updater/solr_updater.py` is a long-running daemon that keeps the index current:
 
-It reads edits from one of two sources, chosen with `--source` (`SOLR_UPDATER_SOURCE` in compose):
+It reads Infobase's `transaction` table directly (`scripts/solr_updater/transaction_log.py`). Each row lists the keys and revisions a save changed; the previous revision in `data` gives the keys a document stopped referencing (e.g. the work an edition moved away from). Transaction ids are handed out before commit, so ids that aren't visible yet are re-read until they commit or are rolled back. Each batch logs how far behind the newest edit it is.
 
-- **`infobase`** (default): polls the Infobase write log at `http://{infobase_host}/openlibrary.org/log/{offset}?limit=100` and saves the log offset (`YYYY-MM-DD:N`, e.g. `2023-02-11:4217`) in its state file (`STATE_FILE`, e.g. `/solr-updater-data/solr-update.offset`).
-- **`database`**: reads Infobase's `transaction` table directly (`scripts/solr_updater/transaction_log.py`). Each row lists the keys and revisions a save changed; the previous revision in `data` gives the keys a document stopped referencing (e.g. the work an edition moved away from). Transaction ids are handed out before commit, so ids that aren't visible yet are re-read until they commit or are rolled back. Its offset is saved next to the Infobase log's, e.g. `/solr-updater-data/solr-update.transactions-offset.json` containing `{"transaction": 4027, "force_update": 6}`, and each batch logs how far behind the newest edit it is.
+Its offset is saved as JSON in its state file (`STATE_FILE`: `/solr-updater-data/solr-update.transactions-offset.json`, or `solr-next-update.offset` for `solr-next-updater`), e.g. `{"transaction": 4027, "force_update": 6}`. To choose where it starts, write a UTC date or datetime, or an old Infobase log offset (`YYYY-MM-DD:N`) for its day, to that file before starting it; the Solr reindex steps do this for `solr-next-updater`. With no state file, `--initial-state` sets the start, in the same formats; otherwise it is the beginning of today.
 
-Each source keeps its own offset file. On startup, if the other source ran more recently, it replays from the beginning of the day the other one had reached, so switching back and forth never skips an edit. With no saved offset, `--initial-state` sets the start (an Infobase offset, or for `database` also a UTC date or datetime); otherwise it is the beginning of today.
+**Admin force-updates** (`/admin/solr`) overwrite the `solr-force-update` store document. The document also keeps the last 100 requests with an increasing `seq`, and the updater remembers the last `seq` it indexed, so it doesn't miss an overwritten request and never writes to the database.
 
-**Admin force-updates** (`/admin/solr`) overwrite the `solr-force-update` store document; the Infobase source sees each write in the log. The document also keeps the last 100 requests with an increasing `seq`, and the database source remembers the last `seq` it indexed, so it doesn't miss an overwritten request and never writes to the database.
+Trending scores come from a separate hourly job, `trending_updater.py`, which reads the page view store (`scripts/drain_pageviews.py`) and writes them into Solr.
 
-A second daemon, `trending_updater.py`, runs in parallel and writes trending scores from the OL DB into Solr periodically.
-
-The `docker/ol-solr-updater-start.sh` entrypoint starts both. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
+The `docker/ol-solr-updater-start.sh` entrypoint starts `solr_updater.py`. When `OSP_DUMP=1` is set (production only), it first downloads the OSP (Open Syllabus Project) dump from IA to `/solr-updater-data/osp_totals.db`.
 
 ### Indexing flow
 
@@ -86,7 +83,7 @@ The `docker/ol-solr-updater-start.sh` entrypoint starts both. When `OSP_DUMP=1` 
 OL database (postgres/infobase)
     │
     │  solr-updater daemon
-    │  reads the Infobase log or the transaction table → extract changed keys
+    │  reads the transaction table → extract changed keys
     ▼
 openlibrary/solr/update.py → update_keys()
     │  runs [EditionSolrUpdater, WorkSolrUpdater, AuthorSolrUpdater, ListSolrUpdater]
@@ -97,7 +94,7 @@ openlibrary/solr/update.py → update_keys()
     │           accumulate adds/deletes
     ▼
 openlibrary/solr/utils.py → solr_update()
-    │  httpx POST to Solr /update?commit=true with JSON body
+    │  httpx2 POST to Solr /update?commit=true with JSON body
     ▼
 Solr (ol-solr0 / ol-solr2 via HAProxy port 8984)
 ```
@@ -187,11 +184,11 @@ The enum is **sortable** — Solr can range-query it. This is how availability f
 
 ### Trending fields
 
-Trending data (written by `trending_updater.py`) uses dedicated fields:
-- `trending_score_hourly_0` through `trending_score_hourly_23` — pageviews per hour of day (rolling 24h)
-- `trending_score_daily_0` through `trending_score_daily_6` — daily scores (rolling 7 days)
-- `trending_score_hourly_sum` — sum of all 24 hourly slots
-- `trending_z_score` — Z-score for trend detection
+`trending_updater.py` writes two fields, from user views of each work's work and edition pages:
+- `trending_score_hourly_sum` — views in the last 24 hours
+- `trending_z_score` — how far that is above the work's usual day over the last 7 days
+
+The `trending_score_hourly_0`–`23` and `trending_score_daily_0`–`6` fields are left from an older updater and no longer written.
 
 All trending fields are `indexed=false, stored=false` in the schema — they are **not searchable or retrievable**. They are used only in `sort` and `function` queries (e.g. `sort=def(trending_z_score, 0) desc`).
 

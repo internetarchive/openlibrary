@@ -30,14 +30,14 @@ test('declineText: who can ask, when reviews start on their own, and the doc', (
     assert.match(t, DOC);
     assert.doesNotMatch(reply.declineText({ login: 'x', settings: settings(false) }), /minutes/, 'no push promise when push reviews are off');
 });
-test('skippedText: draft, closed, and an already-reviewed commit', () => {
-    assert.match(reply.skippedText({ reason: 'draft', settings: settings() }), /is a draft/);
+test('skippedText: closed, and an already-reviewed commit', () => {
     assert.match(reply.skippedText({ reason: 'closed', settings: settings() }), /is closed/);
     const t = reply.skippedText({ reason: 'reviewed', sha: 'abcdef1234', settings: settings() });
     assert.match(t, /already reviewed this commit \(`abcdef1`\)/);
     assert.match(t, /I'll review them 10 minutes after new commits stop arriving\./);
     assert.match(t, DOC);
     assert.match(reply.skippedText({ reason: 'reviewed', sha: 'a', settings: settings(false) }), /Push new commits, then ask again\./);
+    assert.match(reply.skippedText({ reason: 'reviewed_draft', sha: 'a', settings: settings() }), /Push new commits, then ask again\./);
     assert.equal(reply.skippedText({ reason: 'other', settings: settings() }), null);
 });
 
@@ -61,23 +61,18 @@ test('postOnce: posts with the tag, and never twice', async () => {
     assert.equal(await reply.postOnce({ ...m, owner: 'o', repo: 'r', issue_number: 1, body: 'Hi', tag }), true, "someone else's copy of the tag doesn't count");
 });
 
-test('range: a draft or closed PR skips with a reason', async () => {
-    for (const [pr, reason] of [
-        [{ draft: true, state: 'open' }, 'draft'],
-        [{ draft: false, state: 'closed' }, 'closed']
-    ]) {
-        const outputs = {};
-        const core = { info: () => {}, setOutput: (k, v) => (outputs[k] = v) };
-        const github = { rest: { pulls: { get: async () => ({ data: pr }) } } };
-        await range.resolveRange({
-            github,
-            context: { repo: { owner: 'o', repo: 'r' }, eventName: 'issue_comment', payload: { issue: { number: 1 } } },
-            core,
-            require: load,
-            process: { env: {} }
-        });
-        assert.deepEqual(outputs, { skip: 'true', skip_reason: reason });
-    }
+test('range: a closed PR skips with a reason', async () => {
+    const outputs = {};
+    const core = { info: () => {}, setOutput: (k, v) => (outputs[k] = v) };
+    const github = { rest: { pulls: { get: async () => ({ data: { draft: false, state: 'closed' } }) } } };
+    await range.resolveRange({
+        github,
+        context: { repo: { owner: 'o', repo: 'r' }, eventName: 'issue_comment', payload: { issue: { number: 1 } } },
+        core,
+        require: load,
+        process: { env: {} }
+    });
+    assert.deepEqual(outputs, { skip: 'true', skip_reason: 'closed' });
 });
 
 // ========================= the jobs =========================
@@ -100,8 +95,8 @@ test('skipped: only for comments, after analyze skipped with a reason', () => {
     assert.match(j.if, /needs\.analyze\.outputs\.skip == 'true'/);
     assert.equal(workflow.jobs.analyze.outputs.skip_reason, '${{ steps.range.outputs.skip_reason }}');
 });
-test('decline, skipped and stacked: fixed text with the PR PAT, no model, nothing else', () => {
-    for (const name of ['decline', 'skipped', 'stacked']) {
+test('decline and skipped: fixed text with the PR PAT, no model, nothing else', () => {
+    for (const name of ['decline', 'skipped']) {
         const j = workflow.jobs[name];
         assert.deepEqual(j.permissions, { contents: 'read' }, name);
         const text = JSON.stringify(j);
@@ -112,24 +107,11 @@ test('decline, skipped and stacked: fixed text with the PR PAT, no model, nothin
 });
 
 // ========================= stacked PRs =========================
-test('stackedText: names a plain base branch, says how to ask, and to rebase after the parent merges', () => {
-    const t = reply.stackedText({ base: 'review-bot/explain-held-verdict' });
-    assert.match(t, /stacked on `review-bot\/explain-held-verdict`, not master/);
-    assert.match(t, /Comment `@openlibrary-bot review` to start one/);
-    assert.match(t, /rebase this one onto master/);
-    assert.match(t, /code-review-bot\.md/);
-    assert.match(reply.stackedText({ base: 'evil`](x) branch' }), /stacked on another branch/, 'an odd name is not echoed');
-    assert.match(reply.stackedText({}), /stacked on another branch/);
-});
-test('replyStacked: replies once on the PR', async () => {
-    const m = mockGitHub();
-    const info = [];
-    const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 7 } } };
-    await reply.replyStacked({ github: m.github, context, core: { info: x => info.push(x) }, process: { env: { BASE_REF: 'feature' } } });
-    assert.equal(m.created[0].issue_number, 7);
-    assert.match(m.created[0].body, /stacked on `feature`/);
-    assert.ok(m.created[0].body.endsWith(reply.marker('stacked', 'pr')));
-    const again = mockGitHub([{ user: { login: 'openlibrary-bot' }, body: m.created[0].body }]);
-    await reply.replyStacked({ github: again.github, context, core: { info: () => {} }, process: { env: { BASE_REF: 'feature' } } });
-    assert.equal(again.created.length, 0);
+test('stacked: dispatches the review with only contents: read and actions: write, no PAT or model', () => {
+    const j = workflow.jobs.stacked;
+    assert.deepEqual(j.permissions, { contents: 'read', actions: 'write' });
+    const text = JSON.stringify(j);
+    assert.doesNotMatch(text, /claude-code-action/);
+    assert.equal(text.match(/secrets\.\w+/g), null);
+    assert.match(text, /dispatchStackedReview/);
 });

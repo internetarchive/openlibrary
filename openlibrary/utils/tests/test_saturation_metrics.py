@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
-from openlibrary.utils import olmemcache, saturation_metrics
+from openlibrary.utils import saturation_metrics
 
 
 def sample(name, labels=None):
@@ -39,11 +39,15 @@ def test_in_flight_counts_requests_until_they_end():
 def test_sample_pools(monkeypatch):
     monkeypatch.setattr(saturation_metrics.anyio.to_thread, "current_default_thread_limiter", lambda: MagicMock(borrowed_tokens=3))
     monkeypatch.setattr(saturation_metrics.async_db, "pool_stats", lambda: {"requests_waiting": 4, "pool_size": 2, "pool_available": 1})
+    monkeypatch.setattr(saturation_metrics.server_timing, "pool_stats", lambda: {"ia": {"connecting": 100, "active": 0, "idle": 0, "waiting": 7}})
     saturation_metrics.sample_pools()
     assert sample("ol_threadpool_in_use") == 3
     assert sample("ol_async_db_pool_requests_waiting") == 4
     assert sample("ol_async_db_pool_size") == 2
     assert sample("ol_async_db_pool_available") == 1
+    assert sample("ol_http_client_pool_connections", {"client": "ia", "state": "connecting"}) == 100
+    assert sample("ol_http_client_pool_connections", {"client": "ia", "state": "idle"}) == 0
+    assert sample("ol_http_client_pool_requests_waiting", {"client": "ia"}) == 7
 
 
 @pytest.mark.asyncio
@@ -52,15 +56,3 @@ async def test_sampling_records_event_loop_lag():
     async with saturation_metrics.sampling():
         await asyncio.sleep(saturation_metrics.SAMPLE_INTERVAL * 3)
     assert sample("ol_event_loop_lag_seconds_count") > before
-
-
-def test_memcache_calls_are_timed():
-    client = olmemcache.Client.__new__(olmemcache.Client)
-    client._client = MagicMock()
-    client._client.get.return_value = None
-    client.compress = lambda v: v
-    before = sample("ol_memcache_call_seconds_count", {"op": "get"}), sample("ol_memcache_call_seconds_count", {"op": "set"})
-    assert client.get("k") is None
-    client.set("k", "v")
-    after = sample("ol_memcache_call_seconds_count", {"op": "get"}), sample("ol_memcache_call_seconds_count", {"op": "set"})
-    assert after == (before[0] + 1, before[1] + 1)

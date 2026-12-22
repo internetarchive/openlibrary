@@ -3,7 +3,7 @@
 <div class="carousel-section">
     <ol-carousel class="carousel--native" label="{{ _('Lists') }}" label-previous="{{ _('Previous page') }}" label-next="{{ _('Next page') }}" label-pages="{{ _('Carousel pages') }}" label-go-to-page="{{ _('Go to page {page} of {total}') }}" label-page-announcement="{{ _('Page {page} of {total}') }}" breakpoints="[[400, 1], [600, 2], [840, 3], [1080, 4], [null, 5]]">
         {% for card in cards %}
-            {{ list_card(card) }}
+            {{ list_card(card, current_user_key) }}
         {% endfor %}
     </ol-carousel>
     {% if has_more %}

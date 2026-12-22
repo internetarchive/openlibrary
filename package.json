@@ -64,7 +64,6 @@
     "eslint-plugin-vue": "^10.12.1",
     "globals": "^17.14.0",
     "isbn3": "1.2.19",
-    "jquery": "3.7.1",
     "js-yaml": "^4.3.2",
     "jsdom": "^30.1.3",
     "lit": "^3.2.1",
@@ -101,6 +100,7 @@
       "qs": "6.16.1"
     },
     "shell-quote": "1.11.0",
+    "css-what": "^8.1.0",
     "@vue/server-renderer": "3.5.45",
     "minimatch": "^11.0.1",
     "glob": "^14.0.6"

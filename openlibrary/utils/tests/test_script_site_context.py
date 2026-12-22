@@ -15,7 +15,7 @@ from openlibrary.admin import stats
 from openlibrary.bookworm import cli
 from openlibrary.solr.data_provider import DatabaseDataProvider
 from openlibrary.utils.request_context import create_context_for_script, req_context, site
-from scripts import affiliate_server, expire_accounts
+from scripts import affiliate_server
 
 
 @pytest.fixture(autouse=True)
@@ -64,23 +64,6 @@ def test_stats_initializes_script_context(monkeypatch, tmp_path):
         assert req_context.get() == create_context_for_script()
 
     Context().run(run)
-
-
-def test_expire_accounts_sets_context_before_deleting(monkeypatch, tmp_path):
-    script_site = stub_script_setup(monkeypatch)
-    config_path = tmp_path / "openlibrary.yml"
-    config_path.touch()
-    monkeypatch.setenv("OL_CONFIG", str(config_path))
-    called = []
-
-    def delete_old_links():
-        assert site.get() is script_site
-        assert req_context.get() == create_context_for_script()
-        called.append(True)
-
-    monkeypatch.setattr(expire_accounts, "delete_old_links", delete_old_links)
-    assert Context().run(expire_accounts.main) == 0
-    assert called == [True]
 
 
 def test_preview_sets_context_before_catalog_matching(monkeypatch, tmp_path, capsys):

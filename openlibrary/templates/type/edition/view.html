@@ -365,8 +365,8 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                     $:display_value(_("Format"), edition.physical_format)
                     $:display_value(_("Pagination"), edition.pagination)
                     $:display_value(_("Number of pages"), edition.number_of_pages, itemprop="numberOfPages")
-                    $:display_value(_("Dimensions"), edition.physical_dimensions)
-                    $:display_value(_("Weight"), edition.weight)
+                    $:display_value(_("Dimensions"), edition.get_physical_dimensions_display())
+                    $:display_value(_("Weight"), edition.get_weight_display())
                 </dl>
             </div>
 
@@ -499,7 +499,8 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
         lang_obj = edition.languages[0]
         nearby_books_lang = (lang_obj.key if hasattr(lang_obj, "key") else str(lang_obj)).split("/")[-1]
 
-  $if work and work.key:
+  $# Self-identified crawlers skip Nearby Books to spare Solr its range queries.
+  $if work and work.key and not is_recognized_bot():
     $ component_times['NearbyBooksCarousel'] = time()
     $:render_jinja_template("RawQueryCarouselPlaceholder.html.jinja", **build_nearby_books_placeholder_config(work.key, nearby_books_lang))
     $ component_times['NearbyBooksCarousel'] = time() - component_times['NearbyBooksCarousel']

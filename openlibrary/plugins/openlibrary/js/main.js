@@ -1,5 +1,3 @@
-// oxlint-disable-next-line no-restricted-imports -- Existing consumer tracked in #14831.
-import $ from 'jquery';
 import initSentry from './sentry';
 import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
@@ -13,9 +11,6 @@ import { initRecentValues } from './recent-values-boot.js';
 // Eventually we will export all these to a single global ol, but in the mean time
 // we add them to the window object for backwards compatibility.
 exposeGlobally();
-
-window.jQuery = $;
-window.$ = $;
 
 // Global listener for login intent buttons
 document.addEventListener(
@@ -50,8 +45,7 @@ initServiceWorker();
 // because it sends the initial pageview to analytics.
 initAnalytics();
 
-// Initialise some things
-$(function () {
+function initPage() {
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
@@ -418,6 +412,11 @@ $(function () {
         });
     }
 
+    // Borrow buttons built from Solr, on the page or in carousels still to load: check whether every copy is out.
+    if (document.querySelector('template[data-ol-load-availability], .lazy-carousel, .lazy-carousel-loaded, .browse-stacks')) {
+        import('./load-availability').then(module => module.initLoadAvailability());
+    }
+
     const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');
     if (goalSubmitButtons.length) {
         import('./reading-goals').then(module => module.initGoalSubmitButtons(goalSubmitButtons));
@@ -660,4 +659,12 @@ $(function () {
     if (pageHistory) {
         import('./history').then(module => module.initHistory(pageHistory));
     }
-});
+}
+
+// Keep page initialization asynchronous when the DOM is already ready.
+const schedulePageInit = () => setTimeout(initPage, 0);
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', schedulePageInit, { once: true });
+} else {
+    schedulePageInit();
+}

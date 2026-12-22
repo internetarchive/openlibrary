@@ -24,37 +24,43 @@ there silently fails.
 
 ## The live pipeline, end to end
 
-Four stages: **source strings change → the translation repo is notified → an AI job fills the gaps
-and self-merges → the result is baked into the deploy image.** Each is a real, linkable artifact. Item 4
-below is the instructions file the AI job in item 3 follows.
+Four stages: **source strings change → the translation repo is notified → a nightly AI job fills the
+gaps and self-merges → the result is baked into the deploy image.** Each is a real, linkable artifact.
+Item 4 below is the instructions file the AI job in item 3 follows.
 
 1. **Strings are extracted to a template.** Open Library's source strings live in
    `openlibrary/i18n/messages.pot`. A pre-commit/CI hook (`generate-pot`) regenerates it, so after
-   any merge to `master` the `.pot` reflects the current UI.
+   any merge to `master` the `.pot` reflects the current UI. Its `POT-Creation-Date` is fixed on
+   purpose, so that PRs don't conflict on that line. It says nothing about how far behind a language
+   is; check the language's completion in Weblate for that.
 
 2. **On a `.pot` change, the source repo notifies the translation repo (cross-repo trigger).**
    [`openlibrary/.github/workflows/trigger-i18n.yml`](https://github.com/internetarchive/openlibrary/blob/master/.github/workflows/trigger-i18n.yml)
    runs **only on a push to `master` that changes `openlibrary/i18n/messages.pot`** and fires a
    `repository_dispatch` (event type `openlibrary-pot-updated`) at `internetarchive/openlibrary-i18n`,
-   authenticated with a **cross-repo PAT** (`secrets.OL_BOT_PAT`). *Not every merge — only when the
-   `.pot` actually changes.*
+   authenticated with a **cross-repo PAT** (`secrets.OL_I18N_DISPATCH_TOKEN`). *Not every merge — only
+   when the `.pot` actually changes.* The dispatch runs
+   [`sync-pot.yml`](https://github.com/internetarchive/openlibrary-i18n/blob/main/.github/workflows/sync-pot.yml),
+   which commits the new `.pot` straight to `main`. It doesn't start a translation run.
 
-3. **The translation repo runs the AI translation and self-merges.**
+3. **The translation repo runs the AI translation nightly and self-merges.**
    [`openlibrary-i18n/.github/workflows/translate.yml`](https://github.com/internetarchive/openlibrary-i18n/blob/main/.github/workflows/translate.yml)
-   listens for that dispatch (plus `workflow_dispatch` for manual runs). It pulls the latest `.pot`
-   from `openlibrary` master → syncs each language's `.po` (new strings become untranslated) → runs
-   `anthropics/claude-code-action` (model **pinned** to `claude-sonnet-5`) to fill the untranslated
-   strings in batches → validates → opens a PR → **merges it only once its checks pass**
+   runs at 10:00 UTC (plus `workflow_dispatch` for manual runs), so a day of merges is translated
+   together. It pulls the latest `.pot` from `openlibrary` master → syncs each language's `.po` (new
+   strings become untranslated) → runs `anthropics/claude-code-action` (model **pinned** to
+   `claude-sonnet-5`) to fill the untranslated strings in batches → validates → opens a PR → **merges
+   it only once its checks pass**
    ([`validate-pr.yml`](https://github.com/internetarchive/openlibrary-i18n/blob/main/.github/workflows/validate-pr.yml)
    + [`bake-regression.yml`](https://github.com/internetarchive/openlibrary-i18n/blob/main/.github/workflows/bake-regression.yml)).
-   Secrets: the Claude token and the bot PAT.
+   [`reconcile.yml`](https://github.com/internetarchive/openlibrary-i18n/blob/main/.github/workflows/reconcile.yml)
+   retries any of those PRs left open, every 6 hours. Secrets: the Claude token and the bot PAT.
 
 4. **The agentic instructions tell the AI how to translate.**
    [`openlibrary-i18n/i18n-translation-instructions.md`](https://github.com/internetarchive/openlibrary-i18n/blob/main/i18n-translation-instructions.md)
    is the prompt `claude-code-action` follows — batch (~75 strings), preserve `%(name)s`/HTML
-   verbatim, skip fuzzy, never bulk-unfuzzy, attribute the model. **Editing this file is a deploy**
-   — the triggered run consumes it from `main`, so a change to it reaches production translations
-   directly.
+   verbatim, translate fuzzy entries afresh from the English, never bulk-unfuzzy, attribute the model.
+   **Editing this file is a deploy** — the next run consumes it from `main`, so a change to it reaches
+   production translations directly.
 
 5. **On deploy, the translations are baked into the image.** The base image
    [`docker/Dockerfile.olbase`](https://github.com/internetarchive/openlibrary/blob/master/docker/Dockerfile.olbase),
@@ -63,9 +69,9 @@ below is the instructions file the AI job in item 3 follows.
    [`scripts/i18n-pull-translations.sh`](https://github.com/internetarchive/openlibrary/blob/master/scripts/i18n-pull-translations.sh))
    at a pinned ref **`I18N_REF`** (default `main` = always-latest), copies each
    `locale/<lang>/messages.po` over the committed files, and `make i18n` compiles them to `.mo`.
-   `deploy.sh` blocks a deploy until `olbase` is rebuilt, so **production serves the freshest
-   translations with no manual copying.** A bad/missing language safely falls back to the committed
-   file; a pinned `I18N_REF` ships an exact, verified set. The baked set is recorded in the image at
+   `olbase` is built every Tuesday at 16:00 UTC, on demand, and by `deploy.sh` for a commit that has
+   no image yet. **A deploy ships the translations that were on `main` when its image was built, with
+   no manual copying.** A bad/missing language safely falls back to the committed file; a pinned `I18N_REF` ships an exact, verified set. The baked set is recorded in the image at
    `openlibrary/i18n/openlibrary-i18n.txt` (ref + per-locale installed/kept).
 
 **Human contributions** come in through a shared self-hosted **Weblate** instance at [openlibrary.org/translate](https://openlibrary.org/translate) (openlibrary-i18n#116):
@@ -119,9 +125,9 @@ migration (`foo.html` vs `foo.html.jinja`).
 
 ### 1. Never bulk-unfuzzy. Anywhere.
 
-"Skip fuzzy entries" and "never bulk-unfuzzy" read as the same rule and **are not**. You can
-obey the first perfectly while translating and still run a bulk unfuzzy as a separate cleanup
-step — which is the action that detonates this.
+Translating a fuzzy entry afresh from the English, as the AI run does, is fine. Clearing fuzzy flags
+without retranslating is not, including as a separate cleanup step — which is the action that
+detonates this.
 
 A fuzzy flag here is not "probably fine, needs a glance." `msgmerge` sets it when it
 fuzzy-matches a *new* msgid against a similar-looking *old* entry and copies that entry's

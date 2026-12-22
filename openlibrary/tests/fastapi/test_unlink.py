@@ -27,6 +27,7 @@ def _unlink_post(
     hmac_side_effect=None,
     things_results=None,
     save_side_effect=None,
+    path="/api/unlink",
 ):
     """POST to /api/unlink with standardized mocks.
 
@@ -74,7 +75,7 @@ def _unlink_post(
             patch("openlibrary.fastapi.link.HMACToken.verify", **hmac_kw),
             patch("openlibrary.fastapi.link.accounts.RunAs"),
         ):
-            response = client.post("/api/unlink", data=data)
+            response = client.post(path, data=data)
     finally:
         site.reset(_site_token)
         req_context.reset(_req_token)
@@ -95,6 +96,22 @@ class TestUnlinkIAOL:
         assert "ocaid" not in saved_data
         assert saved_data["source_records"] == ["other:xyz"]
         assert fake_site.save.call_args[0][1] == DEFAULT_UNLINK_COMMENT
+
+    def test_json_suffix(self, fastapi_client):
+        resp, fake_site = _unlink_post(fastapi_client, path="/api/unlink.json")
+
+        assert resp.status_code == 200
+        assert resp.json() == {"status": "ok"}
+        fake_site.get_many.assert_called_once_with(["/books/OL1M"])
+
+    def test_json_suffix_no_editions_found(self, fastapi_client):
+        resp, _ = _unlink_post(
+            fastapi_client,
+            things_results=[[], []],
+            path="/api/unlink.json",
+        )
+        assert resp.status_code == 404
+        assert resp.content == b""
 
     def test_comment_passed_through(self, fastapi_client):
         resp, fake_site = _unlink_post(

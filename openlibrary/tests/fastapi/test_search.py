@@ -7,7 +7,7 @@ from typing import get_args
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import pytest
 
 from openlibrary.book_providers import Acquisition
@@ -291,7 +291,7 @@ class TestSearchEndpoint:
     def test_author_facet_filters_like_author_key(self, client):
         """author_facet is documented as an alias for author_key, so it must reach Solr
         as an author_key filter instead of being dropped."""
-        solr_response = httpx.Response(200, json={"response": {"numFound": 0, "numFoundExact": True, "start": 0, "docs": []}})
+        solr_response = httpx2.Response(200, json={"response": {"numFound": 0, "numFoundExact": True, "start": 0, "docs": []}})
         # The search reads solr_editions off req_context, which the test client never populates.
         token = req_context.set(create_context_for_script())
         try:

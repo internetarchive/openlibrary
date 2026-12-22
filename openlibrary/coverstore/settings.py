@@ -20,6 +20,8 @@ class CoverstoreSettings(YamlFileSettings):
 
     # The same in every environment. A nested value from coverstore.yml beats the nested ones.
     default_image: str = EMPTY_GIF
+    # Caches ol_get and ol_things results on disk for 10 minutes; see coverstore/utils.py.
+    lookup_disk_cache: bool = False
     db_parameters__dbn: str = Field("postgres", validation_alias="COVERSTORE_DB_ENGINE")
     db_parameters__db: str = Field("coverstore", validation_alias="COVERSTORE_DB_NAME")
 
@@ -35,13 +37,11 @@ class CoverstoreSettings(YamlFileSettings):
     sentry__enabled: bool | None = None
     sentry__environment: str | None = None
     sentry__traces_sample_rate: float | None = None
-    # Open Library's database and memcache, with the main app's env var names. Without a default:
-    # oldb.py treats a missing ol_db_parameters or ol_memcache_servers as "not configured".
+    # Open Library's database settings use the main app's env var names.
     ol_db_parameters__dbn: str | None = Field(None, validation_alias="OL_DB_ENGINE")
     ol_db_parameters__db: str | None = Field(None, validation_alias="OL_DB_NAME")
     ol_db_parameters__host: str | None = Field(None, validation_alias="OL_DB_HOST")
     ol_db_parameters__port: int | None = Field(None, validation_alias="OL_DB_PORT")
-    ol_memcache_servers: list[str] | None = Field(None, validation_alias="OL_MEMCACHE_SERVERS")
 
     # Secrets, which Kubernetes injects from OpenBao. Unset, the YAML value stays.
     db_parameters__user: SecretStr | None = Field(None, validation_alias="COVERSTORE_DB_USERNAME")

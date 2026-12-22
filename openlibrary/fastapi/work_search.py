@@ -1,7 +1,7 @@
 """`/search`: the books search page.
 
-The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the same values
-web.py's handler passes, so both servers render the same page while both serve the path.
+The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the values the
+route passes.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.fastapi.search import SearchNavDep, SortLinksDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.status import search_status
 from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
 from openlibrary.plugins.upstream.mybooks import get_reading_states_async
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
@@ -39,7 +40,7 @@ pages = APIRouter(route_class=SitePageRoute)
 
 
 def search_input(request: Request) -> dict[str, Any]:
-    """The request's params as web.py's handler reads them.
+    """The request's params.
 
     A repeated param of ``SEARCH_LIST_PARAMS`` keeps all its values; any other keeps its
     last, as ``web.input()``'s list defaults do.
@@ -115,6 +116,8 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             has_solr_editions_enabled=req_context.get().solr_editions,
             debug=bool(params.get("debug")),
             debug_fulltext=bool(params.get("debug_fulltext")),
+            # Librarians are the ones who notice when an edit is slow to reach search.
+            search_status=await search_status() if is_librarian else None,
         )
     )
     return SitePage(body, page=PageMeta(bodyclass=("search-page",)))

@@ -8,7 +8,7 @@ import os
 import time
 from collections.abc import Iterable
 
-import httpx
+import httpx2
 
 from scripts.monitoring.fail2ban_monitor import get_fail2ban_counts, get_jail_list
 from scripts.monitoring.promotion import (
@@ -18,7 +18,7 @@ from scripts.monitoring.promotion import (
     safe_label,
     tally,
 )
-from scripts.monitoring.solr_updater_monitor import get_solr_updater_lag_event
+from scripts.monitoring.solr_updater_monitor import get_solr_updater_events
 from scripts.monitoring.utils import (
     GraphiteEvent,
     bash_run,
@@ -65,7 +65,7 @@ def submit_promoted_counts(
     GraphiteEvent.submit_many(events, GRAPHITE_URL)
 
 
-@limit_server(["ol-web*", "ol-covers1"], scheduler)
+@limit_server(["ol-covers1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 def log_workers_cur_fn():
     """Logs the state of the gunicorn workers."""
@@ -298,7 +298,7 @@ async def monitor_partner_useragents():
 @limit_server(["ol-www1"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 async def monitor_empty_homepage():
-    async with httpx.AsyncClient() as client:
+    async with httpx2.AsyncClient() as client:
         ts = int(time.time())
         response = await client.get("https://openlibrary.org")
         book_count = response.text.count('<div class="book ')
@@ -338,8 +338,8 @@ def monitor_fail2ban():
 @limit_server(["ol-home0"], scheduler)
 @scheduler.scheduled_job("interval", seconds=60)
 async def monitor_solr_updater_lag():
-    (await get_solr_updater_lag_event(solr_next=False)).submit(GRAPHITE_URL)
-    (await get_solr_updater_lag_event(solr_next=True)).submit(GRAPHITE_URL)
+    GraphiteEvent.submit_many(await get_solr_updater_events(solr_next=False), GRAPHITE_URL)
+    GraphiteEvent.submit_many(await get_solr_updater_events(solr_next=True), GRAPHITE_URL)
 
 
 async def main():

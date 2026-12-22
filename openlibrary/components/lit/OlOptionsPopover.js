@@ -237,13 +237,32 @@ export class OlOptionsPopover extends FormAssociatedMixin(LitElement) {
                 background: var(--color-control-selected-bg-hover);
             }
 
+            /* Drawn rather than native, to match .ol-choice__input in
+           choice-list.css: an input's edge at rest, the primary fill and a
+           white dot when picked. */
             .item-radio {
+                appearance: none;
                 flex-shrink: 0;
+                box-sizing: border-box;
                 width: 16px;
                 height: 16px;
                 margin: 0;
-                accent-color: var(--color-primary);
+                border: var(--border-width-control) solid var(--color-input-border);
+                border-radius: var(--border-radius-circle);
+                background: var(--color-surface);
                 cursor: pointer;
+            }
+
+            .item-radio:checked {
+                border-color: var(--color-primary);
+                background: radial-gradient(circle, var(--color-on-primary) 3px, var(--color-primary) 3.5px);
+            }
+
+            /* The system draws its own radio where author colours are dropped. */
+            @media (forced-colors: active) {
+                .item-radio {
+                    appearance: auto;
+                }
             }
 
             .item-radio:focus-visible {

@@ -1,14 +1,17 @@
 """Tests for the FastAPI /borrow endpoint's outcome translation."""
 
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import unquote
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from openlibrary.fastapi.borrow import pages, router
+from openlibrary.fastapi.borrow import _resolve_ocaid_to_olid, pages, router
 from openlibrary.plugins.upstream.borrow import BorrowNotFound, BorrowRedirect
+from openlibrary.utils.request_context import site
 
 
 @pytest.fixture
@@ -132,6 +135,34 @@ class TestBorrowRoute:
 
         assert mock_core.call_args.kwargs["is_post"] is False
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            httpx2.ReadTimeout("timed out"),
+            httpx2.ConnectError("refused"),
+            httpx2.HTTPStatusError("503", request=httpx2.Request("POST", "https://archive.org"), response=httpx2.Response(503)),
+        ],
+    )
+    def test_an_archive_org_failure_is_a_flash_message_not_a_500(self, fastapi_client, error):
+        with patch("openlibrary.fastapi.borrow.handle_borrow_async", side_effect=error):
+            response = fastapi_client.get("/books/OL1M/x/borrow", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/books/OL1M"
+        [flash] = json.loads(unquote(response.cookies["flash"]))
+        assert flash["type"] == "error"
+
+    def test_an_archive_org_failure_on_the_ia_form_post_is_a_flash_message(self, fastapi_client):
+        """The read/borrow buttons post to /borrow/ia/<ocaid>, which runs the borrow in-process."""
+        with (
+            patch("openlibrary.fastapi.borrow._resolve_ocaid_to_olid", return_value="OL1M"),
+            patch("openlibrary.fastapi.borrow.handle_borrow_async", side_effect=httpx2.ReadTimeout("timed out")),
+        ):
+            response = fastapi_client.post("/borrow/ia/someocaid", data={"action": "borrow"}, follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/books/OL1M"
+
     def test_post_tells_the_core_it_is_a_post(self, fastapi_client):
         outcome = BorrowRedirect("/some/target")
         with patch("openlibrary.fastapi.borrow.handle_borrow_async", return_value=outcome) as mock_core:
@@ -200,3 +231,38 @@ class TestCheckoutWithOcaidRoute:
         params = mock_core.call_args.args[1]
         assert params.action == "return"
         assert params.redirect == "/books/OL1M/Some_Title"
+
+
+class TestResolveOcaidToOlid:
+    @pytest.fixture
+    def fake_site(self):
+        docs = {}
+
+        class FakeSite:
+            def get(self, key):
+                return docs.get(key)
+
+        token = site.set(FakeSite())
+        yield docs
+        site.reset(token)
+
+    def test_redirect_resolves_to_the_edition_olid(self, fake_site):
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location="/books/OL1M")
+        fake_site["/books/OL1M"] = SimpleNamespace(key="/books/OL1M")
+
+        assert _resolve_ocaid_to_olid("foo00bar") == "OL1M"
+
+    def test_a_redirect_to_a_missing_edition_is_none(self, fake_site):
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location="/books/OL1M")
+
+        assert _resolve_ocaid_to_olid("foo00bar") is None
+
+    def test_unknown_item_is_none(self, fake_site):
+        assert _resolve_ocaid_to_olid("foo00bar") is None
+
+    def test_ia_item_without_an_ol_edition_is_none(self, fake_site):
+        """IAMiddleware answers /books/ia:<id> for an item with no OL edition with
+        a placeholder /type/edition, which has no location to follow."""
+        fake_site["/books/ia:foo00bar"] = SimpleNamespace(location=None)
+
+        assert _resolve_ocaid_to_olid("foo00bar") is None

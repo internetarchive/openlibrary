@@ -40,7 +40,7 @@ filterwarnings = [
     # Ignore sqlite3 default timestamp converter warnings from web.py (Python 3.14 deprecation)
     'ignore:The default timestamp converter is deprecated:DeprecationWarning:web',
 ]
-addopts = "-m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_modules"
+addopts = "-p openlibrary.mocks.alias_httpx -m 'not integration' --ignore=infogami --ignore=vendor --ignore=node_modules"
 # So --doctest-modules can import docker/gunicorn_prometheus_conf.py, which imports openlibrary
 pythonpath = ["."]
 markers = [
@@ -198,7 +198,6 @@ max-statements = 70
 "openlibrary/solr/solr_types.py" = ["UP007"]
 "openlibrary/utils/retry.py" = ["BLE001"]
 "openlibrary/utils/open_syllabus_project.py" = ["BLE001"]
-"openlibrary/utils/schema.py" = ["PERF402"]
 "openlibrary/utils/tests/test_retry.py" = ["PT012", "PT017"]
 "scripts/affiliate_server*.py" = ["SIM105", "PLC0415"]
 "scripts/copydocs.py" = ["BLE001", "PYI024"]
@@ -232,7 +231,6 @@ max-statements = 70
 "openlibrary/mocks/mock_infobase.py" = ["PLC0415"]
 "openlibrary/solr/data_provider.py" = ["PLC0415"]
 "scripts/coverstore-server" = ["PLC0415"]
-"scripts/infobase-server" = ["PLC0415"]
 "scripts/openlibrary-server" = ["PLC0415"]
 "scripts/monitoring/monitor.py" = ["PLC0415"]
 "scripts/solr_updater/solr_updater.py" = ["PLC0415"]

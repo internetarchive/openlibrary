@@ -17,6 +17,7 @@ def restore_config(monkeypatch):
         current = getattr(config, name, None)
         monkeypatch.setattr(config, name, copy.deepcopy(current), raising=False)
     monkeypatch.setitem(web.config, "smtp_server", web.config.get("smtp_server"))
+    monkeypatch.setitem(web.config, "debug", web.config.get("debug"))
 
 
 @pytest.fixture(autouse=True)
@@ -76,6 +77,15 @@ def test_copy_settings_to_infogami_config(monkeypatch):
     copy_settings_to_infogami_config(Settings(from_address="Test <test@example.org>"))
 
     assert config.from_address == "Test <test@example.org>"
+
+
+@pytest.mark.parametrize(("debug", "expected"), [(False, False), (True, True), (None, True)])
+def test_debug_setting_sets_web_config_debug(monkeypatch, debug, expected):
+    monkeypatch.setitem(web.config, "debug", True)
+
+    copy_settings_to_infogami_config(Settings(debug=debug))
+
+    assert web.config.debug is expected
 
 
 @pytest.fixture
@@ -167,7 +177,7 @@ def test_nested_default_fills_a_gap(monkeypatch, copy_env_to_config):
         "user_root": "/people/",
         "verify_user_email": True,
         "plugins": ["openlibrary.olbase"],
-        "cache": {"type": "memcache"},
+        "cache": {"type": "valkey"},
         "use_transaction_details_table": True,
     }
 
@@ -208,14 +218,14 @@ def test_db_parameters_stay_unset_without_a_database(copy_env_to_config, monkeyp
 
 def test_per_environment_env_vars(monkeypatch, copy_env_to_config):
     monkeypatch.setattr(config, "infobase", {"db_parameters": {"host": "from-yaml", "username": "ol"}}, raising=False)
-    monkeypatch.setenv("OL_MEMCACHE_SERVERS", '["mem0:11211", "mem1:11211"]')
+    monkeypatch.setenv("OL_ASYNC_CACHE_URL", "redis://valkey:6379/")
     monkeypatch.setenv("OL_DB_HOST", "db.example.org")
     monkeypatch.setenv("OL_DB_PORT", "6432")
     monkeypatch.setenv("OL_PLUGIN_WORKSEARCH__SOLR_BASE_URL", "http://solr:8983/solr/openlibrary")
 
     copy_env_to_config()
 
-    assert config.memcache_servers == ["mem0:11211", "mem1:11211"]
+    assert config.async_cache_url == "redis://valkey:6379/"
     assert config.infobase["db_parameters"] == {"host": "db.example.org", "port": 6432, "username": "ol"}
     assert config.plugin_worksearch.solr_base_url == "http://solr:8983/solr/openlibrary"
 

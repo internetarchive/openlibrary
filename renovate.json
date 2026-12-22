@@ -49,7 +49,7 @@
       "matchPackageNames": [
         "fastapi",
         "gunicorn",
-        "httpx",
+        "httpx2",
         "multipart",
         "prometheus-fastapi-instrumentator",
         "pydantic",
@@ -159,7 +159,6 @@
         "chartjs-plugin-*",
         "diff",
         "isbn3",
-        "jquery",
         "lit",
         "lucene-query-parser",
         "prismjs",

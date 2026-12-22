@@ -820,6 +820,87 @@ def admin_range__series_activity(**kargs):
     return {name: counts[name] for name in ("created", "deleted", "added", "removed")} | {"people": len(people)}
 
 
+# The reading log's preset shelves by `bookshelf_id`, as in `Bookshelves.PRESET_BOOKSHELVES_JSON`.
+SHELVES = {1: "want_to_read", 2: "currently_reading", 3: "already_read", 4: "stopped_reading"}
+STARS = ("1", "2", "3", "4", "5")
+READING_LOG_TOP_DAYS = 28
+READING_LOG_TOP = 10
+
+
+def _readinglog_people(db, since, end) -> int:
+    sql = """
+        SELECT count(DISTINCT username) AS count FROM (
+            SELECT username FROM bookshelves_books WHERE created >= $since AND created < $end AND bookshelf_id IN $shelves
+            UNION ALL
+            SELECT username FROM ratings WHERE created >= $since AND created < $end
+        ) AS people
+    """
+    return db.query(sql, vars={"since": since, "end": end, "shelves": list(SHELVES)})[0].count
+
+
+def admin_range__readinglog_activity(**kargs):
+    """Books put on each reading log shelf (`shelved`) and ratings given by star (`rated`) between `start` and `end`, and
+    how many `people` did either. Stored as a dict. Read from when each row was made: the reading log keeps no history, so a
+    book moved since counts on its shelf now, and one taken off isn't counted. A day is close to exact only while it's recent."""
+    db, start, end = _range_args("admin_range__readinglog_activity", kargs)
+    span = {"start": start, "end": end, "shelves": list(SHELVES)}
+    sql = "SELECT bookshelf_id, count(*) AS count FROM bookshelves_books WHERE created >= $start AND created < $end AND bookshelf_id IN $shelves GROUP BY 1"
+    shelved = {row.bookshelf_id: row.count for row in db.query(sql, vars=span)}
+    sql = "SELECT rating, count(*) AS count FROM ratings WHERE created >= $start AND created < $end GROUP BY 1"
+    rated = {str(row.rating): row.count for row in db.query(sql, vars=span)}
+    return {
+        "shelved": {name: shelved.get(shelf_id, 0) for shelf_id, name in SHELVES.items()},
+        "rated": {star: rated.get(star, 0) for star in STARS},
+        "people": _readinglog_people(db, start, end),
+    }
+
+
+def readinglog_people(days, **kargs):
+    "People who shelved or rated a book in the `days` before `end`."
+    db, since, end = _window_args(f"admin_range__readinglog_people_{days}d", kargs, days)
+    return _readinglog_people(db, since, end)
+
+
+admin_range__readinglog_people_7d = functools.partial(readinglog_people, 7)
+admin_range__readinglog_people_28d = functools.partial(readinglog_people, 28)
+
+
+def admin_range__readinglog_totals(**kargs):
+    """How many books are on each shelf (`shelves`) and ratings at each star (`stars`), and how many `readers` and `raters`
+    there are, as the day starts. Stored as a dict. One day's totals less the next day's is that day's net change, which
+    counts the books moved and taken off that the daily counts can't see."""
+    db, start = _today_only("admin_range__readinglog_totals", kargs)
+    _once_a_day("readinglog_totals", start)
+    shelves = {row.bookshelf_id: row.count for row in db.query("SELECT bookshelf_id, count(*) AS count FROM bookshelves_books GROUP BY 1")}
+    stars = {str(row.rating): row.count for row in db.query("SELECT rating, count(*) AS count FROM ratings GROUP BY 1")}
+    return {
+        "shelves": {name: shelves.get(shelf_id, 0) for shelf_id, name in SHELVES.items()},
+        "stars": {star: stars.get(star, 0) for star in STARS},
+        "readers": db.query("SELECT count(DISTINCT username) AS count FROM bookshelves_books")[0].count,
+        "raters": db.query("SELECT count(DISTINCT username) AS count FROM ratings")[0].count,
+    }
+
+
+def admin_range__readinglog_top(**kargs):
+    """The works put on Want to Read and Already Read most, and rated most, in the `READING_LOG_TOP_DAYS` before `end`, as
+    `[key, count]`. Stored as a dict of those three. Only keys: the page reads the titles."""
+    db, start = _today_only("admin_range__readinglog_top", kargs)
+    _once_a_day("readinglog_top", start)
+    span = {"since": kargs["end"] - timedelta(days=READING_LOG_TOP_DAYS), "limit": READING_LOG_TOP * 2}
+
+    def top(sql: str, **vars) -> list:
+        return [[f"/works/OL{row.work_id}W", row.count] for row in db.query(sql, vars=span | vars)]
+
+    shelved = (
+        "SELECT work_id, count(*) AS count FROM bookshelves_books WHERE created >= $since AND bookshelf_id = $shelf GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT $limit"
+    )
+    return {
+        "want_to_read": top(shelved, shelf=1),
+        "already_read": top(shelved, shelf=3),
+        "rated": top("SELECT work_id, count(*) AS count FROM ratings WHERE created >= $since GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT $limit"),
+    }
+
+
 def admin_range__covers(**kargs):
     "Queries the number of covers added between `start` and `end`"
     try:

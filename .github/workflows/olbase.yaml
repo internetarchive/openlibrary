@@ -1,4 +1,6 @@
 name: olbase
+# deploy.sh finds a running build of the commit it deploys by this title.
+run-name: olbase ${{ inputs.sha || github.sha }}
 
 on:
   schedule:
@@ -12,8 +14,7 @@ on:
         description: "Full 40-character openlibrary commit SHA to build; empty builds the head of the branch above"
         default: ""
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: olbase-${{ github.ref }}
@@ -78,6 +79,8 @@ jobs:
     needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       digest: ${{ steps.build.outputs.digest }}
 
@@ -115,11 +118,17 @@ jobs:
             ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
+          # The weekly scheduled build skips the cache so apt picks up Debian security updates.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=olbase-amd64
+          cache-to: type=gha,scope=olbase-amd64,mode=max
 
   docker-arm64:
     needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,6 +157,10 @@ jobs:
             ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}-arm64', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
+          # The weekly scheduled build skips the cache so apt picks up Debian security updates.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=olbase-arm64
+          cache-to: type=gha,scope=olbase-arm64,mode=max
 
   combine-manifests:
     needs: [commit, docker, docker-arm64]

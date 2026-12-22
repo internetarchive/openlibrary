@@ -50,7 +50,7 @@ class Settings(YamlFileSettings):
     model_config = SettingsConfigDict(env_prefix="OL_")
 
     from_address: str = "Open Library <noreply@archive.org>"
-    # Seconds to wait on archive.org's loan and search APIs
+    # Seconds to wait on archive.org's loan, search and account APIs
     http_request_timeout: int = 30
 
     bookreader_host: str = "archive.org"
@@ -60,6 +60,13 @@ class Settings(YamlFileSettings):
     ia_loan_api_url: str = "https://archive.org/services/openlibrary.php"
     ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
     recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
+
+    # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
+    # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
+    async_cache_url: str = "mem://"
+    # Cache Infobase documents when async_cache_url is Valkey. Turn off where some writers can't invalidate
+    # that Valkey.
+    infobase_cache_to_valkey: bool = True
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
@@ -80,19 +87,17 @@ class Settings(YamlFileSettings):
     infobase__user_root: str = "/people/"
     infobase__verify_user_email: bool = True
     infobase__plugins: list[str] = ["openlibrary.olbase"]
-    infobase__cache__type: str = "memcache"
+    infobase__cache__type: str = "valkey"
     infobase__use_transaction_details_table: bool = True
 
     # Different in each environment: where each service is, and whether this is production. No
-    # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
-    # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
+    # defaults, so a host that sets none of these env vars keeps its YAML values.
     servername: str | None = None
-    infobase_server: str | None = None
     smtp_server: str | None = None
     coverstore_url: str | None = None
     coverstore_public_url: str | None = None
     affiliate_server: str | None = None
-    memcache_servers: list[str] | None = None
+    job_metrics_url: str | None = None
     no_proxy_addresses: list[str] | None = None
     lenny_redirect_uri: str | None = None
     graphite_base_url: str | None = None
@@ -109,7 +114,6 @@ class Settings(YamlFileSettings):
     # Production's database differs from the schema in Infobase, which these default to.
     infobase__use_bot_column: bool | None = None
     infobase__use_machine_comment: bool | None = None
-    infobase__cache__servers: list[str] | None = None
     sentry__enabled: bool | None = None
     sentry__environment: str | None = None
     sentry__traces_sample_rate: float | None = None
@@ -124,7 +128,6 @@ class Settings(YamlFileSettings):
     # Shared with archive.org
     ia_access_secret: SecretStr | None = Field(None, validation_alias="IA_ACCESS_SECRET")
     ia_ol_shared_key: SecretStr | None = Field(None, validation_alias="IA_OL_SHARED_KEY")
-    ia_loan_api_developer_key: SecretStr | None = Field(None, validation_alias="IA_LOAN_API_DEVELOPER_KEY")
     ia_sync_secret: SecretStr | None = Field(None, validation_alias="IA_SYNC_SECRET")
     fts_context: SecretStr | None = Field(None, validation_alias="FTS_CONTEXT")
     # IA S3 key pairs
@@ -138,6 +141,9 @@ class Settings(YamlFileSettings):
     admin_password: SecretStr | None = Field(None, validation_alias="OL_ADMIN_PASSWORD")
     otp_seed: SecretStr | None = Field(None, validation_alias="OTP_SEED")
     internal_tests_api_key: SecretStr | None = Field(None, validation_alias="INTERNAL_TESTS_API_KEY")
+    # The Solr updater runs outside the cluster, where it can't reach Valkey, so it POSTs its
+    # progress to /search/status.json with this shared secret. Unset, that endpoint stays closed.
+    solr_updater_status_secret: SecretStr | None = Field(None, validation_alias="SOLR_UPDATER_STATUS_SECRET")
     # Infobase, as a library: database reads, password hashing and token encryption. Only the
     # database/username/password form of infobase.yml's db_parameters reads these two.
     infobase__db_parameters__username: SecretStr | None = Field(None, validation_alias="OL_DB_USERNAME")
@@ -181,6 +187,11 @@ def copy_settings_to_infogami_config(settings: Settings) -> None:
     # infogami.load_config() already copied the YAML's smtp_server here; web.sendmail() reads this one.
     if settings.smtp_server:
         web.config.smtp_server = settings.smtp_server
+    # web.py turns debug on in any process that isn't a web server, and a database opened while it's on
+    # prints every query. infogami.load_config() copies only a config file's debug here, so a script run
+    # without one needs OL_DEBUG copied too.
+    if settings.debug is not None:
+        web.config.debug = settings.debug
     # The debug feature is on for requests with ?debug=<DEBUG_FEATURE_TOKEN>. Without a token it stays
     # undefined: infogami's queryparam filter with no value would match every request without ?debug.
     if settings.features__debug__value:
