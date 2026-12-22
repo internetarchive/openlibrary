@@ -233,6 +233,7 @@ async def find_lists_with_work(username: str, work_key: str) -> list[dict]:
                 "notes": notes,
                 "seed_count": len(seeds),
                 "books": [b for b in books if b],
+                "editions": [k for k in near if k and k.startswith("/books/")],
             }
         )
     return found
@@ -243,25 +244,36 @@ SHELF_NEIGHBOURS = 10
 
 
 async def find_shelf_neighbours(username: str, work_id: int, bookshelf_id: int) -> dict:
-    """The reader's shelf around the work, in the order they read (or shelved) its books: by their latest finish
-    date, else the date they shelved it."""
+    """The reader's shelf around the work. Already Read is in the order they read its books: by their latest finish
+    date, else the date they shelved it; other shelves are in the order books were added."""
     rows = await fetch_all(
-        "SELECT b.work_id, b.created, MAX(e.event_date) AS finished FROM bookshelves_books b "
+        "SELECT b.work_id, b.edition_id, b.created, MAX(e.event_date) AS finished FROM bookshelves_books b "
         "LEFT JOIN bookshelves_events e ON e.username = b.username AND e.work_id = b.work_id AND e.event_type = 3 "
-        "WHERE b.username = %(username)s AND b.bookshelf_id = %(bookshelf_id)s GROUP BY b.work_id, b.created",
+        "WHERE b.username = %(username)s AND b.bookshelf_id = %(bookshelf_id)s GROUP BY b.work_id, b.edition_id, b.created",
         {"username": username, "bookshelf_id": bookshelf_id},
     )
+    already_read = bookshelf_id == 3
     books = sorted(
-        ({"key": f"/works/OL{row['work_id']}W", "date": row["finished"] or row["created"].date().isoformat()} for row in rows), key=lambda b: b["date"]
+        (
+            {
+                "key": f"/works/OL{row['work_id']}W",
+                "edition": to_edition_key(row["edition_id"]),
+                "date": (already_read and row["finished"]) or row["created"].date().isoformat(),
+                "finished": row["finished"] if already_read else None,
+            }
+            for row in rows
+        ),
+        key=lambda b: b["date"],
     )
     i = next((i for i, b in enumerate(books) if b["key"] == f"/works/OL{work_id}W"), 0)
     start = max(0, i - SHELF_NEIGHBOURS)
-    year = books[i]["date"][:4] if books else None
-    same_year = [b for b in books if b["date"][:4] == year]
+    # Placed in its year only by when it was finished
+    year = books[i]["finished"][:4] if books and books[i]["finished"] else None
+    same_year = [b for b in books if b["finished"] and b["finished"][:4] == year]
     return {
         "shelf": SHELF_NAMES.get(bookshelf_id),
         "year": year,
-        "year_position": same_year.index(books[i]) + 1 if books else 0,
+        "year_position": same_year.index(books[i]) + 1 if year else 0,
         "year_total": len(same_year),
         "books": books[start : i + SHELF_NEIGHBOURS + 1],
     }
@@ -270,10 +282,10 @@ async def find_shelf_neighbours(username: str, work_id: int, bookshelf_id: int) 
 async def find_reads(username: str) -> list[dict]:
     """Every book the reader has finished, oldest first, once per finish date."""
     rows = await fetch_all(
-        "SELECT work_id, event_date FROM bookshelves_events WHERE username = %(username)s AND event_type = 3 ORDER BY event_date",
+        "SELECT work_id, edition_id, event_date FROM bookshelves_events WHERE username = %(username)s AND event_type = 3 ORDER BY event_date",
         {"username": username},
     )
-    return [{"key": f"/works/OL{row['work_id']}W", "date": row["event_date"]} for row in rows]
+    return [{"key": f"/works/OL{row['work_id']}W", "edition": to_edition_key(row["edition_id"]), "date": row["event_date"]} for row in rows]
 
 
 @router.get("/mockup/api/you/works/OL{work_id}W", include_in_schema=False)
