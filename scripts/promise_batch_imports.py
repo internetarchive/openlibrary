@@ -33,7 +33,6 @@ import requests
 
 from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.config import load_config
-from openlibrary.core import stats
 from openlibrary.core.imports import Batch
 from openlibrary.core.vendors import stage_bookworm_metadata_async
 from openlibrary.plugins.upstream.utils import safeget
@@ -125,7 +124,6 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: 
     See https://github.com/internetarchive/openlibrary/issues/9440.
     """
     total_records = len(olbooks)
-    timestamp = dt.datetime.now(dt.UTC)
 
     required_fields = ["title", "authors", "publish_date"]
     identifiers = []
@@ -183,10 +181,6 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: 
     asyncio.run(look_up_all())
     if give_up:
         raise RuntimeError(f"{MAX_CONSECUTIVE_LOOKUP_ERRORS} Affiliate Server lookups in a row failed")
-
-    # Record promise item completeness rate over time.
-    stats.gauge(f"ol.imports.bwb.{timestamp}.total_records", total_records)
-    stats.gauge(f"ol.imports.bwb.{timestamp}.incomplete_records", incomplete_records)
 
 
 def batch_import(promise_id, metrics: JobMetrics, batch_size=1000, dry_run=False):

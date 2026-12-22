@@ -1293,7 +1293,6 @@ def setup():
     home.setup()
     design.setup()
     contribute.setup()
-    stats.setup()
     events.setup()
     status.setup()
     partials.setup()
