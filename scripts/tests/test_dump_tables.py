@@ -21,3 +21,8 @@ def test_table_without_upto_is_unchanged():
 def test_empty_date_is_yesterday():
     assert parse_date("") == datetime.now(UTC).date() - timedelta(days=1)
     assert parse_date("2026-12-21") == date(2026, 12, 21)
+
+
+def test_limit_is_filled_in():
+    assert "LIMIT ALL" in statement("data", date(2026, 12, 21))
+    assert "LIMIT 1000" in statement("data", date(2026, 12, 21), 1000)
