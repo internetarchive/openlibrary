@@ -2863,6 +2863,29 @@ function isFillerSubject(subject) {
 }
 
 /**
+ * Whether two features' names share a word, e.g. "Boys" and "Teenage boys": one is often a subset
+ * of the other, or both the same thing, so books with both are mostly books with either.
+ * @param {SimilarFeature} a
+ * @param {SimilarFeature} b
+ */
+function shareNameWord(a, b) {
+    const words = listNameWords(a.name);
+    return listNameWords(b.name).some(w => words.includes(w));
+}
+
+/**
+ * A name's telling words, singular, e.g. "High schools" → ["high", "school"].
+ * @param {string} name
+ */
+function listNameWords(name) {
+    return name
+        .toLowerCase()
+        .split(/[^\p{L}']+/u)
+        .filter(w => w.length > 2 && w !== 'the' && !SIMILAR_FILLER_WORDS.has(w))
+        .map(w => w.replace(/(?<!s)s$/, ''));
+}
+
+/**
  * Spans of first publication a work falls in, narrowest first: its year if this year or last,
  * its decade from 1900 on, or before then its century (calendar-style, 1800–1899 is the 19th):
  * decades cover the 20th and 21st centuries better.
@@ -3008,7 +3031,7 @@ async function planSimilarRows(work, features, filters) {
     const counted = features.map((f, i) => ({ ...f, count: counts[i] ?? 0 }));
     const pool = counted.filter(f => f.count >= SIMILAR_MIN_WORKS).sort(compareRarity);
     /** @type {(a: SimilarFeature, b: SimilarFeature) => boolean} */
-    const canPair = (a, b) => a.kind !== b.kind || SELF_PAIRING_KINDS.includes(a.kind);
+    const canPair = (a, b) => (a.kind !== b.kind || SELF_PAIRING_KINDS.includes(a.kind)) && !shareNameWord(a, b);
     // A pair has no more works than its smaller feature, so the tiniest leave the slots to ones that
     // can pair. An audience is always an anchor, being what narrows a broad feature to books for children
     const pairable = pool.filter(f => f.count >= SIMILAR_ANCHOR_MIN && f.kind !== 'audience');
