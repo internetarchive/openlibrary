@@ -12316,6 +12316,10 @@ msgid "Czech"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Danish"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Filipino"
 msgstr ""
 
@@ -12340,6 +12344,10 @@ msgid "Slovenian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Vietnamese"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Ukrainian"
 msgstr ""
 
@@ -12357,6 +12365,10 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
 msgid "Kannada"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Burmese"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
