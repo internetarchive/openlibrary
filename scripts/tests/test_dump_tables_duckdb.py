@@ -10,7 +10,8 @@ import pytest
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.dump_tables_duckdb import compare, judge, limit_resources, show, write
+from scripts.dump_tables import LocalGzipWriter, S3GzipWriter
+from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, show, write, write_empty_gzip
 
 UPTO = date(2026, 12, 21)
 
@@ -134,3 +135,79 @@ def test_write_to_s3_without_endpoint_fails_the_table_not_the_run(con, monkeypat
 
 def test_show_cuts_long_values():
     assert show([("a", 1, "x" * 300)]) == str([("a", 1, "x" * 200 + "…")])
+
+
+@pytest.fixture
+def fake_s3(monkeypatch, tmp_path):
+    """An rclone over a local directory: lsf, cat, rcat and purge on :s3:<bucket>/<key>."""
+    root = tmp_path / "s3"
+    root.mkdir()
+    rclone = tmp_path / "rclone"
+    rclone.write_text(
+        f"""#!/bin/sh
+r={root}
+cmd=$1; shift
+while [ "${{1#--}}" != "$1" ]; do shift; done
+path=$r/${{1#:s3:}}
+case $cmd in
+  lsf) cd "$path" && find . -type f | sed 's|^./||' ;;
+  cat) cat "$path" ;;
+  rcat) mkdir -p "$(dirname "$path")" && cat > "$path" ;;
+  purge) rm -r "$path" ;;
+  deletefile) rm -f "$path" ;;
+esac
+"""
+    )
+    rclone.chmod(0o755)
+    monkeypatch.setenv("RCLONE", str(rclone))
+    monkeypatch.setenv("AWS_ENDPOINT_URL", "http://s3.example:80")
+    return root
+
+
+def test_publish_joins_the_files_into_one_gzip(tmp_path, fake_s3):
+    files = []
+    for i, line in enumerate(["a\n", "b\n", "c\n"]):
+        files.append(tmp_path / f"data_{i}.csv.gz")
+        files[-1].write_bytes(gzip.compress(line.encode()))
+    publish(files, str(tmp_path / "out.gz"))
+    publish(files, "s3://bucket/out.gz")
+    assert gzip.decompress((tmp_path / "out.gz").read_bytes()) == b"a\nb\nc\n"
+    assert gzip.decompress((fake_s3 / "bucket" / "out.gz").read_bytes()) == b"a\nb\nc\n"
+
+
+def test_s3_gzip_writer_gzips_the_chunks_into_the_object(fake_s3):
+    writer = S3GzipWriter("s3://bucket/runs/x/data.txt.gz")
+    writer.add(b"1\ta\n2\tb\n")
+    writer.add(memoryview(b"3\tc\n"))
+    writer.finish()
+    body = (fake_s3 / "bucket" / "runs" / "x" / "data.txt.gz").read_bytes()
+    assert gzip.decompress(body) == b"1\ta\n2\tb\n3\tc\n"
+    assert (writer.rows, writer.size) == (3, len(body))
+
+
+def test_an_aborted_stream_leaves_no_object(fake_s3):
+    writer = S3GzipWriter("s3://bucket/runs/x/data.txt.gz")
+    writer.add(b"1\ta\n")
+    writer.abort()
+    assert not (fake_s3 / "bucket" / "runs" / "x" / "data.txt.gz").exists()
+
+
+def test_local_gzip_writer_publishes_the_file_only_when_finished(tmp_path):
+    target = tmp_path / "data.txt.gz"
+    writer = LocalGzipWriter(str(target))
+    writer.add(b"1\ta\n")
+    assert not target.exists()
+    writer.finish()
+    assert gzip.decompress(target.read_bytes()) == b"1\ta\n"
+    assert (writer.rows, writer.size) == (1, target.stat().st_size)
+    assert not (tmp_path / "data.txt.gz.tmp").exists()
+
+
+def test_write_empty_gzip(tmp_path):
+    write_empty_gzip(str(tmp_path / "empty.gz"))
+    assert gzip.decompress((tmp_path / "empty.gz").read_bytes()) == b""
+
+
+def test_write_empty_gzip_to_s3(fake_s3):
+    write_empty_gzip("s3://bucket/empty.gz")
+    assert gzip.decompress((fake_s3 / "bucket" / "empty.gz").read_bytes()) == b""

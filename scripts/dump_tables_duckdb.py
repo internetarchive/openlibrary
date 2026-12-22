@@ -13,6 +13,7 @@ fails: the tables keep changing between the two reads.
 """
 
 import argparse
+import gzip
 import os
 import shutil
 import subprocess
@@ -21,7 +22,6 @@ import tempfile
 import time
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 import duckdb
@@ -29,7 +29,7 @@ import duckdb
 from openlibrary.settings import load_settings
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
-from scripts.dump_tables import SMALL_TABLES, TABLES, connection_args, parse_date
+from scripts.dump_tables import SMALL_TABLES, TABLES, connection_args, parse_date, rclone_command, remote
 
 # How Postgres's COPY writes each table, and what it writes for NULL. Its text format has no quoting;
 # its csv format quotes only what it must.
@@ -88,37 +88,32 @@ def write_rows(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: 
     """Writes the rows as one gzip file, to a local path or an s3:// target.
 
     DuckDB compresses a single gzip stream on one core. Each thread writing a gzip file of its own is several times faster,
-    and gzip files joined end to end read as one file.
+    and gzip files joined end to end read as one file. The threads' files go under OL_DUCKDB_TEMP_DIRECTORY.
     """
     spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
     if spill:
         Path(spill).mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=spill) as parts:
         rows.write_csv(f"{parts}/rows", **options, na_rep=null, compression="gzip", per_thread_output=True)
-        files = sorted(Path(parts, "rows").iterdir())
-        if target.startswith("s3://"):
-            upload(files, target)
-        else:
-            with open(target, "wb") as out:
-                for file in files:
-                    with file.open("rb") as part:
-                        shutil.copyfileobj(part, out)
+        publish(sorted(Path(parts, "rows").iterdir()), target)
+
+
+def publish(files: list[Path], target: str) -> None:
+    """Writes the files, joined end to end, to a local path or an s3:// target."""
+    if target.startswith("s3://"):
+        upload(files, target)
+        return
+    with open(target, "wb") as out:
+        for file in files:
+            with file.open("rb") as part:
+                shutil.copyfileobj(part, out)
 
 
 def upload(files: list[Path], target: str) -> None:
     """Streams the files, joined, to an s3:// target with rclone."""
-    url = urlsplit(target)
     try:
-        env = {
-            **os.environ,
-            "RCLONE_S3_PROVIDER": "Ceph",
-            "RCLONE_S3_ENV_AUTH": "true",
-            "RCLONE_S3_ENDPOINT": os.environ["AWS_ENDPOINT_URL"],
-            "RCLONE_S3_NO_CHECK_BUCKET": "true",
-            "RCLONE_S3_CHUNK_SIZE": "64M",
-            "RCLONE_CONFIG": "",
-        }
-        with subprocess.Popen([os.environ.get("RCLONE", "rclone"), "rcat", f":s3:{url.netloc}{url.path}"], stdin=subprocess.PIPE, env=env) as rclone:
+        command, env = rclone_command("rcat", remote(target))
+        with subprocess.Popen(command, stdin=subprocess.PIPE, env=env) as rclone:
             assert rclone.stdin
             try:
                 for file in files:
@@ -132,6 +127,18 @@ def upload(files: list[Path], target: str) -> None:
         raise duckdb.Error(f"upload to {target} failed: {e!r}") from e
     if rclone.returncode:
         raise duckdb.Error(f"rclone rcat {target} exited {rclone.returncode}")
+
+
+def write_empty_gzip(target: str) -> None:
+    """Writes a gzip file with no lines to a local path or an s3:// URL."""
+    empty = gzip.compress(b"", mtime=0)
+    if target.startswith("s3://"):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")) as directory:
+            file = Path(directory, "empty.gz")
+            file.write_bytes(empty)
+            upload([file], target)
+    else:
+        Path(target).write_bytes(empty)
 
 
 def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: str) -> tuple[int, int, int, int, list, list]:
