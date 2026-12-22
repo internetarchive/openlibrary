@@ -13,6 +13,7 @@ fails: the tables keep changing between the two reads.
 """
 
 import argparse
+import gzip
 import os
 import shutil
 import subprocess
@@ -104,6 +105,10 @@ def write_rows(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: 
                         shutil.copyfileobj(part, out)
 
 
+class NoParts(duckdb.Error):
+    """There is nothing to join."""
+
+
 def upload(files: list[Path], target: str) -> None:
     """Streams the files, joined, to an s3:// target with rclone."""
     try:
@@ -133,7 +138,7 @@ def join_parts(parts: str, target: str, delete: bool = True) -> None:
         command, env = rclone_command("lsf", "--recursive", "--files-only", remote(parts))
         names = sorted(subprocess.run(command, env=env, check=True, capture_output=True, text=True).stdout.split())
         if not names:
-            raise duckdb.Error(f"no files under {parts}")
+            raise NoParts(f"no files under {parts}")
         command, env = rclone_command("rcat", remote(target))
         with subprocess.Popen(command, stdin=subprocess.PIPE, env=env) as rcat:
             assert rcat.stdin
@@ -165,13 +170,27 @@ def join_files(parts: str, target: str, delete: bool = True) -> None:
     if parts.startswith("s3://"):
         join_parts(parts, target, delete)
         return
+    files = [file for file in sorted(Path(parts).rglob("*")) if file.is_file()]
+    if not files:
+        raise NoParts(f"no files under {parts}")
     with open(target, "wb") as out:
-        for file in sorted(Path(parts).rglob("*")):
-            if file.is_file():
-                with file.open("rb") as part:
-                    shutil.copyfileobj(part, out)
+        for file in files:
+            with file.open("rb") as part:
+                shutil.copyfileobj(part, out)
     if delete:
         shutil.rmtree(parts)
+
+
+def write_empty_gzip(target: str) -> None:
+    """Writes a gzip file with no lines to a local path or an s3:// URL."""
+    empty = gzip.compress(b"", mtime=0)
+    if target.startswith("s3://"):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")) as directory:
+            file = Path(directory, "empty.gz")
+            file.write_bytes(empty)
+            upload([file], target)
+    else:
+        Path(target).write_bytes(empty)
 
 
 def write_rows_in_s3(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: str) -> None:

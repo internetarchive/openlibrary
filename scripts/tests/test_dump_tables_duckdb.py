@@ -11,7 +11,7 @@ import pytest
 sys.modules["_init_path"] = MagicMock()
 
 from scripts.dump_tables import LocalGzipWriter, S3GzipWriter
-from scripts.dump_tables_duckdb import compare, join_parts, judge, limit_resources, show, write
+from scripts.dump_tables_duckdb import NoParts, compare, join_files, join_parts, judge, limit_resources, show, write, write_empty_gzip
 
 UPTO = date(2026, 12, 21)
 
@@ -206,3 +206,22 @@ def test_local_gzip_writer_publishes_the_file_only_when_finished(tmp_path):
     assert gzip.decompress(target.read_bytes()) == b"1\ta\n"
     assert (writer.rows, writer.size) == (1, target.stat().st_size)
     assert not (tmp_path / "data.txt.gz.tmp").exists()
+
+
+def test_join_files_without_files_fails_locally_too(tmp_path):
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(NoParts, match="no files"):
+        join_files(str(tmp_path / "empty"), str(tmp_path / "out.gz"))
+    assert not (tmp_path / "out.gz").exists()
+    with pytest.raises(NoParts):
+        join_files(str(tmp_path / "missing"), str(tmp_path / "out.gz"))
+
+
+def test_write_empty_gzip(tmp_path):
+    write_empty_gzip(str(tmp_path / "empty.gz"))
+    assert gzip.decompress((tmp_path / "empty.gz").read_bytes()) == b""
+
+
+def test_write_empty_gzip_to_s3(fake_s3):
+    write_empty_gzip("s3://bucket/empty.gz")
+    assert gzip.decompress((fake_s3 / "bucket" / "empty.gz").read_bytes()) == b""

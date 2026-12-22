@@ -74,3 +74,12 @@ def test_compares_with_the_reference(cdump, tmp_path):
     assert main("2026-12-21", str(cdump), str(store), str(reference), False) == 0
     (reference / name("works", "2026-12-21")).write_bytes(gzip.compress(b""))
     assert main("2026-12-21", str(cdump), str(store), str(reference), True) == 1
+
+
+def test_a_type_without_documents_still_gets_an_empty_file(tmp_path):
+    path = tmp_path / "cdump.txt.gz"
+    path.write_bytes(gzip.compress(b"/type/work\t/works/OL1W\t1\t2026-01-01T00:00:00\t{}\n"))
+    store = tmp_path / "store"
+    assert main("2026-12-21", str(path), str(store), None, False) == 0
+    assert lines(store / "ol_dump_editions_2026-12-21.txt.gz") == []
+    assert len(lines(store / "ol_dump_works_2026-12-21.txt.gz")) == 1

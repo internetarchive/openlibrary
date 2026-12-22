@@ -23,7 +23,7 @@ import duckdb
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date
-from scripts.dump_tables_duckdb import compare, join_files, judge, limit_resources, show
+from scripts.dump_tables_duckdb import NoParts, compare, join_files, judge, limit_resources, show, write_empty_gzip
 
 # The dump's per-type files; documents of every other type go in "other"
 TYPES = ("edition", "author", "work", "redirect", "delete", "list")
@@ -63,7 +63,11 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
             for kind in BUCKETS:
                 try:
                     started = time.monotonic()
-                    join_files(f"{parts}/bucket={kind}", f"{store}/{name(kind, upto)}", delete=False)
+                    try:
+                        join_files(f"{parts}/bucket={kind}", f"{store}/{name(kind, upto)}", delete=False)
+                    except NoParts:
+                        # A type with no documents still has its file, as oldump.py's split makes it
+                        write_empty_gzip(f"{store}/{name(kind, upto)}")
                     metrics.set("write_seconds", round(time.monotonic() - started, 1), table=f"ol_dump_{kind}")
                 except duckdb.Error as e:
                     print(f"{name(kind, upto)}: FAILED: {e}")
@@ -72,6 +76,8 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
         if reference:
             for i, file in enumerate([None, *BUCKETS]):
                 file_name = name(file, upto)
+                if file_name in failed:
+                    continue
                 started = time.monotonic()
                 try:
                     old_rows, new_rows, only_old, only_new, sample_old, sample_new = compare(con, "cdump", f"{reference}/{file_name}", f"{store}/{file_name}")
