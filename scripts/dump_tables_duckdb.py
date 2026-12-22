@@ -35,7 +35,7 @@ from scripts.dump_tables import SMALL_TABLES, TABLES, connection_args, parse_dat
 # its csv format quotes only what it must.
 TEXT = ({"sep": "\t", "quotechar": "", "escapechar": "", "header": False}, "\\N")
 CSV = ({"sep": "\t", "header": False}, "")
-DIALECTS = {"reading-log": TEXT, "ratings": TEXT, "covers-metadata": TEXT, "wikidata": CSV}
+DIALECTS = {"cdump": TEXT, "reading-log": TEXT, "ratings": TEXT, "covers-metadata": TEXT, "wikidata": CSV}
 
 # Truncating `created` to the day is a privacy precaution. `<=` the day after `upto` is `<=` the whole of `upto`.
 QUERIES = {
@@ -79,19 +79,22 @@ def attach(con: duckdb.DuckDBPyConnection, database: str) -> str:
 
 
 def write(con: duckdb.DuckDBPyConnection, table: str, db: str, upto: date, target: str) -> None:
-    """Writes the table as one gzip file.
+    """Writes the table as one gzip file."""
+    options, null = DIALECTS[table]
+    write_rows(con.sql(QUERIES[table].format(db=db, upto=upto.isoformat())), target, options, null)
+
+
+def write_rows(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: str) -> None:
+    """Writes the rows as one gzip file, to a local path or an s3:// target.
 
     DuckDB compresses a single gzip stream on one core. Each thread writing a gzip file of its own is several times faster,
     and gzip files joined end to end read as one file.
     """
-    options, null = DIALECTS[table]
     spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
     if spill:
         Path(spill).mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=spill) as parts:
-        con.sql(QUERIES[table].format(db=db, upto=upto.isoformat())).write_csv(
-            f"{parts}/rows", **options, na_rep=null, compression="gzip", per_thread_output=True
-        )
+        rows.write_csv(f"{parts}/rows", **options, na_rep=null, compression="gzip", per_thread_output=True)
         files = sorted(Path(parts, "rows").iterdir())
         if target.startswith("s3://"):
             upload(files, target)
