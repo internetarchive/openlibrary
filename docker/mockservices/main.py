@@ -462,7 +462,8 @@ async def loans(request: Request) -> JSONResponse:
             _loan_history[userid] = [h for h in _loan_history[userid] if h.get("identifier") != identifier]
             _loan_history[userid].insert(0, history_record)
 
-            return JSONResponse({"status": "ok", "result": {"loan": loan_obj}})
+            # archive.org answers a new loan with {"success": true}; the loan is extra, for tests.
+            return JSONResponse({"success": True, "status": "ok", "result": {"loan": loan_obj}})
 
         # 3. Return a book
         if action == "return_loan" and identifier:

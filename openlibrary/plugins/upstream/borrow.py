@@ -243,6 +243,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             return await _change_waitlist(action, edition, s3_keys, edition_redirect)
 
         loans: list[lending.Loan] | None = None
+        new_loan = False
         if action in ("borrow", "browse"):
             loans = await lending.get_loans_of_user_async(user.key)
             if not any(loan["ocaid"] == edition.ocaid for loan in loans):
@@ -253,7 +254,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
                     return BorrowRedirect(error_redirect)
 
                 try:
-                    await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
+                    loan_response = await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
                     app_metrics.loan_request(borrow_access, "started")
                 except lending.PatronAccessException:
                     app_metrics.loan_request(borrow_access, "refused")
@@ -264,8 +265,12 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
                             _("Your account has hit a lending limit. Please try again later or contact info@archive.org."),
                         ),
                     )
-                # The new loan isn't in the list fetched before the borrow.
-                loans = None
+                if new_loan := lending.loan_api_confirmed(loan_response):
+                    # The lookup above cached the loans as they were before this one.
+                    await cache.in_shared_cache(lambda: lending.get_cached_loans_of_user.cache_delete_by_args(user.key))
+                else:
+                    # Unconfirmed, so look for the loan below.
+                    loans = None
 
         if action in ("borrow", "browse", "read"):
             bookPath = "/stream/" + edition.ocaid
@@ -274,17 +279,16 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
 
             if loans is None:
                 loans = await lending.get_loans_of_user_async(user.key)
-            for loan in loans:
-                # By ocaid, as the held-loan check above does: when several editions share an ocaid, loan["book"] names only one of them.
-                if loan["ocaid"] == edition.ocaid:
-                    return BorrowRedirect(
-                        make_bookreader_auth_link(
-                            loan["_key"],
-                            edition.ocaid,
-                            bookPath,
-                            ia_userid=ia_itemname,
-                        )
+            # By ocaid, as the held-loan check above does: when several editions share an ocaid, loan["book"] names only one of them.
+            if new_loan or any(loan["ocaid"] == edition.ocaid for loan in loans):
+                return BorrowRedirect(
+                    make_bookreader_auth_link(
+                        lending.get_loan_key(edition.ocaid),
+                        edition.ocaid,
+                        bookPath,
+                        ia_userid=ia_itemname,
                     )
+                )
     except httpx2.HTTPError:
         logger.exception("archive.org lending call failed during %s of %s", action, key)
         if action in ("borrow", "browse", "read"):
