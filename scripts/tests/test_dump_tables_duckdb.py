@@ -11,7 +11,7 @@ import pytest
 sys.modules["_init_path"] = MagicMock()
 
 from scripts.dump_tables import LocalGzipWriter, S3GzipWriter
-from scripts.dump_tables_duckdb import NoParts, compare, join_files, join_parts, judge, limit_resources, show, write, write_empty_gzip
+from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, show, write, write_empty_gzip
 
 UPTO = date(2026, 12, 21)
 
@@ -164,20 +164,15 @@ esac
     return root
 
 
-def test_join_parts_streams_the_parts_into_one_file_and_deletes_them(fake_s3):
-    parts = fake_s3 / "bucket" / "out.gz.parts" / "rows"
-    parts.mkdir(parents=True)
+def test_publish_joins_the_files_into_one_gzip(tmp_path, fake_s3):
+    files = []
     for i, line in enumerate(["a\n", "b\n", "c\n"]):
-        (parts / f"data_{i}.csv.gz").write_bytes(gzip.compress(line.encode()))
-    join_parts("s3://bucket/out.gz.parts", "s3://bucket/out.gz")
+        files.append(tmp_path / f"data_{i}.csv.gz")
+        files[-1].write_bytes(gzip.compress(line.encode()))
+    publish(files, str(tmp_path / "out.gz"))
+    publish(files, "s3://bucket/out.gz")
+    assert gzip.decompress((tmp_path / "out.gz").read_bytes()) == b"a\nb\nc\n"
     assert gzip.decompress((fake_s3 / "bucket" / "out.gz").read_bytes()) == b"a\nb\nc\n"
-    assert not (fake_s3 / "bucket" / "out.gz.parts").exists()
-
-
-def test_join_parts_without_parts_fails(fake_s3):
-    (fake_s3 / "bucket" / "empty.parts").mkdir(parents=True)
-    with pytest.raises(duckdb.Error, match="no files"):
-        join_parts("s3://bucket/empty.parts", "s3://bucket/out.gz")
 
 
 def test_s3_gzip_writer_gzips_the_chunks_into_the_object(fake_s3):
@@ -206,15 +201,6 @@ def test_local_gzip_writer_publishes_the_file_only_when_finished(tmp_path):
     assert gzip.decompress(target.read_bytes()) == b"1\ta\n"
     assert (writer.rows, writer.size) == (1, target.stat().st_size)
     assert not (tmp_path / "data.txt.gz.tmp").exists()
-
-
-def test_join_files_without_files_fails_locally_too(tmp_path):
-    (tmp_path / "empty").mkdir()
-    with pytest.raises(NoParts, match="no files"):
-        join_files(str(tmp_path / "empty"), str(tmp_path / "out.gz"))
-    assert not (tmp_path / "out.gz").exists()
-    with pytest.raises(NoParts):
-        join_files(str(tmp_path / "missing"), str(tmp_path / "out.gz"))
 
 
 def test_write_empty_gzip(tmp_path):

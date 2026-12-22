@@ -14,6 +14,7 @@ DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py des
 import argparse
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -23,7 +24,7 @@ import duckdb
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date
-from scripts.dump_tables_duckdb import NoParts, compare, join_files, judge, limit_resources, show, write_empty_gzip
+from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, show, write_empty_gzip
 
 # The dump's per-type files; documents of every other type go in "other"
 TYPES = ("edition", "author", "work", "redirect", "delete", "list")
@@ -53,26 +54,31 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
             con.execute(f"CREATE TEMP TABLE newest AS SELECT key, max(revision) AS revision FROM {source} GROUP BY key")
             metrics.set("write_seconds", round(time.monotonic() - started, 1), table="newest")
             started = time.monotonic()
-            parts = f"{store}/ol_dump.parts"
-            con.execute(
-                f"""COPY (
-                  SELECT c.*, {bucket} AS bucket FROM {source} c SEMI JOIN newest n ON c.key = n.key AND c.revision = n.revision
-                ) TO '{parts}' (FORMAT csv, DELIMITER '\t', QUOTE '', ESCAPE '', HEADER false, COMPRESSION gzip, PARTITION_BY (bucket), OVERWRITE_OR_IGNORE)"""
-            )
-            metrics.set("write_seconds", round(time.monotonic() - started, 1), table="partitioned")
-            for kind in BUCKETS:
-                try:
+            spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
+            if spill:
+                Path(spill).mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=spill) as parts:
+                con.execute(
+                    f"""COPY (
+                      SELECT c.*, {bucket} AS bucket FROM {source} c SEMI JOIN newest n ON c.key = n.key AND c.revision = n.revision
+                    ) TO '{parts}' (FORMAT csv, DELIMITER '\t', QUOTE '', ESCAPE '', HEADER false, COMPRESSION gzip, PARTITION_BY (bucket))"""
+                )
+                metrics.set("write_seconds", round(time.monotonic() - started, 1), table="partitioned")
+                for kind in [None, *BUCKETS]:
                     started = time.monotonic()
+                    pattern = "bucket=*" if kind is None else f"bucket={kind}"
+                    files = sorted(file for file in Path(parts).glob(f"{pattern}/*") if file.is_file())
                     try:
-                        join_files(f"{parts}/bucket={kind}", f"{store}/{name(kind, upto)}", delete=False)
-                    except NoParts:
-                        # A type with no documents still has its file, as oldump.py's split makes it
-                        write_empty_gzip(f"{store}/{name(kind, upto)}")
-                    metrics.set("write_seconds", round(time.monotonic() - started, 1), table=f"ol_dump_{kind}")
-                except duckdb.Error as e:
-                    print(f"{name(kind, upto)}: FAILED: {e}")
-                    failed.append(name(kind, upto))
-            join_files(parts, f"{store}/{name(None, upto)}")
+                        if files:
+                            publish(files, f"{store}/{name(kind, upto)}")
+                        else:
+                            # A type with no documents still has its file, as oldump.py's split makes it
+                            write_empty_gzip(f"{store}/{name(kind, upto)}")
+                    except duckdb.Error as e:
+                        print(f"{name(kind, upto)}: FAILED: {e}")
+                        failed.append(name(kind, upto))
+                        continue
+                    metrics.set("write_seconds", round(time.monotonic() - started, 1), table=f"ol_dump_{kind or 'all'}")
         if reference:
             for i, file in enumerate([None, *BUCKETS]):
                 file_name = name(file, upto)
