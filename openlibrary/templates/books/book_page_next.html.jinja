@@ -1,0 +1,7 @@
+{# The prototype book page. Takes `vue_component_html`, `attrs` (the element's attributes), `fill_url` (book_page.URL) and `structured_data` (a schema.org Book). #}
+<script type="application/ld+json">{{ structured_data | tojson }}</script>
+{{ vue_component_html("BookPageNext", attrs) }}
+{# The component points the drawer at the edition it is showing. #}
+{% with olid = "", url = fill_url %}
+    {% include "books/fill/drawer.html.jinja" %}
+{% endwith %}

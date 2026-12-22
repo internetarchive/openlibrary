@@ -1,0 +1,968 @@
+{
+    "id": "dune",
+    "demo": true,
+    "workKey": "/works/OL893414W",
+    "title": "Dune",
+    "author": "Frank Herbert",
+    "authorYears": "1920–1986",
+    "year": 1965,
+    "kindLine": "Novel · Science fiction · Space opera",
+    "cover": 11481354,
+    "rating": {
+        "avg": 4.32,
+        "count": 473,
+        "dist": {
+            "1": 6,
+            "2": 15,
+            "3": 47,
+            "4": 157,
+            "5": 248
+        }
+    },
+    "counts": {
+        "want": 3706,
+        "reading": 274,
+        "read": 766
+    },
+    "summary": {
+        "text": "When House Atreides is handed control of the desert planet Arrakis, the only source of the most valuable substance in the universe, fifteen-year-old Paul Atreides is pulled into a trap laid by his family's enemies. Surviving among the desert-dwelling Fremen, he grows into the leader they have long been promised, at a cost he can foresee but not escape. A dense epic of politics, ecology and religion.",
+        "tag": "sample"
+    },
+    "tagGroups": [
+        {
+            "label": "Mood",
+            "items": ["Epic", "Tense", "Philosophical"]
+        },
+        {
+            "label": "Pace",
+            "items": ["Slow to start, then relentless"]
+        },
+        {
+            "label": "Tropes",
+            "items": ["Chosen one", "Political intrigue", "Desert survival", "Fallen house"]
+        }
+    ],
+    "tagsTag": "sample",
+    "badges": ["Hugo Award, 1966", "Nebula Award, 1965"],
+    "pages": 605,
+    "level": {
+        "lexile": 800,
+        "time": "About 12 hours"
+    },
+    "best": 1,
+    "bestWhy": "English, complete and unabridged, with the clearest scan of the copies you can borrow.",
+    "route": {
+        "spa": {
+            "ed": null,
+            "banner": "Tu navegador está en español. Hay 12 ediciones en español en el catálogo, pero ninguna digitalizada todavía.",
+            "cta": "Avísame cuando haya una",
+            "alt": "Meanwhile, borrow the English edition below"
+        }
+    },
+    "listen": {
+        "title": "Audiobook, about 21 hours",
+        "detail": "Borrow it and an automated voice can read it to you, or find the audiobook at your library.",
+        "action": "Listen",
+        "tag": "sample"
+    },
+    "libs": [
+        {
+            "name": "Oakland Public Library",
+            "detail": "2 of 9 print copies in. Ebook in Libby: 5-week wait."
+        },
+        {
+            "name": "San Francisco Public Library",
+            "detail": "4 of 21 print copies in. Ebook in Libby: 3-week wait."
+        },
+        {
+            "name": "Berkeley Public Library",
+            "detail": "All 5 copies checked out. Place a hold."
+        }
+    ],
+    "langs": [
+        {
+            "code": "spa",
+            "name": "Español",
+            "count": 12
+        },
+        {
+            "code": "ger",
+            "name": "Deutsch",
+            "count": 8
+        },
+        {
+            "code": "fre",
+            "name": "Français",
+            "count": 6
+        },
+        {
+            "code": "pol",
+            "name": "Polski",
+            "count": 5
+        }
+    ],
+    "moreLangs": 9,
+    "taste": {
+        "mode": "locked",
+        "first": "In the week before their departure to Arrakis, when all the final scurrying about had reached a nearly unbearable frenzy, an old crone came to visit the mother of the boy, Paul.",
+        "rest": [],
+        "epigraph": "A beginning is the time for taking the most delicate care that the balances are correct.",
+        "source": "Opening lines, from the catalog record",
+        "cta": "Borrow to keep reading",
+        "tag": "catalog"
+    },
+    "contents": {
+        "groups": [
+            {
+                "label": "The novel",
+                "rows": [
+                    {
+                        "idx": 0,
+                        "n": "",
+                        "title": "Book One: Dune",
+                        "sum": "House Atreides takes over Arrakis and is betrayed; Paul and Jessica flee into the desert."
+                    },
+                    {
+                        "idx": 1,
+                        "n": "",
+                        "title": "Book Two: Muad'Dib",
+                        "sum": "Paul and Jessica are taken in by the Fremen, and Paul's powers and reputation grow."
+                    },
+                    {
+                        "idx": 2,
+                        "n": "",
+                        "title": "Book Three: The Prophet",
+                        "sum": "Years later, Paul leads the Fremen against the Harkonnens and the Emperor."
+                    }
+                ]
+            },
+            {
+                "label": "Appendices and extras",
+                "rows": [
+                    {
+                        "idx": 3,
+                        "n": "",
+                        "title": "Appendix I: The Ecology of Dune",
+                        "sum": "The planetologist's long plan to transform Arrakis."
+                    },
+                    {
+                        "idx": 4,
+                        "n": "",
+                        "title": "Appendix II: The Religion of Dune",
+                        "sum": "How the faiths of the Imperium came to be."
+                    },
+                    {
+                        "idx": 5,
+                        "n": "",
+                        "title": "Appendix III: Report on Bene Gesserit Motives and Purposes",
+                        "sum": "An in-world report on the sisterhood's breeding programme."
+                    },
+                    {
+                        "idx": 6,
+                        "n": "",
+                        "title": "Appendix IV: The Almanak en-Ashraf",
+                        "sum": "Short biographies of the noble houses."
+                    },
+                    {
+                        "idx": 7,
+                        "n": "",
+                        "title": "Terminology of the Imperium",
+                        "sum": "The glossary of invented terms."
+                    },
+                    {
+                        "idx": 8,
+                        "n": "",
+                        "title": "Map and cartographic notes",
+                        "sum": "The northern polar regions of Arrakis."
+                    }
+                ]
+            }
+        ],
+        "place": null,
+        "tag": "sample",
+        "note": "Section titles are from the book. The summaries are generated and need checking."
+    },
+    "search": {
+        "chips": ["spice", "Kwisatz Haderach", "water", "fear"],
+        "default": "spice"
+    },
+    "cast": {
+        "tabLabel": "Characters and places",
+        "h": "Characters",
+        "sub": "Who is present in each part of the book",
+        "tag": "sample",
+        "placesH": "Places",
+        "placesSub": "Where each part of the story is set",
+        "rows": [
+            {
+                "id": "Paul Atreides",
+                "name": "Paul Atreides",
+                "role": "Ducal heir who becomes the Fremen leader Muad'Dib.",
+                "total": "",
+                "vals": [3, 3, 3],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book One, Book Two, Book Three"
+                    }
+                ],
+                "withLine": "Stilgar, Lady Jessica, Chani"
+            },
+            {
+                "id": "Lady Jessica",
+                "name": "Lady Jessica",
+                "role": "Paul's mother, a Bene Gesserit who trained him against orders.",
+                "total": "",
+                "vals": [3, 3, 2],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book One, Book Two, Book Three"
+                    }
+                ],
+                "withLine": "Paul Atreides, Duke Leto, Alia"
+            },
+            {
+                "id": "Baron Harkonnen",
+                "name": "Baron Harkonnen",
+                "role": "Ruler of the rival house and architect of the Atreides' fall.",
+                "total": "",
+                "vals": [2, 2, 2],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book One, Book Two, Book Three"
+                    }
+                ],
+                "withLine": "Feyd-Rautha, Paul Atreides, Duke Leto"
+            },
+            {
+                "id": "Stilgar",
+                "name": "Stilgar",
+                "role": "Leader of Sietch Tabr, who takes Paul and Jessica in.",
+                "total": "",
+                "vals": [1, 3, 3],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book Two, Book Three"
+                    }
+                ],
+                "withLine": "Paul Atreides, Lady Jessica, Chani"
+            },
+            {
+                "id": "Chani",
+                "name": "Chani",
+                "role": "Fremen daughter of Liet-Kynes; Paul's companion.",
+                "total": "",
+                "vals": [0, 3, 2],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book Two, Book Three"
+                    }
+                ],
+                "withLine": "Paul Atreides, Stilgar"
+            },
+            {
+                "id": "Duke Leto",
+                "name": "Duke Leto",
+                "role": "Paul's father, sent to govern Arrakis knowing it is a trap.",
+                "total": "",
+                "vals": [3, 0, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book One"
+                    }
+                ],
+                "withLine": "Paul Atreides, Lady Jessica, Baron Harkonnen"
+            },
+            {
+                "id": "Gurney Halleck",
+                "name": "Gurney Halleck",
+                "role": "Atreides weapons master, troubadour and loyal soldier.",
+                "total": "",
+                "vals": [2, 1, 2],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book One, Book Three"
+                    }
+                ],
+                "withLine": "Paul Atreides, Duncan Idaho"
+            },
+            {
+                "id": "Feyd-Rautha",
+                "name": "Feyd-Rautha",
+                "role": "The Baron's nephew and chosen heir.",
+                "total": "",
+                "vals": [1, 2, 3],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book Two, Book Three"
+                    }
+                ],
+                "withLine": "Baron Harkonnen, Paul Atreides"
+            },
+            {
+                "id": "Duncan Idaho",
+                "name": "Duncan Idaho",
+                "role": "Atreides swordmaster sent to win over the Fremen.",
+                "total": "",
+                "vals": [2, 0, 0],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book One"
+                    }
+                ],
+                "withLine": "Paul Atreides, Gurney Halleck"
+            },
+            {
+                "id": "Alia",
+                "name": "Alia",
+                "role": "Paul's sister, born with an adult's awareness.",
+                "total": "",
+                "vals": [0, 1, 3],
+                "stats": [
+                    {
+                        "k": "Most present in",
+                        "v": "Book Three"
+                    }
+                ],
+                "withLine": "Lady Jessica, Paul Atreides"
+            }
+        ],
+        "graph": {
+            "nodes": [
+                {
+                    "id": "Paul Atreides",
+                    "left": 192.0,
+                    "top": 139.0,
+                    "size": 56.0
+                },
+                {
+                    "id": "Lady Jessica",
+                    "left": 195.1,
+                    "top": 20.1,
+                    "size": 49.8
+                },
+                {
+                    "id": "Baron Harkonnen",
+                    "left": 255.0,
+                    "top": 259.2,
+                    "size": 44.9
+                },
+                {
+                    "id": "Stilgar",
+                    "left": 91.0,
+                    "top": 52.5,
+                    "size": 42.0
+                },
+                {
+                    "id": "Chani",
+                    "left": 33.5,
+                    "top": 124.8,
+                    "size": 42.0
+                },
+                {
+                    "id": "Duke Leto",
+                    "left": 307.0,
+                    "top": 52.5,
+                    "size": 42.0
+                },
+                {
+                    "id": "Gurney Halleck",
+                    "left": 366.0,
+                    "top": 126.4,
+                    "size": 38.8
+                },
+                {
+                    "id": "Feyd-Rautha",
+                    "left": 143.1,
+                    "top": 262.2,
+                    "size": 38.8
+                },
+                {
+                    "id": "Duncan Idaho",
+                    "left": 348.0,
+                    "top": 210.5,
+                    "size": 35.0
+                },
+                {
+                    "id": "Alia",
+                    "left": 57.0,
+                    "top": 210.5,
+                    "size": 35.0
+                }
+            ],
+            "edges": [
+                {
+                    "a": "Paul Atreides",
+                    "b": "Lady Jessica",
+                    "d": "M220.0 167.0L220.0 45.0"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Chani",
+                    "d": "M220.0 167.0L54.6 145.8"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Stilgar",
+                    "d": "M220.0 167.0L112.0 73.5"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Duke Leto",
+                    "d": "M220.0 167.0L328.0 73.5"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Gurney Halleck",
+                    "d": "M220.0 167.0L385.4 145.8"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Duncan Idaho",
+                    "d": "M220.0 167.0L365.5 228.0"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Alia",
+                    "d": "M220.0 167.0L74.5 228.0"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Feyd-Rautha",
+                    "d": "M220.0 167.0L162.5 281.6"
+                },
+                {
+                    "a": "Paul Atreides",
+                    "b": "Baron Harkonnen",
+                    "d": "M220.0 167.0L277.5 281.6"
+                },
+                {
+                    "a": "Lady Jessica",
+                    "b": "Duke Leto",
+                    "d": "M220.0 45.0L328.0 73.5"
+                },
+                {
+                    "a": "Lady Jessica",
+                    "b": "Stilgar",
+                    "d": "M220.0 45.0L112.0 73.5"
+                },
+                {
+                    "a": "Lady Jessica",
+                    "b": "Alia",
+                    "d": "M220.0 45.0L74.5 228.0"
+                },
+                {
+                    "a": "Baron Harkonnen",
+                    "b": "Feyd-Rautha",
+                    "d": "M277.5 281.6L162.5 281.6"
+                },
+                {
+                    "a": "Baron Harkonnen",
+                    "b": "Duke Leto",
+                    "d": "M277.5 281.6L328.0 73.5"
+                },
+                {
+                    "a": "Gurney Halleck",
+                    "b": "Duncan Idaho",
+                    "d": "M385.4 145.8L365.5 228.0"
+                },
+                {
+                    "a": "Chani",
+                    "b": "Stilgar",
+                    "d": "M54.6 145.8L112.0 73.5"
+                }
+            ],
+            "p1": "M220.0 167.0L365.5 228.0M220.0 167.0L74.5 228.0M220.0 167.0L162.5 281.6M220.0 167.0L277.5 281.6M220.0 45.0L112.0 73.5M277.5 281.6L328.0 73.5M385.4 145.8L365.5 228.0M54.6 145.8L112.0 73.5",
+            "p2": "M220.0 167.0L328.0 73.5M220.0 167.0L385.4 145.8M220.0 45.0L328.0 73.5M220.0 45.0L74.5 228.0",
+            "p3": "M220.0 167.0L220.0 45.0M220.0 167.0L54.6 145.8M220.0 167.0L112.0 73.5M277.5 281.6L162.5 281.6"
+        },
+        "graphNote": "Line weight shows how closely two characters are tied in the story.",
+        "places": [
+            {
+                "name": "Caladan",
+                "role": "The Atreides' ocean home world.",
+                "total": "",
+                "vals": [2, 0, 0]
+            },
+            {
+                "name": "Arrakeen",
+                "role": "The capital of Arrakis and seat of its governor.",
+                "total": "",
+                "vals": [3, 0, 2]
+            },
+            {
+                "name": "The deep desert",
+                "role": "Open sand, sietches and the great worms.",
+                "total": "",
+                "vals": [1, 3, 3]
+            },
+            {
+                "name": "Giedi Prime",
+                "role": "The Harkonnens' industrial home world.",
+                "total": "",
+                "vals": [1, 2, 1]
+            }
+        ],
+        "mode": "levels",
+        "breaks": [],
+        "labels": ["Book One", "Book Two", "Book Three"],
+        "unitNote": "Book One · Book Two · Book Three, left to right."
+    },
+    "editions": {
+        "total": 155,
+        "nlang": 14,
+        "scanned": 19,
+        "since": 1965,
+        "decades": [
+            [1960, 18],
+            [1970, 17],
+            [1980, 21],
+            [1990, 11],
+            [2000, 29],
+            [2010, 22],
+            [2020, 34]
+        ],
+        "list": [
+            {
+                "idx": 0,
+                "key": "OL13634897M",
+                "year": 1965,
+                "title": "Dune",
+                "publisher": "Chilton Books",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Hardcover",
+                "pages": 507,
+                "editionName": "",
+                "traits": ["First edition"],
+                "ocaid": null,
+                "cover": 12375564,
+                "isbn": null,
+                "avail": "none"
+            },
+            {
+                "idx": 1,
+                "key": "OL26242482M",
+                "year": 1965,
+                "title": "Dune",
+                "publisher": "Ace Books",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 541,
+                "editionName": "",
+                "traits": [],
+                "ocaid": "dune00herb_5",
+                "cover": 15092781,
+                "isbn": null,
+                "avail": "borrow"
+            },
+            {
+                "idx": 2,
+                "key": "OL22497443M",
+                "year": 1966,
+                "title": "Dune",
+                "publisher": "Gollancz",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 445,
+                "editionName": "",
+                "traits": ["First UK edition"],
+                "ocaid": "dune0000herb_x0j6",
+                "cover": 15202639,
+                "isbn": "0575035404",
+                "avail": "pd"
+            },
+            {
+                "idx": 3,
+                "key": "OL9134534M",
+                "year": 1975,
+                "title": "Dune",
+                "publisher": "Acervo",
+                "lang": "spa",
+                "langName": "Español",
+                "format": "Paperback",
+                "pages": 731,
+                "editionName": "",
+                "traits": [],
+                "ocaid": null,
+                "cover": 14538254,
+                "isbn": "9788470021817",
+                "avail": "none"
+            },
+            {
+                "idx": 4,
+                "key": "OL7500941M",
+                "year": 1978,
+                "title": "Dune",
+                "publisher": "Berkley",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 533,
+                "editionName": "",
+                "traits": ["Illustrated"],
+                "ocaid": "illustrateddune00fran",
+                "cover": 9705237,
+                "isbn": "9780425038918",
+                "avail": "borrow"
+            },
+            {
+                "idx": 5,
+                "key": "OL22275832M",
+                "year": 1984,
+                "title": "Dune",
+                "publisher": "Putnam",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 517,
+                "editionName": "First Putnam ed.",
+                "traits": [],
+                "ocaid": "duneherb00herb",
+                "cover": 9719751,
+                "isbn": "0399128964",
+                "avail": "pd"
+            },
+            {
+                "idx": 6,
+                "key": "OL25569691M",
+                "year": 1985,
+                "title": "Der Wüstenplanet",
+                "publisher": "Heyne",
+                "lang": "ger",
+                "langName": "Deutsch",
+                "format": "",
+                "pages": 698,
+                "editionName": "Ungeku rzte ill. Neuausg., 15. Aufl",
+                "traits": [],
+                "ocaid": "derwstenplanet00herb",
+                "cover": 9500604,
+                "isbn": "9783453305236",
+                "avail": "none"
+            },
+            {
+                "idx": 7,
+                "key": "OL23051194M",
+                "year": 2000,
+                "title": "Дюна",
+                "publisher": "AST",
+                "lang": "rus",
+                "langName": "Русский",
+                "format": "Hardcover",
+                "pages": 732,
+                "editionName": "",
+                "traits": [],
+                "ocaid": null,
+                "cover": 15202650,
+                "isbn": "5237030777",
+                "avail": "none"
+            },
+            {
+                "idx": 8,
+                "key": "OL17952222M",
+                "year": 2005,
+                "title": "Dune",
+                "publisher": "Ace Books",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Hardcover",
+                "pages": 528,
+                "editionName": "40th anniversary ed.",
+                "traits": ["Anniversary edition"],
+                "ocaid": "dune0000herb_a7n1",
+                "cover": 14856017,
+                "isbn": "0441013597",
+                "avail": "pd"
+            },
+            {
+                "idx": 9,
+                "key": "OL32848840M",
+                "year": 2006,
+                "title": "Dune",
+                "publisher": "Hodder",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Paperback",
+                "pages": 604,
+                "editionName": "",
+                "traits": [],
+                "ocaid": null,
+                "cover": 11481354,
+                "isbn": "9781444738209",
+                "avail": "none"
+            },
+            {
+                "idx": 10,
+                "key": "OL26787281M",
+                "year": 2007,
+                "title": "Dune (S.F. Masterworks)",
+                "publisher": "Gollancz Paperback",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 448,
+                "editionName": "",
+                "traits": [],
+                "ocaid": null,
+                "cover": 15263351,
+                "isbn": "9780575081505",
+                "avail": "none"
+            },
+            {
+                "idx": 11,
+                "key": "OL8536852M",
+                "year": 2007,
+                "title": "Dune",
+                "publisher": "Audio Renaissance",
+                "lang": "eng",
+                "langName": "English",
+                "format": "Audio cd",
+                "pages": null,
+                "editionName": "",
+                "traits": ["Audiobook"],
+                "ocaid": null,
+                "cover": 1847148,
+                "isbn": "9781427201430",
+                "avail": "none"
+            },
+            {
+                "idx": 12,
+                "key": "OL26466621M",
+                "year": 2010,
+                "title": "Duna",
+                "publisher": "Editora Aleph",
+                "lang": "por",
+                "langName": "Português",
+                "format": "",
+                "pages": 544,
+                "editionName": "",
+                "traits": [],
+                "ocaid": null,
+                "cover": 8200322,
+                "isbn": "9788576571018",
+                "avail": "none"
+            },
+            {
+                "idx": 13,
+                "key": "OL42921531M",
+                "year": 2018,
+                "title": "Dune - Exclusive Gold Cover",
+                "publisher": "Penguin Proprietary",
+                "lang": "eng",
+                "langName": "English",
+                "format": "",
+                "pages": 563,
+                "editionName": "",
+                "traits": [],
+                "ocaid": "dune0000herb_n6z0",
+                "cover": 15285058,
+                "isbn": "9781101948712",
+                "avail": "pd"
+            }
+        ],
+        "handPicked": true,
+        "note": "Decade counts come from every catalog record for this work."
+    },
+    "honours": [
+        {
+            "year": "1965",
+            "type": "Award",
+            "text": "Nebula Award for Best Novel, the first year the award was given."
+        },
+        {
+            "year": "1966",
+            "type": "Award",
+            "text": "Hugo Award for Best Novel, shared with Roger Zelazny's “…And Call Me Conrad”."
+        },
+        {
+            "year": "1975",
+            "type": "List",
+            "text": "Voted best science fiction novel of all time in the Locus readers' poll, and again in 1987."
+        },
+        {
+            "year": "2021",
+            "type": "Bestseller",
+            "text": "Returned to the paperback bestseller lists when the film was released."
+        }
+    ],
+    "reviews": [
+        {
+            "who": "Arthur C. Clarke",
+            "where": "Cover endorsement",
+            "quote": "I know nothing comparable to it except The Lord of the Rings.",
+            "stance": "Praise"
+        },
+        {
+            "who": "Robert A. Heinlein",
+            "where": "Cover endorsement",
+            "quote": "Powerful, convincing, and most ingenious.",
+            "stance": "Praise"
+        },
+        {
+            "who": "Chicago Tribune",
+            "where": "Review",
+            "quote": "One of the monuments of modern science fiction.",
+            "stance": "Praise"
+        }
+    ],
+    "quotes": {
+        "items": [
+            {
+                "q": "I must not fear. Fear is the mind-killer.",
+                "loc": "Book One"
+            },
+            {
+                "q": "The mystery of life isn't a problem to solve, but a reality to experience.",
+                "loc": "Book One"
+            },
+            {
+                "q": "The power to destroy a thing is the absolute control over it.",
+                "loc": "Book Three"
+            }
+        ],
+        "tag": "sample",
+        "note": "Sample passages. In production these would be ranked by reader highlights and citations."
+    },
+    "recs": {
+        "tag": "sample",
+        "items": [
+            {
+                "key": "/works/OL46125W",
+                "title": "Foundation",
+                "author": "Isaac Asimov",
+                "year": 1951,
+                "cover": 14612610,
+                "rating": 4.1,
+                "access": "borrowable",
+                "why": "A galactic empire in decline and one man's long plan to shorten the dark age."
+            },
+            {
+                "key": "/works/OL59800W",
+                "title": "The Left Hand of Darkness",
+                "author": "Ursula K. Le Guin",
+                "year": 1969,
+                "cover": 10618463,
+                "rating": 4.3,
+                "access": "printdisabled",
+                "why": "An envoy alone on a frozen world; politics, belief and an alien way of living."
+            },
+            {
+                "key": "/works/OL1963268W",
+                "title": "Hyperion",
+                "author": "Dan Simmons",
+                "year": 1989,
+                "cover": 380332,
+                "rating": 4.2,
+                "access": "printdisabled",
+                "why": "Pilgrims cross a far-future empire, each with a story; as dense and strange as Dune."
+            },
+            {
+                "key": "/works/OL14871979W",
+                "title": "The Shadow of the Torturer",
+                "author": "Gene Wolfe",
+                "year": 1980,
+                "cover": 7029509,
+                "rating": 4.0,
+                "access": "borrowable",
+                "why": "A far-future earth told by an unreliable narrator; rewards slow reading."
+            }
+        ]
+    },
+    "series": [{
+        "name": "Dune Chronicles",
+        "pos": 1,
+        "total": 6,
+        "items": [
+            {
+                "n": 1,
+                "key": "/works/OL893414W",
+                "title": "Dune",
+                "year": 1965,
+                "cover": 11481354,
+                "here": true
+            },
+            {
+                "n": 2,
+                "key": "/works/OL893461W",
+                "title": "Dune Messiah",
+                "year": 1969,
+                "cover": 980253,
+                "access": "borrowable"
+            },
+            {
+                "n": 3,
+                "key": "/works/OL893516W",
+                "title": "Children of Dune",
+                "year": 1976,
+                "cover": 6976407,
+                "access": "borrowable"
+            },
+            {
+                "n": 4,
+                "key": "/works/OL893515W",
+                "title": "God Emperor of Dune",
+                "year": 1981,
+                "cover": 6711531,
+                "access": "borrowable"
+            },
+            {
+                "n": 5,
+                "key": "/works/OL893502W",
+                "title": "Heretics of Dune",
+                "year": 1984,
+                "cover": 284530,
+                "access": "borrowable"
+            },
+            {
+                "n": 6,
+                "key": "/works/OL893508W",
+                "title": "Chapterhouse: Dune",
+                "year": 1985,
+                "cover": 5536140,
+                "access": "borrowable"
+            }
+        ]
+    }],
+    "adaptations": [
+        {
+            "year": "1984",
+            "type": "Film",
+            "title": "Dune",
+            "note": "Directed by David Lynch"
+        },
+        {
+            "year": "1992",
+            "type": "Game",
+            "title": "Dune II",
+            "note": "The strategy game that shaped a genre"
+        },
+        {
+            "year": "2000",
+            "type": "TV",
+            "title": "Frank Herbert's Dune",
+            "note": "Three-part miniseries"
+        },
+        {
+            "year": "2021",
+            "type": "Film",
+            "title": "Dune",
+            "note": "Directed by Denis Villeneuve"
+        },
+        {
+            "year": "2024",
+            "type": "Film",
+            "title": "Dune: Part Two",
+            "note": "Directed by Denis Villeneuve"
+        }
+    ]
+}

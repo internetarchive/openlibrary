@@ -49,7 +49,7 @@ def test_exceptions_are_translated():
 
 
 def test_every_menu_language_has_a_marc_code():
-    """The search modal maps the site language to a MARC code (UI_LANG_TO_MARC) to flag results in another language."""
+    """UI_LANG_TO_MARC tells the search modal which results are in another language, and the prototype book page which editions are in the reader's."""
     path = os.path.join(os.path.dirname(__file__), "..", "plugins", "openlibrary", "js", "search-modal", "constants.js")
     with open(path) as f:
         block = re.search(r"export const UI_LANG_TO_MARC = \{(.*?)\};", f.read(), re.DOTALL)

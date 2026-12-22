@@ -102,6 +102,7 @@ fastapiRoutes:
     - GET /partials/AffiliateLinks.json
     - GET /partials/BPListsSection.json
     - GET /partials/CarouselLoadMore.json
+    - GET /partials/EditionActions.json
     - GET /partials/FulltextSearchSuggestion.json
     - GET /partials/HomeGenre.json
     - GET /partials/HomeMember.json

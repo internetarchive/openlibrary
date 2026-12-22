@@ -6,7 +6,8 @@
  * `/tasks/fill/OL…M/<field>`; the form posts back to the same address, and the
  * answer saves as a normal edit. The slot then shows the new value, so the page
  * matches the record without a reload, and the drawer moves on to the edition's
- * next open field under a receipt for the last one. Each panel carries the run's
+ * next open field under a receipt for the last one. A slot this module can't
+ * reach, inside a component's shadow root, follows `ol-book-fill-change` instead. Each panel carries the run's
  * `trail` (`field.outcome,…`), which the next request sends back.
  */
 import { focusNoteOnOpen } from './note-disclosure.js';
@@ -63,11 +64,23 @@ function initSuggestions(body) {
 const settled = new Map();
 
 /**
+ * Tell components on the page what happened to a field.
+ * @param {string} field
+ * @param {string} outcome - the receipt's outcome ("saved", "notfound", …) or "undone"
+ * @param {string} [value] - the saved value, as shown to a reader
+ * @returns {void}
+ */
+function announce(field, outcome, value = '') {
+    document.dispatchEvent(new CustomEvent('ol-book-fill-change', { detail: { field, outcome, value } }));
+}
+
+/**
  * Show a dealt-with field on the page: its new value in the slot, or the slot gone when the reader couldn't find one.
  * @param {HTMLElement} done - the drawer's `[data-book-fill-done]` receipt
  * @returns {void}
  */
 function settleSlot(done) {
+    announce(done.dataset.field, done.dataset.bookFillDone, done.dataset.value);
     const slot = document.querySelector(`[data-book-fill-slot="${done.dataset.field}"]`);
     if (!slot) return;
     if (done.dataset.bookFillDone !== 'saved') {
@@ -89,6 +102,7 @@ function settleSlot(done) {
  * @returns {void}
  */
 function unsettleSlot(field) {
+    announce(field, 'undone');
     const slot = settled.get(field);
     if (!slot) return;
     slot.after.replaceWith(slot.before);
@@ -191,7 +205,8 @@ function initDrawer(drawer) {
     };
 
     document.addEventListener('click', event => {
-        const trigger = event.target.closest('[data-book-fill]');
+        // The trigger may be in a component's shadow root, where event.target is only the component.
+        const trigger = event.composedPath().find(node => node.matches?.('[data-book-fill]'));
         if (trigger) {
             if (!drawer.open) trail = '';
             const skipped = trigger.dataset.bookFillSkip;

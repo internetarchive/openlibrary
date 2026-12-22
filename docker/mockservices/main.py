@@ -344,7 +344,7 @@ AVAILABILITY_VARIANTS = [
         "available_to_borrow": False,
         "available_to_browse": False,
         "available_to_waitlist": True,
-        "num_waitlist": 3,
+        "num_waitlist": "3",
         "is_previewable": True,
     },
     # 4. "Checked Out" (All copies on loan, waitlist closed)
