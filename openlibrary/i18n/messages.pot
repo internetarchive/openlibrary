@@ -18103,6 +18103,10 @@ msgid_plural "%(n)d books"
 msgstr[0] ""
 msgstr[1] ""
 
+#: openlibrary/tests/core/test_i18n.py
+msgid "a"
+msgstr ""
+
 #: openlibrary/views/loanstats.py
 msgid "Changes people, not bots, saved to editions and works, from the Tasks page or anywhere else."
 msgstr ""
