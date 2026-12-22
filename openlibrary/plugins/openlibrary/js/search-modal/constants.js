@@ -191,6 +191,7 @@ export const UI_LANG_TO_MARC = {
     bn: 'ben',
     ca: 'cat',
     cs: 'cze',
+    da: 'dan',
     de: 'ger',
     en: 'eng',
     es: 'spa',
@@ -203,6 +204,7 @@ export const UI_LANG_TO_MARC = {
     kn: 'kan',
     ko: 'kor',
     mr: 'mar',
+    my: 'bur',
     nl: 'dut',
     pl: 'pol',
     pt: 'por',
@@ -216,6 +218,7 @@ export const UI_LANG_TO_MARC = {
     tl: 'tgl',
     tr: 'tur',
     uk: 'ukr',
+    vi: 'vie',
     zh: 'chi'
 };
 
