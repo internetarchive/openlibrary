@@ -135,3 +135,32 @@ def test_urlopen_keep_trying_raises_404_without_retrying(monkeypatch):
         get_ia.urlopen_keep_trying("https://archive.org/download/missing/missing.mrc")
     assert len(calls) == 1
     assert calls[0]["timeout"] == 10
+
+
+def bulk_file(data):
+    def fetch_range(url, headers=None, **kwargs):
+        start, end = headers["Range"].removeprefix("bytes=").split("-")
+        return MockResponse(data[int(start) : int(end) + 1])
+
+    return fetch_range
+
+
+@pytest.mark.parametrize(
+    ("data", "locator", "expected"),
+    [
+        (b"00010abcde00012fghijkl", "marc:bulk/records.mrc:0:10", (b"00010abcde", 10, 12)),
+        (b"00010abcde00012fghijkl", "bulk/records.mrc:0:500", (b"00010abcde", 10, 12)),  # wrong length in the locator
+        (b"00010abcde00012fghijkl", "bulk/records.mrc:10:12", (b"00012fghijkl", None, None)),  # last record
+        (b"00010abcde   12fghijkl", "bulk/records.mrc:0:10", (b"00010abcde", 10, 12)),  # next length padded with spaces
+        (b"00010abcde-0001", "bulk/records.mrc:0:10", (b"00010abcde", None, None)),  # not a length
+    ],
+)
+def test_get_from_archive_bulk(data, locator, expected, monkeypatch):
+    monkeypatch.setattr(get_ia, "urlopen_keep_trying", bulk_file(data))
+    assert get_ia.get_from_archive_bulk(locator) == expected
+
+
+def test_get_from_archive_bulk_offset_not_at_a_record(monkeypatch):
+    monkeypatch.setattr(get_ia, "urlopen_keep_trying", bulk_file(b"00010abcde00012fghijkl"))
+    with pytest.raises(BadMARC):
+        get_ia.get_from_archive_bulk("bulk/records.mrc:3:10")

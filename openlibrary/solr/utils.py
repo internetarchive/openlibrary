@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
-import httpx
-from httpx import HTTPError, HTTPStatusError, TimeoutException
+import httpx2
+from httpx2 import HTTPError, HTTPStatusError, TimeoutException
 from pydantic import BaseModel
 
 from openlibrary import config
@@ -21,7 +21,7 @@ logger = logging.getLogger("openlibrary.solr")
 
 solr_base_url = None
 solr_next: bool | None = None
-get_httpx_client = cache_per_event_loop(httpx.AsyncClient)
+get_httpx_client = cache_per_event_loop(httpx2.AsyncClient)
 
 SOLR_UPDATER_STATUS_KEY = "solr-updater-status"
 """Redis key the Solr updater (not solr-next's) saves its progress under after each batch, for ``/search/status.json``."""

@@ -25,7 +25,7 @@ openlibrary/solr/update.py → update_keys()
     │           accumulate adds/deletes
     ▼
 openlibrary/solr/utils.py → solr_update()
-    │  httpx POST to Solr /update?commit=true with JSON body
+    │  httpx2 POST to Solr /update?commit=true with JSON body
     ▼
 Solr (ol-solr0 / ol-solr2 via HAProxy port 8984)
 ```
@@ -453,7 +453,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 
 - **`search.json` has no facets** — facets are disabled in `search.json` for performance. They only appear on the HTML `/search` page. If you need facet counts, use the HTML endpoint or add `facet=true` in a direct Solr query.
 
-- **`num_found=None` is a Solr-error sentinel, and it can carry a `None` `.error` too**: `SearchResponse.from_solr_result()` in `worksearch/code.py` sets `num_found=None` + `error=<msg>` whenever the *response* Solr returns contains an `"error"` key — but a total connection failure or timeout never reaches that branch with a message at all. `execute_solr_query_async()` catches `httpx.HTTPError` (this includes `httpx.TimeoutException` and `httpx.ConnectError`) and returns `None` for the raw response *before* any `"error"` key can exist, so `from_solr_result(None, ...)` sets `error=None` alongside `num_found=None`. Downstream code that only checks `.error` truthiness (rather than `num_found is None` / `work_count is None`) will silently miss the "Solr is unreachable or timed out" case — which is exactly the intermittent "first load after a while" trigger reported in [#13192](https://github.com/internetarchive/openlibrary/issues/13192). Always key off the `None`-ness of the count/value itself, not the presence of an error message.
+- **`num_found=None` is a Solr-error sentinel, and it can carry a `None` `.error` too**: `SearchResponse.from_solr_result()` in `worksearch/code.py` sets `num_found=None` + `error=<msg>` whenever the *response* Solr returns contains an `"error"` key — but a total connection failure or timeout never reaches that branch with a message at all. `execute_solr_query_async()` catches `httpx2.HTTPError` (this includes `httpx2.TimeoutException` and `httpx2.ConnectError`) and returns `None` for the raw response *before* any `"error"` key can exist, so `from_solr_result(None, ...)` sets `error=None` alongside `num_found=None`. Downstream code that only checks `.error` truthiness (rather than `num_found is None` / `work_count is None`) will silently miss the "Solr is unreachable or timed out" case — which is exactly the intermittent "first load after a while" trigger reported in [#13192](https://github.com/internetarchive/openlibrary/issues/13192). Always key off the `None`-ness of the count/value itself, not the presence of an error message.
 
 - **`AVAILABILITY_TO_PARAMS` and `constants.js` must stay in sync** — both encode the mapping from UI filter names to Solr `fq` clauses. Editing one without the other causes availability filters to silently mismatch between front-end and back-end.
 

@@ -68,7 +68,7 @@ async_bridge = AsyncBridge()
 def cache_per_event_loop[T](factory: Callable[[], T]) -> Callable[[], T]:
     """Cache a zero-arg factory's result once per running event loop.
 
-    Some resources (notably `httpx.AsyncClient`) lazily bind internal
+    Some resources (notably `httpx2.AsyncClient`) lazily bind internal
     `asyncio.Lock`/`asyncio.Event` primitives to whichever event loop is
     running the first time a pooled connection is genuinely contended for,
     and can't be safely reused from a different loop afterwards. `AsyncBridge`
