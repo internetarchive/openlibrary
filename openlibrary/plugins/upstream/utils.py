@@ -51,7 +51,7 @@ from infogami.utils.view import (
 from openlibrary.core import cache
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
-from openlibrary.utils import normalize_subject_name, request_context
+from openlibrary.utils import normalize_subject_name, request_context, server_timing
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import (
@@ -401,8 +401,7 @@ def _get_changes_v1_raw(query: dict[str, str | int], revision: int | None = None
         v.created = v.created.isoformat()
         v.author = v.author and v.author.key
 
-        # XXX-Anand: hack to avoid too big data to be stored in memcache.
-        # v.changes is not used and it contributes to memcache bloat in a big way.
+        # Omit unused change data to keep cached history entries small.
         v.changes = "[]"
 
     return versions
@@ -433,8 +432,8 @@ def _get_changes_v2_raw(query: dict[str, str | int], revision: int | None = None
     return [c.dict() for c in changes]
 
 
-# XXX-Anand: disabled temporarily to avoid too much memcache usage.
-# _get_changes_v2_raw = cache.memcache_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
+# XXX-Anand: disabled temporarily to avoid too much cache usage.
+# _get_changes_v2_raw = cache.background_memoize(_get_changes_v2_raw, key_prefix="upstream._get_changes_v2_raw", timeout=10*60)
 
 
 def get_changes_v2(query: dict[str, str | int], revision: int | None = None) -> list[Changeset]:
@@ -741,6 +740,24 @@ def get_abbrev_from_full_lang_name(input_lang_name: str, languages=None) -> str:
         raise LanguageNoMatchError(input_lang_name)
 
     return target_abbrev
+
+
+@public
+def is_http_url(url: object) -> bool:
+    """True for an absolute http(s) URL with a host, the only kind of
+    user-supplied URL that is safe to render as a link to another site."""
+    if not isinstance(url, str) or not url:
+        return False
+    parsed = urlparse(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def has_unsafe_url_scheme(url: object) -> bool:
+    """True if url names a scheme other than http(s), such as javascript: or data:.
+    A value with no scheme, like a bare domain, is not unsafe."""
+    if not isinstance(url, str):
+        return False
+    return urlparse(url.strip()).scheme not in ("", "http", "https")
 
 
 def is_safe_redirect(url: str) -> bool:
@@ -1199,11 +1216,24 @@ def _get_identifier_config(identifier: Literal["work", "edition", "author"]) -> 
 from openlibrary.core.olmarkdown import OLMarkdown
 
 
-def get_markdown(text: str, safe_mode: bool = False) -> OLMarkdown:
+def get_markdown(text: str, safe_mode: bool = False, macros: bool = True) -> OLMarkdown:
     md = OLMarkdown(source=text, safe_mode=safe_mode)
-    view._register_mdx_extensions(md)
+    if macros:
+        view._register_mdx_extensions(md)
+    else:
+        view.mdx_footnotes.makeExtension({}).extendMarkdown(md, view.markdown.__dict__)
     md.postprocessors += view.wiki_processors
     return md
+
+
+@public
+def format_user_text(text: str | None) -> str:
+    """Sanitized HTML for markdown that any patron can edit, such as a list description or an author bio.
+
+    Unlike infogami's format(), {{Macro()}} calls stay plain text. Macro output is not sanitized,
+    so only pages that trusted editors control (wiki pages, tags) may run macros.
+    """
+    return get_markdown(web.safeunicode(text or ""), macros=False).convert()
 
 
 class HTML(str):
@@ -1228,138 +1258,14 @@ def websafe(text: str) -> str:
         return _websafe(text)
 
 
-import memcache
-
-from openlibrary.plugins.upstream import adapter
-from openlibrary.utils import olmemcache
-from openlibrary.utils.olcompress import OLCompressor
-
-
-class UpstreamMemcacheClient:
-    """Wrapper to memcache Client to handle upstream specific conversion and OL specific compression.
-    Compatible with memcache Client API.
-    """
-
-    def __init__(self, servers):
-        self._client = memcache.Client(servers)
-        compressor = OLCompressor()
-        self.compress = compressor.compress
-
-        def decompress(*args, **kw) -> str:
-            d = json.loads(compressor.decompress(*args, **kw))
-            return json.dumps(adapter.unconvert_dict(d))
-
-        self.decompress = decompress
-
-    def get(self, key: str | None):
-        key = adapter.convert_key(key)
-        if key is None:
-            return None
-
-        try:
-            value = self._client.get(web.safestr(key))
-        except memcache.Client.MemcachedKeyError:
-            return None
-
-        return value and self.decompress(value)
-
-    def get_multi(self, keys):
-        keys = [adapter.convert_key(k) for k in keys]
-        keys = [web.safestr(k) for k in keys]
-
-        d = self._client.get_multi(keys)
-        return {str(adapter.unconvert_key(k)): self.decompress(v) for k, v in d.items()}
-
-
-if config.get("upstream_memcache_servers"):
-    olmemcache.Client = UpstreamMemcacheClient  # type: ignore[assignment, misc]
-    # set config.memcache_servers only after olmemcache.Client is updated
-    config.memcache_servers = config.upstream_memcache_servers  # type: ignore[attr-defined]
-
-
-def _get_recent_changes():
-    site = request_context.site.get()
-    web.ctx.setdefault("ip", "127.0.0.1")
-
-    # The recentchanges can have multiple revisions for a document if it has been
-    # modified more than once.  Take only the most recent revision in that case.
-    visited = set()
-
-    def is_visited(key):
-        if key in visited:
-            return True
-        else:
-            visited.add(key)
-            return False
-
-    # ignore reverts
-    re_revert = re.compile(r"reverted to revision \d+")
-
-    def is_revert(r):
-        return re_revert.match(r.comment or "")
-
-    # take the 100 recent changes, filter them and take the first 50
-    q = {"bot": False, "limit": 100}
-    result = site.versions(q)
-    result = [r for r in result if not is_visited(r.key) and not is_revert(r)]
-    result = result[:50]
-
-    def process_thing(thing):
-        t = Storage()
-        for k in ["key", "title", "name", "displayname"]:
-            t[k] = thing[k]
-        t["type"] = Storage(key=thing.type.key)
-        return t
-
-    for r in result:
-        r.author = r.author and process_thing(r.author)
-        r.thing = process_thing(site.get(r.key, r.revision))
-
-    return result
-
-
-def _get_recent_changes2():
-    """New recent changes for around the library.
-
-    This function returns the message to display for each change.
-    The message is get by calling `recentchanges/$kind/message.html` template.
-
-    If `$var ignore=True` is set by the message template, the change is ignored.
-    """
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        request_context.set_context_from_legacy_web_py()
-
-    q = {"bot": False, "limit": 100}
-    changes = request_context.site.get().recentchanges(q)
-
-    def is_ignored(c):
-        return (
-            # c.kind=='update' allow us to ignore update recent changes on people
-            c.kind == "update"
-            or
-            # ignore change if author has been deleted (e.g. spammer)
-            (c.author and c.author.type.key == "/type/delete")
-        )
-
-    def render(c):
-        t = get_template("recentchanges/" + c.kind + "/message") or get_template("recentchanges/default/message")
-        return t(c)
-
-    messages = [render(c) for c in changes if not is_ignored(c)]
-    messages = [m for m in messages if str(m.get("ignore", "false")).lower() != "true"]
-    return messages
-
-
-_get_recent_changes = web.memoize(_get_recent_changes, expires=5 * 60, background=True)
-_get_recent_changes2 = web.memoize(_get_recent_changes2, expires=5 * 60, background=True)
-
-
 def _get_blog_feeds():
     url = "https://blog.openlibrary.org/feed/"
     try:
         stats.begin("get_blog_feeds", url=url)
-        tree = ET.fromstring(requests.get(url).text)
+        with server_timing.timed("blog-feed") as call:
+            response = requests.get(url)
+            call.failed = response.status_code >= 500
+        tree = ET.fromstring(response.text)
     except Exception:
         # Handle error gracefully.
         logging.getLogger("openlibrary").error("Failed to fetch blog feeds", exc_info=True)
@@ -1378,7 +1284,7 @@ def _get_blog_feeds():
     return [parse_item(item) for item in tree.findall(".//item")]
 
 
-_get_blog_feeds = cache.memcache_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
+_get_blog_feeds = cache.background_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
 
 
 @public
@@ -1533,7 +1439,7 @@ def markdown_excerpt(text: str, max_length: int = 200) -> str:
 
     Cuts at a word boundary and adds an ellipsis when the text is longer than max_length.
     """
-    html = get_markdown(str(text or "")).convert()
+    html = get_markdown(str(text or ""), macros=False).convert()
     html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.DOTALL | re.IGNORECASE)
     plain = " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
     plain = re.sub(r" ([,.;:!?)])", r"\1", plain)
@@ -1703,8 +1609,7 @@ def setup() -> None:
     web.template.Template.globals["phrase_query"] = phrase_query
     web.template.Template.globals["all_words_query"] = all_words_query
 
-    if config.get("use_gzip") is True:
-        config.middleware.append(GZipMiddleware)
+    config.middleware.append(GZipMiddleware)
 
 
 if __name__ == "__main__":

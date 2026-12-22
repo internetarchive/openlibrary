@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,9 +23,9 @@ LENGTH = int(MARC[:5])
 MARC_URL = f"/show-records/marc_test/records.mrc:0:{LENGTH}"
 
 
-def http_error(status_code: int) -> httpx.HTTPStatusError:
-    request = httpx.Request("GET", "https://archive.org/download/x/y")
-    return httpx.HTTPStatusError(str(status_code), request=request, response=httpx.Response(status_code, request=request))
+def http_error(status_code: int) -> httpx2.HTTPStatusError:
+    request = httpx2.Request("GET", "https://archive.org/download/x/y")
+    return httpx2.HTTPStatusError(str(status_code), request=request, response=httpx2.Response(status_code, request=request))
 
 
 class FakeFetcher:
@@ -129,6 +129,20 @@ def test_marc_page_escapes_the_filename(client):
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in response.text
 
 
+def test_ia_error_page_escapes_the_item(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"<html>"))
+    response = TestClient(site_page_app(pages)).get(f"/show-records/ia:{quote('<img src=x>')}")
+    assert "<img src=x>" not in response.text
+    assert "ERROR reading MARC for &lt;img src=x&gt;" in response.text
+
+
+def test_marc_error_page_escapes_the_filename(site_page_app, no_editions, monkeypatch):
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"<html>"))
+    response = TestClient(site_page_app(pages)).get(f"/show-records/{quote('<img src=x>')}.mrc:0:100")
+    assert "<img src=x>" not in response.text
+    assert "ERROR reading MARC for &lt;img src=x&gt;.mrc" in response.text
+
+
 def test_marc_length_mismatch_redirects_to_the_real_length(client):
     response = client.get("/show-records/marc_test/records.mrc:0:100", follow_redirects=False)
     assert response.status_code == 303
@@ -155,7 +169,7 @@ def test_show_marc_redirects_to_show_records(client):
 
 
 def test_marc_timeout_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch):
-    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=httpx.ReadTimeout("timed out")))
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=httpx2.ReadTimeout("timed out")))
     response = TestClient(site_page_app(pages)).get(MARC_URL)
     assert response.status_code == 200
     assert "ERROR: archive.org timed out" in response.text
@@ -163,7 +177,7 @@ def test_marc_timeout_shows_the_archive_org_error(site_page_app, no_editions, mo
 
 @pytest.mark.parametrize("url", [MARC_URL, "/show-records/ia:isbn_9781555531799"])
 def test_connection_error_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch, url):
-    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=httpx.ConnectError("connection refused")))
+    monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=httpx2.ConnectError("connection refused")))
     response = TestClient(site_page_app(pages)).get(url)
     assert response.status_code == 200
     assert "ERROR: could not reach archive.org" in response.text
@@ -173,7 +187,7 @@ def test_marc_http_error_shows_the_archive_org_error(site_page_app, no_editions,
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=http_error(503)))
     response = TestClient(site_page_app(pages)).get(MARC_URL)
     assert response.status_code == 200
-    # Matches requests' error text, not httpx's longer one.
+    # Matches requests' error text, not httpx2's longer one.
     assert "ERROR:503 Server Error: Service Unavailable for url: https://archive.org/download/x/y" in response.text
 
 

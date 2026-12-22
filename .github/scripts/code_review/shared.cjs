@@ -34,6 +34,19 @@ const heldBackOpen = reviews => heldBackReview(reviews) !== null;
 // part is still kept for staff but doesn't block, since the bot can't tell whether it is the concern
 // already cleared.
 const heldBackCleared = reviews => reviews.some(r => r.state === 'DISMISSED' && heldBackBlocking(r.body));
+// Whether any of the bot's reviews held back a part that blocks, dismissed or not.
+const heldBackEver = reviews => reviews.some(r => heldBackBlocking(r.body));
+
+// A commit status that starts a security review of held-back parts. The bot sets it to pending while
+// one waits, and to success only on a PR that never had one: once a hold existed, the security review
+// decides it. Not a required check.
+const SECURITY_REVIEW_STATUS = 'security-review';
+// What the bot sets SECURITY_REVIEW_STATUS to; null when it leaves it to the security review.
+const securityReviewStatus = (open, ever) => {
+    if (open) return { state: 'pending', description: 'Waiting for a security review of a held-back part of the review.' };
+    if (ever) return null;
+    return { state: 'success', description: 'Nothing was held back for a security review.' };
+};
 // The findings a review's marker counts toward the verdict: its own, plus the held-back part unless
 // a maintainer dismissed the review. For a later commit added to the review (see rereviewedMarker),
 // which by then found nothing new and held nothing back, 0.
@@ -178,6 +191,9 @@ module.exports = {
     heldBackOpen,
     heldBackReview,
     heldBackCleared,
+    heldBackEver,
+    SECURITY_REVIEW_STATUS,
+    securityReviewStatus,
     verdictFindings,
     unresolvedThreadCount,
     SUGGESTION_MARKER,

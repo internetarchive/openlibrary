@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import web
 from markupsafe import Markup
 
@@ -314,7 +314,7 @@ async def fulltext_search_api(params):
         response = await ia.get_async_session().get(search_select, headers=headers, timeout=30, extensions={"server_timing": "ia-fts"})
         response.raise_for_status()
         return response.json()
-    except httpx.HTTPStatusError:
+    except httpx2.HTTPStatusError, httpx2.TimeoutException:
         return {"error": "Unable to query search engine"}
     except json.decoder.JSONDecodeError:
         return {"error": "Error converting search engine data to JSON"}
@@ -366,7 +366,7 @@ async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, fac
         editions_by_ocaid = {ed.ocaid: ed for ed in editions}
         for hit, ocaid in zip(hits, ocaids):
             if ed := editions_by_ocaid.get(ocaid):
-                hit["edition"] = format_book_data(ed, fetch_availability=False) if js else ed
+                hit["edition"] = format_book_data(ed) if js else ed
                 hit["availability"] = availability.get(ocaid, {})
     return ia_results
 

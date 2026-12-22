@@ -3,7 +3,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from pymemcache.test.utils import MockMemcacheClient
 
 from openlibrary.core import provider_loans
 
@@ -51,7 +50,7 @@ class FakeMemo:
         self.inline_calls += 1
         return []
 
-    def memcache_get(self, args, kw):
+    def cache_get(self, args, kw):
         if self.raises:
             raise RuntimeError("memcache down")
         return self.cached
@@ -59,11 +58,11 @@ class FakeMemo:
     def update_async(self, username):
         self.refreshes.append(username)
 
-    def memcache_delete_by_args(self, username):
+    def cache_delete_by_args(self, username):
         self.deletes.append(username)
         self.cached = None
 
-    def memcache_set(self, args, kw, value, t):
+    def cache_set(self, args, kw, value, t):
         if self.raises:
             raise RuntimeError("memcache down")
         self.sets.append((args, value, t))
@@ -108,7 +107,7 @@ def test_no_loans_means_no_loan(memo):
 def test_a_cold_cache_never_fetches_inline(memo):
     """The book page must not wait on a provider. A miss answers now and fills later.
 
-    memcache_memoize fetches synchronously on a miss, so calling it directly
+    background_memoize fetches synchronously on a miss, so calling it directly
     would put the node's full deadline in front of the render.
     """
     fake = memo(cached=None)
@@ -269,8 +268,8 @@ class TestWhatTheBookPageSeesRightAfterABorrow:
 
 class TestItSurvivesTheRealCacheAndNotJustTheFake:
     """The class above uses a `FakeMemo` that stores the Python object, so it
-    never crosses `memcache_memoize`'s JSON round-trip. These use the shipping
-    memoizer so `memcache_set`/`memcache_get` do their real encoding.
+    never crosses `background_memoize`'s JSON round-trip. These use the shipping
+    memoizer so `cache_set`/`cache_get` do their real encoding.
 
     Note a `datetime` would NOT fail here: `helpers.NothingEncoder` coerces any
     `date` to an ISO string, so it round-trips to a `str` silently.
@@ -278,11 +277,6 @@ class TestItSurvivesTheRealCacheAndNotJustTheFake:
 
     @pytest.fixture
     def real_cache(self, monkeypatch):
-        monkeypatch.setattr(
-            provider_loans.get_cached_provider_loans,
-            "_memcache",
-            MockMemcacheClient(),
-        )
         started: list[str] = []
         # A primed entry is stale, so every read below would otherwise spawn a
         # thread that asks a real node.

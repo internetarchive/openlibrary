@@ -14,6 +14,18 @@
     {% endif %}
     {% if status.cta == 'ia_button' %}
         {{ read_button(status.ia_button, status.edition_key, track) }}
+        {% if status.load_availability %}
+            {# If every copy is out, load-availability.js puts one of these in place of the button above: Special Access for a print-disabled patron, else the waitlist if it's open, else the checked-out version. #}
+            {% if status.special_access_button %}
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="specialaccess">{{ loan_status(status.special_access_status, size, track, redirect_to) }}</template>
+            {% else %}
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="waitlist">{{ loan_status(status.waitlist_status, size, track, redirect_to) }}</template>
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="checkedout">{{ loan_status(status.checked_out_status, size, track, redirect_to) }}</template>
+            {% endif %}
+        {% endif %}
         {% if status.show_return_form %}
             {{ return_form(status.borrow_link, status.loan_expiry, redirect_to, "LoanStatus|ReturnClick") }}
         {% endif %}

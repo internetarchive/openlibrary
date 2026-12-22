@@ -1,12 +1,12 @@
 """Prometheus metrics for how close FastAPI is to saturation, for sizing and autoscaling.
 
 * ``ol_event_loop_lag_seconds``: how late the event loop wakes a task that asked for a 0.1s sleep.
-  Anything blocking the loop (sync calls in ``async def`` handlers, e.g. memcache) shows up here.
+  Anything blocking the loop (sync calls in ``async def`` handlers, e.g. Valkey) shows up here.
 * ``ol_http_requests_in_flight``: requests being handled right now.
 * ``ol_threadpool_in_use``: threads busy in anyio's default thread pool, which runs FastAPI's sync handlers.
 * ``ol_async_db_pool_*``: the async DB pool's connections and the requests waiting for one.
-
-Memcache call time, ``ol_memcache_call_seconds{op}``, is recorded in ``openlibrary/utils/olmemcache.py``.
+* ``ol_http_client_pool_*``: each outgoing HTTP client's pooled connections by state, and the requests waiting for one
+  (see ``server_timing.pool_stats``). Connections stuck in ``connecting`` are leaked pool slots.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import anyio.to_thread
 from prometheus_client import Gauge, Histogram
 
 from openlibrary.core import async_db
+from openlibrary.utils import server_timing
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
@@ -35,6 +36,18 @@ THREADPOOL_IN_USE = Gauge("ol_threadpool_in_use", "Threads busy in anyio's defau
 DB_POOL_REQUESTS_WAITING = Gauge("ol_async_db_pool_requests_waiting", "Requests waiting for an async DB pool connection.", multiprocess_mode="livesum")
 DB_POOL_SIZE = Gauge("ol_async_db_pool_size", "Connections currently in the async DB pool.", multiprocess_mode="livesum")
 DB_POOL_AVAILABLE = Gauge("ol_async_db_pool_available", "Idle connections in the async DB pool.", multiprocess_mode="livesum")
+HTTP_POOL_CONNECTIONS = Gauge(
+    "ol_http_client_pool_connections",
+    "Connections in an outgoing HTTP client's pool, by state (connecting, active, idle). client is the timing name, e.g. ia.",
+    ("client", "state"),
+    multiprocess_mode="livesum",
+)
+HTTP_POOL_WAITING = Gauge(
+    "ol_http_client_pool_requests_waiting",
+    "Requests waiting for a connection in an outgoing HTTP client's pool.",
+    ("client",),
+    multiprocess_mode="livesum",
+)
 
 
 class InFlightMiddleware:
@@ -52,12 +65,16 @@ class InFlightMiddleware:
 
 
 def sample_pools() -> None:
-    """Record the thread pool and DB pool gauges."""
+    """Record the thread pool, DB pool and HTTP client pool gauges."""
     THREADPOOL_IN_USE.set(anyio.to_thread.current_default_thread_limiter().borrowed_tokens)
     if stats := async_db.pool_stats():
         DB_POOL_REQUESTS_WAITING.set(stats["requests_waiting"])
         DB_POOL_SIZE.set(stats["pool_size"])
         DB_POOL_AVAILABLE.set(stats["pool_available"])
+    for client, counts in server_timing.pool_stats().items():
+        for state in server_timing.POOL_STATES:
+            HTTP_POOL_CONNECTIONS.labels(client, state).set(counts[state])
+        HTTP_POOL_WAITING.labels(client).set(counts["waiting"])
 
 
 async def _sample_forever() -> None:

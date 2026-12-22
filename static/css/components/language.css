@@ -1,6 +1,6 @@
 /**
- * language.css — the site language picker: the header's <ol-popover> and the
- * footer's <details>, both listing shell/language_list.html.jinja.
+ * language.css — the site language picker: the header's and footer's <ol-popover>s,
+ * both listing shell/language_list.html.jinja.
  */
 
 .language-popover {
@@ -58,21 +58,18 @@
   background-color: color-mix(in srgb, var(--white) 12%, transparent);
 }
 
-.language-popover .language-popover__chevron,
-.footer-languages .footer-languages__chevron {
+.language-popover .language-popover__chevron {
   /* Matches ol-button's disclosure chevron */
   stroke-width: 2.5;
   transition: transform var(--duration-fast) var(--ease-enter);
 }
 
-.language-popover[open] .language-popover__chevron,
-.footer-languages[open] .footer-languages__chevron {
+.language-popover[open] .language-popover__chevron {
   transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .language-popover .language-popover__chevron,
-  .footer-languages .footer-languages__chevron {
+  .language-popover .language-popover__chevron {
     transition: none;
   }
 
@@ -182,16 +179,4 @@
     /* stylelint-enable scale-unlimited/declaration-strict-value */
     forced-color-adjust: none;
   }
-}
-
-.footer-languages summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-inline-sm);
-  min-height: var(--control-height-medium);
-  cursor: pointer;
-}
-
-.footer-languages summary::-webkit-details-marker {
-  display: none;
 }

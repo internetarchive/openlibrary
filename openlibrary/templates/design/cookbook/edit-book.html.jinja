@@ -1,7 +1,7 @@
 {#
   Recipe: a worked example. The book edit page, with its Work and Edition
   tabs, built from the form recipe: group names in a left column, each field
-  read straight down, switches and short menus on one line. The form is
+  read straight down, every control on the same left edge. The form is
   longer than the window, so its actions hold to the bottom edge.
 #}
 {% import "design/cookbook/_parts.html.jinja" as parts %}
@@ -142,12 +142,12 @@
                                type="text"
                                placeholder="23, xi or 433–434">
                     {% endcall %}
-                    <div class="ol-field ol-field--inline">
-                        <span class="ol-field__label">First sentence of the book</span>
-                        <div class="ol-field__control">
-                            <ol-toggle name="first_sentence" accessible-label="First sentence of the book">
-                            </ol-toggle>
-                        </div>
+                    <div class="ol-field ol-field--switch">
+                        <ol-toggle name="first_sentence">
+                            <span class="ol-field__text">
+                                <span class="ol-field__label">First sentence of the book</span>
+                            </span>
+                        </ol-toggle>
                     </div>
                     {% call field("cb-w-why", "Why this excerpt?", optional=true) %}
                         <input class="ol-input" id="cb-w-why" type="text">
@@ -207,7 +207,7 @@
                                type="text"
                                aria-describedby="cb-e-subtitle-help">
                     {% endcall %}
-                    <div class="ol-field ol-field--inline">
+                    <div class="ol-field">
                         <span class="ol-field__label">Cover</span>
                         <p class="ol-field__help">One cover, from the publisher’s jacket.</p>
                         <div class="ol-field__control">
@@ -273,12 +273,12 @@
                         <input class="ol-input" id="cb-e-language" type="text" value="English">
                         <a href="#">Add another language</a>
                     {% endcall %}
-                    <div class="ol-field ol-field--inline">
-                        <span class="ol-field__label">Translation of another book</span>
-                        <div class="ol-field__control">
-                            <ol-toggle name="translation" accessible-label="Translation of another book">
-                            </ol-toggle>
-                        </div>
+                    <div class="ol-field ol-field--switch">
+                        <ol-toggle name="translation">
+                            <span class="ol-field__text">
+                                <span class="ol-field__label">Translation of another book</span>
+                            </span>
+                        </ol-toggle>
                     </div>
                 </fieldset>
                 <fieldset class="ol-form__group ol-form__group--split">

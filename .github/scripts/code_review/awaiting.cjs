@@ -48,15 +48,10 @@ async function mergesOnlyBase({ github, owner, repo, payload }) {
     return cmp.status === 'ahead' || cmp.status === 'identical';
 }
 
-// A PR into a branch other than the default one, such as another PR's branch.
-const stacked = payload => Boolean(payload.repository && payload.pull_request.base.ref !== payload.repository.default_branch);
-
 // Whether this push should start a review after the quiet period, and why not if it shouldn't.
 async function pushReview({ github, owner, repo, payload, settings, reviewedBefore }) {
     const cfg = settings.github_action_config;
     if (payload.action !== 'synchronize' || !cfg.handle_push_trigger) return 'push reviews are off';
-    // A review request on a stacked PR starts nothing (see code_review_action.yml's analyze job).
-    if (stacked(payload)) return 'the PR is stacked on another branch';
     // The first review is a maintainer's call (or auto_assign_reviewer.yml's): it is the spend gate.
     if (!reviewedBefore) return 'the PR has not been reviewed yet';
     if ((payload.pull_request.labels || []).some(l => l.name === 'Bot: No Automation')) return 'the PR has the Bot: No Automation label';
@@ -87,7 +82,7 @@ async function markAwaiting({ github, context, core, settings, runUrl, now = Dat
         repo = context.repo.repo;
     const { payload } = context;
     const pr = payload.pull_request;
-    if (pr.draft || pr.state !== 'open') return;
+    if (pr.state !== 'open') return;
 
     const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, { owner, repo, ref: pr.head.sha, per_page: 100 });
     if (statuses.some(s => s.context === 'code-review')) return;
@@ -98,13 +93,18 @@ async function markAwaiting({ github, context, core, settings, runUrl, now = Dat
     const reviewedBefore =
         reviews.some(r => r.user && r.user.login === BOT) || requested.teams.some(t => t.slug === TEAM) || requested.users.some(u => u.login === BOT);
     const skip = await pushReview({ github, owner, repo, payload, settings, reviewedBefore });
-    const minutes = !skip && (await wantsReviewNow({ github, core, owner, repo, pr })) ? 0 : settings.openlibrary_reviewer.push_review_delay_minutes;
+    const fast = !skip && (await wantsReviewNow({ github, core, owner, repo, pr }));
+    // A draft is reviewed unasked only on a push, and only with the fast review label.
+    if (pr.draft && !fast) return;
+    const minutes = fast ? 0 : settings.openlibrary_reviewer.push_review_delay_minutes;
     if (skip) core.info(`No review on this push: ${skip}.`);
     else core.setOutput('review_after_minutes', String(minutes));
 
     let description = 'Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer.';
     if (!skip) description = waitingText(minutes, now);
-    else if (stacked(payload)) description = 'Stacked on another branch. Comment @openlibrary-bot review to review it.';
+    else if (reviewedBefore && payload.action === 'ready_for_review')
+        // auto_assign_reviewer.yml may be requesting this review right now.
+        description = 'Not reviewed at this commit. If no review starts, re-request review from openlibrary-bot.';
     else if (reviewedBefore) description = 'New commits since the last review. Re-request review from openlibrary-bot to review them.';
     await github.rest.repos.createCommitStatus({
         owner,
@@ -127,7 +127,9 @@ async function requestAfterQuiet({ github, context, core, minutes, sleep = ms =>
     await sleep(minutes * 60 * 1000);
 
     const { data: live } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number });
-    if (live.head.sha !== pr.head.sha || live.state !== 'open' || live.draft) {
+    const stale = live.head.sha !== pr.head.sha || live.state !== 'open';
+    // A draft is only waited on when the label made the wait zero.
+    if (stale || (live.draft && minutes > 0)) {
         core.info('The PR changed while waiting; leaving it to the newer run.');
         return;
     }
@@ -144,4 +146,18 @@ async function requestAfterQuiet({ github, context, core, minutes, sleep = ms =>
     core.info(`Requested a review from ${TEAM}.`);
 }
 
-module.exports = { markAwaiting, requestAfterQuiet, mergesOnlyBase };
+// Starts code_review_action.yml on the default branch for a PR stacked on another branch, so the
+// review runs the default branch's copy of the bot rather than the base branch's.
+async function dispatchStackedReview({ github, context, core }) {
+    const pr = context.payload.pull_request;
+    await github.rest.actions.createWorkflowDispatch({
+        owner: context.repo.owner,
+        repo: context.repo.repo,
+        workflow_id: 'code_review_action.yml',
+        ref: context.payload.repository.default_branch,
+        inputs: { pr_number: String(pr.number) }
+    });
+    core.info(`Dispatched a review of #${pr.number} on ${context.payload.repository.default_branch}.`);
+}
+
+module.exports = { markAwaiting, requestAfterQuiet, mergesOnlyBase, dispatchStackedReview };

@@ -3,8 +3,10 @@ amightygirl.paapi5-python-sdk==1.0.0
 APScheduler==3.11.2
 Babel==2.18.0
 beautifulsoup4==4.14.3
+cashews[diskcache,redis] @ git+https://github.com/Krukov/cashews.git@5790733d7a260d16d34bf45b6e659c9441e5effb
 certifi>=2026.10.23
 cryptography==50.0.0
+duckdb==2.0.1
 eventer==0.1.1
 fastapi==0.143.0
 feedparser==6.0.12
@@ -14,7 +16,7 @@ git+https://github.com/ArchiveLabs/pyopds2.git@3d5b3b0f9d993b5385be013de105f98bb
 git+https://github.com/ArchiveLabs/pyopds2_openlibrary.git@e18e79f9a06afeaabe59d7dd8d50b1646db0646c
 git+https://github.com/webpy/webpy.git@2598dfe693ff931a9c67196f0b904b13637ec19f
 gunicorn==23.0.0
-httpx==0.28.1
+httpx2==2.18.1
 icukit-pyicu==78.3.1
 ijson==3.5.0
 internetarchive==5.9.0
@@ -33,7 +35,6 @@ pydantic-settings==2.9.1
 pymarc==5.3.1
 python-amazon-paapi @ git+https://github.com/mekarpeles/python-amazon-paapi@proxy-support
 python-dateutil==2.9.0.post0
-python-memcached==1.62
 python-multipart==0.0.32
 PyYAML==6.0.3
 qrcode==7.4.2

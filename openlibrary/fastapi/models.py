@@ -7,7 +7,7 @@ from typing import Self
 from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
 
-from openlibrary.core.env import get_ol_env
+from openlibrary.settings import get_settings
 
 JS_CALLBACK_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$.]*$")
 
@@ -187,7 +187,7 @@ class SolrInternalsParams(BaseModel):
         params = SolrInternalsParams.model_validate(request.query_params)
         has_params = bool(params.model_dump(exclude_none=True))
 
-        if has_params and not get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS:
+        if has_params and not get_settings().expose_solr_internals_params:
             raise HTTPException(
                 status_code=403,
                 detail="Solr internals parameters are not allowed in this environment.",

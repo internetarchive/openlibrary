@@ -520,3 +520,47 @@ class TestPendingActionBanner:
 
         assert '<a href="/works/OL1W" class="pending-action-link"' in html
         assert 'data-ol-link-track="PreserveIntent|Continue"' in html
+
+
+class TestMyBooksTemplateUnknownUser:
+    def test_username_is_escaped_in_the_404_body(self, mock_site, monkeypatch):
+        monkeypatch.setattr(web.ctx, "headers", [], raising=False)
+        with pytest.raises(web.HTTPError) as exc_info:
+            mybooks.MyBooksTemplate('<img src=x onerror="alert(1)">', "books")
+        assert exc_info.value.data == "User &lt;img src=x onerror=&quot;alert(1)&quot;&gt;"
+
+
+class TestReadinglogYearly:
+    class Redirect(Exception):
+        pass
+
+    @pytest.fixture
+    def page(self, monkeypatch):
+        def make(is_my_page, is_public):
+            mb = MagicMock(is_my_page=is_my_page, is_public=is_public, yearly_reads=None)
+            mb.user.key = "/people/someone"
+            mb.render.return_value = "rendered"
+            monkeypatch.setattr(mybooks, "MyBooksTemplate", lambda username, key: mb)
+            monkeypatch.setattr(mybooks.mybooks_readinglog, "render_template", lambda self, mb, **kw: "template")
+
+            def seeother(url):
+                return self.Redirect(url)
+
+            monkeypatch.setattr(mybooks.web, "seeother", seeother)
+            return mb
+
+        return make
+
+    def test_a_visitor_to_a_private_log_is_sent_to_the_profile(self, page):
+        mb = page(is_my_page=False, is_public=False)
+        with pytest.raises(self.Redirect, match="/people/someone"):
+            mybooks.readinglog_yearly().GET("someone", "2024")
+        mb.render.assert_not_called()
+
+    def test_a_visitor_to_a_public_log_sees_the_page(self, page):
+        page(is_my_page=False, is_public=True)
+        assert mybooks.readinglog_yearly().GET("someone", "2024") == "rendered"
+
+    def test_the_owner_of_a_private_log_sees_the_page(self, page):
+        page(is_my_page=True, is_public=False)
+        assert mybooks.readinglog_yearly().GET("someone", "2024") == "rendered"

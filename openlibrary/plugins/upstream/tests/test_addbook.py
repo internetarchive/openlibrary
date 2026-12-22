@@ -108,9 +108,53 @@ class TestSaveBookHelper:
         assert i["work--title"] == "A"
         assert i.get("work--genres") == expected
 
+    @pytest.mark.parametrize("url", ["javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "//example.com/"])
+    def test_links_must_be_http_urls(self, monkeypatch, url):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url=url)]
+        helper = addbook.SaveBookHelper(None, None)
+        with pytest.raises(addbook.ValidationException):
+            helper.process_work(web.storage({"links": links}))
+        with pytest.raises(addbook.ValidationException):
+            helper.process_edition(web.storage({"links": links}))
+
+    def test_http_links_are_kept(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        links = [web.storage(title="Site", url="https://example.com/"), web.storage(title="Old", url="http://example.org/")]
+        helper = addbook.SaveBookHelper(None, None)
+        assert helper.process_work(web.storage({"links": links})).links == links
+        assert helper.process_edition(web.storage({"links": links})).links == links
+
     def test_genres_not_posted_are_left_alone(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
         assert "genres" not in addbook.SaveBookHelper(None, None).process_work(web.storage({"title": "A"}))
+
+    @pytest.mark.parametrize(("saved_ocaid", "copied"), [(None, True), ("homesteaders0000jose", False)])
+    def test_adding_an_ocaid_copies_the_scan_cover(self, monkeypatch, saved_ocaid, copied):
+        admin = mock_user()
+        admin.is_admin = lambda: True
+        monkeypatch.setattr(accounts, "get_current_user", lambda: admin)
+        calls = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: calls.append(edition.key))
+        site.get().save_many(
+            [
+                {"type": {"key": "/type/work"}, "key": "/works/OL1W", "title": "Homesteaders"},
+                {"type": {"key": "/type/edition"}, "key": "/books/OL1M", "title": "Homesteaders", "works": [{"key": "/works/OL1W"}]}
+                | ({"ocaid": saved_ocaid} if saved_ocaid else {}),
+            ]
+        )
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL1W",
+                "work--title": "Homesteaders",
+                "edition--title": "Homesteaders",
+                "edition--works--0--key": "/works/OL1W",
+                "edition--ocaid": "homesteaders0000jose",
+            }
+        )
+        addbook.SaveBookHelper(site.get().get("/works/OL1W"), site.get().get("/books/OL1M")).save(formdata)
+        assert site.get().get("/books/OL1M").ocaid == "homesteaders0000jose"
+        assert calls == (["/books/OL1M"] if copied else [])
 
     def test_editing_orphan_creates_work(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
@@ -1176,6 +1220,109 @@ class TestSiteContextMigration:
         assert current.changesets[-1]["kind"] == "add-book"
         assert current.changesets[-1]["comment"] == "Saved book"
         assert dict(web.ctx.headers)["Location"].endswith("/edit?mode=add-work")
+
+    @pytest.fixture
+    def post_add(self, current, monkeypatch):
+        solr = Mock()
+        solr.select.return_value = Mock(num_found=0, docs=[])
+        monkeypatch.setattr(addbook, "get_solr", lambda: solr)
+
+        def post(form):
+            monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, **form))
+            with pytest.raises(web.HTTPError, match="303 See Other"):
+                delegate.pages["/books/add"][None]().POST()
+            return solr
+
+        return post
+
+    @pytest.mark.parametrize(
+        "author_fields",
+        [
+            {"authors--0--author--key": "", "author_names--0": ""},
+            {"authors--0--author--key": "  ", "author_names--0": ""},
+            {},
+        ],
+    )
+    def test_add_book_without_an_author_saves_a_work_without_authors(self, current, post_add, author_fields):
+        solr = post_add(
+            {
+                "book_title": "New book",
+                "publisher": "Test Press",
+                "publish_date": "2020",
+                **author_fields,
+            }
+        )
+        work = current.docs["/works/OL1W"]
+        assert work["title"] == "New book"
+        assert "authors" not in work
+        assert len(solr.select.call_args_list) == 2
+        assert solr.select.call_args_list[-1].args[0] == {"title": "New book", "author_key": ""}
+
+    def test_add_book_keeps_a_picked_author(self, current, post_add):
+        current.save_many([{"type": {"key": "/type/author"}, "key": "/authors/OL9A", "name": "Known author"}])
+        post_add({"book_title": "New book", "authors--0--author--key": "/authors/OL9A", "author_names--0": "Known author"})
+        work = current.docs["/works/OL1W"]
+        assert [author["author"]["key"] for author in work["authors"]] == ["/authors/OL9A"]
+
+    def test_add_book_drops_a_blank_row_between_authors(self, current, post_add):
+        current.save_many([{"type": {"key": "/type/author"}, "key": "/authors/OL9A", "name": "Known author"}])
+        post_add(
+            {
+                "book_title": "New book",
+                "authors--0--author--key": "/authors/OL9A",
+                "author_names--0": "Known author",
+                "authors--1--author--key": "",
+                "author_names--1": "",
+                "authors--2--author--key": "__new__",
+                "author_names--2": "New author",
+            }
+        )
+        authors = current.docs["/works/OL1W"]["authors"]
+        assert [author["author"]["key"] for author in authors] == ["/authors/OL9A", "/authors/OL1A"]
+        assert current.get("/authors/OL9A").name == "Known author"
+        assert current.get("/authors/OL1A").name == "New author"
+
+    def test_add_book_reposted_from_the_check_page_without_authors(self, current, post_add):
+        post_add({"book_title": "New book", "publisher": "Publisher", "work": "none-of-these"})
+        assert "authors" not in current.docs["/works/OL1W"]
+
+    def test_add_book_without_an_author_can_list_multiple_matches(self, current, monkeypatch):
+        works = [Mock(), Mock()]
+        solr = Mock()
+        solr.select.return_value = Mock(num_found=2, docs=works)
+        monkeypatch.setattr(addbook, "get_solr", lambda: solr)
+        render = Mock(return_value="matches page")
+        monkeypatch.setattr(addbook, "render_template", render)
+        form = {"book_title": "New book", "publisher": "Publisher", "authors--0--author--key": "", "author_names--0": ""}
+        monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, **form))
+        assert delegate.pages["/books/add"][None]().POST() == "matches page"
+        template, i, matches = render.call_args.args
+        assert (template, i.authors, i.author_names, matches) == ("books/check", [], [], works)
+
+    @pytest.mark.parametrize("matched_work", [False, True])
+    def test_add_book_with_an_ocaid_copies_the_scan_cover(self, current, monkeypatch, matched_work):
+        form = {
+            "book_title": "New book",
+            "publisher": "Publisher",
+            "publish_date": "2020",
+            "authors--0--author--key": "/authors/OL9A",
+            "author_names--0": "Author",
+            "id_name": "ocaid",
+            "id_value": "newbook0000auth",
+        }
+        monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, **form))
+        current.save_many(
+            [
+                {"type": {"key": "/type/author"}, "key": "/authors/OL9A", "name": "Author"},
+                {"type": {"key": "/type/work"}, "key": "/works/OL5W", "title": "New book"},
+            ]
+        )
+        monkeypatch.setattr(delegate.pages["/books/add"][None], "find_matches", lambda self, i: current.get("/works/OL5W") if matched_work else None)
+        copied = []
+        monkeypatch.setattr(addbook, "copy_scan_cover", lambda edition, **kwargs: copied.append((edition.key, edition.ocaid)))
+        with pytest.raises(web.HTTPError, match="303 See Other"):
+            delegate.pages["/books/add"][None]().POST()
+        assert copied == [("/books/OL1M", "newbook0000auth")]
 
     @pytest.mark.parametrize(
         ("handler", "key", "type_"),

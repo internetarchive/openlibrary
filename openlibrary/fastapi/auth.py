@@ -15,9 +15,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_secret_key, verify_hash
+from openlibrary.config import LOGIN_COOKIE_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ class AuthenticatedUser(BaseModel):
 # Define the session cookie as a FastAPI security scheme so it appears
 # in the auto-generated OpenAPI/Swagger documentation.
 session_cookie = APIKeyCookie(
-    name=config.get("login_cookie_name", "session"),
+    name=LOGIN_COOKIE_NAME,
     auto_error=False,
 )
 
@@ -254,3 +254,21 @@ async def require_maintainer(
 
 
 MaintainerDep = Annotated[AuthenticatedUser, Depends(require_maintainer)]
+
+
+def require_admin() -> None:
+    """Require membership in the /usergroup/admin group, as web.py's /admin pages do.
+
+    ``require_super_librarian_or_higher`` admits super-librarians; the admin
+    pages are narrower and check the admin usergroup itself. Anonymous and
+    signed-in non-admins both get 403, as ``render.permission_denied`` did.
+    """
+    user = get_current_user()
+    if not (user and user.is_admin()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions",
+        )
+
+
+AdminDep = Annotated[None, Depends(require_admin)]

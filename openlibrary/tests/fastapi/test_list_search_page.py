@@ -1,9 +1,8 @@
 """`/search/lists` HTML page on FastAPI.
 
-It renders `search/lists.html.jinja`; the web.py handler still renders the
-Templetor `search/lists.html` until ops routes /search/lists to FastAPI in
-production. The shell around the page is tested in `test_site_page.py` and the
-JSON API in `test_search.py`; these test the page's own body.
+It renders `search/lists.html.jinja`. The shell around the page is tested in
+`test_site_page.py` and the JSON API in `test_search.py`; these test the page's
+own body.
 """
 
 from contextlib import ExitStack
@@ -164,7 +163,7 @@ def test_lists_page_clamps_page_below_one(client):
 
 
 def test_lists_page_rejects_a_non_numeric_page(client):
-    # Unlike web.py, which read it as page 1, FastAPI validates it: a clean 422, not a 500.
+    # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/lists?q=dogs&page=abc")
 
     assert response.status_code == 422
