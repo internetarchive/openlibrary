@@ -30,6 +30,7 @@ The language directories under `openlibrary/i18n/` hold `messages.po`. `make i18
 |--------|--------|
 | `openlibrary/i18n/<lang>/messages.mo` | The server. Templetor and Jinja read it per request. |
 | `static/build/i18n/<lang>.js` | The browser. The page head loads it as `window.OL_I18N`. |
+| `static/build/i18n/<lang>.<page>.js` | One page's own strings; see [Page catalogs](i18n.md#page-catalogs). |
 
 The browser file's strings come from the `_()` / `ngettext()` calls in the JS sources, not from `messages.pot`. Plural forms use the same `Plural-Forms` rule as the server, exposed as `window.OL_I18N_PLURAL_RULE`. See [i18n.md](i18n.md) for the details.
 
@@ -53,7 +54,7 @@ Templetor's `$_()` and `$ungettext()` read the same per-request `.mo` translatio
 | `openlibrary/core/jinja.py` | Jinja environment setup; `install_gettext_callables` |
 | `openlibrary/i18n/` | `messages.pot` plus per-language `<lang>/` directories |
 | `openlibrary/i18n/__init__.py` | Compile step, `_javascript_msgids()`, `plural_rule()` |
-| `openlibrary/core/shell/head.py` | `_javascript_catalog_url()` for the browser catalog |
+| `openlibrary/core/shell/head.py` | `javascript_catalog_url()` for the browser catalogs |
 | `openlibrary/macros/AffiliateLinks.html.jinja` | Reference Jinja template using the i18n patterns |
 | `openlibrary/tests/core/test_jinja.py` | `test_translations_via_gettext_callables` |
 
