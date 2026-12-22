@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.accounts import OLAuthenticationError
+from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import account as fastapi_account
 from openlibrary.fastapi.account import pages
 from openlibrary.plugins.openlibrary.pd import PDOption
@@ -85,6 +86,26 @@ def test_a_logged_in_patron_is_told_so_instead_of_seeing_the_form(client):
     assert 'You are already logged into Open Library as <a href="/people/alice">alice</a>.' in html
     assert 'id="register"' not in html
     assert 'id="ia-third-party-logins"' not in html
+
+
+def test_a_logged_in_patron_shows_the_displayname_from_the_shell_user(client, monkeypatch):
+    monkeypatch.setattr(
+        "openlibrary.fastapi.shared.site_page.load_shell_user",
+        lambda: ShellUser(
+            key="/people/alice",
+            displayname="Alice Liddell",
+            created=None,
+            ia_id=None,
+            is_librarian=False,
+            is_super_librarian=False,
+            open_merges_count=0,
+        ),
+    )
+    monkeypatch.setattr(fastapi_account.accounts, "get_current_user", pytest.fail)
+
+    response = client.get(URL)
+
+    assert '<a href="/people/alice">Alice Liddell</a>' in response.text
 
 
 def test_the_form_escapes_a_pd_option_label(client, monkeypatch):

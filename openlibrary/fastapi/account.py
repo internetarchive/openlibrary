@@ -1358,16 +1358,12 @@ def _third_party_login_url(request: Request) -> str:
 
 
 def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser | None, recap: recaptcha.Recaptcha | None) -> SitePage:
-    displayname = ""
-    if user:
-        account = accounts.get_current_user()
-        displayname = getattr(account, "displayname", None) or user.key.split("/")[-1]
     body = render_jinja_template(
         "account/create.html.jinja",
         form=form,
         pd_options=get_pd_options(),
         user=user,
-        displayname=displayname,
+        displayname=user.displayname if user else "",
         third_party_login_url=_third_party_login_url(request),
         icon_sprite=icon_sprite_url(),
         recaptcha_public_key=recap.public_key if recap else None,

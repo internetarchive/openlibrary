@@ -25,7 +25,7 @@ def client(site_page_app) -> TestClient:
 
 @pytest.fixture
 def super_librarian(monkeypatch):
-    user = ShellUser(key="/people/admin", created=None, ia_id=None, is_librarian=True, is_super_librarian=True, open_merges_count=0)
+    user = ShellUser(key="/people/admin", displayname="admin", created=None, ia_id=None, is_librarian=True, is_super_librarian=True, open_merges_count=0)
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: user)
 
 

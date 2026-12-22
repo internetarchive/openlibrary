@@ -283,6 +283,7 @@ def super_librarian_client(site_page_app) -> TestClient:
     app = site_page_app(pages)
     app.dependency_overrides[get_shell_user] = lambda: ShellUser(
         key="/people/librarian",
+        displayname="librarian",
         created=None,
         ia_id=None,
         is_librarian=True,
