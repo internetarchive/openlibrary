@@ -50,7 +50,7 @@ class Settings(YamlFileSettings):
     model_config = SettingsConfigDict(env_prefix="OL_")
 
     from_address: str = "Open Library <noreply@archive.org>"
-    # Seconds to wait on archive.org's loan and search APIs
+    # Seconds to wait on archive.org's loan, search and account APIs
     http_request_timeout: int = 30
 
     bookreader_host: str = "archive.org"
