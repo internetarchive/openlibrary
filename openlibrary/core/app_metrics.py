@@ -1,8 +1,9 @@
 """Prometheus counters for what patrons do: borrowing, logging in, the human check and so on.
 
 Each labelled counter has a helper below whose labels take values from a fixed list (a ``Literal``), so a
-counter's series stay few and known ahead. Every combination is created at import, so a dashboard sees
-zero, not no data, for something that hasn't happened yet.
+counter's series stay few and known ahead. Each combination is created at import, so a dashboard sees
+zero, not no data, for something that hasn't happened yet. Not the reader handoffs': their providers,
+accesses and visitors would make about 100 mostly empty series.
 
 The web servers' ``/metrics`` serve these. A process nobody scrapes, such as a script, can call the
 helpers too; its counts are dropped. Scheduled jobs report through ``openlibrary.utils.job_metrics``.
