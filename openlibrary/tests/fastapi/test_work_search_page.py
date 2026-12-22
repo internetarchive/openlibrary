@@ -298,6 +298,17 @@ def test_legacy_browse_q_redirects_to_internal_q(client):
     assert parsed["sort"] == "trending"
 
 
+def test_legacy_browse_scope_preserved_when_internal_q_invalid(client):
+    response = client.get(
+        "/search?q=subject_key%3Aopen_library_staff_picks&internal_q=INVALID",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    parsed = dict(parse_qsl(urlsplit(response.headers["location"]).query))
+    assert parsed.get("internal_q") == "subject_key:open_library_staff_picks"
+    assert "q" not in parsed
+
+
 def test_legacy_collection_search_splits_scope_and_user_text(client):
     response = client.get(
         "/search?q=subject_key%3Afantasy+language%3Aeng&q2=tolkien",

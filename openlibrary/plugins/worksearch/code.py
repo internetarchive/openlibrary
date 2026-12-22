@@ -931,10 +931,10 @@ def prepare_search_input(i: Mapping[str, Any], path: str = "/search") -> tuple[d
         legacy_scope = _looks_like_legacy_internal_scope(raw_q)
         if legacy_scope:
             query = {k: v for k, v in i.items() if v != []}
-            query[INTERNAL_Q_PARAM] = legacy_scope
-            query.pop("q", None)
             if invalid_internal_q:
                 query.pop(INTERNAL_Q_PARAM, None)
+            query[INTERNAL_Q_PARAM] = legacy_scope
+            query.pop("q", None)
             return {}, changequery(query=query, _path=path)
 
     # Drop invalid internal_q values from public requests.
