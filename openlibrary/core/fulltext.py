@@ -364,7 +364,7 @@ async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, fac
         editions_by_ocaid = {ed.ocaid: ed for ed in editions}
         for hit, ocaid in zip(hits, ocaids):
             if ed := editions_by_ocaid.get(ocaid):
-                hit["edition"] = format_book_data(ed, fetch_availability=False) if js else ed
+                hit["edition"] = format_book_data(ed) if js else ed
                 hit["availability"] = availability.get(ocaid, {})
     return ia_results
 

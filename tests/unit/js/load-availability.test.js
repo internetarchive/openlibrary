@@ -1,8 +1,8 @@
-import { loadAvailability } from '../../../openlibrary/plugins/openlibrary/js/load-availability';
+import { BATCH_DELAY, BATCH_SIZE, initLoadAvailability, loadAvailability } from '../../../openlibrary/plugins/openlibrary/js/load-availability';
 
 // What LoanStatus.html.jinja renders for a Borrow built from Solr's ebook_access.
-function mount(...ocaids) {
-    document.body.innerHTML = ocaids
+function cards(...ocaids) {
+    return ocaids
         .map(
             ocaid => `
             <div class="result" id="${ocaid}">
@@ -15,8 +15,15 @@ function mount(...ocaids) {
             </div>`
         )
         .join('');
+}
+
+function mount(...ocaids) {
+    document.body.innerHTML = cards(...ocaids);
     return document.querySelectorAll('template[data-ol-load-availability]');
 }
+
+const settle = () => new Promise(resolve => setTimeout(resolve, BATCH_DELAY + 20));
+const askedFor = call => new URL(call[0], 'https://openlibrary.org').searchParams.get('q');
 
 function respond(docs, ok = true) {
     global.fetch = vi.fn(() => Promise.resolve({ ok, json: () => Promise.resolve({ docs }) }));
@@ -70,4 +77,53 @@ describe('loadAvailability', () => {
         await loadAvailability(templates);
         expect(cta('a00').textContent).toBe('Borrow');
     });
+});
+
+describe('initLoadAvailability', () => {
+    let observer;
+    afterEach(() => observer?.disconnect());
+
+    test('checks the page, then cards that arrive later, each once', async () => {
+        respond([out('late00')]);
+        mount('a00');
+        observer = initLoadAvailability();
+        await settle();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(askedFor(global.fetch.mock.calls[0])).toBe('ia:("a00")');
+
+        // A lazy carousel's cards, set with innerHTML like lazy-carousel.js does.
+        const carousel = document.createElement('div');
+        carousel.innerHTML = cards('late00');
+        document.body.appendChild(carousel);
+        await settle();
+
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(askedFor(global.fetch.mock.calls[1])).toBe('ia:("late00")');
+        expect(cta('late00').textContent).toBe('Join Waitlist');
+        expect(cta('a00').textContent).toBe('Borrow');
+    });
+
+    test('carousels that land together share a request', async () => {
+        respond([]);
+        document.body.innerHTML = '';
+        observer = initLoadAvailability();
+        for (const ocaid of ['b00', 'c00']) {
+            const carousel = document.createElement('div');
+            carousel.innerHTML = cards(ocaid);
+            document.body.appendChild(carousel);
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        await settle();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(askedFor(global.fetch.mock.calls[0])).toBe('ia:("b00" OR "c00")');
+    });
+});
+
+test('splits a long list of books into requests of BATCH_SIZE', async () => {
+    respond([]);
+    const ocaids = Array.from({ length: BATCH_SIZE + 1 }, (_, i) => `id${i}`);
+    await loadAvailability(mount(...ocaids));
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(askedFor(global.fetch.mock.calls[1])).toBe(`ia:("id${BATCH_SIZE}")`);
 });

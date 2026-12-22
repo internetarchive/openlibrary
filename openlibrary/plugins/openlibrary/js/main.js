@@ -412,9 +412,9 @@ function initPage() {
         });
     }
 
-    const loadAvailabilityTemplates = document.querySelectorAll('template[data-ol-load-availability]');
-    if (loadAvailabilityTemplates.length) {
-        import('./load-availability').then(module => module.loadAvailability(loadAvailabilityTemplates));
+    // Borrow buttons built from Solr, on the page or in carousels still to load: check whether every copy is out.
+    if (document.querySelector('template[data-ol-load-availability], .lazy-carousel, .browse-stacks')) {
+        import('./load-availability').then(module => module.initLoadAvailability());
     }
 
     const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');
