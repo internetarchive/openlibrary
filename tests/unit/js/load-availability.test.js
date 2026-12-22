@@ -1,28 +1,41 @@
-import { loadAvailability } from '../../../openlibrary/plugins/openlibrary/js/load-availability';
+import { BATCH_DELAY, BATCH_SIZE, initLoadAvailability, loadAvailability } from '../../../openlibrary/plugins/openlibrary/js/load-availability';
 
 // What LoanStatus.html.jinja renders for a Borrow built from Solr's ebook_access.
-function mount(...ocaids) {
-    document.body.innerHTML = ocaids
+function cards(...ocaids) {
+    return ocaids
         .map(
             ocaid => `
             <div class="result" id="${ocaid}">
                 <div class="cta-button-group"><a class="cta-btn" href="/borrow/ia/${ocaid}?ref=ol">Borrow</a></div>
-                <template data-ol-load-availability="${ocaid}">
+                <template data-ol-load-availability="${ocaid}" data-ol-availability="waitlist">
                     <form method="post" action="/borrow/ia/${ocaid}" class="join-waitlist">
                         <div class="cta-button-group"><button type="submit" class="cta-btn">Join Waitlist</button></div>
                     </form>
                 </template>
+                <template data-ol-load-availability="${ocaid}" data-ol-availability="checkedout">
+                    <div class="cta-button-group"><a class="cta-btn" href="/books/${ocaid}">Learn More</a></div>
+                </template>
             </div>`
         )
         .join('');
+}
+
+function mount(...ocaids) {
+    document.body.innerHTML = cards(...ocaids);
     return document.querySelectorAll('template[data-ol-load-availability]');
 }
+
+const settle = () => new Promise(resolve => setTimeout(resolve, BATCH_DELAY + 20));
+const askedFor = call => new URL(call[0], 'https://openlibrary.org').searchParams.get('q');
 
 function respond(docs, ok = true) {
     global.fetch = vi.fn(() => Promise.resolve({ ok, json: () => Promise.resolve({ docs }) }));
 }
 
-const out = identifier => ({ availability: { identifier, is_lendable: true, available_to_borrow: false, available_to_browse: false } });
+const out = identifier => ({
+    availability: { identifier, is_lendable: true, available_to_borrow: false, available_to_browse: false, available_to_waitlist: true }
+});
+const waitlistClosed = identifier => ({ availability: { ...out(identifier).availability, available_to_waitlist: false } });
 const free = identifier => ({ availability: { identifier, is_lendable: true, available_to_borrow: true, available_to_browse: false } });
 const cta = ocaid => document.getElementById(ocaid).querySelector('.cta-btn');
 
@@ -50,6 +63,31 @@ describe('loadAvailability', () => {
         expect(document.querySelector('#b00 template')).not.toBeNull();
     });
 
+    test('swaps in the checked-out version when the waitlist is closed', async () => {
+        respond([waitlistClosed('a00')]);
+        await loadAvailability(mount('a00'));
+
+        expect(cta('a00').textContent).toBe('Learn More');
+        expect(document.querySelector('#a00 template')).toBeNull();
+    });
+
+    test("a print-disabled patron's card swaps in Special Access when every copy is out", async () => {
+        const specialAccess = ocaid => `
+            <div class="result" id="${ocaid}">
+                <div class="cta-button-group"><a class="cta-btn" href="/borrow/ia/${ocaid}?ref=ol">Borrow</a></div>
+                <template data-ol-load-availability="${ocaid}" data-ol-availability="specialaccess">
+                    <div class="cta-button-group"><a class="cta-btn" href="/borrow/ia/${ocaid}?ref=ol">Special Access</a></div>
+                </template>
+            </div>`;
+        respond([waitlistClosed('pd00'), free('pd01')]);
+        document.body.innerHTML = specialAccess('pd00') + specialAccess('pd01');
+        await loadAvailability(document.querySelectorAll('template[data-ol-load-availability]'));
+
+        expect(cta('pd00').textContent).toBe('Special Access');
+        expect(document.querySelector('#pd00 template')).toBeNull();
+        expect(cta('pd01').textContent).toBe('Borrow');
+    });
+
     test('keeps keyboard focus on the button', async () => {
         respond([out('a00')]);
         const templates = mount('a00');
@@ -70,4 +108,53 @@ describe('loadAvailability', () => {
         await loadAvailability(templates);
         expect(cta('a00').textContent).toBe('Borrow');
     });
+});
+
+describe('initLoadAvailability', () => {
+    let observer;
+    afterEach(() => observer?.disconnect());
+
+    test('checks the page, then cards that arrive later, each once', async () => {
+        respond([out('late00')]);
+        mount('a00');
+        observer = initLoadAvailability();
+        await settle();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(askedFor(global.fetch.mock.calls[0])).toBe('ia:("a00")');
+
+        // A lazy carousel's cards, set with innerHTML like lazy-carousel.js does.
+        const carousel = document.createElement('div');
+        carousel.innerHTML = cards('late00');
+        document.body.appendChild(carousel);
+        await settle();
+
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(askedFor(global.fetch.mock.calls[1])).toBe('ia:("late00")');
+        expect(cta('late00').textContent).toBe('Join Waitlist');
+        expect(cta('a00').textContent).toBe('Borrow');
+    });
+
+    test('carousels that land together share a request', async () => {
+        respond([]);
+        document.body.innerHTML = '';
+        observer = initLoadAvailability();
+        for (const ocaid of ['b00', 'c00']) {
+            const carousel = document.createElement('div');
+            carousel.innerHTML = cards(ocaid);
+            document.body.appendChild(carousel);
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        await settle();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(askedFor(global.fetch.mock.calls[0])).toBe('ia:("b00" OR "c00")');
+    });
+});
+
+test('splits a long list of books into requests of BATCH_SIZE', async () => {
+    respond([]);
+    const ocaids = Array.from({ length: BATCH_SIZE + 1 }, (_, i) => `id${i}`);
+    await loadAvailability(mount(...ocaids));
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(askedFor(global.fetch.mock.calls[1])).toBe(`ia:("id${BATCH_SIZE}")`);
 });

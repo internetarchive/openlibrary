@@ -30,6 +30,7 @@ from openlibrary.plugins.openlibrary.partials import (
     _carousel_card_book,
     _carousel_card_format,
     _solr_query_to_subject_key,
+    add_carousel_availability,
     build_nearby_books_placeholder_config,
     build_stores,
     gather_lazy_carousel_data_async,
@@ -431,6 +432,37 @@ class TestCarouselLayout:
         assert f'alt="{label}"' in html
 
 
+class TestCarouselCardAvailability:
+    def test_borrow_built_from_ebook_access_carries_the_waitlist_template(self, request_context_fixture):
+        """load-availability.js swaps the template in when every copy is out; both keep the carousel's tracking."""
+        request_context_fixture(lang="en")
+        [book] = add_carousel_availability([{"key": "/books/OL1M", "title": "T", "ia": ["foo00bar"], "ebook_access": "borrowable"}])
+        with patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""):
+            data = get_carousel_card_data(web.storage(book), False, "ol-carousel", "trending", "/", user=None)
+        soup = BeautifulSoup(render_jinja_template("books/custom_carousel_card.html.jinja", **data), "html.parser")
+
+        borrow = soup.select_one(".ol-macro-wrapper a.cta-btn")
+        assert borrow.get_text(strip=True) == "Borrow"
+        assert borrow["data-ol-link-track"] == "BookCarousel|BorrowClick|trending"
+        template = soup.select_one('template[data-ol-availability="waitlist"]')
+        assert template["data-ol-load-availability"] == "foo00bar"
+        waitlist = template.select_one("form.join-waitlist button")
+        # bs4's get_text() skips the strings inside a <template>.
+        assert waitlist.string == "Join Waitlist"
+        assert waitlist["data-ol-link-track"] == "BookCarousel|JoinWaitlistClick|trending"
+
+    def test_print_disabled_patrons_card_carries_only_special_access(self, request_context_fixture):
+        request_context_fixture(lang="en")
+        [book] = add_carousel_availability([{"key": "/books/OL1M", "title": "T", "ia": ["foo00bar"], "ebook_access": "borrowable"}])
+        reader = Mock(is_printdisabled=Mock(return_value=True))
+        with patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""):
+            data = get_carousel_card_data(web.storage(book), False, "ol-carousel", "trending", "/", user=reader)
+        soup = BeautifulSoup(render_jinja_template("books/custom_carousel_card.html.jinja", **data), "html.parser")
+
+        assert soup.select_one(".ol-macro-wrapper a.cta-btn").get_text(strip=True) == "Borrow"
+        assert [t["data-ol-availability"] for t in soup.select("template")] == ["specialaccess"]
+
+
 class TestSolrQueryToSubjectKey:
     """Tests for _solr_query_to_subject_key conversion."""
 
@@ -583,6 +615,33 @@ class TestLazyCarouselData:
 
         assert search.await_count == 2
 
+    @pytest.mark.asyncio
+    async def test_availability_comes_from_ebook_access(self):
+        """The row never waits on archive.org: Solr's ebook_access stands in, on the edition the card shows."""
+        await async_cache.cache.clear()
+        work = {
+            "key": "/works/OL1W",
+            "ebook_access": "borrowable",
+            "ia": ["work_scan"],
+            "editions": {"docs": [{"key": "/books/OL1M", "ebook_access": "public", "ia": ["edition_scan"]}]},
+        }
+        no_edition = {"key": "/works/OL2W", "ebook_access": "borrowable", "ia": ["other_scan"], "editions": {"docs": []}}
+        search = AsyncMock(return_value={"docs": [work, no_edition]})
+
+        with (
+            patch("openlibrary.plugins.openlibrary.partials.work_search_async", search),
+            patch("openlibrary.core.lending.get_availability_async", AsyncMock()) as live_availability,
+        ):
+            docs = (await gather_lazy_carousel_data_async("subject:y", "new", 20, True, True))["docs"]
+
+        live_availability.assert_not_awaited()
+        fields = search.call_args.kwargs["fields"].split(",")
+        assert "ebook_access" in fields
+        assert "availability" not in fields
+        edition_availability = docs[0]["editions"]["docs"][0]["availability"]
+        assert (edition_availability["identifier"], edition_availability["status"]) == ("edition_scan", "open")
+        assert (docs[1]["availability"]["identifier"], docs[1]["availability"]["status"]) == ("other_scan", "borrow_available")
+
 
 class TestNearbyBooksParams:
     @pytest.mark.parametrize(
@@ -633,12 +692,12 @@ class TestNearbyBooksPartial:
         assert result == {"partials": ""}
 
     @pytest.mark.asyncio
-    async def test_generate_async_attaches_availability_to_the_solr_docs(self):
-        """Raw Solr docs carry no lending state; the card badge needs it."""
-        docs = [{"key": "/works/OL2W", "title": "Neighbour", "ia": ["neighbour"]}]
+    async def test_generate_async_attaches_availability_from_ebook_access(self):
+        """Raw Solr docs carry no lending state; the card's button needs it, and it must not wait on archive.org."""
+        docs = [{"key": "/works/OL2W", "title": "Neighbour", "ia": ["neighbour"], "ebook_access": "borrowable"}]
         with (
             patch("openlibrary.plugins.openlibrary.partials.gather_nearby_books_async", AsyncMock(return_value=docs)),
-            patch("openlibrary.plugins.openlibrary.partials.add_availability_async", AsyncMock()) as add_availability,
+            patch("openlibrary.core.lending.get_availability_async", AsyncMock()) as live_availability,
             patch("openlibrary.plugins.openlibrary.partials.get_book_carousel_data", return_value={}),
             patch("openlibrary.plugins.openlibrary.partials.get_current_user", return_value=None),
             patch("openlibrary.plugins.openlibrary.partials.render_jinja_template", return_value="<div/>"),
@@ -646,7 +705,9 @@ class TestNearbyBooksPartial:
             params = Mock(work_key="/works/OL1W", language=None, limit=20)
             result = await NearbyBooksPartial.generate_async(params)
 
-        add_availability.assert_awaited_once_with(docs)
+        live_availability.assert_not_awaited()
+        assert docs[0]["availability"]["identifier"] == "neighbour"
+        assert docs[0]["availability"]["from_ebook_access"] is True
         assert result == {"partials": "<div/>"}
 
 
@@ -669,6 +730,16 @@ class TestCarouselCardPartialSearch:
         query = search.await_args.args[0]
         assert query["q"] == 'subject:"a" OR subject:"b"'
         assert query.get("fq") == expected_fq
+
+    @pytest.mark.asyncio
+    async def test_load_more_does_not_wait_on_archive_org(self):
+        params = CarouselLoadMoreParams(queryType="SEARCH", q="subject:a")
+        with patch("openlibrary.plugins.openlibrary.partials.work_search_async", AsyncMock(return_value={"docs": []})) as search:
+            await CarouselCardPartial._do_search_query(params)
+
+        fields = search.await_args.kwargs["fields"].split(",")
+        assert "availability" not in fields
+        assert "ebook_access" in fields
 
 
 def test_build_nearby_books_placeholder_config_targets_the_nearby_books_partial():

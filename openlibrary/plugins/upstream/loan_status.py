@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING, Any, Literal
 
 from openlibrary.book_providers import ProviderReadButton, get_book_provider
@@ -50,6 +51,8 @@ class LoanStatus:
     availability: dict
     learn_more_url: str
     ia_button: ReadButtonState | None = None
+    # A print-disabled patron's button if every copy turns out to be out, when ia_button was built from Solr's ebook_access
+    special_access_button: ReadButtonState | None = None
     provider_button: ProviderReadButton | None = None
     # The patron's place in line ({"position", "wl_size"}), when they are on the waitlist
     waiting_loan: dict | None = None
@@ -122,23 +125,26 @@ class LoanStatus:
         if lending_state == "partner" and (book_provider := get_book_provider(doc)):
             provider_button = book_provider.read_button_context(doc, check_loan_status=check_loan_status and edition_key is not None)
 
-        ia_button = None
+        ia_button = special_access_button = None
         if lending_state in IA_BUTTON_STATES:
             borrow, printdisabled = lending_state == "borrowable", False
             if lending_state == "printdisabled":
                 borrow = bool(availability.get("is_printdisabled"))
                 printdisabled = not (availability.get("available_to_borrow") or availability.get("available_to_browse"))
-            ia_button = get_read_button_state(
+            button = partial(
+                get_read_button_state,
                 ocaid,
                 borrow=borrow,
                 loan=user_loan,
-                printdisabled=printdisabled,
                 listen=listen,
                 edition_key=edition_key,
                 book_title=book_title,
                 signed_in=bool(user),
                 in_carousel=in_carousel,
             )
+            ia_button = button(printdisabled=printdisabled)
+            if lending_state == "printdisabled" and not printdisabled and availability.get("from_ebook_access") and availability.get("is_lendable"):
+                special_access_button = button(printdisabled=True)
 
         return cls(
             edition_key=edition_key,
@@ -150,6 +156,7 @@ class LoanStatus:
             availability=availability,
             learn_more_url=work_key or key,
             ia_button=ia_button,
+            special_access_button=special_access_button,
             provider_button=provider_button,
             waiting_loan=waiting_loan,
             loan_expiry=datetime.fromisoformat(user_loan["expiry"]) if user_loan and user_loan.get("expiry") else None,
@@ -175,12 +182,23 @@ class LoanStatus:
     @property
     def load_availability(self) -> bool:
         """A Borrow built from Solr's ebook_access, which can't tell whether a copy is free; load-availability.js checks."""
-        return self.lending_state == "borrowable" and bool(self.ocaid and self.availability.get("from_ebook_access"))
+        borrow = self.lending_state == "borrowable" or self.special_access_button is not None
+        return borrow and bool(self.ocaid and self.availability.get("from_ebook_access"))
 
     @property
     def waitlist_status(self) -> LoanStatus:
-        """This book's call to action if every copy turns out to be out."""
+        """This book's call to action if every copy turns out to be out and its waitlist is open."""
         return replace(self, lending_state="waitlist", ia_button=None, timings=None)
+
+    @property
+    def special_access_status(self) -> LoanStatus:
+        """A print-disabled patron's call to action if every copy turns out to be out."""
+        return replace(self, ia_button=self.special_access_button, special_access_button=None, timings=None)
+
+    @property
+    def checked_out_status(self) -> LoanStatus:
+        """This book's call to action if every copy turns out to be out and its waitlist is closed."""
+        return replace(self, lending_state="checkedout", ia_button=None, timings=None)
 
     @property
     def show_return_form(self) -> bool:
