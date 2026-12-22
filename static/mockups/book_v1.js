@@ -2086,13 +2086,13 @@ const TOCKY_TEXTS_MIN_YEAR = 1940;
 async function renderTockyParts(data, ocaid, { described, praised, authorsRendered, olToc }) {
     const tags = await fetchWorkTags(data.work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] }));
     const scanEdition = previewEditions.get(ocaid);
-    const from = scanEdition ? renderEditionLink(scanEdition) : 'this edition';
     const pages = scanEdition?.number_of_pages || data.edition.number_of_pages || data.solr.number_of_pages_median;
     // A TOC without page numbers is usually a poor one, e.g. a cataloguer's contents note
     const toc = await olToc;
     const wantsToc = detectForm(data.work, tags, data.solr) === 'nonfiction' && pages > TOCKY_TOC_MIN_PAGES && !toc?.some(e => e.pagenum);
     // Older books rarely have a publisher's blurb or printed praise
     const year = Number(extractYear(scanEdition ? scanEdition.publish_date : data.edition.publish_date));
+    const from = scanEdition ? renderEditionLink(scanEdition) : year ? `this ${year} edition` : 'this edition';
     const wantsTexts = !(year < TOCKY_TEXTS_MIN_YEAR);
     const jobs = [
         wantsTexts && { label: 'Blurb, reviews and author bio', run: () => renderScanTexts(data, ocaid, from, described, praised, authorsRendered) },
@@ -2994,7 +2994,8 @@ async function renderContext(work, edition, solr, classes, authorRecords, series
             title: work.title,
             author_name: solr.author_name,
             first_publish_year: year,
-            cover_i: [...(edition.covers || []), ...(work.covers || [])].find(c => c > 0)
+            cover_i: [...(edition.covers || []), ...(work.covers || [])].find(c => c > 0),
+            edition: edition.key
         },
         THIS_COLOR,
         'this book'
