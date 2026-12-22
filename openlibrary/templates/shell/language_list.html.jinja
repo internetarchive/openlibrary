@@ -10,3 +10,10 @@
    title="{{ lang['localized'] }}">{{ lang['native'] }}</a></li>
     {% endfor %}
 </ul>
+{% if layout.is_local_dev %}
+    {# Left in English: only developers see it, so it shouldn't go to translators. #}
+    <p class="language-popover__dev-hint" lang="en" dir="ltr">
+        Local dev: for the latest translations, run
+        <code>docker compose exec web ./scripts/i18n-messages pull &amp;&amp; docker compose restart web fast_web</code>
+    </p>
+{% endif %}
