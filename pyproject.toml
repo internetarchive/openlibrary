@@ -68,8 +68,8 @@ dev = [
 # Standalone scripts the site doesn't need: uv run --group scripts <script>, or in a container
 # uv pip install --group scripts
 scripts = [
-  "mwparserfromhell==0.7.2",
-  "nameparser==1.1.3",
+  "mwparserfromhell==0.7.3",
+  "nameparser==1.4.0",
   "wikitextparser==0.56.4",
 ]
 
