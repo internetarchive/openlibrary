@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, Path, Query, Response
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field
 
 from infogami import config
@@ -134,18 +133,25 @@ async def count_works_batch(body: CountsRequest) -> dict:
 
 
 @cache.memoize(
-    key=lambda ocaid: cache.build_cache_key("mockup.tocky_description", ocaid),
+    key=lambda job_type, ocaid: cache.build_cache_key("mockup.tocky", job_type, ocaid),
     expires=7 * 24 * 60 * 60,
     cacheable=lambda key, value: bool(value["done"]),
 )
-async def fetch_tocky_description(ocaid: str) -> dict:
-    """What Tocky read off a scan's covers and front and back matter, starting the job if it has none and
-    waiting on it up to TOCKY_WAIT seconds. done is false while the job is still running."""
+async def fetch_tocky_result(job_type: Literal["description", "toc"], ocaid: str) -> dict:
+    """What Tocky read off a scan, starting the job if it has none and waiting on it up to TOCKY_WAIT
+    seconds; done is false while it's still running. A description job reads the covers and front and
+    back matter for the blurb, review quotes and author bios; a toc job finds and reads the table of contents."""
     async with httpx.AsyncClient(timeout=TOCKY_WAIT + 15) as client:
         r = await client.post(
             f"{get_tocky_url()}/api/process",
             headers={"X-API-Key": config.get("tocky_librarian_key") or os.environ.get("TOCKY_API_KEY", "")},
-            json={"ia_id": ocaid, "job_type": "description", "timeout": TOCKY_WAIT},
+            json={
+                "ia_id": ocaid,
+                "job_type": job_type,
+                "timeout": TOCKY_WAIT,
+                # Reads the TOC pages from archive.org's OCR rather than OCRing them again
+                **({"extractor": {"type": "ai_extractor", "options": {"redo_ocr": False}}} if job_type == "toc" else {}),
+            },
         )
     r.raise_for_status()
     job = r.json()
@@ -154,25 +160,27 @@ async def fetch_tocky_description(ocaid: str) -> dict:
     if job["state"] == "Errored":
         raise httpx.HTTPError(f"Tocky job {job['id']} errored")
     record = job["record"]
+    if job_type == "toc":
+        return {"done": True, "toc": record.get("structured_toc") or []}
     return {"done": True, "description": record.get("description"), "reviews": record.get("reviews") or [], "author_bios": record.get("author_bios") or []}
 
 
 def get_tocky_url() -> str:
-    """Tocky (https://github.com/internetarchive/tocky), which reads descriptions, review quotes and author
-    bios off a book's scan, e.g. https://testing.openlibrary.org/tocky; TOCKY_URL where the config has none."""
+    """Tocky (https://github.com/internetarchive/tocky), which reads descriptions, review quotes, author bios and
+    tables of contents off a book's scan, e.g. https://testing.openlibrary.org/tocky; TOCKY_URL where the config has none."""
     return config.get("tocky_url") or os.environ.get("TOCKY_URL", "")
 
 
 # Librarians only, since each new book costs a Tocky job
-@router.get("/mockup/api/tocky/description/{ocaid}", include_in_schema=False, dependencies=[Depends(require_librarian)])
-async def tocky_description(response: Response, ocaid: Annotated[str, Path(pattern=r"^[\w.-]+$")]) -> dict:
-    """The description, printed review quotes and author bios Tocky found in a book's scan."""
+@router.get("/mockup/api/tocky/{job_type}/{ocaid}", include_in_schema=False, dependencies=[Depends(require_librarian)])
+async def tocky_result(response: Response, job_type: Literal["description", "toc"], ocaid: Annotated[str, Path(pattern=r"^[\w.-]+$")]) -> dict:
+    """What Tocky found in a book's scan: see fetch_tocky_result."""
     if not get_tocky_url():
-        return JSONResponse({"error": "tocky_url isn't set"}, status_code=503)
+        raise HTTPException(503, "tocky_url isn't set")
     try:
-        found = await fetch_tocky_description(ocaid)
+        found = await fetch_tocky_result(job_type, ocaid)
     except httpx.HTTPError as e:
-        return JSONResponse({"error": str(e)}, status_code=502)
+        raise HTTPException(502, str(e)) from e
     if found["done"]:
         response.headers["Cache-Control"] = "private, max-age=86400"
     return found

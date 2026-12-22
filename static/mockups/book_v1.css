@@ -2178,3 +2178,56 @@ body {
   margin: 16px 0 0;
   color: var(--mk-muted);
 }
+
+/* Floating "Analyzing book…" pill while Tocky reads the scan */
+.mk-analyzing {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border: 1px solid rgb(0 0 0 / 0.08);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.85);
+  backdrop-filter: blur(4px);
+  color: var(--mk-muted);
+  font-size: 12px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+  transition: opacity 0.5s;
+}
+.mk-analyzing[hidden] {
+  display: none;
+}
+.mk-analyzing--done {
+  opacity: 0;
+}
+.mk-analyzing-spinner {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid rgb(0 0 0 / 0.12);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: mk-spin 0.8s linear infinite;
+}
+@keyframes mk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.mk-analyzing-dots {
+  display: flex;
+  gap: 4px;
+}
+.mk-analyzing-dot {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  transition: background 0.3s;
+}
+.mk-analyzing-dot--done {
+  background: currentColor;
+}
