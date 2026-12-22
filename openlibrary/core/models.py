@@ -42,7 +42,7 @@ from openlibrary.utils.request_context import get_print_disabled, site, visitor
 from ..accounts import OpenLibraryAccount  # noqa: F401 side effects may be needed
 from ..plugins.upstream.utils import get_coverstore_public_url, get_coverstore_url
 from . import cache, waitinglist
-from .ia import get_metadata
+from .ia import get_metadata, is_access_restricted
 from .waitinglist import WaitingLoan
 
 if TYPE_CHECKING:
@@ -329,8 +329,7 @@ class Edition(Thing):
         return self.get_ia_meta_fields().get("collection", [])
 
     def is_access_restricted(self) -> bool:
-        collections = self.get_ia_collections()
-        return bool(collections) and ("printdisabled" in collections or self.get_ia_meta_fields().get("access-restricted") is True)
+        return is_access_restricted(self.get_ia_meta_fields())
 
     def is_in_private_collection(self) -> bool:
         """Private collections are lendable books that should not be
@@ -360,29 +359,6 @@ class Edition(Thing):
             return []
         loan = lending.get_loan(self.ocaid)
         return [loan] if loan else []
-
-    def get_ia_download_link(self, suffix):
-        """Returns IA download link for given suffix.
-        The suffix is usually one of '.pdf', '.epub', '.mobi', '_djvu.txt'
-        """
-        if self.ocaid:
-            metadata = self.get_ia_meta_fields()
-            # The _filenames field is set by ia.get_metadata function
-            filenames = metadata.get("_filenames")
-            if filenames:
-                filename = next((f for f in filenames if f.endswith(suffix)), None)
-            else:
-                # filenames is not in cache.
-                # This is required only until all the old cache entries expire
-                filename = self.ocaid + suffix
-
-            if filename is None and self.is_ia_scan():
-                # IA scans will have all the required suffixes.
-                # Sometimes they are generated on the fly.
-                filename = self.ocaid + suffix
-
-            if filename:
-                return f"https://archive.org/download/{self.ocaid}/{filename}"
 
     @staticmethod
     def get_isbn_or_asin(isbn_or_asin: str) -> tuple[str, str]:
@@ -465,11 +441,6 @@ class Edition(Thing):
             return None
         else:
             return None
-
-    def is_ia_scan(self):
-        metadata = self.get_ia_meta_fields()
-        # all IA scans will have scanningcenter field set
-        return bool(metadata.get("scanningcenter"))
 
     def make_work_from_orphaned_edition(self):
         """

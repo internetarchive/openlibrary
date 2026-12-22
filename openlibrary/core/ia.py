@@ -2,6 +2,7 @@
 
 import datetime as dt
 import logging
+import urllib.parse
 from collections.abc import Callable, Generator
 from urllib.parse import urlencode
 
@@ -102,16 +103,14 @@ class MetadataUnavailableError(Exception):
     """archive.org didn't return the item's metadata in the last five minutes."""
 
 
-@async_cache.cache.early(ttl="1d", early_ttl="5m")
-async def _get_metadata_cached(itemid: str) -> dict:
-    """Raises ``MetadataUnavailableError`` rather than returning a value, so a failure doesn't replace a cached value."""
+async def _fetch_item_metadata(itemid: str, failed_key: str, http_timeout: float | httpx2.Timeout) -> dict:
+    """Raises ``MetadataUnavailableError``, and keeps raising it without asking again while ``failed_key`` is set."""
     # Without this, while archive.org is down every request would wait out the timeout again for each of its items.
-    failed_key = f"ia.get_metadata_async.failed:{itemid}"
     if await async_cache.cache.get(failed_key):
         raise MetadataUnavailableError(itemid)
     url = f"{IA_BASE_URL}/metadata/{web.safestr(itemid.strip())}"
     try:
-        r = await get_async_session().get(url, timeout=3, extensions={"server_timing": "ia-metadata"})
+        r = await get_async_session().get(url, timeout=http_timeout, extensions={"server_timing": "ia-metadata"})
         r.raise_for_status()
         item = r.json()
     except (httpx2.HTTPError, ValueError) as e:
@@ -119,6 +118,36 @@ async def _get_metadata_cached(itemid: str) -> dict:
         await async_cache.cache.set(failed_key, True, expire=5 * cache.MINUTE_SECS)
         raise MetadataUnavailableError(itemid) from e
     return extract_item_metadata(item)
+
+
+# ``early`` serves a day-old value while one caller refreshes it, but lets every process fetch a new item at once.
+# The locked cache under it is only reached when ``early`` calls through, so hits never lock.
+@async_cache.cache.early(ttl="7d", early_ttl="1d")
+@async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
+async def _get_download_options_cached(itemid: str) -> dict:
+    # Nothing waits on this but the browser. Connecting and waiting for a pooled connection stay short,
+    # so an unreachable archive.org can't tie up the pool that other lookups share.
+    failed_key = f"ia.download_options.failed:{itemid}"
+    metadata = await _fetch_item_metadata(itemid, failed_key, httpx2.Timeout(10, connect=3, pool=3))
+    if not metadata:
+        await async_cache.cache.set(failed_key, True, expire=5 * cache.MINUTE_SECS)
+        raise MetadataUnavailableError(itemid)
+    restricted = is_access_restricted(metadata)
+    return {"restricted": restricted, "formats": {} if restricted else download_links(itemid, metadata)}
+
+
+async def get_download_options(itemid: str) -> dict | None:
+    """``{"restricted": bool, "formats": {format: url}}`` for an item, or None if archive.org didn't say."""
+    try:
+        return await _get_download_options_cached(itemid)
+    except MetadataUnavailableError:
+        return None
+
+
+@async_cache.cache.early(ttl="1d", early_ttl="5m")
+async def _get_metadata_cached(itemid: str) -> dict:
+    """Raises ``MetadataUnavailableError`` rather than returning a value, so a failure doesn't replace a cached value."""
+    return await _fetch_item_metadata(itemid, f"ia.get_metadata_async.failed:{itemid}", 3)
 
 
 async def get_metadata_async(itemid: str) -> dict:
@@ -130,6 +159,24 @@ async def get_metadata_async(itemid: str) -> dict:
         return await _get_metadata_cached(itemid)
     except MetadataUnavailableError:
         return {}
+
+
+def is_access_restricted(metadata: dict) -> bool:
+    """Whether an item's files are off limits to the public, given its ``extract_item_metadata`` result."""
+    collections = metadata.get("collection", [])
+    return bool(collections) and ("printdisabled" in collections or metadata.get("access-restricted") is True)
+
+
+def download_links(itemid: str, metadata: dict) -> dict[str, str | None]:
+    """A download URL for each format the item has a file for, preferring the file named after the item."""
+    filenames = metadata.get("_filenames", [])
+
+    def link(suffix: str) -> str | None:
+        standard = itemid + suffix
+        filename = standard if standard in filenames else next((f for f in filenames if f.endswith(suffix)), None)
+        return f"{IA_BASE_URL}/download/{itemid}/{urllib.parse.quote(filename)}" if filename else None
+
+    return {"pdf": link(".pdf"), "txt": link("_djvu.txt"), "epub": link(".epub"), "mobi": link(".mobi")}
 
 
 def extract_item_metadata(item_json: dict) -> dict:

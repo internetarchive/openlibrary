@@ -17,6 +17,7 @@
 ^GET /cdn/archive\.org/[^/]+$
 ^GET /cdn/graphite/[^/]+$
 ^GET /cdn/snippets/[^/]+$
+^GET /download_options/ia/[^/]+\.json$
 ^GET /lists/[^/]+/editions\.json$
 ^GET /lists/[^/]+/seeds\.json$
 ^GET /lists/[^/]+/subjects\.json$
