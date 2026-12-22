@@ -12356,6 +12356,10 @@ msgid "Marathi"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Nepali"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Assamese"
 msgstr ""
 

@@ -1188,6 +1188,7 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
         "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
         "mr": {"code": "mr", "localized": _("Marathi"), "native": "मराठी"},
+        "ne": {"code": "ne", "localized": _("Nepali"), "native": "नेपाली"},
         "bn": {"code": "bn", "localized": _("Bengali"), "native": "বাংলা"},
         "as": {"code": "as", "localized": _("Assamese"), "native": "অসমীয়া"},
         "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
