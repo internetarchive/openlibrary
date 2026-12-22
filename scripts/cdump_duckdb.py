@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Generates the monthly complete dump (cdump) with DuckDB and compares it with the one oldump.py wrote.
 
-    cdump_duckdb.py <yyyy-mm-dd or empty for yesterday> <data table dump> <cdump to write> <reference cdump> [--max-lines N]
+    cdump_duckdb.py <yyyy-mm-dd or empty for yesterday> <data table dump> <cdump to write> [<reference cdump>] [--max-lines N] [--compare-only]
 
 The data table dump is the gzip file `copy data to stdout` made. The cdump holds one line per revision of
 each document, as `type, key, revision, timestamp, json` separated by tabs, with the same changes to the documents as
@@ -21,7 +21,7 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date
-from scripts.dump_tables_duckdb import DIALECTS, compare, judge, limit_resources, show, write_rows
+from scripts.dump_tables_duckdb import DIALECTS, compare, judge, limit_resources, show, write_rows, write_rows_in_s3
 
 # Postgres's text format escapes backslash, newline, carriage return and tab; the backslash is
 # swapped out first so that an escaped backslash followed by `n` is not read as an escaped newline.
@@ -85,27 +85,30 @@ def cdump_query(path: str, upto: str, max_lines: int) -> str:
           AND timestamp < '{upto}Z'"""
 
 
-def main(upto: str, data: str, target: str, reference: str, max_lines: int) -> int:
-    con = connect(next((path for path in (data, target, reference) if path.startswith("s3://")), data))
+def main(upto: str, data: str, target: str, reference: str | None, max_lines: int, compare_only: bool) -> int:
+    con = connect(next((path for path in (data, target, reference or "") if path.startswith("s3://")), data))
     limit_resources(con)
     if max_lines:
         # LIMIT keeps the first lines only when the file is read in order
         con.execute("SET preserve_insertion_order = true")
+    fails = False
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
         metrics.summary(date=upto)
-        started = time.monotonic()
-        options, null = DIALECTS["cdump"]
-        write_rows(con.sql(cdump_query(data, upto, max_lines)), target, options, null)
-        written = time.monotonic()
-        metrics.set("write_seconds", round(written - started, 1), table="cdump")
-        old_rows, new_rows, only_old, only_new, sample_old, sample_new = compare(con, "cdump", reference, target)
-        metrics.set("compare_seconds", round(time.monotonic() - written, 1), table="cdump")
-        metrics.set("rows", new_rows, table="cdump")
-        verdict, fails = judge(old_rows, new_rows, only_old, only_new, float(os.environ.get("OL_DUCKDB_MAX_DIFF_RATIO", "0")))
-        print(f"cdump: {new_rows} lines, oldump.py's {old_rows} lines: {verdict}")
-        if only_old or only_new:
-            metrics.set("differing_rows", max(only_old, only_new), table="cdump")
-            print(f"  only in oldump.py's: {only_old}, first 5: {show(sample_old)}\n  only in duckdb's: {only_new}, first 5: {show(sample_new)}")
+        if not compare_only:
+            started = time.monotonic()
+            options, null = DIALECTS["cdump"]
+            (write_rows_in_s3 if target.startswith("s3://") else write_rows)(con.sql(cdump_query(data, upto, max_lines)), target, options, null)
+            metrics.set("write_seconds", round(time.monotonic() - started, 1), table="cdump")
+        if reference:
+            started = time.monotonic()
+            old_rows, new_rows, only_old, only_new, sample_old, sample_new = compare(con, "cdump", reference, target)
+            metrics.set("compare_seconds", round(time.monotonic() - started, 1), table="cdump")
+            metrics.set("rows", new_rows, table="cdump")
+            verdict, fails = judge(old_rows, new_rows, only_old, only_new, float(os.environ.get("OL_DUCKDB_MAX_DIFF_RATIO", "0")))
+            print(f"cdump: {new_rows} lines, oldump.py's {old_rows} lines: {verdict}")
+            if only_old or only_new:
+                metrics.set("differing_rows", max(only_old, only_new), table="cdump")
+                print(f"  only in oldump.py's: {only_old}, first 5: {show(sample_old)}\n  only in duckdb's: {only_new}, first 5: {show(sample_new)}")
         metrics.set("failed_tables", int(fails))
     return int(fails)
 
@@ -115,9 +118,10 @@ if __name__ == "__main__":
     parser.add_argument("date", type=parse_date, help="the cdump keeps revisions made before the end of this day; empty means yesterday")
     parser.add_argument("data")
     parser.add_argument("target")
-    parser.add_argument("reference")
+    parser.add_argument("reference", nargs="?", help="the cdump oldump.py wrote from the same data table dump, to compare with; without it nothing is compared")
     parser.add_argument("--max-lines", type=int, default=0, help="read only the first N lines of the data table dump")
+    parser.add_argument("--compare-only", action="store_true", help="compare the cdump already at <target> without writing it")
     args = parser.parse_args()
     if not args.target.startswith("s3://"):
         Path(args.target).parent.mkdir(parents=True, exist_ok=True)
-    sys.exit(main(args.date.isoformat(), args.data, args.target, args.reference, args.max_lines))
+    sys.exit(main(args.date.isoformat(), args.data, args.target, args.reference, args.max_lines, args.compare_only))

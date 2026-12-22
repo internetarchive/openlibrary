@@ -23,60 +23,73 @@ import duckdb
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date
-from scripts.dump_tables_duckdb import DIALECTS, compare, judge, limit_resources, show, write_rows
+from scripts.dump_tables_duckdb import compare, join_files, judge, limit_resources, show
 
-# Documents of every other type go in "other"
+# The dump's per-type files; documents of every other type go in "other"
 TYPES = ("edition", "author", "work", "redirect", "delete", "list")
+BUCKETS = [f"{t}s" for t in TYPES] + ["other"]
 
 
-def files(upto: str) -> dict[str, str]:
-    """Returns each file's name, and the condition on a line's type that selects its lines."""
-    types = ", ".join(f"'/type/{t}'" for t in TYPES)
-    return {
-        f"ol_dump_{upto}.txt.gz": "true",
-        **{f"ol_dump_{t}s_{upto}.txt.gz": f"type = '/type/{t}'" for t in TYPES},
-        f"ol_dump_other_{upto}.txt.gz": f"type NOT IN ({types})",
-    }
+def name(bucket: str | None, upto: str) -> str:
+    """Returns the name of the file of a type's documents, or of all of them."""
+    return f"ol_dump_{upto}.txt.gz" if bucket is None else f"ol_dump_{bucket}_{upto}.txt.gz"
 
 
-def main(upto: str, cdump: str, store: str, reference: str) -> int:
-    con = connect(next((path for path in (cdump, store, reference) if path.startswith("s3://")), cdump))
+def main(upto: str, cdump: str, store: str, reference: str | None, compare_only: bool) -> int:
+    if not store.startswith("s3://"):
+        Path(store).mkdir(parents=True, exist_ok=True)
+    con = connect(next((path for path in (cdump, store, reference or "") if path.startswith("s3://")), cdump))
     limit_resources(con)
-    options, null = DIALECTS["cdump"]
     columns = "{'type': 'VARCHAR', 'key': 'VARCHAR', 'revision': 'BIGINT', 'timestamp': 'VARCHAR', 'doc': 'VARCHAR'}"
-    outputs = files(upto)
+    source = f"read_csv('{cdump}', delim='\\t', quote='', escape='', header=false, columns={columns})"
+    bucket = "CASE type " + " ".join(f"WHEN '/type/{t}' THEN '{t}s'" for t in TYPES) + " ELSE 'other' END"
     failed = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
         metrics.summary(date=upto)
-        started = time.monotonic()
-        # A table, not a view: every file reads it, and the cdump holds every revision of every document.
-        con.execute(f"""
-            CREATE TEMP TABLE latest AS
-            SELECT * FROM read_csv('{cdump}', delim='\\t', quote='', escape='', header=false, columns={columns})
-            QUALIFY row_number() OVER (PARTITION BY key ORDER BY revision DESC) = 1""")
-        metrics.set("write_seconds", round(time.monotonic() - started, 1), table="latest")
-        for i, (name, condition) in enumerate(outputs.items()):
-            table = name.removesuffix(f"_{upto}.txt.gz")
+        if not compare_only:
             started = time.monotonic()
-            try:
-                write_rows(con.sql(f"SELECT * FROM latest WHERE {condition}"), f"{store}/{name}", options, null)
-                written = time.monotonic()
-                metrics.set("write_seconds", round(written - started, 1), table=table)
-                old_rows, new_rows, only_old, only_new, sample_old, sample_new = compare(con, "cdump", f"{reference}/{name}", f"{store}/{name}")
-                metrics.set("compare_seconds", round(time.monotonic() - written, 1), table=table)
-            except duckdb.Error as e:
-                print(f"{name}: FAILED: {e}")
-                failed.append(name)
-                continue
-            metrics.set("rows", new_rows, table=table)
-            verdict, fails = judge(old_rows, new_rows, only_old, only_new, float(os.environ.get("OL_DUCKDB_MAX_DIFF_RATIO", "0")))
-            print(f"{name}: {new_rows} lines, oldump.py's {old_rows} lines: {verdict}")
-            if only_old or only_new:
-                metrics.set("differing_rows", max(only_old, only_new), table=table)
-                print(f"  only in oldump.py's: {only_old}, first 5: {show(sample_old)}\n  only in duckdb's: {only_new}, first 5: {show(sample_new)}")
-            if fails:
-                failed.append(name)
-            metrics.progress(i + 1, len(outputs))
+            # The cdump holds every revision of every document and does not fit in memory or on the pod's disk, so the
+            # first read keeps only each key's latest revision and the second read writes the documents that have it.
+            con.execute(f"CREATE TEMP TABLE newest AS SELECT key, max(revision) AS revision FROM {source} GROUP BY key")
+            metrics.set("write_seconds", round(time.monotonic() - started, 1), table="newest")
+            started = time.monotonic()
+            parts = f"{store}/ol_dump.parts"
+            con.execute(
+                f"""COPY (
+                  SELECT c.*, {bucket} AS bucket FROM {source} c SEMI JOIN newest n ON c.key = n.key AND c.revision = n.revision
+                ) TO '{parts}' (FORMAT csv, DELIMITER '\t', QUOTE '', ESCAPE '', HEADER false, COMPRESSION gzip, PARTITION_BY (bucket), OVERWRITE_OR_IGNORE)"""
+            )
+            metrics.set("write_seconds", round(time.monotonic() - started, 1), table="partitioned")
+            for kind in BUCKETS:
+                try:
+                    started = time.monotonic()
+                    join_files(f"{parts}/bucket={kind}", f"{store}/{name(kind, upto)}", delete=False)
+                    metrics.set("write_seconds", round(time.monotonic() - started, 1), table=f"ol_dump_{kind}")
+                except duckdb.Error as e:
+                    print(f"{name(kind, upto)}: FAILED: {e}")
+                    failed.append(name(kind, upto))
+            join_files(parts, f"{store}/{name(None, upto)}")
+        if reference:
+            for i, file in enumerate([None, *BUCKETS]):
+                file_name = name(file, upto)
+                started = time.monotonic()
+                try:
+                    old_rows, new_rows, only_old, only_new, sample_old, sample_new = compare(con, "cdump", f"{reference}/{file_name}", f"{store}/{file_name}")
+                except duckdb.Error as e:
+                    print(f"{file_name}: FAILED: {e}")
+                    failed.append(file_name)
+                    continue
+                table = file_name.removesuffix(f"_{upto}.txt.gz")
+                metrics.set("compare_seconds", round(time.monotonic() - started, 1), table=table)
+                metrics.set("rows", new_rows, table=table)
+                verdict, fails = judge(old_rows, new_rows, only_old, only_new, float(os.environ.get("OL_DUCKDB_MAX_DIFF_RATIO", "0")))
+                print(f"{file_name}: {new_rows} lines, oldump.py's {old_rows} lines: {verdict}")
+                if only_old or only_new:
+                    metrics.set("differing_rows", max(only_old, only_new), table=table)
+                    print(f"  only in oldump.py's: {only_old}, first 5: {show(sample_old)}\n  only in duckdb's: {only_new}, first 5: {show(sample_new)}")
+                if fails:
+                    failed.append(file_name)
+                metrics.progress(i + 1, len(BUCKETS) + 1)
         metrics.set("failed_tables", len(failed))
     return int(bool(failed))
 
@@ -86,8 +99,7 @@ if __name__ == "__main__":
     parser.add_argument("date", type=parse_date, help="the date in the file names; empty means yesterday")
     parser.add_argument("cdump")
     parser.add_argument("store")
-    parser.add_argument("reference")
+    parser.add_argument("reference", nargs="?", help="the files oldump.py wrote from the same cdump, to compare with; without them nothing is compared")
+    parser.add_argument("--compare-only", action="store_true", help="compare files already in <store> without writing them")
     args = parser.parse_args()
-    if not args.store.startswith("s3://"):
-        Path(args.store).mkdir(parents=True, exist_ok=True)
-    sys.exit(main(args.date.isoformat(), args.cdump, args.store.rstrip("/"), args.reference.rstrip("/")))
+    sys.exit(main(args.date.isoformat(), args.cdump, args.store.rstrip("/"), args.reference and args.reference.rstrip("/"), args.compare_only))

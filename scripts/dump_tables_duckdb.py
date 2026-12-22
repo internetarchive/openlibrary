@@ -21,7 +21,6 @@ import tempfile
 import time
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 import duckdb
@@ -29,7 +28,7 @@ import duckdb
 from openlibrary.settings import load_settings
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
-from scripts.dump_tables import SMALL_TABLES, TABLES, connection_args, parse_date
+from scripts.dump_tables import SMALL_TABLES, TABLES, connection_args, parse_date, rclone_command, remote
 
 # How Postgres's COPY writes each table, and what it writes for NULL. Its text format has no quoting;
 # its csv format quotes only what it must.
@@ -107,18 +106,9 @@ def write_rows(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: 
 
 def upload(files: list[Path], target: str) -> None:
     """Streams the files, joined, to an s3:// target with rclone."""
-    url = urlsplit(target)
     try:
-        env = {
-            **os.environ,
-            "RCLONE_S3_PROVIDER": "Ceph",
-            "RCLONE_S3_ENV_AUTH": "true",
-            "RCLONE_S3_ENDPOINT": os.environ["AWS_ENDPOINT_URL"],
-            "RCLONE_S3_NO_CHECK_BUCKET": "true",
-            "RCLONE_S3_CHUNK_SIZE": "64M",
-            "RCLONE_CONFIG": "",
-        }
-        with subprocess.Popen([os.environ.get("RCLONE", "rclone"), "rcat", f":s3:{url.netloc}{url.path}"], stdin=subprocess.PIPE, env=env) as rclone:
+        command, env = rclone_command("rcat", remote(target))
+        with subprocess.Popen(command, stdin=subprocess.PIPE, env=env) as rclone:
             assert rclone.stdin
             try:
                 for file in files:
@@ -132,6 +122,66 @@ def upload(files: list[Path], target: str) -> None:
         raise duckdb.Error(f"upload to {target} failed: {e!r}") from e
     if rclone.returncode:
         raise duckdb.Error(f"rclone rcat {target} exited {rclone.returncode}")
+
+
+def join_parts(parts: str, target: str, delete: bool = True) -> None:
+    """Streams the files under the s3:// prefix `parts`, joined, into the s3:// target, then deletes them.
+
+    Gzip files joined end to end read as one file. Nothing goes through local disk.
+    """
+    try:
+        command, env = rclone_command("lsf", "--recursive", "--files-only", remote(parts))
+        names = sorted(subprocess.run(command, env=env, check=True, capture_output=True, text=True).stdout.split())
+        if not names:
+            raise duckdb.Error(f"no files under {parts}")
+        command, env = rclone_command("rcat", remote(target))
+        with subprocess.Popen(command, stdin=subprocess.PIPE, env=env) as rcat:
+            assert rcat.stdin
+            try:
+                for name in names:
+                    command, env = rclone_command("cat", f"{remote(parts)}/{name}")
+                    with subprocess.Popen(command, stdout=rcat.stdin, env=env) as cat:
+                        pass
+                    if cat.returncode:
+                        raise duckdb.Error(f"rclone cat {parts}/{name} exited {cat.returncode}")
+                rcat.stdin.close()
+            except BrokenPipeError:
+                # rcat gave up early; its exit status below says why
+                pass
+        if rcat.returncode:
+            raise duckdb.Error(f"rclone rcat {target} exited {rcat.returncode}")
+        if delete:
+            command, env = rclone_command("purge", remote(parts))
+            subprocess.run(command, env=env, check=True)
+    except (KeyError, OSError, subprocess.CalledProcessError) as e:
+        raise duckdb.Error(f"joining {parts} into {target} failed: {e!r}") from e
+
+
+def join_files(parts: str, target: str, delete: bool = True) -> None:
+    """Joins the files under `parts` into `target`, and deletes them unless told not to.
+
+    s3:// URLs go through rclone, local paths through the filesystem.
+    """
+    if parts.startswith("s3://"):
+        join_parts(parts, target, delete)
+        return
+    with open(target, "wb") as out:
+        for file in sorted(Path(parts).rglob("*")):
+            if file.is_file():
+                with file.open("rb") as part:
+                    shutil.copyfileobj(part, out)
+    if delete:
+        shutil.rmtree(parts)
+
+
+def write_rows_in_s3(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: str) -> None:
+    """Writes the rows as one gzip file in S3 without local disk, for outputs that outgrow the pod's.
+
+    Every thread writes a gzip file of its own under <target>.parts/, and rclone streams those into the target.
+    """
+    parts = f"{target}.parts"
+    rows.write_csv(f"{parts}/rows", **options, na_rep=null, compression="gzip", per_thread_output=True)
+    join_parts(parts, target)
 
 
 def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: str) -> tuple[int, int, int, int, list, list]:
