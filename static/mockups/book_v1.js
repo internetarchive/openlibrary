@@ -2042,20 +2042,17 @@ function renderAuthorWorks(authorKey, authorName, top) {
 /**
  * Fill in the author cards (independently of the rest of the page).
  * @param {any[]} authors - OL author records
- * @param {string} workKey - the page's work, left out of the authors' top works
  */
-async function renderAuthors(authors, workKey) {
+async function renderAuthors(authors) {
     const section = root.querySelector('.mk-authors');
     if (!section) return;
     const shown = authors.slice(0, 3);
     // Started alongside the profiles, but added to each card whenever they arrive so they never hold it up
     const topWorks = shown.map(a =>
-        fetchAuthorTopWorks(a.key, 11)
-            .then(top => ({ ...top, works: top.works.filter(w => w.workKey !== workKey).slice(0, 10) }))
-            .catch(e => {
-                console.warn('author top works failed', a.key, e);
-                return null;
-            })
+        fetchAuthorTopWorks(a.key, 10).catch(e => {
+            console.warn('author top works failed', a.key, e);
+            return null;
+        })
     );
     const profiles = await Promise.all(
         shown.map(a =>
@@ -3842,7 +3839,7 @@ async function main() {
     renderRankings(data.work, data.solr, classes);
     const praised = renderPraise(data.work, data.work.title || data.edition.title);
     const snippetsRendered = renderSnippets(data.work);
-    const authorsRendered = renderAuthors(data.authors, data.work.key);
+    const authorsRendered = renderAuthors(data.authors);
     renderTimeline(data.work);
     renderContext(data.work, data.edition, data.solr, classes, data.authors, data.series);
     renderSimilar(data.work, data.solr, classes);
