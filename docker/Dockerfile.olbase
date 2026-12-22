@@ -98,12 +98,15 @@ USER root
 RUN uv pip install --upgrade wheel "pip>=26.2.2"
 # icukit-pyicu also ships ICU's developer kit, unused: the icu module loads its own ICU from pyicu.libs.
 # Its files are hardlinked into the uv cache, so that copy has to go too.
+# luqum's bundled parsetab.py doesn't match its grammar on Python 3.13+ (docstrings are dedented), so it's
+# rebuilt here while site-packages is writable; otherwise every process rebuilds it and warns.
 RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
     uv pip install --find-links /wheels -r requirements.txt \
  && ICUKIT=$(python -c 'import icukit_pyicu; print(icukit_pyicu.get_prefix())') \
  && test -n "$ICUKIT" \
  && rm -rf "$ICUKIT/lib" "$ICUKIT/include" "$ICUKIT/bin" /usr/local/bin/icukit-config \
- && uv cache clean icukit-pyicu
+ && uv cache clean icukit-pyicu \
+ && python -c "import luqum.parser"
 
 USER openlibrary
 # So jobs read and write S3 without downloading DuckDB's extension at run time
