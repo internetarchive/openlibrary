@@ -264,7 +264,7 @@ class WorkSearchScheme(SearchScheme):
             (
                 "has_fulltext",
                 "false",
-            ): lambda: f"ebook_access:[* TO {get_fulltext_min()}]",
+            ): lambda: f"-ebook_access:[{get_fulltext_min()} TO *]",
         }
     )
     # These are extra public api params on top of facets, which are also public

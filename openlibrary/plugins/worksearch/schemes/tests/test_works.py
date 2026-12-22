@@ -271,3 +271,11 @@ def test_build_q_from_params_skips_blank_values():
 @pytest.mark.parametrize("query", ["   ", "\t\n "])
 def test_process_user_query_blank(query):
     assert WorkSearchScheme().process_user_query(query) == ""
+
+
+@pytest.mark.parametrize(("print_disabled", "fulltext_min"), [(False, "borrowable"), (True, "printdisabled")])
+def test_has_fulltext_false_is_the_opposite_of_true(print_disabled, fulltext_min):
+    with patch("openlibrary.plugins.worksearch.schemes.works.req_context") as req_context:
+        req_context.get.return_value.print_disabled = print_disabled
+        assert WorkSearchScheme.facet_rewrites["has_fulltext", "true"]() == f"ebook_access:[{fulltext_min} TO *]"
+        assert WorkSearchScheme.facet_rewrites["has_fulltext", "false"]() == f"-ebook_access:[{fulltext_min} TO *]"
