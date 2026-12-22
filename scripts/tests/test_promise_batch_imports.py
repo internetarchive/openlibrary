@@ -76,7 +76,6 @@ def lookup():
     # One lookup at a time keeps the lookups, and so their results, in order.
     with (
         patch("scripts.promise_batch_imports.stage_bookworm_metadata_async", new_callable=AsyncMock) as stage,
-        patch("scripts.promise_batch_imports.stats"),
         patch("scripts.promise_batch_imports.MAX_CONCURRENT_LOOKUPS", 1),
     ):
         yield stage
@@ -111,7 +110,6 @@ def test_stage_incomplete_records_looks_up_concurrently():
 
     with (
         patch("scripts.promise_batch_imports.stage_bookworm_metadata_async", side_effect=wait_for_the_other_lookups) as lookup,
-        patch("scripts.promise_batch_imports.stats"),
     ):
         stage_incomplete_records_for_import(incomplete_books(MAX_CONCURRENT_LOOKUPS), MagicMock())
     assert lookup.call_count == MAX_CONCURRENT_LOOKUPS
