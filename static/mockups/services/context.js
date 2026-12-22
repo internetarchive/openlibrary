@@ -2,9 +2,9 @@
 // its genres, and the most read works of each decade around them. From search.json; cached in memory and localStorage.
 
 const OL = 'https://openlibrary.org';
-const CACHE_PREFIX = 'mk:context:v1:';
+const CACHE_PREFIX = 'mk:context:v2:';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const FIELDS = 'key,title,author_name,first_publish_year,cover_i,already_read_count,series_key,series_position';
+const FIELDS = 'key,title,author_name,first_publish_year,cover_i,already_read_count,series_key,series_position,editions,editions.key,editions.cover_i';
 
 /**
  * @typedef {object} ContextWork
@@ -23,12 +23,22 @@ const FIELDS = 'key,title,author_name,first_publish_year,cover_i,already_read_co
 const memo = new Map();
 
 /**
- * search.json docs for a query, cached.
+ * A search.json doc as a ContextWork: on the edition search picked for it, with that edition's cover if it has one.
+ * @param {any} doc
+ * @returns {ContextWork}
+ */
+function toContextWork({ editions, ...work }) {
+    const edition = editions?.docs?.[0];
+    return edition ? { ...work, edition: edition.key, cover_i: edition.cover_i || work.cover_i } : work;
+}
+
+/**
+ * search.json docs for a query, cached; each on the edition search picks for the browser's language.
  * @param {Record<string, string>} params - search.json params besides fields
  * @returns {Promise<ContextWork[]>}
  */
 function searchWorks(params) {
-    const qs = new URLSearchParams({ ...params, fields: FIELDS });
+    const qs = new URLSearchParams({ ...params, fields: FIELDS, lang: (navigator.language || 'en').split('-')[0] });
     const id = qs.toString();
     if (!memo.has(id)) {
         let cached;
@@ -43,12 +53,13 @@ function searchWorks(params) {
             : fetch(`${OL}/search.json?${qs}`)
                   .then(r => (r.ok ? r.json() : Promise.reject(new Error(`search.json ${r.status}`))))
                   .then(d => {
+                      const works = d.docs.map(toContextWork);
                       try {
-                          localStorage.setItem(CACHE_PREFIX + id, JSON.stringify({ at: Date.now(), value: d.docs }));
+                          localStorage.setItem(CACHE_PREFIX + id, JSON.stringify({ at: Date.now(), value: works }));
                       } catch {
                           // quota or storage disabled
                       }
-                      return d.docs;
+                      return works;
                   });
         p.catch(() => memo.delete(id));
         memo.set(id, p);
