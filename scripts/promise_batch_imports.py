@@ -22,6 +22,8 @@ import datetime as dt
 import json
 import logging
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlencode
 
@@ -46,6 +48,10 @@ HTTP_TIMEOUT = (10, 60)
 # A run of lookups that all fail means the Affiliate Server is down, not that the records are unknown.
 MAX_CONSECUTIVE_LOOKUP_ERRORS = 20
 PROGRESS_LOG_EVERY = 500
+
+# The Affiliate Server answers high-priority lookups in batches of up to 10 per Amazon call, so a few concurrent
+# lookups share a call instead of each waiting for its own.
+LOOKUP_WORKERS = 4
 
 # Counters first bumped at the end of a pallet. A Workflow runs each pallet as its own process, all pushing the
 # same series; starting each at 0 is what lets `increase()` see a new process instead of a larger total.
@@ -119,16 +125,12 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: 
     See https://github.com/internetarchive/openlibrary/issues/9440.
     """
     total_records = len(olbooks)
-    incomplete_records = 0
-    consecutive_errors = 0
     timestamp = dt.datetime.now(dt.UTC)
 
     required_fields = ["title", "authors", "publish_date"]
-    for done, book in enumerate(olbooks, 1):
-        metrics.progress(done, total_records)
-        if done % PROGRESS_LOG_EVERY == 0:
-            logger.info("%d of %d records checked, %d incomplete", done, total_records, incomplete_records)
-
+    identifiers = []
+    incomplete_records = 0
+    for book in olbooks:
         # Only look to BookWorm if the current record is incomplete.
         if all(book.get(field) for field in required_fields):
             continue
@@ -148,16 +150,38 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: 
 
             identifier = amazon[0]
 
+        identifiers.append(identifier)
+
+    lock = threading.Lock()
+    give_up = threading.Event()
+    checked = total_records - len(identifiers)
+    consecutive_errors = 0
+    metrics.progress(checked, total_records)
+
+    def look_up(identifier: str) -> None:
+        nonlocal checked, consecutive_errors
+        if give_up.is_set():
+            return
         try:
             data = stage_bookworm_metadata(identifier=identifier, raise_on_error=True)
         except requests.RequestException:
-            metrics.inc("lookups", result="error")
-            consecutive_errors += 1
+            result = "error"
+        else:
+            result = "miss" if data is None else "hit"
+        metrics.inc("lookups", result=result)
+        with lock:
+            consecutive_errors = consecutive_errors + 1 if result == "error" else 0
             if consecutive_errors >= MAX_CONSECUTIVE_LOOKUP_ERRORS:
-                raise RuntimeError(f"{consecutive_errors} Affiliate Server lookups in a row failed") from None
-            continue
-        consecutive_errors = 0
-        metrics.inc("lookups", result="miss" if data is None else "hit")
+                give_up.set()
+            checked += 1
+            metrics.progress(checked, total_records)
+            if checked % PROGRESS_LOG_EVERY == 0:
+                logger.info("%d of %d records checked, %d incomplete", checked, total_records, incomplete_records)
+
+    with ThreadPoolExecutor(max_workers=LOOKUP_WORKERS) as pool:
+        list(pool.map(look_up, identifiers))
+    if give_up.is_set():
+        raise RuntimeError(f"{MAX_CONSECUTIVE_LOOKUP_ERRORS} Affiliate Server lookups in a row failed")
 
     # Record promise item completeness rate over time.
     stats.gauge(f"ol.imports.bwb.{timestamp}.total_records", total_records)
@@ -177,17 +201,20 @@ def batch_import(promise_id, metrics: JobMetrics, batch_size=1000, dry_run=False
             print(json.dumps(book), flush=True)
         return
 
-    olbooks = list(olbooks_gen)
+    batch = Batch.find(promise_id) or Batch.new(promise_id)
+    batch_items = [{"ia_id": b["local_id"][0], "data": b} for b in olbooks_gen]
+
+    # Records already in import_item (from an earlier run over the same pallet) are skipped by add_items, so
+    # looking them up again would only repeat work.
+    new_items = [item for i in range(0, len(batch_items), batch_size) for item in batch.dedupe_items(batch_items[i : i + batch_size])]
 
     # Stage incomplete records for import so as to supplement their metadata via
     # `load()`. See https://github.com/internetarchive/openlibrary/issues/9440.
-    stage_incomplete_records_for_import(olbooks, metrics)
+    stage_incomplete_records_for_import([item["data"] for item in new_items], metrics)
 
-    batch = Batch.find(promise_id) or Batch.new(promise_id)
-    batch_items = [{"ia_id": b["local_id"][0], "data": b} for b in olbooks]
     added = 0
-    for i in range(0, len(batch_items), batch_size):
-        added += batch.add_items(batch_items[i : i + batch_size])
+    for i in range(0, len(new_items), batch_size):
+        added += batch.add_items(new_items[i : i + batch_size])
     metrics.inc("added", added)
     metrics.inc("already_present", len(batch_items) - added)
     logger.info("%s: %d records, %d added, %d already present", promise_id, len(batch_items), added, len(batch_items) - added)
