@@ -1246,6 +1246,11 @@ msgstr ""
 msgid "Loan actions"
 msgstr ""
 
+#: account/loans.html admin/loans_table.html
+#, python-format
+msgid "Borrowed %(date)s"
+msgstr ""
+
 #: account/loans.html
 #, python-format
 msgid "There is %(count)d person waiting for this book."
@@ -2279,11 +2284,6 @@ msgstr ""
 #: admin/loans_table.html
 #, python-format
 msgid "#%(num_position)d among %(num_waitlist)d people waiting for this book"
-msgstr ""
-
-#: admin/loans_table.html
-#, python-format
-msgid "Borrowed %(date)s"
 msgstr ""
 
 #: admin/menu.html

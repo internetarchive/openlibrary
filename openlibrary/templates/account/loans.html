@@ -60,7 +60,7 @@ $if provider_unauthorized:
                     </span>
                     $if loan['loaned_at']:
                         <div class="date">
-                        Borrowed $datestr(datetime_from_utc_timestamp(loan['loaned_at']))
+                        $_('Borrowed %(date)s', date=datestr(datetime_from_utc_timestamp(loan['loaned_at'])))
                         </div>
                     $ wlsize = book.get_waitinglist_size()
                     $if wlsize:
