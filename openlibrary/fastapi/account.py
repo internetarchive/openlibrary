@@ -14,12 +14,12 @@ from math import ceil
 from typing import Annotated, Any, Final
 from urllib.parse import unquote, urlencode, urlparse
 
-import httpx
+import httpx2
 import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from infogami import config
@@ -137,6 +137,11 @@ def followers(username: str, request: Request, page: Annotated[str, Query()] = "
 @pages.get("/people/{username}/following")
 def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
     return _follows_page(username, "following", page, request)
+
+
+@pages.get("/account/waitlist")
+async def account_waitlist() -> RedirectResponse:
+    return RedirectResponse("/account/loans", status_code=status.HTTP_303_SEE_OTHER)
 
 
 class AccountLoansResponse(BaseModel):
@@ -801,8 +806,13 @@ async def login_otp_redeem(
     return response
 
 
+#: The lending-partner OTP service below answers 503 to every call while it is off.
+#: It is off pending a redesign of how lending nodes verify patrons; see docs/core/otp-service.md.
+OTP_SERVICE_ENABLED = False
+
 #: HTTP status for each way a lending partner's OTP request can be refused.
 OTP_ERROR_STATUS: Final = {
+    "otp_service_disabled": status.HTTP_503_SERVICE_UNAVAILABLE,
     "missing_or_invalid_authorization": status.HTTP_401_UNAUTHORIZED,
     "unauthorized": status.HTTP_401_UNAUTHORIZED,
     "auth_service_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -868,7 +878,10 @@ async def _require_s3_auth(request: Request, operation: str) -> JSONResponse | N
         s3_access, s3_secret = _parse_low_auth_header(request.headers.get("authorization", ""))
     except ValueError:
         return _otp_error(operation, "missing_or_invalid_authorization", service_ip)
-    result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    try:
+        result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    except requests.RequestException:
+        return _otp_error(operation, "auth_service_unavailable", service_ip)
     if "error" in result:
         if result.get("code", 400) >= 500:
             return _otp_error(operation, "auth_service_unavailable", service_ip)
@@ -885,6 +898,8 @@ async def otp_service_issue(
     sendmail: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     """Issue a one-time password to a lending partner's patron."""
+    if not OTP_SERVICE_ENABLED:
+        return _otp_error("issue", "otp_service_disabled", request.headers.get("x-forwarded-for", ""))
     if err := await _require_s3_auth(request, "issue"):
         return err
 
@@ -931,6 +946,8 @@ async def otp_service_redeem(
     otp: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     """Redeem a one-time password a lending partner's patron submitted."""
+    if not OTP_SERVICE_ENABLED:
+        return _otp_error("redeem", "otp_service_disabled", request.headers.get("x-forwarded-for", ""))
     if err := await _require_s3_auth(request, "redeem"):
         return err
 
@@ -1002,7 +1019,7 @@ async def _ia_username_exists(username: str) -> bool | None:
         # archive.org takes about 2.5 s to answer for a username it doesn't have.
         response = await ia.get_async_session().get(url, timeout=5, extensions={"server_timing": "ia-username"})
         return bool(response.json())
-    except httpx.HTTPError, ValueError:
+    except httpx2.HTTPError, ValueError:
         return None
 
 

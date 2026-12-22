@@ -7,7 +7,7 @@ from types import MappingProxyType
 from typing import Any, Literal, TypedDict
 from urllib.parse import quote
 
-import httpx
+import httpx2
 import requests
 from dateutil import parser as isoparser
 from paapi5_python_sdk.api.default_api import DefaultApi
@@ -617,7 +617,7 @@ async def get_amazon_metadata_async(
     https://webservices.amazon.com/paapi5/documentation/get-items.html
 
     Canonical async implementation: makes the HTTP round-trip to the affiliate
-    server with a shared per-loop httpx client (see ``get_async_session``) so
+    server with a shared per-loop httpx2 client (see ``get_async_session``) so
     it never blocks the event loop. Results are cached for a week in Valkey;
     bare ``None`` results (e.g. a 503 throttle from the affiliate server) are
     not cached, so the next call retries — matching the historical "only the
@@ -661,9 +661,9 @@ async def get_amazon_metadata_async(
             return data
         else:
             return None
-    except httpx.HTTPStatusError:
+    except httpx2.HTTPStatusError:
         logger.exception(f"Affiliate Server: id {id_} not found")
-    except httpx.TransportError:
+    except httpx2.TransportError:
         logger.exception("Affiliate Server unreachable")
     return None
 

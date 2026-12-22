@@ -13,6 +13,10 @@
     {% endif %}
     {% if status.cta == 'ia_button' %}
         {{ read_button(status.ia_button, status.edition_key, status.track_pattern) }}
+        {% if status.load_availability %}
+            {# load-availability.js puts this in place of the button just above if every copy is out. #}
+            <template data-ol-load-availability="{{ status.ocaid }}">{{ loan_status(status.waitlist_status) }}</template>
+        {% endif %}
         {% if status.show_return_form %}
             {{ return_form(status.borrow_link, status.loan_expiry, status.redirect_to, "LoanStatus|ReturnClick") }}
         {% endif %}

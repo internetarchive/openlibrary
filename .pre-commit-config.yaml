@@ -87,9 +87,9 @@ repos:
   - repo: local
     hooks:
       - id: no-bare-httpx-async-client
-        name: No bare httpx.AsyncClient() assignments
+        name: No bare httpx2.AsyncClient() assignments
         description: >
-          A directly-assigned httpx.AsyncClient() is unsafe to share across
+          A directly-assigned httpx2.AsyncClient() is unsafe to share across
           this codebase's event loops -- see cache_per_event_loop in
           openlibrary/utils/async_utils.py.
         entry: python ./scripts/check_no_bare_httpx_async_client.py

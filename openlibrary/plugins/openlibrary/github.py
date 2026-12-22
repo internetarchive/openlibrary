@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import httpx
+import httpx2
 from pydantic import BaseModel
 
 from infogami import config
@@ -25,7 +25,7 @@ _GITHUB_GRAPHQL_URL = "https://api.github.com/graphql"
 
 # One pooled client per event loop. cache_per_event_loop keeps a separate pool
 # per loop, since AsyncBridge's background loop and FastAPI's can't share one.
-get_github_client = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=5.0))
+get_github_client = cache_per_event_loop(lambda: httpx2.AsyncClient(timeout=5.0))
 
 
 class GitHubAPIError(Exception):
@@ -68,7 +68,7 @@ def has_github_token() -> bool:
 
 
 async def github_get(path: str) -> dict:
-    """GET a GitHub API path; raises httpx.HTTPError (network or non-2xx) on failure."""
+    """GET a GitHub API path; raises httpx2.HTTPError (network or non-2xx) on failure."""
     url = f"{_GITHUB_API_BASE}/{path}"
     headers = {
         "Accept": "application/vnd.github+json",
@@ -108,11 +108,11 @@ async def github_graphql(query: str) -> dict:
         resp = await get_github_client().post(_GITHUB_GRAPHQL_URL, headers=headers, json={"query": query})
         resp.raise_for_status()
         body = resp.json()
-    except httpx.HTTPStatusError as e:
+    except httpx2.HTTPStatusError as e:
         if e.response.status_code == 401:
             raise GitHubTokenInvalidError("GitHub API token was rejected (401)") from e
         raise GitHubUnavailableError(f"GitHub returned {e.response.status_code}") from e
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx2.HTTPError, ValueError) as e:
         raise GitHubUnavailableError("Could not fetch GitHub PR data") from e
     if body.get("errors") and not body.get("data"):
         raise GitHubUnavailableError("GitHub GraphQL query failed")
@@ -224,11 +224,11 @@ async def get_pr_info(pr_number: int) -> GitHubPRInfo:
             assignee_avatar=assignee.get("avatar_url", ""),
             draft=bool(pr.get("draft", False)),
         )
-    except httpx.HTTPStatusError as e:
+    except httpx2.HTTPStatusError as e:
         if e.response.status_code == 404:
             raise PRNotFoundError(f"PR #{pr_number} not found") from e
         raise GitHubUnavailableError(f"GitHub returned {e.response.status_code} for PR #{pr_number}") from e
-    except (httpx.HTTPError, KeyError, ValueError) as e:
+    except (httpx2.HTTPError, KeyError, ValueError) as e:
         raise GitHubUnavailableError(f"Could not fetch PR #{pr_number}") from e
 
 
@@ -249,7 +249,7 @@ async def get_pr_drift(pr: TestingPR) -> dict:
             try:
                 cmp = await github_get(f"compare/{stored}...{head_sha}")
                 drift = cmp.get("ahead_by", -1)
-            except httpx.HTTPError, ValueError:
+            except httpx2.HTTPError, ValueError:
                 drift = -1
         user = gh.get("user") or {}
         assignee = gh.get("assignee") or {}
@@ -265,7 +265,7 @@ async def get_pr_drift(pr: TestingPR) -> dict:
             "assignee_avatar": assignee.get("avatar_url", ""),
             "draft": bool(gh.get("draft", False)),
         }
-    except httpx.HTTPError, KeyError, ValueError:
+    except httpx2.HTTPError, KeyError, ValueError:
         return {
             "head_sha": "",
             "drift": -1,
