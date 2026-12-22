@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from infogami import config
 from openlibrary.core import cache
+from openlibrary.fastapi.auth import require_librarian
 
 PROD = "https://openlibrary.org"
+# Seconds to wait on a Tocky job per request; the client asks again while it's still running
+TOCKY_WAIT = 25
 
 router = APIRouter()
 
@@ -125,3 +131,48 @@ async def count_works_batch(body: CountsRequest) -> dict:
                     return None
 
         return {"counts": await asyncio.gather(*(count(q) for q in body.queries))}
+
+
+@cache.memoize(
+    key=lambda ocaid: cache.build_cache_key("mockup.tocky_description", ocaid),
+    expires=7 * 24 * 60 * 60,
+    cacheable=lambda key, value: bool(value["done"]),
+)
+async def fetch_tocky_description(ocaid: str) -> dict:
+    """What Tocky read off a scan's covers and front and back matter, starting the job if it has none and
+    waiting on it up to TOCKY_WAIT seconds. done is false while the job is still running."""
+    async with httpx.AsyncClient(timeout=TOCKY_WAIT + 15) as client:
+        r = await client.post(
+            f"{get_tocky_url()}/api/process",
+            headers={"X-API-Key": config.get("tocky_librarian_key") or os.environ.get("TOCKY_API_KEY", "")},
+            json={"ia_id": ocaid, "job_type": "description", "timeout": TOCKY_WAIT},
+        )
+    r.raise_for_status()
+    job = r.json()
+    if not job["done"]:
+        return {"done": False}
+    if job["state"] == "Errored":
+        raise httpx.HTTPError(f"Tocky job {job['id']} errored")
+    record = job["record"]
+    return {"done": True, "description": record.get("description"), "reviews": record.get("reviews") or [], "author_bios": record.get("author_bios") or []}
+
+
+def get_tocky_url() -> str:
+    """Tocky (https://github.com/internetarchive/tocky), which reads descriptions, review quotes and author
+    bios off a book's scan, e.g. https://testing.openlibrary.org/tocky; TOCKY_URL where the config has none."""
+    return config.get("tocky_url") or os.environ.get("TOCKY_URL", "")
+
+
+# Librarians only, since each new book costs a Tocky job
+@router.get("/mockup/api/tocky/description/{ocaid}", include_in_schema=False, dependencies=[Depends(require_librarian)])
+async def tocky_description(response: Response, ocaid: Annotated[str, Path(pattern=r"^[\w.-]+$")]) -> dict:
+    """The description, printed review quotes and author bios Tocky found in a book's scan."""
+    if not get_tocky_url():
+        return JSONResponse({"error": "tocky_url isn't set"}, status_code=503)
+    try:
+        found = await fetch_tocky_description(ocaid)
+    except httpx.HTTPError as e:
+        return JSONResponse({"error": str(e)}, status_code=502)
+    if found["done"]:
+        response.headers["Cache-Control"] = "private, max-age=86400"
+    return found
