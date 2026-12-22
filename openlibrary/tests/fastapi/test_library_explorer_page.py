@@ -7,6 +7,7 @@ It renders `library_explorer.html.jinja`. The shell around the page is tested in
 import pytest
 from fastapi.testclient import TestClient
 
+from openlibrary.fastapi import library_explorer
 from openlibrary.fastapi.library_explorer import pages
 
 
@@ -25,6 +26,19 @@ def test_library_explorer_page_renders_the_component(client):
     assert '<body class="full-width library-explorer"' in html
     assert html.count("<ol-library-explorer></ol-library-explorer>") == 1
     assert 'src="/static/build/components/production/ol-LibraryExplorer.js"' in html
+
+
+def test_library_explorer_page_loads_its_translations_before_the_component(client, monkeypatch):
+    monkeypatch.setattr(library_explorer, "get_request_lang", lambda: "es")
+
+    html = client.get("/explore").text
+
+    catalog = '<script src="/static/build/i18n/es.explore.js"></script>'
+    assert html.index(catalog) < html.index("ol-LibraryExplorer.js")
+
+
+def test_library_explorer_page_in_english_loads_no_translations(client):
+    assert ".explore.js" not in client.get("/explore").text
 
 
 def test_library_explorer_page_does_not_read_webpy_ctx(client, webpy_leftovers):

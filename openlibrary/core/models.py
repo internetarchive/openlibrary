@@ -233,10 +233,12 @@ class Thing(client.Thing):
         q = {
             "type": "/type/list",
             "seeds": {"key": self.key},
-            "limit": limit,
-            "offset": offset,
+            "limit": 1000,  # the most Infobase returns
         }
-        return self._site.things(q)
+        # Infobase returns one key per index row, and a list can have a leftover duplicate row.
+        # It also pages over those rows, so drop the duplicates before paging.
+        keys = dict.fromkeys(self._site.things(q))
+        return list(keys)[offset : offset + limit]
 
     def _get_d(self) -> dict:
         """Returns the data that goes into the cache as d/$self.key.
