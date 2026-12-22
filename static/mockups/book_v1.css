@@ -2231,3 +2231,375 @@ body {
 .mk-analyzing-dot--done {
   background: currentColor;
 }
+
+/* You & yours: cards styled as the author cards */
+/* As the rankings: as many columns as fit, so a card alone stays a column wide */
+.mk-you-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.mk-you {
+  container-type: inline-size;
+}
+/* Room for three columns: your reading takes two, the shelf beside it the third */
+@container (min-width: 924px) {
+  .mk-you-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mk-you-reading {
+    grid-column: span 2;
+  }
+}
+.mk-you-card {
+  --mk-card-py: 14px;
+  --mk-card-px: 16px;
+  --mk-rank-ring: #3b4252;
+  min-width: 0;
+  padding: var(--mk-card-py) var(--mk-card-px);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 6px 18px -10px rgba(60, 50, 20, 0.18);
+}
+/* Clips the table's full-width lines to the card's rounded edge */
+.mk-you-reading {
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-content: start;
+  gap: 14px;
+}
+/* As the ranking cards' heads: a title, then a line the card's full width */
+.mk-you-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--mk-card-px));
+  padding: 0 var(--mk-card-px) 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-card-head > span {
+  display: grid;
+}
+.mk-you-card-title {
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.mk a.mk-you-link,
+.mk-you-card-head .mk-you-link {
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* The covers run to the card's sides, under a line the full width */
+.mk-you-shelf-card {
+  padding-bottom: 0;
+  /* The card's translucent white over the page */
+  --ol-carousel-fade-color: rgb(251, 250, 247);
+}
+.mk-you-shelf-card .mk-rank-books {
+  margin: 0 calc(-1 * var(--mk-card-px));
+  border-top: 0;
+}
+.mk-you-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+/* As the shelf button under the title */
+.mk-you-shelf {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #ebf2fb;
+  border: 1px solid #c4d8f1;
+  color: #1c5aa6;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mk-you-shelf svg {
+  width: 12px;
+  height: 12px;
+}
+.mk-you-muted {
+  color: var(--mk-muted);
+  font-size: 14px;
+}
+.mk-you-stars {
+  display: inline-flex;
+  gap: 1px;
+  vertical-align: -2px;
+  white-space: nowrap;
+}
+.mk-you-star {
+  width: 16px;
+  height: 16px;
+  fill: #e3a008;
+}
+.mk-you-star--empty {
+  fill: #e6e1d6;
+}
+.mk-you-friend .mk-you-star {
+  width: 13px;
+  height: 13px;
+}
+/* Lines between rows run the card's full width */
+.mk-you-reads-wrap {
+  justify-self: stretch;
+  margin: 0 calc(-1 * var(--mk-card-px));
+}
+.mk-you-reads {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+/* Undo the site's striped, stacking tables */
+.mk-you-reads tr {
+  background: none;
+}
+.mk-you-reads th,
+.mk-you-reads td {
+  display: table-cell;
+  text-align: left;
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-reads th:first-child,
+.mk-you-reads td:first-child {
+  padding-left: var(--mk-card-px);
+}
+.mk-you-reads th:last-child,
+.mk-you-reads td:last-child {
+  padding-right: var(--mk-card-px);
+}
+.mk-you-reads thead th {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mk-muted);
+  padding-top: 5px;
+  padding-bottom: 5px;
+  background: rgba(0, 0, 0, 0.035);
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--mk-blue);
+  cursor: pointer;
+}
+.mk-you-link:hover {
+  text-decoration: underline;
+}
+/* The add links sit close under what they add to */
+.mk-you-add,
+.mk-you-add + .mk-you-note-slot {
+  margin-top: -6px;
+}
+.mk-you-note-slot,
+.mk-you-list-note {
+  justify-self: stretch;
+}
+.mk-you-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid #e8d9b8;
+  background: rgba(253, 248, 236, 0.8);
+  border-radius: 0 8px 8px 0;
+}
+.mk-you-note figcaption {
+  font-size: 12px;
+  color: var(--mk-muted);
+  display: flex;
+  gap: 12px;
+}
+.mk-you-note figcaption .mk-you-link {
+  font-size: 12px;
+}
+.mk-you-note p {
+  margin: 2px 0 0;
+}
+.mk-you-note-form {
+  display: grid;
+  gap: 8px;
+}
+.mk-you-note-form textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--mk-line);
+  border-radius: 8px;
+  resize: vertical;
+}
+/* Friends read as a feed, a line between each */
+.mk-you-friends ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mk-you-friends li {
+  margin: 0 calc(-1 * var(--mk-card-px));
+  padding: 12px var(--mk-card-px);
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-friends li:first-child {
+  border-top: 0;
+}
+.mk-you-friends li:last-child {
+  padding-bottom: 0;
+}
+
+.mk-you-note--bare {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mk-muted);
+  font-size: 14px;
+}
+.mk-you-note--bare p {
+  margin: 0;
+}
+/* The note icon's column hugs it; the note opens in a row of its own */
+.mk-you-reads .mk-you-read-note-cell {
+  width: 1px;
+  padding-top: 0;
+  padding-bottom: 0;
+  vertical-align: middle;
+}
+.mk-you-note-toggle.mk-you-note-toggle--inline {
+  position: static;
+  width: 28px;
+  height: 28px;
+  background: none;
+  box-shadow: none;
+}
+.mk-you-note-toggle.mk-you-note-toggle--inline:hover,
+.mk-you-note-toggle.mk-you-note-toggle--inline[aria-expanded="true"] {
+  background: rgba(0, 0, 0, 0.05);
+}
+.mk a.mk-you-card-title,
+.mk-you-friend a {
+  font-weight: 600;
+  color: var(--mk-ink);
+  text-decoration: none;
+}
+.mk a.mk-you-card-title:hover,
+.mk-you-friend a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A list's note opens under its head, from the note icon */
+.mk-you-list-note {
+  padding-top: 12px;
+}
+/* Over the cover's bottom-left corner, clear of the shelf badge */
+.mk-you-note-toggle {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  color: #8a8270;
+  cursor: pointer;
+}
+.mk-you-note-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+.mk-you-note-toggle:hover,
+.mk-you-note-toggle[aria-expanded="true"] {
+  background: #fff;
+}
+/* A note there: the icon in the note's own colours */
+.mk-you-note-toggle--has {
+  color: #a0782c;
+}
+.mk-you-note-toggle--has svg {
+  fill: #f6e7c1;
+}
+.mk-you-friend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: #45454a;
+}
+.mk-you-friend > span:last-child {
+  line-height: 1.5;
+}
+.mk-you-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--mk-line);
+  font-size: 13px;
+  flex: none;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 2px 6px rgba(0, 0, 0, 0.12);
+}
+/* No place number above the date, so it clears the current book's ring itself */
+.mk-you-shelf-card .mk-rank-stat {
+  margin-top: 8px;
+}
+.mk-you-shelf-card .mk-rank-current .mk-rank-stat {
+  color: var(--mk-ink);
+  font-weight: 600;
+}
+
+/* The shelf card opens the full row, to every book read */
+.mk-you-shelf-card.mk-you-open {
+  grid-column: 1 / -1;
+  padding-bottom: var(--mk-card-py);
+}
+.mk-you-timeline {
+  padding-top: 12px;
+}
+.mk-you-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mk-you-expand {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--mk-muted);
+  cursor: pointer;
+}
+.mk-you-expand:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+.mk-you-expand svg {
+  width: 16px;
+  height: 16px;
+}

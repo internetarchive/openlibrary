@@ -12,6 +12,7 @@ const { findPreviewEdition } = await import(`./services/previews.js${bust}`);
 const { fetchAuthorProfile, fetchAuthorTopWorks, flagEmoji } = await import(`./services/authors.js${bust}`);
 const { fetchWorkTags } = await import(`./services/tags.js${bust}`);
 const { fetchPraise, findPraiseAuthor } = await import(`./services/praise.js${bust}`);
+const { fetchYouAndYours } = await import(`./services/you.js${bust}`);
 const { fetchTockyResult } = await import(`./services/tocky.js${bust}`);
 const { fetchRankedWorks, fetchRankings, findGenreQueries, ordinal } = await import(`./services/rankings.js${bust}`);
 const { fetchSnippets } = await import(`./services/snippets.js${bust}`);
@@ -526,6 +527,7 @@ function renderPage(data) {
         </div>
       </div>
 
+      <section class="mk-section mk-you" hidden></section>
       <section class="mk-section mk-toc-section" hidden></section>
       <section class="mk-section mk-rankings-section" hidden></section>
       <section class="mk-section mk-praise" hidden></section>
@@ -2215,6 +2217,414 @@ async function toPrintedPraise(review) {
     return { kind: 'blurb', quotes: [review.quote], authors, source: sourceName ? { name: sourceName } : undefined };
 }
 
+/**
+ * A check-in or shelving date, as precise as it was given: "2019", "June 2019" or "Jun 1, 2019".
+ * @param {string} date - YYYY, YYYY-MM or YYYY-MM-DD, optionally with a time
+ * @param {boolean} [short] - month and year only
+ */
+function formatReadDate(date, short = false) {
+    const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+    if (!m) return String(y);
+    const options = d && !short ? { year: 'numeric', month: 'short', day: 'numeric' } : { year: 'numeric', month: short ? 'short' : 'long' };
+    return new Date(Date.UTC(y, m - 1, d || 1)).toLocaleDateString(undefined, { ...options, timeZone: 'UTC' });
+}
+
+/** A star with rounded points (Lucide's), filled */
+const ICON_STAR =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>';
+
+const ICON_NOTE =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+
+const ICON_EXPAND =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></svg>';
+
+const ICON_COLLAPSE =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></svg>';
+
+const ICON_CHECK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+/** A rating as five stars, for a whole number of stars. @param {number} rating */
+function renderRatingStars(rating) {
+    const stars = [1, 2, 3, 4, 5].map(i => ICON_STAR.replace('<svg', `<svg class="${i <= rating ? 'mk-you-star' : 'mk-you-star mk-you-star--empty'}"`));
+    return `<span class="mk-you-stars" role="img" aria-label="${rating} of 5 stars">${stars.join('')}</span>`;
+}
+
+/**
+ * Check-ins as reads: each finish closes the start before it, if any; a start never finished is a
+ * read in progress. Progress updates only count when nothing else says it was started.
+ * @param {import('./services/you.js').YouAndYours['check_ins']} checkIns - oldest first
+ * @returns {{start?: string, finish?: string}[]}
+ */
+function pairReads(checkIns) {
+    const reads = [];
+    let open = null;
+    for (const c of checkIns) {
+        if (c.type === 'finish') {
+            reads.push({ start: open?.start, finish: c.date });
+            open = null;
+        } else open ??= { start: c.date };
+    }
+    if (open) reads.push(open);
+    return reads;
+}
+
+const FRIEND_DOING = {
+    'Want to Read': 'wants to read it',
+    'Currently Reading': 'is reading it',
+    'Already Read': 'has read it',
+    'Stopped Reading': 'put it down'
+};
+
+/** @param {import('./services/you.js').YouAndYours['friends'][number]} f */
+function renderFriend(f) {
+    const doing = f.finished ? `read it in ${formatReadDate(f.finished, true)}` : FRIEND_DOING[f.shelf] || 'rated it';
+    return `
+      <li class="mk-you-friend">
+        <span class="mk-author-initials mk-you-avatar" aria-hidden="true">${esc(f.username.slice(0, 1).toUpperCase())}</span>
+        <span><a href="${OL}/people/${encodeURIComponent(f.username)}">${esc(f.username)}</a> ${esc(doing)}${f.rating ? ` ${renderRatingStars(f.rating)}` : ''}</span>
+      </li>`;
+}
+
+/**
+ * The reader's reads as a small table: one row for most, a row per re-read for the rest.
+ * @param {{start?: string, finish?: string}[]} reads
+ * @param {(key: string|null) => string} describeEdition
+ * @param {import('./services/you.js').YouAndYours['check_ins']} checkIns
+ * @param {import('./services/you.js').YouAndYours['notes']} notes - per edition, so a read shows its edition's
+ */
+function renderReadsTable(reads, describeEdition, checkIns, notes) {
+    // A read's edition is its finish's, else its start's
+    const editionOf = (/** @type {{start?: string, finish?: string}} */ r) =>
+        checkIns.find(c => c.date === r.finish && c.type === 'finish')?.edition || checkIns.find(c => c.date === r.start)?.edition || null;
+    return `
+      <div class="mk-you-reads-wrap"><table class="mk-you-reads">
+        <thead><tr><th>Started</th><th>Finished</th><th>Edition</th><th></th></tr></thead>
+        <tbody>${reads
+            .map(r => {
+                const edition = editionOf(r);
+                const note = notes.find(n => n.edition === edition)?.notes;
+                return `
+          <tr>
+            <td>${r.start ? esc(formatReadDate(r.start)) : '<span class="mk-you-muted">—</span>'}</td>
+            <td>${r.finish ? esc(formatReadDate(r.finish)) : '<span class="mk-you-muted">Still reading</span>'}</td>
+            <td>${describeEdition(edition) || '<span class="mk-you-muted">—</span>'}</td>
+            <td class="mk-you-read-note-cell">
+              <button type="button" class="mk-you-note-toggle mk-you-note-toggle--inline${note ? ' mk-you-note-toggle--has' : ''}"
+                title="${esc(note || 'Add a note')}" aria-label="${note ? 'Your note' : 'Add a note'}" aria-expanded="false">${ICON_NOTE}</button>
+            </td>
+          </tr>
+          <tr class="mk-you-read-note-row" hidden><td colspan="4"><div class="mk-you-read-note" data-edition="${esc(edition || '')}"></div></td></tr>`;
+            })
+            .join('')}</tbody>
+      </table></div>`;
+}
+
+/**
+ * Names another edition's link by its year and publisher, e.g. "2011 Scholastic edition".
+ * @param {HTMLAnchorElement} link
+ * @param {any[]} editions - the work's editions already loaded
+ */
+async function nameEdition(link, editions) {
+    const key = link.dataset.edition;
+    const edition = editions.find(e => e.key === key) || (await getJSON(`${OL}${key}.json`).catch(() => null));
+    const year = edition?.publish_date?.match(/\d{4}/)?.[0];
+    const name = [year, edition?.publishers?.[0]].filter(Boolean).join(' ');
+    if (name) link.textContent = `${name} edition`;
+}
+
+/**
+ * A note with a way to add or edit it. Saving only updates the page.
+ * @param {HTMLElement} slot
+ * @param {string} note - empty for none
+ * @param {{label?: string, add: string, placeholder: string}} words - label heads the note, if given
+ */
+function setUpNote(slot, note, words) {
+    const show = (/** @type {string} */ text) => {
+        slot.innerHTML = text
+            ? words.label
+                ? `<figure class="mk-you-note">
+                     <figcaption>${esc(words.label)} <button type="button" class="mk-you-link" data-edit>Edit</button></figcaption>
+                     <div>${renderMarkdown(text)}</div>
+                   </figure>`
+                : `<div class="mk-you-note mk-you-note--bare">${renderMarkdown(text)}<button type="button" class="mk-you-link" data-edit>Edit</button></div>`
+            : `<button type="button" class="mk-you-link" data-edit>+ ${esc(words.add)}</button>`;
+        slot.querySelector('[data-edit]').addEventListener('click', () => edit(text));
+    };
+    const edit = (/** @type {string} */ text) => {
+        slot.innerHTML = `
+          <form class="mk-you-note-form">
+            <textarea rows="3" placeholder="${esc(words.placeholder)}">${esc(text)}</textarea>
+            <div><button type="submit" class="mk-btn">Save</button> <button type="button" class="mk-you-link" data-cancel>Cancel</button></div>
+          </form>`;
+        const form = slot.querySelector('form');
+        form.querySelector('textarea').focus();
+        form.addEventListener('submit', e => {
+            e.preventDefault();
+            show(form.querySelector('textarea').value.trim());
+        });
+        form.querySelector('[data-cancel]').addEventListener('click', () => show(text));
+    };
+    show(note);
+}
+
+/**
+ * The card for the reader's own reading: shelf, rating, reads and their note.
+ * @param {import('./services/you.js').YouAndYours} you
+ * @param {(key: string|null) => string} describeEdition
+ */
+function renderYourReadingCard(you, describeEdition) {
+    const reads = pairReads(you.check_ins);
+    const shelf = you.shelves[0];
+    return `
+      <div class="mk-you-card mk-you-reading">
+        <div class="mk-you-top">
+          ${shelf ? `<span class="mk-you-shelf" title="Since ${esc(formatReadDate(shelf.shelved))}">${shelf.shelf === 'Already Read' ? ICON_CHECK : ''}${esc(shelf.shelf)}</span>` : ''}
+          ${you.rating ? renderRatingStars(you.rating) : '<button type="button" class="mk-you-link">Rate it</button>'}
+        </div>
+        ${reads.length ? renderReadsTable(reads, describeEdition, you.check_ins, you.notes) : ''}
+        <button type="button" class="mk-you-link mk-you-add">+ ${reads.length ? 'Add another read' : 'Add when you read it'}</button>
+        ${reads.length ? '' : '<div class="mk-you-note-slot"></div>'}
+      </div>`;
+}
+
+/**
+ * The card for the reader's shelf around this book, in the order they read it: the books either side
+ * under the dates they finished them, and where this one falls among that year's. Its books load once
+ * it's on the page. With a timeline, it opens the full row to every book the reader has finished, and starts open.
+ * @param {NonNullable<import('./services/you.js').YouAndYours['shelf_books']>} shelf
+ * @param {string} username
+ * @param {boolean} withTimeline
+ */
+function renderShelfCard(shelf, username, withTimeline) {
+    const slug = shelf.shelf.toLowerCase().replaceAll(' ', '-');
+    return `
+        <div class="mk-you-card mk-you-shelf-card">
+          <div class="mk-you-card-head">
+            <span class="mk-you-card-title">#${shelf.year_position} of ${shelf.year_total} from ${esc(shelf.year)}</span>
+            <div class="mk-you-head-actions">
+              <a class="mk-you-link" href="${OL}/people/${encodeURIComponent(username)}/books/${slug}">Your shelf</a>
+              ${withTimeline ? `<button type="button" class="mk-you-expand" title="All your reads" aria-label="Show all your reads" aria-expanded="false">${ICON_EXPAND}</button>` : ''}
+            </div>
+          </div>
+          <div class="mk-rank-books mk-skel"></div>
+          ${withTimeline ? '<div class="mk-you-timeline" hidden><mk-timeline view-years="6"></mk-timeline></div>' : ''}
+        </div>`;
+}
+
+/**
+ * Fill a card's carousel with works, centred on this one.
+ * @param {HTMLElement} panel - the card's .mk-rank-books
+ * @param {string[]} keys - work keys, in order
+ * @param {string} workKey - this work, ringed
+ * @param {string} label - the carousel's
+ * @param {(key: string) => string} [describe] - text under a work's cover
+ * @param {string} [badge] - HTML over this work's cover
+ */
+async function showNearbyBooks(panel, keys, workKey, label, describe = () => '', badge = '') {
+    const works = await fetchRankedWorks(keys).catch(e => {
+        console.warn(`${label} failed`, e);
+        return null;
+    });
+    panel.classList.remove('mk-skel');
+    if (!works) {
+        panel.textContent = `Couldn't load ${label.toLowerCase()}.`;
+        return;
+    }
+    panel.innerHTML = `
+      <ol-carousel gap="12" no-snap label="${esc(label)}" breakpoints='[[null, 3]]'>
+        ${works
+            .map(w => {
+                const current = w.workKey === workKey;
+                const stat = describe(w.workKey);
+                return `
+              <div class="mk-carousel-book mk-rank-book${current ? ' mk-rank-current' : ''}">
+                <a href="${esc(mockupHref(w.key))}" title="${esc(w.title)}"${current ? ' aria-current="page"' : ''}>
+                  ${renderCarouselCover(w, w.author || '')}
+                  ${stat ? `<span class="mk-rank-stat">${esc(stat)}</span>` : ''}
+                </a>
+                ${current ? badge : ''}
+              </div>`;
+            })
+            .join('')}
+      </ol-carousel>`;
+    await customElements.whenDefined('ol-carousel');
+    await panel.querySelector('ol-carousel').updateComplete;
+    requestAnimationFrame(() => centerRankedBook(panel.querySelector('ol-carousel')));
+}
+
+/**
+ * A card per list with this book, as the shelf card: the books near it on the list, with an icon on
+ * this book's cover for its note on the list. Its books load once it's on the page.
+ * @param {import('./services/you.js').YouAndYours['lists'][number]} list
+ * @param {number} index - in the reader's lists
+ */
+function renderListCard(list, index) {
+    return `
+      <div class="mk-you-card mk-you-shelf-card mk-you-list-card" data-index="${index}">
+        <div class="mk-you-card-head">
+          <span>
+            <a class="mk-you-card-title" href="${OL}${esc(list.key)}">${esc(list.name)}</a>
+            <span class="mk-you-muted">${list.seed_count.toLocaleString()} ${list.seed_count === 1 ? 'book' : 'books'}</span>
+          </span>
+        </div>
+        <div class="mk-you-list-note" hidden></div>
+        <div class="mk-rank-books mk-skel"></div>
+      </div>`;
+}
+
+/**
+ * A check-in date as a timeline time, as precise as it was given.
+ * @param {string} date - YYYY, YYYY-MM or YYYY-MM-DD
+ * @returns {{time: number, span: number}}
+ */
+function toTimelineTime(date) {
+    const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+    if (!m) return { time: y, span: 1 };
+    const dayOfYear = (Date.UTC(y, m - 1, d || 1) - Date.UTC(y, 0, 1)) / 864e5;
+    return { time: y + dayOfYear / 365.25, span: d ? 1 / 365 : 1 / 12 };
+}
+
+/** Works per search request when loading a reader's whole history. */
+const READS_PER_SEARCH = 100;
+
+/**
+ * Every book the reader has finished on a timeline, each at its finish date, with this book's reads
+ * pinned and in the accent colour.
+ * @param {HTMLElement} card
+ * @param {import('./services/you.js').YouAndYours['reads']} reads
+ * @param {string} workKey
+ */
+async function showReadsTimeline(card, reads, workKey) {
+    const keys = [...new Set(reads.map(r => r.key))];
+    const works = new Map();
+    for (let i = 0; i < keys.length; i += READS_PER_SEARCH) {
+        const found = await fetchRankedWorks(keys.slice(i, i + READS_PER_SEARCH)).catch(e => {
+            console.warn('reads failed', e);
+            return [];
+        });
+        for (const w of found) works.set(w.workKey, w);
+    }
+    const timeline = card.querySelector('mk-timeline');
+    timeline.items = reads.map(r => {
+        const w = works.get(r.key);
+        return {
+            key: `${r.key}@${r.date}`,
+            ...toTimelineTime(r.date),
+            label: [w?.title, w?.author, `finished ${formatReadDate(r.date)}`].filter(Boolean).join(' · '),
+            image: w?.cover_i ? `https://covers.openlibrary.org/b/id/${w.cover_i}-M.jpg` : undefined,
+            href: w ? mockupHref(w.key) : undefined,
+            pinned: r.key === workKey
+        };
+    });
+    timeline.colorBy = item => (item.pinned ? GROUP_COLORS[0] : GROUP_COLORS[5]);
+}
+
+/**
+ * "You & yours": cards for everything tying the logged-in reader to this book (their reading and their
+ * shelf around it, their lists) and what the people they follow did with it. Shown when any of that exists.
+ * @param {any} data - from loadBook
+ */
+async function renderYouAndYours(data) {
+    const you = await fetchYouAndYours(data.work.key).catch(e => {
+        console.warn('you & yours failed', e);
+        return null;
+    });
+    const mine = you && (you.shelves.length || you.check_ins.length || you.rating || you.notes.length || you.lists.length);
+    if (!mine && !you?.friends.length) return;
+    /** @param {string|null} key */
+    const describeEdition = key =>
+        !key
+            ? ''
+            : key === data.edition.key
+              ? 'This edition'
+              : `<a href="?edition=key:${encodeURIComponent(key)}" data-edition="${esc(key)}">Another edition</a>`;
+    const friends = you.friends.length
+        ? `
+        <div class="mk-you-card mk-you-friends">
+          <div class="mk-you-card-head"><span class="mk-you-card-title">Your friends</span></div>
+          <ul>${you.friends.map(renderFriend).join('')}</ul>
+        </div>`
+        : '';
+    const finished = you.reads.some(r => r.key === data.work.key);
+    const section = root.querySelector('.mk-you');
+    section.innerHTML = `
+      <h2>You &amp; yours</h2>
+      <div class="mk-you-grid">
+        ${mine ? renderYourReadingCard(you, describeEdition) : ''}
+        ${friends}
+        ${you.shelf_books?.books.length > 1 ? renderShelfCard(you.shelf_books, you.username, finished) : ''}
+        ${you.lists.map(renderListCard).join('')}
+      </div>`;
+    section.hidden = false;
+    // A note is per edition: this one's, else the latest
+    const note = you.notes.find(n => n.edition === data.edition.key) || you.notes[0];
+    const noteSlot = section.querySelector('.mk-you-note-slot');
+    if (noteSlot) setUpNote(noteSlot, note?.notes || '', { label: 'Your note', add: 'Add a note', placeholder: 'Only you can see your notes' });
+    // A read's note opens in the row under it
+    section.querySelectorAll('.mk-you-read-note-cell .mk-you-note-toggle').forEach(toggle => {
+        const row = /** @type {HTMLElement} */ (toggle.closest('tr').nextElementSibling);
+        const slot = /** @type {HTMLElement} */ (row.querySelector('.mk-you-read-note'));
+        toggle.addEventListener('click', () => {
+            row.hidden = !row.hidden;
+            toggle.setAttribute('aria-expanded', String(!row.hidden));
+            if (!row.hidden && !slot.childElementCount) {
+                const readNote = you.notes.find(n => n.edition === (slot.dataset.edition || null))?.notes || '';
+                setUpNote(slot, readNote, { label: 'Your note', add: 'Add a note', placeholder: 'Only you can see your notes' });
+                if (!readNote) slot.querySelector('[data-edit]').click();
+            }
+        });
+    });
+    section.querySelectorAll('a[data-edition]').forEach(a => nameEdition(a, data.editions));
+    section.querySelectorAll('.mk-you-list-card').forEach(card => {
+        const list = you.lists[Number(card.dataset.index)];
+        const slot = card.querySelector('.mk-you-list-note');
+        card.addEventListener('click', e => {
+            const toggle = /** @type {HTMLElement} */ (e.target).closest('.mk-you-note-toggle');
+            if (!toggle) return;
+            slot.hidden = !slot.hidden;
+            toggle.setAttribute('aria-expanded', String(!slot.hidden));
+            if (!slot.hidden && !slot.childElementCount) {
+                setUpNote(slot, list.notes || '', { label: 'Your note', add: 'Add a note', placeholder: `Why it's on ${list.name}` });
+                if (!list.notes) slot.querySelector('[data-edit]').click();
+            }
+        });
+        const badge = `<button type="button" class="mk-you-note-toggle${list.notes ? ' mk-you-note-toggle--has' : ''}"
+            title="${esc(list.notes || 'Add a note')}" aria-label="${list.notes ? 'Your note on this book' : 'Add a note on this book'}" aria-expanded="false">${ICON_NOTE}</button>`;
+        showNearbyBooks(card.querySelector('.mk-rank-books'), list.books, data.work.key, list.name, undefined, badge);
+    });
+    const shelfCard = section.querySelector('.mk-you-shelf-card:not(.mk-you-list-card)');
+    if (shelfCard) {
+        const dates = new Map(you.shelf_books.books.map(b => [b.key, b.date]));
+        showNearbyBooks(
+            shelfCard.querySelector('.mk-rank-books'),
+            you.shelf_books.books.map(b => b.key),
+            data.work.key,
+            'Your shelf',
+            key => formatReadDate(dates.get(key))
+        );
+        const expand = shelfCard.querySelector('.mk-you-expand');
+        expand?.addEventListener('click', () => {
+            const open = shelfCard.classList.toggle('mk-you-open');
+            const timeline = shelfCard.querySelector('.mk-you-timeline');
+            shelfCard.querySelector('.mk-rank-books').hidden = open;
+            timeline.hidden = !open;
+            expand.innerHTML = open ? ICON_COLLAPSE : ICON_EXPAND;
+            expand.setAttribute('aria-expanded', String(open));
+            // The carousel was laid out hidden, so centre it again once shown
+            const carousel = shelfCard.querySelector('ol-carousel');
+            if (!open && carousel) requestAnimationFrame(() => centerRankedBook(carousel));
+            // Laid out once shown, so it has its width
+            if (open && !timeline.dataset.loaded) {
+                timeline.dataset.loaded = '1';
+                showReadsTimeline(timeline, you.reads, data.work.key);
+            }
+        });
+        expand?.click();
+    }
+}
+
 /** Fade the strip's edges only on a side with more to scroll to. @param {HTMLElement} strip */
 function setUpStripFades(strip) {
     const update = () => {
@@ -3399,6 +3809,7 @@ async function main() {
         .then(found => found.filter(Boolean))
         .catch(() => []);
     renderTags(data.work, classes);
+    if (root.dataset.username) renderYouAndYours(data);
     renderRankings(data.work, data.solr, classes);
     const praised = renderPraise(data.work, data.work.title || data.edition.title);
     const snippetsRendered = renderSnippets(data.work);
