@@ -13,6 +13,7 @@ import web
 from infogami.infobase.utils import flatten
 from openlibrary.core import cache
 from openlibrary.core.async_db import connection, fetch_all, fetch_val
+from openlibrary.core.bookshelves_events import BookshelfEvent
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
@@ -30,8 +31,9 @@ YEAR_SHELF_QUERIES: MappingProxyType[ReadingLogSort, str] = MappingProxyType(
     {
         sort: (
             "SELECT b.work_id, b.created, b.edition_id FROM bookshelves_books b "
-            "INNER JOIN bookshelves_events e ON b.work_id = e.work_id AND b.username = e.username "
-            "WHERE b.username = %(username)s AND e.event_date LIKE %(checkin_year)s "
+            "WHERE b.username = %(username)s AND EXISTS ("
+            "SELECT 1 FROM bookshelves_events e WHERE e.username = b.username AND e.work_id = b.work_id "
+            f"AND e.event_type = {BookshelfEvent.FINISH:d} AND e.event_date LIKE %(checkin_year)s) "
             f"ORDER BY b.created {direction}, b.work_id {direction}"
         )
         for sort, direction in cast(list[tuple[ReadingLogSort, str]], [("created asc", "ASC"), ("created desc", "DESC")])
