@@ -1,11 +1,12 @@
 #!/usr/bin/env python
-"""Writes the monthly data dump's small database tables, each as a gzipped file in the dump's format.
+"""Writes tables of the monthly data dump, each as a gzipped file in the dump's format.
 
-    dump_tables.py <yyyy-mm-dd or empty for yesterday> <out dir> [table ...]
+    dump_tables.py <yyyy-mm-dd or empty for yesterday> <out dir> [--limit N] [table ...]
 
 Runs scripts/dump-<table>.sql and streams its COPY output into <out dir>/ol_dump_<table>_<date>.txt.gz. No table
-means all of them. Settings come from OL_* env vars like the other jobs'; covers-metadata is read from the
-coverstore database on the same server.
+means all the small ones. `data`, the Infobase table that oldump.py reads, is large, so it is only dumped when
+named, into <out dir>/data.txt.gz; --limit N dumps only N of its rows, to test the stages after it. Settings come
+from OL_* env vars like the other jobs'; covers-metadata is read from the coverstore database on the same server.
 """
 
 from __future__ import annotations
@@ -24,17 +25,20 @@ from openlibrary.settings import get_settings, load_settings
 from openlibrary.utils.job_metrics import JobMetrics
 
 SCRIPTS = Path(__file__).parent
-# table -> (database, file name part). The name part is the dump's, so it keeps its underscore.
+# table -> (database, file name). The name is the dump's, so it keeps its underscore.
 TABLES = {
-    "reading-log": ("openlibrary", "reading-log"),
-    "ratings": ("openlibrary", "ratings"),
-    "covers-metadata": ("coverstore", "covers_metadata"),
-    "wikidata": ("openlibrary", "wikidata"),
+    "reading-log": ("openlibrary", "ol_dump_reading-log_{date}.txt.gz"),
+    "ratings": ("openlibrary", "ol_dump_ratings_{date}.txt.gz"),
+    "covers-metadata": ("coverstore", "ol_dump_covers_metadata_{date}.txt.gz"),
+    "wikidata": ("openlibrary", "ol_dump_wikidata_{date}.txt.gz"),
+    "data": ("openlibrary", "data.txt.gz"),
 }
+SMALL_TABLES = [table for table in TABLES if table != "data"]
 
 
-def statement(table: str, upto: date) -> str:
-    return (SCRIPTS / f"dump-{table}.sql").read_text().replace(":'upto'", f"'{upto.isoformat()}'")
+def statement(table: str, upto: date, limit: int = 0) -> str:
+    sql = (SCRIPTS / f"dump-{table}.sql").read_text()
+    return sql.replace(":'upto'", f"'{upto.isoformat()}'").replace(":limit", str(limit) if limit else "ALL")
 
 
 def connection_args(database: str) -> dict:
@@ -49,13 +53,13 @@ def connection_args(database: str) -> dict:
     }
 
 
-async def dump_table(table: str, upto: date, out_dir: Path, metrics: JobMetrics) -> None:
+async def dump_table(table: str, upto: date, limit: int, out_dir: Path, metrics: JobMetrics) -> None:
     database, name = TABLES[table]
-    target = out_dir / f"ol_dump_{name}_{upto.isoformat()}.txt.gz"
+    target = out_dir / name.format(date=upto.isoformat())
     partial = target.with_name(target.name + ".tmp")
     rows = 0
     started = time.monotonic()
-    async with await psycopg.AsyncConnection.connect(**connection_args(database)) as conn, conn.cursor().copy(statement(table, upto)) as copy:
+    async with await psycopg.AsyncConnection.connect(**connection_args(database)) as conn, conn.cursor().copy(statement(table, upto, limit)) as copy:
         # mtime=0 keeps the same rows byte-identical between runs
         with partial.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as out:
             async for chunk in copy:
@@ -71,13 +75,13 @@ def parse_date(value: str) -> date:
     return date.fromisoformat(value) if value else datetime.now(UTC).date() - timedelta(days=1)
 
 
-def main(tables: list[str], upto: date, out_dir: Path) -> None:
+def main(tables: list[str], upto: date, limit: int, out_dir: Path) -> None:
     load_settings(None)
     out_dir.mkdir(parents=True, exist_ok=True)
     with JobMetrics("monthly-data-dumps") as metrics:
         metrics.summary(date=upto.isoformat())
         for i, table in enumerate(tables):
-            asyncio.run(dump_table(table, upto, out_dir, metrics))
+            asyncio.run(dump_table(table, upto, limit, out_dir, metrics))
             metrics.progress(i + 1, len(tables))
 
 
@@ -85,6 +89,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("date", type=parse_date, help="dump rows created up to and including this day; empty means yesterday")
     parser.add_argument("out_dir", type=Path)
-    parser.add_argument("tables", nargs="*", choices=list(TABLES), help="default: all")
+    parser.add_argument("--limit", type=int, default=0, help="rows of `data` to dump; 0 means all")
+    parser.add_argument("tables", nargs="*", choices=list(TABLES), help="default: all but data")
     args = parser.parse_args()
-    main(args.tables or list(TABLES), args.date, args.out_dir)
+    main(args.tables or SMALL_TABLES, args.date, args.limit, args.out_dir)
