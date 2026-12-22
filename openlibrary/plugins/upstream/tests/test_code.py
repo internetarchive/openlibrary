@@ -374,7 +374,7 @@ class TestViewModeRoutingIsolation:
     def test_html_works_and_books_call_prepare_book_page(self, path, type_key, monkeypatch):
         self._mock_web_input(monkeypatch)
         page = web.storage(key=path, type=web.storage(key=type_key))
-        fake_context = object()
+        fake_context = Mock(moved_to=None)
         fake_user = Mock(name="context.user")
         mock_render = Mock(return_value="rendered")
         monkeypatch.setattr(code.context, "user", fake_user, raising=False)
@@ -572,6 +572,136 @@ class TestIntegratedBookPageRendering:
         assert page.title == expected_title
         assert og["og:title"] == f"{expected_title} | Open Library"
         assert context.description == og["og:description"] == expected_description
+
+
+class TestMovedEditionRedirect:
+    """/works/OL1W?edition=X when X is an edition of another work (issue #7381)."""
+
+    @pytest.fixture(autouse=True)
+    def _records(self, monkeypatch, mock_site):
+        self.site = mock_site
+        for key in ("/works/OL1W", "/works/OL2W", "/works/OL3W"):
+            mock_site.quicksave(key, "/type/work", title="A Work", edition_count=1)
+        mock_site.quicksave("/works/OL8W", "/type/redirect", location="/works/OL1W")
+        mock_site.quicksave("/works/OL9W", "/type/redirect", location="/works/OL2W")
+        mock_site.quicksave("/works/OL10W", "/type/delete")
+        self._edition("/books/OL1M", ["/works/OL1W"], ocaid="here")
+
+        monkeypatch.setattr("openlibrary.plugins.upstream.models.Work._solr_data", {})
+        monkeypatch.setattr(lending, "get_availability", lambda *a, **kw: {})
+        monkeypatch.setattr(lending, "get_cached_groundtruth_availability", lambda ocaid: {})
+        monkeypatch.setattr(lending, "get_lending_state", lambda *a, **kw: "locate")
+        monkeypatch.setattr(code.context, "user", None, raising=False)
+        monkeypatch.setattr(code.render, "viewpage", lambda page, *a: ("rendered", page.key, *a), raising=False)
+
+    def _edition(self, key, works, type="/type/edition", **data):
+        self.site.quicksave(key, type, title="An Edition", works=[{"key": w} for w in works], **data)
+
+    def _load(self, path, query):
+        env = {"PATH_INFO": path, "QUERY_STRING": query, "REQUEST_METHOD": "GET", "HTTP_HOST": "openlibrary.org"}
+        web.application().load(env)
+        web.ctx.site = self.site
+
+    def _get(self, path, query=""):
+        """The Location the page redirects to, or None when it renders."""
+        self._load(path, query)
+        try:
+            result = code.view().GET(path)
+        except web.seeother:
+            assert web.ctx.status == "303 See Other"
+            return dict(web.ctx.headers)["Location"].removeprefix("http://openlibrary.org")
+        assert result[:2] == ("rendered", path)
+        assert isinstance(result[2], code.BookPageContext)
+        return None
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "edition=key:/books/OL2M",
+            "edition=key%3A%2Fbooks%2FOL2M",
+            "edition=ia:moved",
+            "edition=ia%3Amoved",
+            "edition=moved",
+            "edition=gutenberg:1234",
+            "mode=all&edition=ia%3Amoved&debug=true&q=a%26b",
+        ],
+    )
+    def test_redirects_to_the_editions_work_with_the_same_query(self, query):
+        self._edition("/books/OL2M", ["/works/OL2W"], ocaid="moved", identifiers={"project_gutenberg": ["1234"]})
+        assert self._get("/works/OL1W", query) == f"/works/OL2W?{query}"
+        assert self._get("/works/OL2W", query) is None
+
+    def test_redirects_past_a_merged_work(self):
+        self._edition("/books/OL2M", ["/works/OL9W"])
+        assert self._get("/works/OL1W", "edition=key:/books/OL2M") == "/works/OL2W?edition=key:/books/OL2M"
+        assert self._get("/works/OL2W", "edition=key:/books/OL2M") is None
+
+    @pytest.mark.parametrize(
+        ("works", "extra"),
+        [
+            pytest.param(["/works/OL1W"], {}, id="edition of this work"),
+            pytest.param(["/works/OL2W", "/works/OL1W"], {}, id="edition of several works including this one"),
+            pytest.param(["/works/OL8W"], {}, id="edition of a work merged into this one"),
+            pytest.param(["/works/OL2W", "/works/OL8W"], {}, id="edition of several works, one merged into this one"),
+            pytest.param([], {}, id="edition without a work"),
+            pytest.param(["/works/OL10W"], {}, id="edition of a deleted work"),
+            pytest.param(["/works/OL404W"], {}, id="edition of an unknown work"),
+            pytest.param(["/works/OL2W"], {"type": "/type/delete"}, id="deleted edition"),
+        ],
+    )
+    @pytest.mark.parametrize("edition", ["key:/books/OL2M", "ia:moved", "moved"])
+    def test_renders_the_requested_page(self, works, extra, edition):
+        self._edition("/books/OL2M", works, ocaid="moved", **extra)
+        assert self._get("/works/OL1W", f"edition={edition}") is None
+
+    @pytest.mark.parametrize("edition", ["key:/books/OL404M", "ia:unknown", "unknown", "nosuchprovider:1", "key:/works/OL2W", ""])
+    def test_renders_when_no_edition_is_found(self, edition):
+        assert self._get("/works/OL1W", f"edition={edition}") is None
+
+    @pytest.mark.parametrize("edition", ["ia:shared", "shared"])
+    def test_an_identifier_shared_with_an_edition_of_this_work_renders(self, edition):
+        self._edition("/books/OL2M", ["/works/OL2W"], ocaid="shared", publish_date="2020")
+        self._edition("/books/OL3M", ["/works/OL1W"], ocaid="shared", publish_date="1990")
+        assert self._get("/works/OL1W", f"edition={edition}") is None
+
+    def test_an_identifier_shared_only_by_other_works_redirects_once(self):
+        self._edition("/books/OL2M", ["/works/OL2W"], ocaid="shared")
+        self._edition("/books/OL3M", ["/works/OL3W"], ocaid="shared")
+        assert self._get("/works/OL1W", "edition=ia:shared") == "/works/OL2W?edition=ia:shared"
+        assert self._get("/works/OL2W", "edition=ia:shared") is None
+
+    @pytest.mark.parametrize(
+        ("path", "query"),
+        [
+            ("/books/OL1M", "edition=key:/books/OL2M"),
+            ("/books/OL1M", "edition=ia:moved"),
+            ("/works/OL1W", "v=1&edition=key:/books/OL2M"),
+            ("/works/OL1W", "v=1&edition=ia:moved"),
+        ],
+    )
+    def test_edition_pages_and_old_revisions_render(self, path, query):
+        self._edition("/books/OL2M", ["/works/OL2W"], ocaid="moved")
+        # ?v= reaches the site as a string; the mock files revisions under ints.
+        self.site.docs_historical["/works/OL1W", "1"] = self.site.docs["/works/OL1W"]
+        assert self._get(path, query) is None
+
+    def test_a_merged_work_keeps_its_own_redirect(self):
+        self._edition("/books/OL2M", ["/works/OL2W"])
+        self._load("/works/OL8W", "edition=key:/books/OL2M")
+        code.view().GET("/works/OL8W")
+        assert web.ctx.status == "301 Moved Permanently"
+        assert dict(web.ctx.headers)["Location"] == "http://openlibrary.org/works/OL1W"
+
+    @pytest.mark.parametrize("query", ["", "edition=key:/books/OL1M", "edition=ia:here"])
+    def test_a_page_that_stays_loads_no_works(self, query):
+        with patch.object(code, "get_document") as mock_get_document:
+            assert self._get("/works/OL1W", query) is None
+        mock_get_document.assert_not_called()
+
+    def test_the_query_cannot_choose_the_host(self):
+        self._edition("/books/OL2M", ["/works/OL2W"], ocaid="moved")
+        location = self._get("/works/OL1W", "edition=ia:moved&next=//example.com/")
+        assert location == "/works/OL2W?edition=ia:moved&next=//example.com/"
 
 
 class TestGenericEditSpamCheck:
