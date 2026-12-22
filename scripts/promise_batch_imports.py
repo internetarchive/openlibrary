@@ -18,16 +18,16 @@ The imports can be monitored for their statuses and rolled up / counted using th
 from __future__ import annotations
 
 import argparse
+import asyncio
 import datetime as dt
 import json
 import logging
 import os
-import threading
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlencode
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
+import httpx2
 import ijson
 import requests
 
@@ -35,7 +35,7 @@ from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.config import load_config
 from openlibrary.core import stats
 from openlibrary.core.imports import Batch
-from openlibrary.core.vendors import stage_bookworm_metadata
+from openlibrary.core.vendors import stage_bookworm_metadata_async
 from openlibrary.plugins.upstream.utils import safeget
 from openlibrary.utils.isbn import to_isbn_13
 from openlibrary.utils.job_metrics import JobMetrics
@@ -51,7 +51,7 @@ PROGRESS_LOG_EVERY = 500
 
 # The Affiliate Server answers high-priority lookups in batches of up to 10 per Amazon call, so a few concurrent
 # lookups share a call instead of each waiting for its own.
-LOOKUP_WORKERS = 4
+MAX_CONCURRENT_LOOKUPS = 4
 
 # Counters first bumped at the end of a pallet. A Workflow runs each pallet as its own process, all pushing the
 # same series; starting each at 0 is what lets `increase()` see a new process instead of a larger total.
@@ -152,35 +152,36 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: 
 
         identifiers.append(identifier)
 
-    lock = threading.Lock()
-    give_up = threading.Event()
+    give_up = False
     checked = total_records - len(identifiers)
     consecutive_errors = 0
     metrics.progress(checked, total_records)
 
-    def look_up(identifier: str) -> None:
-        nonlocal checked, consecutive_errors
-        if give_up.is_set():
-            return
-        try:
-            data = stage_bookworm_metadata(identifier=identifier, raise_on_error=True)
-        except requests.RequestException:
-            result = "error"
-        else:
-            result = "miss" if data is None else "hit"
+    async def look_up(identifier: str, slots: asyncio.Semaphore) -> None:
+        nonlocal checked, consecutive_errors, give_up
+        async with slots:
+            if give_up:
+                return
+            try:
+                data = await stage_bookworm_metadata_async(identifier=identifier, raise_on_error=True)
+            except httpx2.HTTPError:
+                result = "error"
+            else:
+                result = "miss" if data is None else "hit"
         metrics.inc("lookups", result=result)
-        with lock:
-            consecutive_errors = consecutive_errors + 1 if result == "error" else 0
-            if consecutive_errors >= MAX_CONSECUTIVE_LOOKUP_ERRORS:
-                give_up.set()
-            checked += 1
-            metrics.progress(checked, total_records)
-            if checked % PROGRESS_LOG_EVERY == 0:
-                logger.info("%d of %d records checked, %d incomplete", checked, total_records, incomplete_records)
+        consecutive_errors = consecutive_errors + 1 if result == "error" else 0
+        give_up = give_up or consecutive_errors >= MAX_CONSECUTIVE_LOOKUP_ERRORS
+        checked += 1
+        metrics.progress(checked, total_records)
+        if checked % PROGRESS_LOG_EVERY == 0:
+            logger.info("%d of %d records checked, %d incomplete", checked, total_records, incomplete_records)
 
-    with ThreadPoolExecutor(max_workers=LOOKUP_WORKERS) as pool:
-        list(pool.map(look_up, identifiers))
-    if give_up.is_set():
+    async def look_up_all() -> None:
+        slots = asyncio.Semaphore(MAX_CONCURRENT_LOOKUPS)
+        await asyncio.gather(*(look_up(identifier, slots) for identifier in identifiers))
+
+    asyncio.run(look_up_all())
+    if give_up:
         raise RuntimeError(f"{MAX_CONSECUTIVE_LOOKUP_ERRORS} Affiliate Server lookups in a row failed")
 
     # Record promise item completeness rate over time.

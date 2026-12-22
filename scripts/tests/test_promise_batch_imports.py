@@ -1,17 +1,17 @@
+import asyncio
 import io
 import json
 import sys
-import threading
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx2
 import pytest
-import requests
 
 # promise_batch_imports imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
 from ..promise_batch_imports import (
-    LOOKUP_WORKERS,
+    MAX_CONCURRENT_LOOKUPS,
     MAX_CONSECUTIVE_LOOKUP_ERRORS,
     PALLET_COUNTERS,
     batch_import,
@@ -73,17 +73,17 @@ def incomplete_books(n: int) -> list[dict]:
 
 @pytest.fixture
 def lookup():
-    # One worker keeps the lookups, and so their results, in order.
+    # One lookup at a time keeps the lookups, and so their results, in order.
     with (
-        patch("scripts.promise_batch_imports.stage_bookworm_metadata") as stage,
+        patch("scripts.promise_batch_imports.stage_bookworm_metadata_async", new_callable=AsyncMock) as stage,
         patch("scripts.promise_batch_imports.stats"),
-        patch("scripts.promise_batch_imports.LOOKUP_WORKERS", 1),
+        patch("scripts.promise_batch_imports.MAX_CONCURRENT_LOOKUPS", 1),
     ):
         yield stage
 
 
 def test_stage_incomplete_records_counts_hits_misses_and_errors(lookup):
-    lookup.side_effect = [{"title": "T"}, None, requests.ConnectionError(), {"title": "T"}]
+    lookup.side_effect = [{"title": "T"}, None, httpx2.ConnectError("down"), {"title": "T"}]
     metrics = MagicMock()
     stage_incomplete_records_for_import(incomplete_books(4), metrics)
     assert [c.kwargs["result"] for c in metrics.inc.call_args_list if c.args[0] == "lookups"] == ["hit", "miss", "error", "hit"]
@@ -99,28 +99,33 @@ def test_stage_incomplete_records_reports_progress_for_every_record(lookup):
 
 
 def test_stage_incomplete_records_looks_up_concurrently():
-    barrier = threading.Barrier(LOOKUP_WORKERS, timeout=5)
+    running = 0
+    all_running = asyncio.Event()
 
-    def wait_for_the_other_workers(*args, **kwargs):
-        barrier.wait()
+    async def wait_for_the_other_lookups(*args, **kwargs):
+        nonlocal running
+        running += 1
+        if running == MAX_CONCURRENT_LOOKUPS:
+            all_running.set()
+        await asyncio.wait_for(all_running.wait(), timeout=5)
 
     with (
-        patch("scripts.promise_batch_imports.stage_bookworm_metadata", side_effect=wait_for_the_other_workers) as lookup,
+        patch("scripts.promise_batch_imports.stage_bookworm_metadata_async", side_effect=wait_for_the_other_lookups) as lookup,
         patch("scripts.promise_batch_imports.stats"),
     ):
-        stage_incomplete_records_for_import(incomplete_books(LOOKUP_WORKERS), MagicMock())
-    assert lookup.call_count == LOOKUP_WORKERS
+        stage_incomplete_records_for_import(incomplete_books(MAX_CONCURRENT_LOOKUPS), MagicMock())
+    assert lookup.call_count == MAX_CONCURRENT_LOOKUPS
 
 
 def test_stage_incomplete_records_gives_up_when_the_server_is_down(lookup):
-    lookup.side_effect = requests.ConnectionError()
+    lookup.side_effect = httpx2.ConnectError("down")
     with pytest.raises(RuntimeError, match="in a row failed"):
         stage_incomplete_records_for_import(incomplete_books(MAX_CONSECUTIVE_LOOKUP_ERRORS + 5), MagicMock())
     assert lookup.call_count == MAX_CONSECUTIVE_LOOKUP_ERRORS
 
 
 def test_stage_incomplete_records_keeps_going_when_errors_are_scattered(lookup):
-    lookup.side_effect = ([requests.Timeout()] * (MAX_CONSECUTIVE_LOOKUP_ERRORS - 1) + [None]) * 2
+    lookup.side_effect = ([httpx2.ReadTimeout("slow")] * (MAX_CONSECUTIVE_LOOKUP_ERRORS - 1) + [None]) * 2
     stage_incomplete_records_for_import(incomplete_books(MAX_CONSECUTIVE_LOOKUP_ERRORS * 2), MagicMock())
 
 
