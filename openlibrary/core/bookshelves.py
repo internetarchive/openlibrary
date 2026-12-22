@@ -868,8 +868,10 @@ class Bookshelves(db.CommonExtras):
         params: dict[str, Any] = {"username": username, "work_id": int(work_id)}
         shelf_filter = ""
         if bookshelf_id:
-            shelf_filter = " AND bookshelf_id = %(bookshelf_id)s"
-            params["bookshelf_id"] = int(bookshelf_id)
+            # A work belongs on one preset shelf, but past work merges left some on several: clear them all.
+            preset_ids = list(cls.PRESET_BOOKSHELVES.values())
+            shelf_filter = " AND bookshelf_id = ANY(%(bookshelf_ids)s)"
+            params["bookshelf_ids"] = preset_ids if int(bookshelf_id) in preset_ids else [int(bookshelf_id)]
         async with connection() as conn:
             deleted = await conn.execute(
                 f"DELETE FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s{shelf_filter}",
