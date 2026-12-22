@@ -131,7 +131,8 @@ class ReadProcessor:
         else:
             wkey = None
         if wkey:
-            iaids = self.wkey_to_iaids[wkey]
+            # Solr doesn't return works it hasn't indexed
+            iaids = self.wkey_to_iaids.get(wkey, [])
             # rearrange so any scan for this edition is first
             if orig_iaid and orig_iaid in iaids:
                 iaids.pop(iaids.index(orig_iaid))

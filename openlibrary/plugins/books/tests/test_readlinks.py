@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -114,3 +115,22 @@ async def test_get_ia_metadata_concurrently_overlaps_calls_up_to_the_cap(monkeyp
     assert result == {iaid: {"identifier": iaid} for iaid in iaids}
     assert peak == 3
     assert sorted(calls) == sorted(iaids)
+
+
+@pytest.mark.asyncio
+async def test_a_work_missing_from_solr_does_not_blank_the_response(monkeypatch, mock_site):
+    docs = {}
+    for n in (1, 2):
+        mock_site.save({"key": f"/works/OL{n}W", "type": {"key": "/type/work"}, "title": "A work"})
+        docs[f"olid:OL{n}M"] = {"key": f"/books/OL{n}M", "title": "An edition", "works": [{"key": f"/works/OL{n}W"}]}
+
+    monkeypatch.setattr(readlinks.dynlinks, "query_docs", AsyncMock(return_value=docs))
+    monkeypatch.setattr(readlinks.dynlinks, "add_availability", AsyncMock(return_value=docs))
+    monkeypatch.setattr(readlinks.dynlinks, "get_checked_out_ocaids", AsyncMock(return_value=set()))
+    monkeypatch.setattr(readlinks.lending, "get_checked_out_async", AsyncMock(return_value=set()))
+    monkeypatch.setattr(readlinks, "get_solr_fields_for_works", AsyncMock(return_value={"/works/OL1W": []}))
+
+    result = await readlinks.readlinks("olid:OL1M|olid:OL2M", {})
+
+    assert set(result) == {"olid:OL1M", "olid:OL2M"}
+    assert result["olid:OL2M"]["items"] == []
