@@ -139,7 +139,7 @@ def test_show_cuts_long_values():
 
 @pytest.fixture
 def fake_s3(monkeypatch, tmp_path):
-    """An rclone over a local directory: lsf, cat, rcat and purge on :s3:<bucket>/<key>."""
+    """An rclone over a local directory: lsf, cat, rcat, size and purge on :s3:<bucket>/<key>."""
     root = tmp_path / "s3"
     root.mkdir()
     rclone = tmp_path / "rclone"
@@ -155,6 +155,7 @@ case $cmd in
   rcat) mkdir -p "$(dirname "$path")" && cat > "$path" ;;
   purge) rm -r "$path" ;;
   deletefile) rm -f "$path" ;;
+  size) echo "{{\\"bytes\\": $(wc -c < "$path" | tr -d ' ')}}" ;;
 esac
 """
     )
