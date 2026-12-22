@@ -2078,21 +2078,20 @@ const TOCKY_TOC_MIN_PAGES = 80;
 const TOCKY_TEXTS_MIN_YEAR = 1940;
 
 /**
- * For nonfiction, what Tocky reads off the preview's scan (fiction's blurbs and quotes say less, and
- * give away plot; its chapter list says little): see renderScanTexts and renderScanToc.
+ * What Tocky reads off the preview's scan: the blurb, reviews and author bios, and for nonfiction the
+ * table of contents (fiction's chapter list says little). See renderScanTexts and renderScanToc.
  * @param {any} data - from loadBook
  * @param {string} ocaid - the scan previewed, in the shown edition's language
  * @param {{described: Promise<any>, praised: Promise<any[]>, authorsRendered: Promise<void>, olToc: Promise<any[]|null>}} rendered
  */
 async function renderTockyParts(data, ocaid, { described, praised, authorsRendered, olToc }) {
     const tags = await fetchWorkTags(data.work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] }));
-    if (detectForm(data.work, tags, data.solr) !== 'nonfiction') return;
     const scanEdition = previewEditions.get(ocaid);
     const from = scanEdition ? renderEditionLink(scanEdition) : 'this edition';
     const pages = scanEdition?.number_of_pages || data.edition.number_of_pages || data.solr.number_of_pages_median;
     // A TOC without page numbers is usually a poor one, e.g. a cataloguer's contents note
     const toc = await olToc;
-    const wantsToc = pages > TOCKY_TOC_MIN_PAGES && !toc?.some(e => e.pagenum);
+    const wantsToc = detectForm(data.work, tags, data.solr) === 'nonfiction' && pages > TOCKY_TOC_MIN_PAGES && !toc?.some(e => e.pagenum);
     // Older books rarely have a publisher's blurb or printed praise
     const year = Number(extractYear(scanEdition ? scanEdition.publish_date : data.edition.publish_date));
     const wantsTexts = !(year < TOCKY_TEXTS_MIN_YEAR);
