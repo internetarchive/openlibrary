@@ -55,8 +55,8 @@ const BELOW_HEIGHT = BELOW_IMAGE_TOP + IMAGE_H + 10;
 // Picks may be this much closer than an image's width: their images get shifted apart, and
 // the hairlines bend to reach them
 const PICK_CROWDING = 0.25 * IMAGE_W;
-const DOT_W = 9;
-const DOT_H = 3; // a book's spine, lying on its side
+const DOT_W = 3;
+const DOT_H = 9; // a book's spine, standing on a shelf
 const DOT_GAP = 1; // between piled-up dots
 const DOT_RADIUS = 1;
 const BAR_H = 16;
@@ -123,7 +123,6 @@ svg, .images { pointer-events: none; }
 }
 @keyframes tombstone { from { opacity: .35; } to { opacity: .8; } }
 path { fill: none; stroke: var(--line, var(--accent)); stroke-width: .8; stroke-linejoin: round; }
-rect { fill: none; stroke: var(--line, var(--accent)); stroke-width: 1; }
 .images a {
     position: absolute; top: ${IMAGE_TOP}px; width: ${IMAGE_W}px; height: ${IMAGE_H}px; pointer-events: auto;
     display: flex; align-items: flex-end; justify-content: center;
@@ -650,19 +649,17 @@ class MkTimeline extends HTMLElement {
         const dx = slot - x;
         const corner = Math.min(8, Math.abs(dx) / 2);
         const dir = Math.sign(dx);
-        const from = p.y + up * (DOT_H / 2 + 2);
+        const from = p.y + up * (DOT_H / 2 + 1);
         const start = below ? Math.max(from, level - corner) : Math.min(from, level + corner);
         const d =
             Math.abs(dx) < 1
                 ? `M${x},${from} V${imageEdge}`
                 : `M${x},${from} V${start} L${x + dir * corner},${level} H${slot - dir * corner} L${slot},${level + up * corner} V${imageEdge}`;
         els.g.firstElementChild.setAttribute('d', d);
-        els.g.lastElementChild.setAttribute('x', String(x - DOT_W / 2 - 2));
-        els.g.lastElementChild.setAttribute('y', String(p.y - DOT_H / 2 - 2));
         els.a.style.left = `${slot - IMAGE_W / 2}px`;
         els.a.style.top = `${imageTop}px`;
         els.a.classList.toggle('below', below);
-        // Hairline, ring and outline take the dot's colour
+        // Hairline and outline take the dot's colour
         const color = this._colorOf(p.item);
         els.g.style.setProperty('--line', color);
         els.a.style.setProperty('--line', color);
@@ -677,11 +674,7 @@ class MkTimeline extends HTMLElement {
     _createPickEls(p) {
         const svgNS = 'http://www.w3.org/2000/svg';
         const g = document.createElementNS(svgNS, 'g');
-        const ring = document.createElementNS(svgNS, 'rect');
-        ring.setAttribute('width', String(DOT_W + 4));
-        ring.setAttribute('height', String(DOT_H + 4));
-        ring.setAttribute('rx', '2.5');
-        g.append(document.createElementNS(svgNS, 'path'), ring);
+        g.append(document.createElementNS(svgNS, 'path'));
         const a = document.createElement('a');
         if (p.item.href) a.href = p.item.href;
         a.title = p.item.label || '';
