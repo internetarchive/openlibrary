@@ -1,0 +1,8 @@
+{# Takes `path`, `error`, `user` and `login_url`. #}
+<div id="contentHead">
+    <h1>{{ _("Permission denied.") }}</h1>
+</div>
+<div id="contentBody">
+    <p>{{ error }}</p>
+    {% if not user %}<p>{{ _('You may <a href="%(url)s">log in</a> if you have the required permissions.', url=login_url) | safe }}</p>{% endif %}
+</div>

@@ -1,0 +1,11 @@
+function render_subject_autocomplete_item(item) {
+    var self = [];
+    self.push('<div class="ac_subject" title="');
+    self.push(websafe(_('Select this subject')));
+    self.push('">\n');
+    self.push('    <span class="name">');
+    self.push(websafe(item.name));
+    self.push('</span>\n');
+    self.push('</div>\n');
+    return self.join('');
+}

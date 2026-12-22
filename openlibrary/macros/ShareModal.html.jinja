@@ -1,0 +1,52 @@
+{# The share popover. Takes `share_links`, `page_url`, `link_markup`, `classes`, `show_embed`, `domain` and `path`. #}
+{% macro share_modal(share_links, page_url, link_markup, classes='', show_embed=true, domain='', path='') %}
+    <div class="share-popover-component {{ classes }}">
+        <ol-popover class="share-popover" placement="bottom-start" aria-label="{{ _('Share') }}">
+            {{ link_markup }}
+            <div class="share-popover__panel">
+                <ul class="share-popover__links">
+                    {% for share_link in share_links %}
+                        <li>
+                            <a href="{{ share_link['url'] }}"
+                               class="share-popover__link"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               data-ol-link-track="Share|{{ share_link['track'] }}">
+                                {{ icon(share_link['icon'], size='sm') }}
+                                {{ share_link['text'] }}
+                            </a>
+                        </li>
+                    {% endfor %}
+                    {% if show_embed %}
+                        {% set clean_url = page_url | replace("'", "\\'") %}
+                        {% set iframe_html %}<iframe frameborder="0"
+        width="165"
+        height="400"
+        src="//{{ domain }}{{ clean_url }}/widget"></iframe>{% endset %}
+                        <li>
+                            <button type="button"
+                                    class="share-popover__link embed-work-btn"
+                                    title="{{ _('Embed this book in your website') }}"
+                                    data-ol-link-track="Share|Embed"
+                                    data-embed-code="{{ iframe_html | trim }}">{{ icon('code', size='sm') }}{{ _("Embed") }}</button>
+                        </li>
+                    {% endif %}
+                    <li>
+                        <button type="button"
+                                class="share-popover__link copy-url-btn"
+                                title="{{ _('Copy url to clipboard') }}"
+                                data-ol-link-track="Share|CopyURL">{{ icon('link', size='sm') }}{{ _("Copy URL") }}</button>
+                    </li>
+                    <li>
+                        <a href="/qrcode?path={{ path }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="share-popover__link qr-code-btn"
+                           title="{{ _('Open QR code') }}"
+                           data-ol-link-track="Share|QRCode">{{ icon('qr-code', size='sm') }}{{ _("QR Code") }}</a>
+                    </li>
+                </ul>
+            </div>
+        </ol-popover>
+    </div>
+{% endmacro %}

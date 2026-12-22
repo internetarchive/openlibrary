@@ -1,0 +1,63 @@
+{# Author history. Takes `page`, `name`, `history`, `page_number`, `total_pages`, and `datestr`. #}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+<div id="contentHead">
+    <div id="editTools" class="edit">
+        <div id="editInfo">
+            <div class="smallest gray sansserif">
+                <a class="linkButton larger"
+                   href="{{ page.key }}?m=edit"
+                   title="{{ _('Edit this page') }}"
+                   rel="nofollow">{{ _("Edit") }}</a>
+            </div>
+        </div>
+    </div>
+    <span class="lightgreen smallest sansserif">{{ _("History of edits to") }}</span>
+    <h1><a href="{{ page.key }}">{{ name }}</a></h1>
+</div>
+<div id="contentBody">
+    {{ ol_pagination(page_number, total_pages) }}
+    <table id="pageHistory">
+        <thead>
+            <tr>
+                <th class="numberhead">{{ _("Rev") }}</th>
+                <th class="historyheader">{{ _("When") }}</th>
+                <th class="historyheader">{{ _("Who") }}</th>
+                <th class="historyheader">{{ _("Comment") }}</th>
+                <th class="historyheader">{{ _("Diff") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for version in history %}
+                {% set current = version.revision == page.revision %}
+                <tr class="{% if current %}history-current-row{% endif %}">
+                    <td class="number">
+                        <a href="{{ page.key }}?v={{ version.revision }}"
+                           title="{{ _('View revision %(revision)s', revision=version.revision) }}">{{ version.revision }}</a>
+                    </td>
+                    <td class="when">
+                        <a href="{{ page.key }}?v={{ version.revision }}"
+                           title="{{ _('View revision %(revision)s', revision=version.revision) }}">{{ datestr(version.created) }}</a>
+                    </td>
+                    <td class="who">
+                        {% if version.author %}
+                            <a href="{{ version.author.key }}">{{ version.author.displayname }}</a>
+                        {% elif version.ip and version.ip != '127.0.0.1' %}
+                            <a href="/recentchanges?ip={{ version.ip }}">{{ version.ip }}</a>
+                        {% else %}
+                            {{ version.ip or '' }}
+                        {% endif %}
+                    </td>
+                    <td class="comment{% if not version.comment %} comment--empty{% endif %}">{{ version.comment or '' }}</td>
+                    <td class="compare-against">
+                        <a href="{{ page.key }}?m=diff&b={{ version.revision }}">{{ _("Changes") }}</a>
+                        {% if not current %}
+                            <a href="{{ page.key }}?m=diff&b={{ page.revision }}&a={{ version.revision }}"
+                               title="{{ _('Compare this revision with the current version') }}">{{ _("vs current") }}</a>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {{ ol_pagination(page_number, total_pages) }}
+</div>

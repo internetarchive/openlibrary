@@ -1,0 +1,154 @@
+{# djlint:off H021 #}
+{# The work/edition edit page. Takes `work`, `edition`, `recaptcha`, `mode`, `alert_class`, `alert_message`, `title`, `work_config`, `edition_config`, `authors`, `series`, `work_identifiers_html`, `edition_identifiers_html`, `literary_forms_html`, `genres_html`, `work_tag_names`, `form_action`, `user`, `is_librarian`, `is_admin`, `is_super_librarian`, `is_privileged_user` and `h`. #}
+{% from "books/author-autocomplete.html.jinja" import author_autocomplete with context %}
+{% from "books/series-autocomplete.html.jinja" import series_autocomplete with context %}
+{% from "books/edit/excerpts.html.jinja" import excerpts_editor %}
+{% from "BookByline.html.jinja" import book_byline %}
+{% with form_ref="addWork" %}
+    {% include "HiddenSaveButton.html.jinja" %}
+{% endwith %}
+{% set this_title = work.title ~ ': ' ~ work.subtitle if work.get('subtitle') else work.title %}
+<div id="contentHead">
+    {% with key=work.key %}
+        {% include "databarEdit.html.jinja" %}
+    {% endwith %}
+    {% if is_super_librarian %}
+        <span class="adminOnly right">
+            <form method="post" id="delete-record" name="delete">
+                <button type="submit"
+                        name="_delete"
+                        value="true"
+                        id="delete-btn"
+                        class="delete-record">{{ _("Delete Record") }}</button>
+            </form>
+        </span>
+    {% endif %}
+    <h2 class="editFormTitle">{{ title }}</h2>
+    {% if not user %}
+        {% include "lib/not_logged.html.jinja" %}
+    {% endif %}
+    {% if alert_message %}<p class="alert {{ alert_class }}">{{ alert_message | safe }}</p>{% endif %}
+</div>
+<div id="contentBody">
+    <form method="post"
+          id="addWork"
+          class="olform books"
+          name="edit"
+          action="{{ form_action }}">
+        <input type="hidden" name="work--key" value="{{ work.key }}">
+        <h1 class="editFormBookTitle">{{ this_title }}</h1>
+        {% if authors %}
+            <h3 class="editFormBookAuthors">
+                {% set authors_data = [] %}
+                {% for a in authors %}
+                    {% set _ = authors_data.append({'name': a.name, 'url': a.url(), 'birth_date': a.birth_date, 'death_date': a.death_date}) %}
+                {% endfor %}
+                {{ book_byline(authors_data, show_years=is_librarian) }}
+            </h3>
+        {% endif %}
+        <ol-tabs>
+            <a slot="tab" href="#about">{{ _("Work Details") }}</a>
+            {% if edition %}
+                {% if edition.publishers %}
+                    {% set edition_name = edition.publishers | join('; ') ~ ' edition' %}
+                {% else %}
+                    {% set edition_name = _('Unknown publisher edition') %}
+                {% endif %}
+                {% if edition.publish_date %}
+                    {% set edition_name = h.truncate(edition_name, 20) ~ ', ' ~ edition.publish_date %}
+                {% endif %}
+                <a slot="tab" href="#edition">{{ edition_name }}</a>
+            {% endif %}
+            <div id="about">
+                <fieldset class="major">
+                    <legend>{{ _("This Work") }}</legend>
+                    <div class="formBack">
+                        <div class="formElement formBackLeft">
+                            <div class="formElement title">
+                                <div class="TitleAuthor sansserif">
+                                    <div class="label">
+                                        <label for="work-title">{{ _("Title") }}</label>
+                                        <span class="tip">{{ _("Use <b><i>Title: Subtitle</i></b> to add a subtitle.") | safe }}</span> <span class="red">*<span class="tip">{{ _("Required field") }}</span></span>
+                                    </div>
+                                    <div class="input">
+                                        <input name="work--title"
+                                               type="text"
+                                               id="work-title"
+                                               value="{{ this_title }}"
+                                               required />
+                                    </div>
+                                    <div class="label">
+                                        <label for="author-0">{{ _("Author") }}</label>
+                                        <span class="tip">{{ _("You can search by author name (like <em>j k rowling</em>) or by Open Library ID (like <a href=\"/authors/OL23919A\" target=\"_blank\" rel=\"noopener noreferrer\"><em>OL23919A</em></a>).") | safe }}</span>
+                                        <br />
+                                        <div class="flash-messages">
+                                            <noscript>
+                                                <p class="error"><span>{{ _("Author editing requires javascript") }}</span></p>
+                                            </noscript>
+                                        </div>
+                                    </div>
+                                    {{ author_autocomplete(authors, "authors", "work--authors") }}
+                                </div>
+                            </div>
+                            {% include "books/edit/about.html.jinja" %}
+                        </div>
+                    </div>
+                </fieldset>
+                <fieldset class="major">
+                    <legend>{{ _("Add Excerpts") }}</legend>
+                    <div class="formBack" id="excerpts">{{ excerpts_editor(work, user) }}</div>
+                </fieldset>
+                <fieldset class="major">
+                    <legend>{{ _("Links") }}</legend>
+                    <div class="formBack">
+                        {% with page=work, prefix="work--", links=work.links %}
+                            {% include "books/edit/web.html.jinja" %}
+                        {% endwith %}
+                    </div>
+                </fieldset>
+                {% if is_librarian %}
+                    <fieldset class="major" id="series">
+                        <legend>{{ _("Work Series") }}</legend>
+                        <div class="ol-message ol-message--info">{{ _("New: librarians can now add works to series! Series are still new, so please report any issues you run into on Slack or GitHub.") }}</div>
+                        <div class="formBack">
+                            <div class="formElement">
+                                <div class="label">
+                                    <label for="select-id">{{ _("Is this work part of a larger series?") }}</label>
+                                    <span class="tip">{{ _("E.g. Harry Potter, The Sword of Truth") }} <a href="/help/faq/editing#work-series"
+    target="_blank"
+    rel="noopener noreferrer">{{ _("Help") }}</a></span>
+                                </div>
+                            </div>
+                        </div>
+                        {{ series_autocomplete(series, "series", "work--series") }}
+                    </fieldset>
+                {% endif %}
+                <fieldset class="major" id="identifiers">
+                    <legend>{{ _("Work Identifiers") }}</legend>
+                    <div class="formBack">
+                        <div id="id-errors-work" class="note" style="display:none"></div>
+                        <div class="formElement">
+                            <div class="label">
+                                <label for="select-id">{{ _("Do you know any identifiers for this work?") }}</label>
+                                <span class="tip">{{ _("These identifiers apply to all editions of this work, for example Wikidata work identifiers. For edition-specific identifiers, like ISBN or LCCN, go to the edition tab.") }}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="hiddenWorkIdentifiers"></div>
+                    <div id="identifiers-display-works">{{ work_identifiers_html | safe }}</div>
+                </fieldset>
+            </div>
+            {% if edition %}
+                <div id="edition" data-selected>
+                    {% with book=edition, edition_config=edition_config, work_identifiers_html=work_identifiers_html, edition_identifiers_html=edition_identifiers_html %}
+                        {% include "books/edit/edition.html.jinja" %}
+                    {% endwith %}
+                </div>
+            {% endif %}
+        </ol-tabs>
+        {% if recaptcha %}{% from "recaptcha.html.jinja" import recaptcha as recaptcha_widget %}{{ recaptcha_widget(recaptcha.public_key, none) }}{% endif %}
+        {% with comment=work.comment_ %}
+            {% include "EditButtons.html.jinja" %}
+        {% endwith %}
+    </form>
+</div>

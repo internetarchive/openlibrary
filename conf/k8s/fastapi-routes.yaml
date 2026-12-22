@@ -9,6 +9,10 @@ fastapiRoutes:
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner
+    - GET HEAD /books/OL{edition_id}M
+    - GET HEAD POST /books/OL{edition_id}M/edit
+    - GET HEAD /books/OL{edition_id}M/{name}
+    - GET HEAD POST /books/OL{edition_id}M/{name}/edit
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
     - GET HEAD /explore
@@ -53,6 +57,10 @@ fastapiRoutes:
     - GET HEAD /trending
     - GET HEAD /trending/{period}
     - GET HEAD /verify_human
+    - GET HEAD /works/OL{work_id}W
+    - GET HEAD POST /works/OL{work_id}W/edit
+    - GET HEAD /works/OL{work_id}W/{name}
+    - GET HEAD POST /works/OL{work_id}W/{name}/edit
     # JSON / API
     - POST /account/anonymize.json
     - POST /account/audit
@@ -83,7 +91,15 @@ fastapiRoutes:
     - POST /authors/merge.json
     - GET POST /authors/{olid}/photos.json
     - GET POST /availability/v2
+    - GET /books/OL{edition_id}M.json
+    - GET /books/OL{edition_id}M.opds
+    - GET /books/OL{edition_id}M.rdf
+    - GET /books/OL{edition_id}M.yml
     - GET /books/OL{edition_id}M/lists.json
+    - GET /books/OL{edition_id}M/{name}.json
+    - GET /books/OL{edition_id}M/{name}.opds
+    - GET /books/OL{edition_id}M/{name}.rdf
+    - GET /books/OL{edition_id}M/{name}.yml
     - GET POST /books/{olid}/covers.json
     - GET /borrow/ia/{ocaid}
     - GET /browse.json
@@ -146,10 +162,19 @@ fastapiRoutes:
     - POST /tasks/fill/{olid}/{field}/undo
     - GET /tasks/rows
     - GET /trending/{period}.json
+    - GET /works/OL{work_id}W.json
+    - GET /works/OL{work_id}W.rdf
+    - GET /works/OL{work_id}W.yml
+    - POST /works/OL{work_id}W/add-cover
     - POST /works/OL{work_id}W/bookshelves.json
     - GET /works/OL{work_id}W/editions.json
     - GET /works/OL{work_id}W/lists.json
+    - DELETE GET POST /works/OL{work_id}W/observations
     - POST /works/OL{work_id}W/ratings.json
+    - GET /works/OL{work_id}W/widget
+    - GET /works/OL{work_id}W/{name}.json
+    - GET /works/OL{work_id}W/{name}.rdf
+    - GET /works/OL{work_id}W/{name}.yml
     - GET POST /works/{olid}/covers.json
   nonblocking:
     # JSON / API

@@ -1,0 +1,39 @@
+{# djlint:off OL001,H023 #}
+{# The series autocomplete. Takes `series`, `name_path`, `dict_path` and `readonly`. #}
+{% macro series_autocomplete(series, name_path, dict_path, readonly=false) %}
+    {% set js_href = "javascript:;" %}
+    {{ edit_js("series") | safe }}
+    <div class="multi-input-autocomplete multi-input-autocomplete--series"
+         data-config="{{ {'name_path': name_path, 'dict_path': dict_path} | tojson | force_escape }}">
+        {% for s in (series or [{'name': '', 'key': '', 'position': ''}]) %}
+            <div class="input ac-input mia__input">
+                <div class="mia__reorder">≡</div>
+                <label class="floating-label mias__name">
+                    <span class="floating-label__text">{{ _("Series name") }}</span>
+                    <input class="ac-input__visible floating-label__input"
+                           name="{{ name_path }}--{{ loop.index0 }}"
+                           type="text"
+                           value="{{ s.name }}"
+                           {% if readonly %}readonly{% endif %}
+                           placeholder="{{ _('Series name') }}">
+                </label>
+                <input class="ac-input__value"
+                       name="{{ dict_path }}--{{ loop.index0 }}--series--key"
+                       type="hidden"
+                       value="{{ s.key }}" />
+                <label class="floating-label mias__position">
+                    <span class="floating-label__text">{{ _("Series position") }}</span>
+                    <input class="floating-label__input"
+                           name="{{ dict_path }}--{{ loop.index0 }}--position"
+                           type="text"
+                           value="{{ s.position }}"
+                           placeholder="{{ _('Series position') }}">
+                </label>
+                <a class="mia__remove"
+                   href="{{ js_href }}"
+                   title="{{ _('Remove this series') }}">[×]</a>&nbsp;
+            </div>
+        {% endfor %}
+        <a href="{{ js_href }}" class="mia__add">{{ _("Add another series?") }}</a>
+    </div>
+{% endmacro %}

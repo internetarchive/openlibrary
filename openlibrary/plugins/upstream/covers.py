@@ -429,11 +429,6 @@ class add_cover(delegate.page):
         self.kind.save(doc, [coverid] + [image.id for image in self.kind.images(doc)], new_id=coverid, url=url)
 
 
-class add_work_cover(add_cover):
-    path = r"(/works/OL\d+W)/add-cover"
-    kind = IMAGE_KINDS["/type/work"]
-
-
 class add_photo(add_cover):
     path = r"(/authors/OL\d+A)/add-photo"
     kind = IMAGE_KINDS["/type/author"]

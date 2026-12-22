@@ -14,7 +14,7 @@ from infogami import config
 from infogami.core.db import ValidationException
 from infogami.infobase.client import ClientException
 from infogami.utils import delegate
-from infogami.utils.view import add_flash_message, safeint
+from infogami.utils.view import add_flash_message
 from openlibrary import accounts
 from openlibrary.contribute import pitch
 from openlibrary.core.helpers import uniq
@@ -884,125 +884,6 @@ class SaveBookHelper:
         else:
             # i.e. editing an orphan; so we care about the work
             return True
-
-
-class book_edit(delegate.page):
-    path = r"(/books/OL\d+M)/edit"
-
-    def GET(self, key):
-        i = web.input(v=None)
-        v = i.v and safeint(i.v, None)
-
-        if not site.get().can_write(key):
-            web.ctx.status = "403 Forbidden"
-            return render_template(
-                "permission_denied",
-                web.ctx.fullpath,
-                "Permission denied to edit " + key + ".",
-            )
-
-        edition = site.get().get(key, v)
-        if edition is None:
-            raise web.notfound()
-
-        work = (edition.works and edition.works[0]) or edition.make_work_from_orphaned_edition()
-
-        return render_template("books/edit", work, edition, recaptcha=get_recaptcha())
-
-    def POST(self, key):
-        i = web.input(v=None, work_key=None, _method="GET")
-        form_data = web.input()
-
-        if spamcheck.is_spam(form_data, allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
-
-        recap = get_recaptcha()
-        if recap and not recap.validate_response(form_data.get("g-recaptcha-response"), web.ctx.ip):
-            return render_template(
-                "message.html",
-                "Recaptcha solution was incorrect",
-                'Please <a href="javascript:history.back()">go back</a> and try again.',
-            )
-        v = i.v and safeint(i.v, None)
-        edition = site.get().get(key, v)
-
-        if edition is None:
-            raise web.notfound()
-        if edition.works:
-            work = edition.works[0]
-        else:
-            work = None
-
-        try:
-            helper = SaveBookHelper(work, edition)
-            helper.save(edit_form_input())
-
-            add_edit_saved_flash(edition.key)
-
-            if i.work_key and i.work_key.startswith("/works/"):
-                url = i.work_key
-            else:
-                url = edition.url()
-
-            raise safe_seeother(url)
-        except ClientException as e:
-            add_flash_message("error", e.args[-1] or e.json)
-            return self.GET(key)
-        except ValidationException as e:
-            add_flash_message("error", str(e))
-            return self.GET(key)
-
-
-class work_edit(delegate.page):
-    path = r"(/works/OL\d+W)/edit"
-
-    def GET(self, key):
-        i = web.input(v=None, _method="GET")
-        v = i.v and safeint(i.v, None)
-
-        if not site.get().can_write(key):
-            web.ctx.status = "403 Forbidden"
-            return render_template(
-                "permission_denied",
-                web.ctx.fullpath,
-                "Permission denied to edit " + key + ".",
-            )
-
-        work = site.get().get(key, v)
-        if work is None:
-            raise web.notfound()
-
-        return render_template("books/edit", work, recaptcha=get_recaptcha())
-
-    def POST(self, key):
-        i = web.input(v=None, _method="GET")
-        form_data = web.input()
-
-        if spamcheck.is_spam(form_data, allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
-
-        recap = get_recaptcha()
-
-        if recap and not recap.validate_response(form_data.get("g-recaptcha-response"), web.ctx.ip):
-            return render_template(
-                "message.html",
-                "Recaptcha solution was incorrect",
-                'Please <a href="javascript:history.back()">go back</a> and try again.',
-            )
-
-        v = i.v and safeint(i.v, None)
-        work = site.get().get(key, v)
-        if work is None:
-            raise web.notfound()
-
-        try:
-            helper = SaveBookHelper(work, None)
-            helper.save(edit_form_input())
-            add_edit_saved_flash()
-            raise safe_seeother(work.url())
-        except (ClientException, ValidationException) as e:
-            add_flash_message("error", str(e))
-            return self.GET(key)
 
 
 class author_edit(delegate.page):

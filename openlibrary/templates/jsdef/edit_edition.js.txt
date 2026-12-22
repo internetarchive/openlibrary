@@ -1,0 +1,152 @@
+function render_language_autocomplete_item(item) {
+    var self = [],
+        loop;
+    self.push('<div class="ac_language" title="');
+    self.push(websafe(_('Select this language')));
+    self.push('">\n');
+    self.push('    <span class="name">');
+    self.push(websafe(item.name));
+    self.push('</span>\n');
+    self.push('</div>\n');
+    self.push('\n');
+    return self.join('');
+}
+function render_language_field(i, language, i18n_name) {
+    var self = [],
+        loop;
+    var lang_name = i18n_name || language.name;
+    self.push('<div class="input ac-input mia__input">\n');
+    self.push('  <div class="mia__reorder">\u2261</div>  ');
+    self.push('\n');
+    self.push('  <input class="ac-input__visible" name="languages--');
+    self.push(websafe(i));
+    self.push('" type="text" value="');
+    self.push(websafe(lang_name));
+    self.push('"/>\n');
+    self.push('  <input class="ac-input__value" name="edition--languages--');
+    self.push(websafe(i));
+    self.push('--key" type="hidden" value="');
+    self.push(websafe(language.key));
+    self.push('" />\n');
+    self.push('  <a class="mia__remove" href="javascript:;" title="');
+    self.push(websafe(_('Remove this language')));
+    self.push('">[x]</a>\n');
+    self.push('</div>\n');
+    self.push('\n');
+    return self.join('');
+}
+function render_translated_from_language_field(i, language, i18n_name) {
+    var self = [],
+        loop;
+    var lang_name = i18n_name || language.name;
+    self.push('<div class="input ac-input">\n');
+    self.push('  <input class="ac-input__visible" type="text" name="translated_from--');
+    self.push(websafe(i));
+    self.push('" value="');
+    self.push(websafe(lang_name));
+    self.push('"/>\n');
+    self.push('  <input class="ac-input__value" type="hidden" name="edition--translated_from--');
+    self.push(websafe(i));
+    self.push('--key" value="');
+    self.push(websafe(language.key));
+    self.push('" />\n');
+    self.push('</div>\n');
+    self.push('\n');
+    self.push('\n');
+    return self.join('');
+}
+function render_work_field(i, work) {
+    var self = [],
+        loop;
+    self.push('<div class="input ac-input">\n');
+    self.push('    <input class="ac-input__visible" name="works--');
+    self.push(websafe(i));
+    self.push('" type="text" value="');
+    self.push(websafe(work.key.split('/')[-1]));
+    self.push('"/>\n');
+    self.push('    <input class="ac-input__value" name="edition--works--');
+    self.push(websafe(i));
+    self.push('--key" type="hidden" value="');
+    self.push(websafe(work.key));
+    self.push('" />\n');
+    self.push('    <a class="mia__remove hidden" href="javascript:;" title="');
+    self.push(websafe(_('Remove this work')));
+    self.push('">[x]</a>\n');
+    self.push('</div>\n');
+    self.push('\n');
+    return self.join('');
+}
+function render_lazy_work_preview(work) {
+    var self = [],
+        loop;
+    self.push('<div class="ac_work" title="');
+    self.push(websafe(_('Select this work')));
+    self.push('">\n');
+    self.push('    <div class="cover">\n');
+    if (work['cover_i']) {
+        self.push('<img\n');
+        self.push('    src="https://covers.openlibrary.org/b/id/');
+        self.push(websafe(work['cover_i']));
+        self.push('-M.jpg"\n');
+        self.push('    alt="');
+        self.push(websafe(_('Cover of: %(title)s', (title = work['title']))));
+        self.push('"\n');
+        self.push('    loading="lazy"\n');
+        self.push('>\n');
+    }
+    self.push('    </div>\n');
+    self.push('    <div class="olid">');
+    self.push(websafe(work['key']));
+    self.push('</div>\n');
+    self.push('    <span class="name">\n');
+    self.push('        <span class="title">');
+    self.push(websafe(work['full_title']));
+    self.push('</span>\n');
+    if ('first_publish_year' in work) {
+        self.push('<span class="first_publish_year">(');
+        self.push(websafe(work['first_publish_year']));
+        self.push(')</span>\n');
+    }
+    self.push('    </span>\n');
+    self.push('    <span class="byline">\n');
+    if (work['author_name']) {
+        self.push(websafe(_('by')));
+        self.push(' <span class="authors">');
+        self.push(websafe(', '.join(work['author_name'])));
+        self.push('</span>\n');
+    }
+    self.push('    </span>\n');
+    self.push('    &bull;\n');
+    if (work['edition_count'] == 1) {
+        self.push('<span class="edition_count">');
+        self.push(websafe(_('1 edition')));
+        self.push('</span>\n');
+    } else {
+        self.push('<span class="edition_count">');
+        self.push(websafe(work['edition_count']));
+        self.push(' ');
+        self.push(websafe(_('editions')));
+        self.push('</span>\n');
+    }
+    self.push('    <div class="clear"></div>\n');
+    self.push('</div>\n');
+    self.push('\n');
+    return self.join('');
+}
+function render_work_autocomplete_item(item) {
+    var self = [],
+        loop;
+    if (item.key == '__new__') {
+        self.push('<div class="ac_work ac_addnew">\n');
+        self.push('    <span class="action">');
+        self.push(websafe(_('-- Move to a new work')));
+        self.push('</span>\n');
+        self.push('</div>\n');
+    } else {
+        self.push(render_lazy_work_preview(item));
+        self.push('\n');
+        self.push('\n');
+        self.push('\n');
+    }
+    return self.join('');
+}

@@ -25,7 +25,7 @@ msgstr ""
 msgid "Settings & Privacy"
 msgstr ""
 
-#: account.html.jinja databarDiff.html
+#: account.html.jinja databarDiff.html diff.html.jinja
 msgid "View"
 msgstr ""
 
@@ -33,7 +33,7 @@ msgstr ""
 msgid "or"
 msgstr ""
 
-#: account.html.jinja databarHistory.html databarTemplate.html databarView.html reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/user/view.html
+#: account.html.jinja databarHistory.html databarTemplate.html databarView.html databarView.html.jinja history.html.jinja reading_goals/reading_goal_progress.html.jinja subjects.html type/edition/compact_title.html type/edition/compact_title.html.jinja type/user/view.html
 msgid "Edit"
 msgstr ""
 
@@ -173,7 +173,7 @@ msgstr ""
 msgid "Status:"
 msgstr ""
 
-#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja type/work/editions_datatable.html
+#: about/index.html.jinja admin/new_accounts.html.jinja batch_import_list.html batch_import_view.html openlibrary/plugins/worksearch/sort_menu.py type/tag/index.html.jinja type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 msgid "All"
 msgstr ""
 
@@ -254,11 +254,11 @@ msgstr ""
 msgid "Not yet imported"
 msgstr ""
 
-#: BookPreview.html.jinja PreviewSearchInside.html.jinja add_provider.js batch_import_view.html book_providers/read_button.html.jinja books/edit/edition.html editpage.html import_preview.html
+#: BookPreview.html.jinja PreviewSearchInside.html.jinja add_provider.js batch_import_view.html book_providers/read_button.html.jinja books/edit/edition.html.jinja editpage.html import_preview.html
 msgid "Preview"
 msgstr ""
 
-#: diff.html
+#: diff.html openlibrary/fastapi/book_pages.py
 #, python-format
 msgid "Diff on %s"
 msgstr ""
@@ -268,7 +268,7 @@ msgstr ""
 msgid "Revision %d"
 msgstr ""
 
-#: books/check.html covers/book_cover.html diff.html jsdef/LazyWorkPreview.html
+#: books/check.html covers/book_cover.html covers/book_cover.html.jinja diff.html jsdef/LazyWorkPreview.html
 msgid "by"
 msgstr ""
 
@@ -280,15 +280,15 @@ msgstr ""
 msgid "history"
 msgstr ""
 
-#: diff.html stats/lists.html.jinja stats/readinglog.html.jinja
+#: diff.html diff.html.jinja stats/lists.html.jinja stats/readinglog.html.jinja
 msgid "Added"
 msgstr ""
 
-#: admin/imports_by_date.html diff.html
+#: admin/imports_by_date.html diff.html diff.html.jinja
 msgid "Modified"
 msgstr ""
 
-#: diff.html
+#: diff.html diff.html.jinja
 msgid "Removed"
 msgstr ""
 
@@ -296,12 +296,33 @@ msgstr ""
 msgid "Not changed"
 msgstr ""
 
-#: diff.html
+#: diff.html diff.html.jinja
 msgid "Differences"
 msgstr ""
 
-#: diff.html
+#: diff.html diff.html.jinja
 msgid "Both the revisions are identical."
+msgstr ""
+
+#: databarDiff.html databarEdit.html.jinja diff.html.jinja
+msgid "View the editing history of this page"
+msgstr ""
+
+#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html databarView.html.jinja diff.html.jinja lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "History"
+msgstr ""
+
+#: databarDiff.html diff.html.jinja
+msgid "View this page (exit Comparison view)"
+msgstr ""
+
+#: diff.html.jinja history.html history.html.jinja
+msgid "Diff"
+msgstr ""
+
+#: diff.html.jinja
+#, python-format
+msgid "Revision %(revision)d"
 msgstr ""
 
 #: edit_yaml.html lib/edit_head.html
@@ -316,7 +337,7 @@ msgstr ""
 msgid "YAML Representation:"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "History of edits to"
 msgstr ""
 
@@ -328,24 +349,20 @@ msgstr ""
 msgid "Clear comparison"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "Rev"
 msgstr ""
 
-#: RecentChanges.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
+#: RecentChanges.html admin/ip/view.html admin/people/edits.html history.html history.html.jinja recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
 msgid "When"
 msgstr ""
 
-#: RecentChanges.html admin/history.html admin/ip/view.html admin/loans_table.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja
+#: RecentChanges.html admin/history.html admin/ip/view.html admin/loans_table.html admin/people/edits.html history.html history.html.jinja recentchanges/render.html recentchanges/render.html.jinja
 msgid "Who"
 msgstr ""
 
-#: RecentChanges.html admin/history.html admin/ip/view.html admin/people/edits.html history.html recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
+#: RecentChanges.html admin/history.html admin/ip/view.html admin/people/edits.html history.html history.html.jinja recentchanges/render.html recentchanges/render.html.jinja recentchanges/updated_records.html
 msgid "Comment"
-msgstr ""
-
-#: history.html
-msgid "Diff"
 msgstr ""
 
 #. Column header labeling the "A" side (the earlier/left revision) of a revision comparison on a page's edit-history table. Keep extremely short; a single letter is ideal. Pairs with "B".
@@ -363,21 +380,30 @@ msgstr ""
 msgid "View revision %s"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "Changes"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "Compare this revision with the current version"
 msgstr ""
 
-#: history.html
+#: history.html history.html.jinja
 msgid "vs current"
 msgstr ""
 
 #: history.html
 #, python-format
 msgid "Pick revision %s as A or B for comparison"
+msgstr ""
+
+#: databarHistory.html databarView.html databarView.html.jinja history.html.jinja type/edition/compact_title.html type/edition/compact_title.html.jinja
+msgid "Edit this page"
+msgstr ""
+
+#: history.html.jinja
+#, python-format
+msgid "View revision %(revision)s"
 msgstr ""
 
 #: import_preview.html
@@ -464,11 +490,11 @@ msgstr ""
 msgid "Access"
 msgstr ""
 
-#: import_preview.html openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
+#: books/view.html.jinja import_preview.html openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
 msgid "Format"
 msgstr ""
 
-#: books/edit/web.html import_preview.html
+#: books/edit/web.html books/edit/web.html.jinja import_preview.html
 msgid "URL"
 msgstr ""
 
@@ -601,7 +627,7 @@ msgstr ""
 msgid "Added new book."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js contribute/fill_done.html.jinja contribute/parts.html.jinja lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja reading_goals/yearly_goal_dialog.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html ObservationsModal.html.jinja confirm-template.js contribute/fill_done.html.jinja contribute/parts.html.jinja lit/OlBanner.js lit/OlToast.js modals/index.js native_dialog.html.jinja reading_goals/yearly_goal_dialog.html.jinja
 msgid "Close"
 msgstr ""
 
@@ -644,11 +670,11 @@ msgstr ""
 msgid "Child Permission"
 msgstr ""
 
-#: permission_denied.html
+#: openlibrary/fastapi/book_edit.py permission_denied.html
 msgid "Permission Denied"
 msgstr ""
 
-#: permission_denied.html
+#: permission_denied.html permission_denied.html.jinja
 msgid "Permission denied."
 msgstr ""
 
@@ -667,11 +693,16 @@ msgstr ""
 msgid "You may <a href=\"%s\">log in</a> if you have the required permissions."
 msgstr ""
 
-#: recaptcha.html
+#: permission_denied.html.jinja
+#, python-format
+msgid "You may <a href=\"%(url)s\">log in</a> if you have the required permissions."
+msgstr ""
+
+#: recaptcha.html recaptcha.html.jinja
 msgid "Please satisfy the reCAPTCHA below. If you have security settings or privacy blockers installed, please disable them to see the reCAPTCHA."
 msgstr ""
 
-#: recaptcha.html
+#: recaptcha.html recaptcha.html.jinja
 msgid "Incorrect. Please try again."
 msgstr ""
 
@@ -803,43 +834,43 @@ msgstr ""
 msgid "Revert to this revision"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Read \"%(title)s\""
 msgstr ""
 
-#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html.jinja openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html widget.html.jinja
 msgid "Read"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Borrow \"%(title)s\""
 msgstr ""
 
-#: add_provider.js book_providers/read_button.html.jinja books/edit/edition.html borrow/provider_popup_result.html.jinja openlibrary/core/lending.py type/list/embed.html widget.html
+#: add_provider.js book_providers/read_button.html.jinja books/edit/edition.html.jinja borrow/provider_popup_result.html.jinja openlibrary/core/lending.py type/list/embed.html widget.html widget.html.jinja
 msgid "Borrow"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Join waitlist for \"%(title)s\""
 msgstr ""
 
-#: LoanStatus.html.jinja openlibrary/plugins/upstream/loan_status.py widget.html
+#: LoanStatus.html.jinja openlibrary/plugins/upstream/loan_status.py widget.html widget.html.jinja
 msgid "Join Waitlist"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Learn more about \"%(title)s\" at OpenLibrary"
 msgstr ""
 
-#: LoanStatus.html.jinja reading_goals/reading_goal_form.html.jinja widget.html
+#: LoanStatus.html.jinja reading_goals/reading_goal_form.html.jinja widget.html widget.html.jinja
 msgid "Learn More"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "on <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"%(link)s\">openlibrary.org</a>"
 msgstr ""
@@ -872,7 +903,7 @@ msgstr ""
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue books/view.html.jinja openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
 msgid "Language"
 msgstr ""
 
@@ -880,7 +911,7 @@ msgstr ""
 msgid "Search languages…"
 msgstr ""
 
-#: books/edit/edition.html contribute/fill.html.jinja contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py search-modal/constants.js work_search.html.jinja
+#: books/edit/edition.html.jinja contribute/fill.html.jinja contribute/parts.html.jinja languages/index.html.jinja openlibrary/fastapi/languages.py search-modal/constants.js work_search.html.jinja
 msgid "Languages"
 msgstr ""
 
@@ -1382,7 +1413,7 @@ msgstr ""
 msgid "Publish date unknown"
 msgstr ""
 
-#: account/notes.html books/edition-sort.html lists/export_as_html.html type/work/editions.html
+#: account/notes.html books/edition-sort.html books/edition-sort.html.jinja lists/export_as_html.html type/work/editions.html
 msgid "Publisher unknown"
 msgstr ""
 
@@ -1391,11 +1422,11 @@ msgstr ""
 msgid "in %(language)s"
 msgstr ""
 
-#: NotesModalDialog.html account/notes.html modals/index.js
+#: NotesModalDialog.html NotesModalDialog.html.jinja account/notes.html modals/index.js
 msgid "Delete Note"
 msgstr ""
 
-#: NotesModalDialog.html account/notes.html
+#: NotesModalDialog.html NotesModalDialog.html.jinja account/notes.html
 msgid "Save Note"
 msgstr ""
 
@@ -1431,7 +1462,7 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: EditionNavBar.html account/observations.html
+#: EditionNavBar.html EditionNavBar.html.jinja account/observations.html
 msgid "Reviews"
 msgstr ""
 
@@ -1467,7 +1498,7 @@ msgstr ""
 msgid "Yes"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue account/privacy.html admin/people/view.html books/edit/edition.html
+#: LibraryExplorer/components/LibraryToolbar.vue account/privacy.html admin/people/view.html books/edit/edition.html.jinja
 msgid "No"
 msgstr ""
 
@@ -1716,7 +1747,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html EditionNavBar.html.jinja account/sidebar.html.jinja admin/index.html books/view.html.jinja lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -1777,7 +1808,7 @@ msgstr ""
 msgid "Then, come back to Open Library and find some great books!"
 msgstr ""
 
-#: ShareModal.html account/view.html stats/activity.html.jinja stats/tasks.html.jinja type/edition/modal_links.html type/edition/title_and_author.html
+#: ShareModal.html ShareModal.html.jinja account/view.html stats/activity.html.jinja stats/tasks.html.jinja type/edition/modal_links.html type/edition/modal_links.html.jinja type/edition/title_and_author.html type/edition/title_and_author.html.jinja
 msgid "Share"
 msgstr ""
 
@@ -1935,7 +1966,7 @@ msgstr ""
 msgid "Imports"
 msgstr ""
 
-#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html books/fill/slot.html.jinja type/tag/form.html.jinja
+#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html.jinja books/edit/excerpts.html.jinja books/fill/slot.html.jinja type/tag/form.html.jinja
 msgid "Add"
 msgstr ""
 
@@ -2056,7 +2087,7 @@ msgstr ""
 msgid "Lists created and what's added to them"
 msgstr ""
 
-#: admin/index.html openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
+#: admin/index.html books/view.html.jinja openlibrary/plugins/worksearch/sort_menu.py stats/series.html.jinja type/edition/view.html type/work/view.html
 msgid "Series"
 msgstr ""
 
@@ -2236,11 +2267,11 @@ msgstr ""
 msgid "BookReader"
 msgstr ""
 
-#: add_provider.js admin/loans_table.html book_providers/cita_press_download_options.html book_providers/ia_download_options.html book_providers/openstax_download_options.html book_providers/wikisource_download_options.html books/edit/edition.html
+#: add_provider.js admin/loans_table.html book_providers/cita_press_download_options.html book_providers/ia_download_options.html book_providers/openstax_download_options.html book_providers/wikisource_download_options.html books/edit/edition.html.jinja
 msgid "PDF"
 msgstr ""
 
-#: add_provider.js admin/loans_table.html book_providers/gutenberg_download_options.html book_providers/ia_download_options.html book_providers/standard_ebooks_download_options.html books/edit/edition.html
+#: add_provider.js admin/loans_table.html book_providers/gutenberg_download_options.html book_providers/ia_download_options.html book_providers/standard_ebooks_download_options.html books/edit/edition.html.jinja
 msgid "ePub"
 msgstr ""
 
@@ -2282,7 +2313,7 @@ msgstr ""
 msgid "Admin Center"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html SubjectTags.html.jinja admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "People"
 msgstr ""
 
@@ -3152,11 +3183,11 @@ msgstr ""
 msgid "Read at Wikisource"
 msgstr ""
 
-#: books/RelatedWorksCarousel.html
+#: books/RelatedWorksCarousel.html books/RelatedWorksCarousel.html.jinja
 msgid "Available books like this one"
 msgstr ""
 
-#: books/RelatedWorksCarousel.html
+#: books/RelatedWorksCarousel.html books/RelatedWorksCarousel.html.jinja
 msgid "More by this author"
 msgid_plural "More by these authors"
 msgstr[0] ""
@@ -3174,19 +3205,19 @@ msgstr ""
 msgid "We require a minimum set of fields to create a new record. These are those fields."
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue books/add.html books/edit.html books/edit/edition.html contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/worksearch/sort_menu.py search/advancedsearch.html.jinja type/about/edit.html type/page/edit.html type/template/edit.html
+#: BulkSearch/components/MatchTable.vue books/add.html books/edit.html.jinja books/edit/edition.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/worksearch/sort_menu.py search/advancedsearch.html.jinja type/about/edit.html type/page/edit.html type/template/edit.html
 msgid "Title"
 msgstr ""
 
-#: books/add.html books/edit.html
+#: books/add.html books/edit.html.jinja
 msgid "Use <b><i>Title: Subtitle</i></b> to add a subtitle."
 msgstr ""
 
-#: books/add.html books/edit.html type/author/edit.html type/tag/tag_form_inputs.html.jinja
+#: books/add.html books/edit.html.jinja type/author/edit.html type/tag/tag_form_inputs.html.jinja
 msgid "Required field"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
+#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html.jinja books/edit/edition.html.jinja openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
 msgid "Author"
 msgstr ""
 
@@ -3194,11 +3225,11 @@ msgstr ""
 msgid "Like, \"Agatha Christie\" or \"Jean-Paul Sartre.\" We'll also do a live check to see if we already know the author."
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html books/edit/edition.html.jinja
 msgid "Who is the publisher?"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html books/edit/edition.html.jinja
 msgid "For example:"
 msgstr ""
 
@@ -3206,11 +3237,11 @@ msgstr ""
 msgid "Oxford University Press; Penguin; W.W. Norton"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html books/edit/edition.html.jinja
 msgid "When was it published?"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html books/edit/edition.html.jinja
 msgid "You should be able to find this in the first few pages of the book."
 msgstr ""
 
@@ -3230,7 +3261,7 @@ msgstr ""
 msgid "Select"
 msgstr ""
 
-#: books/add.html lit/OlCoverManager.js openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+#: books/add.html books/view.html.jinja lit/OlCoverManager.js openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
 msgid "Internet Archive"
 msgstr ""
 
@@ -3258,7 +3289,7 @@ msgstr ""
 msgid "Project Gutenberg"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html books/edit/edition.html.jinja
 msgid "Book URL"
 msgstr ""
 
@@ -3283,15 +3314,15 @@ msgstr ""
 msgid "Add a new author"
 msgstr ""
 
-#: books/author-autocomplete.html books/series-autocomplete.html
+#: books/author-autocomplete.html
 msgid "Create a new record for"
 msgstr ""
 
-#: books/author-autocomplete.html
+#: books/author-autocomplete.html books/author-autocomplete.html.jinja
 msgid "Remove this author"
 msgstr ""
 
-#: books/author-autocomplete.html
+#: books/author-autocomplete.html books/author-autocomplete.html.jinja
 msgid "Add another author?"
 msgstr ""
 
@@ -3442,626 +3473,705 @@ msgstr ""
 msgid "Please read our <a href=\"/help/faq\">FAQ on accessing books through Open Library</a>."
 msgstr ""
 
-#: books/edit.html
-msgid "Add a little more?"
-msgstr ""
-
-#: books/edit.html
-msgid "Thank you for adding that book! Any more information you could provide would be wonderful!"
-msgstr ""
-
-#: books/edit.html
-#, python-format
-msgid "We already know about <b>%(work_title)s</b>, but not the <b>%(year)s %(publisher)s edition</b>. Thanks! Do you know any more about this edition?"
-msgstr ""
-
-#: books/edit.html
-#, python-format
-msgid "We already know about the <b>%(year)s %(publisher)s edition</b> of <b>%(work_title)s</b>, but please, tell us more!"
-msgstr ""
-
-#: books/edit.html
-msgid "Editing..."
-msgstr ""
-
-#: books/edit.html type/author/edit.html type/tag/form.html.jinja type/template/edit.html
+#: books/edit.html.jinja type/author/edit.html type/tag/form.html.jinja type/template/edit.html
 msgid "Delete Record"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "Work Details"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "Unknown publisher edition"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "This Work"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "You can search by author name (like <em>j k rowling</em>) or by Open Library ID (like <a href=\"/authors/OL23919A\" target=\"_blank\" rel=\"noopener noreferrer\"><em>OL23919A</em></a>)."
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "Author editing requires javascript"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "Add Excerpts"
 msgstr ""
 
-#: books/edit.html type/about/edit.html type/author/edit.html
+#: books/edit.html.jinja type/about/edit.html type/author/edit.html
 msgid "Links"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "Work Series"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "New: librarians can now add works to series! Series are still new, so please report any issues you run into on Slack or GitHub."
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "Is this work part of a larger series?"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "E.g. Harry Potter, The Sword of Truth"
 msgstr ""
 
-#: books/edit.html books/edit/edition.html
+#: books/edit.html.jinja books/edit/edition.html.jinja
 msgid "Help"
 msgstr ""
 
-#: books/edit.html type/edition/view.html type/work/view.html
+#: books/edit.html.jinja books/view.html.jinja type/edition/view.html type/work/view.html
 msgid "Work Identifiers"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "Do you know any identifiers for this work?"
 msgstr ""
 
-#: books/edit.html
+#: books/edit.html.jinja
 msgid "These identifiers apply to all editions of this work, for example Wikidata work identifiers. For edition-specific identifiers, like ISBN or LCCN, go to the edition tab."
 msgstr ""
 
-#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja books/edition-sort.html jsdef/LazyWorkPreview.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
+#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja books/edition-sort.html books/edition-sort.html.jinja jsdef/LazyWorkPreview.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
 #, python-format
 msgid "Cover of: %(title)s"
 msgstr ""
 
-#: books/edition-sort.html
+#: books/edition-sort.html books/edition-sort.html.jinja
 #, python-format
 msgid "%(title)s: %(subtitle)s"
 msgstr ""
 
-#: books/edition-sort.html
+#: books/edition-sort.html books/edition-sort.html.jinja
 #, python-format
 msgid "Publish date unknown, %(publisher)s"
 msgstr ""
 
-#: books/edition-sort.html type/work/editions.html
+#: books/edition-sort.html books/edition-sort.html.jinja type/work/editions.html
 #, python-format
 msgid "in %(languagelist)s"
 msgstr ""
 
-#: books/edition-sort.html
+#: books/edition-sort.html books/edition-sort.html.jinja
 #, python-format
 msgid "translated by %(translator)s"
 msgstr ""
 
-#: books/series-autocomplete.html
-msgid "Add a new series"
-msgstr ""
-
-#: books/series-autocomplete.html
+#: books/series-autocomplete.html.jinja
 msgid "Series name"
 msgstr ""
 
-#: books/series-autocomplete.html
+#: books/series-autocomplete.html.jinja
 msgid "Series position"
 msgstr ""
 
-#: books/series-autocomplete.html
+#: books/series-autocomplete.html.jinja
 msgid "Remove this series"
 msgstr ""
 
-#: books/series-autocomplete.html
+#: books/series-autocomplete.html.jinja
 msgid "Add another series?"
 msgstr ""
 
-#: books/edit/about.html
-msgid "Select this subject"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+#, python-format
+msgid "This work doesn't have a description yet. Can you <b><a href='%(url)s'>add one</a></b>?"
 msgstr ""
 
-#: books/edit/about.html
-msgid "How would you describe this book?"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+#, python-format
+msgid "This edition doesn't have a description yet. Can you <b><a href='%(url)s'>add one</a></b>?"
 msgstr ""
 
-#: books/edit/about.html
-msgid "There's no wrong answer here."
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Publish Date"
 msgstr ""
 
-#: books/edit/about.html
-msgid "Fiction or nonfiction?"
+#: books/view.html.jinja openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py publishers/view.html.jinja search/advancedsearch.html.jinja type/edition/view.html type/work/view.html
+msgid "Publisher"
 msgstr ""
 
-#: books/edit/about.html openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
-msgid "Not sure"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+#, python-format
+msgid "Show other books from %(publisher)s"
 msgstr ""
 
-#: books/edit/about.html openlibrary/contribute/field_guides.py
-msgid "Genres"
+#: books/view.html.jinja openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
+msgid "Pages"
 msgstr ""
 
-#: books/edit/about.html
-msgid "Pick any that fit. Genres are only specified for fiction books at this time."
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "ISBNs"
 msgstr ""
 
-#: books/edit/about.html
-msgid "Subject keywords?"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Book Details"
 msgstr ""
 
-#: books/edit/about.html
-msgid "Please separate with commas."
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "First Sentence"
 msgstr ""
 
-#: books/edit/about.html
-msgid "For example: <i><a href=\"/subjects/cheese\">cheese</a>, <a href=\"/subjects/roman_empire\">Roman Empire</a>, <a href=\"/subjects/psychology\">psychology</a></i>"
-msgstr ""
-
-#: books/edit/about.html
-msgid "A person? Or, people?"
-msgstr ""
-
-#: books/edit/about.html
-msgid "For example: <i><a href=\"/subjects/person:Theodore_Roosevelt\">Theodore Roosevelt</a>, <a href=\"/subjects/person:Julian_of_Norwich\">Julian of Norwich</a>, <a href=\"/subjects/person:Tintin\">Tintin</a></i>"
-msgstr ""
-
-#: books/edit/about.html
-msgid "Note any places mentioned?"
-msgstr ""
-
-#: books/edit/about.html
-msgid "For example: <i><a href=\"/subjects/place:London\">London</a>, <a href=\"/subjects/place:Atlantis\">Atlantis</a>, <a href=\"/subjects/place:Omaha\">Omaha</a></i>"
-msgstr ""
-
-#: books/edit/about.html
-msgid "When is it set or about?"
-msgstr ""
-
-#: books/edit/about.html
-msgid "For example: <i><a href=\"/subjects/time:1984\">1984</a>, <a href=\"/subjects/time:the_middle_ages\">The Middle Ages</a>, <a href=\"/subjects/time:1810-1890\">1810-1890</a></i>"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Select this language"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Remove this language"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Remove this work"
-msgstr ""
-
-#: books/edit/edition.html edit.js
-msgid "-- Move to a new work"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "This Edition"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Enter the title of this specific edition."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Subtitle"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Usually distinguished by different or smaller type."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "For example: <i>envisioning the next 50 years</i>"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Genre:"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Not set"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Applies to all editions"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Edit in Work Details"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Publishing Info"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "For example <em>Oxford University Press; Penguin; W.W. Norton</em>"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Where was the book published?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "City, Country please."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "For example: <i>New York, USA; Sydney, Australia</i>"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "What is the copyright date?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "The year following the copyright statement."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Edition Name (if applicable):"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "For example: <i>Centennial edition</i>; <i>First edition</i>"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Series Name (if applicable)"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "The name of the publisher's series."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "For example: <i>The Story of Civilization, Part III</i>"
-msgstr ""
-
-#: books/edit/edition.html openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
-msgid "Contributors"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "List the people involved"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Select role"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Add a new role"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Remove this contributor"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "By Statement:"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "For example: <em>edited by David Anderson</em>"
-msgstr ""
-
-#: books/edit/edition.html openlibrary/contribute/field_guides.py
-msgid "What language is this edition written in?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Add another language?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Is it a translation of another book?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Yes, it's a translation"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "What's the original book?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "What language was the original written in?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Description of this edition"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Only if it's different from the work's description"
-msgstr ""
-
-#: books/edit/edition.html type/edition/view.html type/work/view.html
+#: books/edit/edition.html.jinja books/view.html.jinja type/edition/view.html type/work/view.html
 msgid "Table of Contents"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Use a \"*\" for an indent, a \"|\" to add a column, and line breaks for new lines. Like this:"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Edition Notes"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "This table of contents contains extra information like authors or descriptions. We don't have a great user interface for this yet, so editing this data could be difficult. Watch out!"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Published in"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Any notes about this specific edition?"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Volume"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Anything about the book that may be of interest."
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Other Titles"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "A Plume Book"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Copyright Date"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Is it known by any other titles?"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Translation Of"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Use this field if the title is different on the cover or spine. If the edition is a collection or anthology, you may also add the individual titles of each work here."
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Translated From"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "For example: <i>Eaters of the Dead</i> is an alternate title for <i><a href=\"/books/OL24923038M\">The 13th Warrior</a></i>."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "What work is this an edition of?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Sometimes editions can be associated with the wrong work. You can correct that here."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "You can search by title or by Open Library ID (like <a href=\"/works/OL262757W\" target=\"_blank\" rel=\"noopener noreferrer\"><em>OL262757W</em></a>)."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "WARNING: Any edits made to the work from this page will be ignored."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Copy authors to new work"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Copy subjects to new work"
-msgstr ""
-
-#: books/edit/edition.html type/author/view.html
-msgid "ID Numbers"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Do you know any identifiers for this edition?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Like, ISBN?"
-msgstr ""
-
-#: LibraryExplorer/components/LibraryToolbar.vue books/edit/edition.html type/edition/view.html type/work/view.html
+#: LibraryExplorer/components/LibraryToolbar.vue books/edit/edition.html.jinja books/view.html.jinja type/edition/view.html type/work/view.html
 msgid "Classifications"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Do you know any classifications of this edition?"
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "External Links"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Like, Dewey Decimal?"
+#: books/edit/edition.html.jinja books/view.html.jinja openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
+msgid "Contributors"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Select one of many..."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Add a new classification type"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Remove this classification"
-msgstr ""
-
-#: books/edit/edition.html type/edition/view.html type/work/view.html
+#: books/edit/edition.html.jinja books/view.html.jinja type/edition/view.html type/work/view.html
 msgid "The Physical Object"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "What sort of book is it?"
+#: books/view.html.jinja lit/OlPagination.js type/edition/view.html type/work/view.html
+msgid "Pagination"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "Paperback; Hardcover, etc."
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Number of pages"
 msgstr ""
 
-#: books/edit/edition.html
-msgid "How many pages?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Pagination?"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "Note the highest number in each pagination pattern."
-msgstr ""
-
-#: books/edit/edition.html
-msgid "For example: <em>xii, 346p.</em>"
-msgstr ""
-
-#: books/edit/edition.html
-msgid "How much does the book weigh?"
-msgstr ""
-
-#: books/edit/edition.html type/edition/view.html type/work/view.html
+#: books/edit/edition.html.jinja books/view.html.jinja type/edition/view.html type/work/view.html
 msgid "Dimensions"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Weight"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Edition Identifiers"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Source records"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Work Description"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Original languages"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Excerpts"
+msgstr ""
+
+#: SearchResultsWork.html.jinja TableOfContents.html.jinja books/view.html.jinja type/edition/view.html type/work/view.html
+#, python-format
+msgid "Page %(page)s"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+#, python-format
+msgid "added by %(authorlink)s."
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "added anonymously."
+msgstr ""
+
+#: books/view.html.jinja type/author/view.html type/edition/view.html type/work/view.html
+msgid "Links <span class=\"gray small sansserif\">outside Open Library</span>"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Wikipedia"
+msgstr ""
+
+#: books/view.html.jinja type/edition/view.html type/work/view.html
+msgid "Loading Lists"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "How would you describe this book?"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "There's no wrong answer here."
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "Fiction or nonfiction?"
+msgstr ""
+
+#: books/edit/about.html.jinja openlibrary/contribute/field_guides.py
+msgid "Genres"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "Pick any that fit. Genres are only specified for fiction books at this time."
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "Subject keywords?"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "Please separate with commas."
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "For example: <i><a href=\"/subjects/cheese\">cheese</a>, <a href=\"/subjects/roman_empire\">Roman Empire</a>, <a href=\"/subjects/psychology\">psychology</a></i>"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "A person? Or, people?"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "For example: <i><a href=\"/subjects/person:Theodore_Roosevelt\">Theodore Roosevelt</a>, <a href=\"/subjects/person:Julian_of_Norwich\">Julian of Norwich</a>, <a href=\"/subjects/person:Tintin\">Tintin</a></i>"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "Note any places mentioned?"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "For example: <i><a href=\"/subjects/place:London\">London</a>, <a href=\"/subjects/place:Atlantis\">Atlantis</a>, <a href=\"/subjects/place:Omaha\">Omaha</a></i>"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "When is it set or about?"
+msgstr ""
+
+#: books/edit/about.html.jinja
+msgid "For example: <i><a href=\"/subjects/time:1984\">1984</a>, <a href=\"/subjects/time:the_middle_ages\">The Middle Ages</a>, <a href=\"/subjects/time:1810-1890\">1810-1890</a></i>"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Remove this language"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Remove this work"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "This Edition"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Enter the title of this specific edition."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Subtitle"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Usually distinguished by different or smaller type."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example: <i>envisioning the next 50 years</i>"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Genre:"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Not set"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Applies to all editions"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Edit in Work Details"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Publishing Info"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example <em>Oxford University Press; Penguin; W.W. Norton</em>"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Where was the book published?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "City, Country please."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example: <i>New York, USA; Sydney, Australia</i>"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "What is the copyright date?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "The year following the copyright statement."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Edition Name (if applicable):"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example: <i>Centennial edition</i>; <i>First edition</i>"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Series Name (if applicable)"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "The name of the publisher's series."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example: <i>The Story of Civilization, Part III</i>"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "List the people involved"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Select role"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Remove this contributor"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "By Statement:"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example: <em>edited by David Anderson</em>"
+msgstr ""
+
+#: books/edit/edition.html.jinja openlibrary/contribute/field_guides.py
+msgid "What language is this edition written in?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Add another language?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Is it a translation of another book?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Yes, it's a translation"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "What's the original book?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "What language was the original written in?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Description of this edition"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Only if it's different from the work's description"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Use a \"*\" for an indent, a \"|\" to add a column, and line breaks for new lines. Like this:"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "This table of contents contains extra information like authors or descriptions. We don't have a great user interface for this yet, so editing this data could be difficult. Watch out!"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Any notes about this specific edition?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Anything about the book that may be of interest."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "A Plume Book"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Is it known by any other titles?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Use this field if the title is different on the cover or spine. If the edition is a collection or anthology, you may also add the individual titles of each work here."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example: <i>Eaters of the Dead</i> is an alternate title for <i><a href=\"/books/OL24923038M\">The 13th Warrior</a></i>."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "What work is this an edition of?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Sometimes editions can be associated with the wrong work. You can correct that here."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "You can search by title or by Open Library ID (like <a href=\"/works/OL262757W\" target=\"_blank\" rel=\"noopener noreferrer\"><em>OL262757W</em></a>)."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "WARNING: Any edits made to the work from this page will be ignored."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Copy authors to new work"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Copy subjects to new work"
+msgstr ""
+
+#: books/edit/edition.html.jinja type/author/view.html
+msgid "ID Numbers"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Do you know any identifiers for this edition?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Like, ISBN?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Do you know any classifications of this edition?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Like, Dewey Decimal?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Select one of many..."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Remove this classification"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "What sort of book is it?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Paperback; Hardcover, etc."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "How many pages?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Pagination?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "Note the highest number in each pagination pattern."
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "For example: <em>xii, 346p.</em>"
+msgstr ""
+
+#: books/edit/edition.html.jinja
+msgid "How much does the book weigh?"
+msgstr ""
+
+#: books/edit/edition.html.jinja
 msgid "dimensions"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Height:"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Width:"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Depth:"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Web Book Providers"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Access Type"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "File Format"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Provider Name"
 msgstr ""
 
-#: add_provider.js books/edit/edition.html databarWork.html
+#: add_provider.js books/edit/edition.html.jinja databarWork.html databarWork.html.jinja
 msgid "Buy"
 msgstr ""
 
-#: add_provider.js books/edit/edition.html
+#: add_provider.js books/edit/edition.html.jinja
 msgid "Web"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Add a provider"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "First sentence"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "The opening line that starts the lead paragraph"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Admin Only"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "Additional Metadata"
 msgstr ""
 
-#: books/edit/edition.html
+#: books/edit/edition.html.jinja
 msgid "This field can accept arbitrary key:value pairs"
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "If there are particular (short) passages you feel represent the book well, please feel free to transcribe them here."
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "Page number?"
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "For example: <i>23, xi or 433-434</i>"
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "This excerpt is the first sentence of the book."
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "Transcribe the excerpt"
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "Maximum length is 2000 characters. No HTML allowed."
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "Why did you choose this excerpt?"
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "Add an optional note."
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "Excerpts so far..."
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "noted:"
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "An anonymous note:"
 msgstr ""
 
-#: books/edit/excerpts.html
+#: books/edit/excerpts.html.jinja
 msgid "From page"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Please connect Open Library records to <u>good</u><span class=\"orange\">*</span> online resources."
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Give your link a label"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "For example: <em>New York Times review</em>"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Add Link"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "Remove this link"
 msgstr ""
 
-#: books/edit/web.html
+#: books/edit/web.html books/edit/web.html.jinja
 msgid "\"Good\" means no spammy links, please. Keep them relevant to the book. Irrelevant sites may be removed. Blatant spam will be deleted without remorse."
 msgstr ""
 
@@ -4822,10 +4932,6 @@ msgstr ""
 msgid "The project runs from the start of its start date through the end of its end date, UTC. A future start date schedules it; no start date makes it a draft. Either takes a live project off the Tasks page."
 msgstr ""
 
-#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "History"
-msgstr ""
-
 #: contribute/admin/project.html.jinja
 msgid "No changes have been made here yet."
 msgstr ""
@@ -4844,11 +4950,11 @@ msgstr ""
 msgid "We need a photo of %(author)s"
 msgstr ""
 
-#: covers/book_cover.html
+#: covers/book_cover.html covers/book_cover.html.jinja
 msgid "Pull up a bigger book cover"
 msgstr ""
 
-#: covers/book_cover.html covers/book_cover_small.html
+#: covers/book_cover.html covers/book_cover.html.jinja covers/book_cover_small.html
 #, python-format
 msgid "Cover of: %(title)s by %(authors)s"
 msgstr ""
@@ -4863,35 +4969,35 @@ msgstr ""
 msgid "We need a book cover for: %(title)s"
 msgstr ""
 
-#: covers/change.html lit/OlCoverManager.js
+#: covers/change.html covers/change.html.jinja lit/OlCoverManager.js
 msgid "Change the photo"
 msgstr ""
 
-#: covers/change.html
+#: covers/change.html covers/change.html.jinja
 msgid "Manage Author Photos"
 msgstr ""
 
-#: covers/change.html lit/OlCoverManager.js
+#: covers/change.html covers/change.html.jinja lit/OlCoverManager.js
 msgid "Add a photo"
 msgstr ""
 
-#: covers/change.html
+#: covers/change.html covers/change.html.jinja
 msgid "Add Author Photo"
 msgstr ""
 
-#: covers/change.html lit/OlCoverManager.js
+#: covers/change.html covers/change.html.jinja lit/OlCoverManager.js
 msgid "Change the cover"
 msgstr ""
 
-#: covers/change.html
+#: covers/change.html covers/change.html.jinja
 msgid "Manage Covers"
 msgstr ""
 
-#: covers/change.html lit/OlCoverManager.js openlibrary/contribute/field_guides.py
+#: covers/change.html covers/change.html.jinja lit/OlCoverManager.js openlibrary/contribute/field_guides.py
 msgid "Add a cover"
 msgstr ""
 
-#: covers/change.html
+#: covers/change.html covers/change.html.jinja
 msgid "Add Cover Image"
 msgstr ""
 
@@ -5169,36 +5275,40 @@ msgstr ""
 msgid "This doc was last edited anonymously"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Download catalog record:"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "RDF"
 msgstr ""
 
-#: lib/exports.html type/list/exports.html
+#: lib/exports.html lib/exports.html.jinja type/list/exports.html
 msgid "JSON"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "OPDS"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Wikipedia citation"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Cite this on Wikipedia"
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Copy and paste this code into your Wikipedia page."
 msgstr ""
 
-#: lib/exports.html
+#: lib/exports.html lib/exports.html.jinja
 msgid "Copy Wikipedia citation"
+msgstr ""
+
+#: lib/exports.html.jinja
+msgid "Copy"
 msgstr ""
 
 #: lib/history.html
@@ -5227,7 +5337,7 @@ msgstr ""
 msgid "Edited by %(user)s"
 msgstr ""
 
-#: lib/not_logged.html
+#: lib/not_logged.html lib/not_logged.html.jinja
 msgid "<strong>You are not <a href=\"/account/login\" title=\"Log in now\">logged in</a>.</strong> Open Library will record your IP address and include it in this page's publicly accessible edit history. If you <a href=\"/account/create\" title=\"Create an Open Library account\">create an account</a>, your IP address is concealed and you can more easily keep track of all your edits and additions."
 msgstr ""
 
@@ -5767,19 +5877,19 @@ msgstr ""
 msgid "comments"
 msgstr ""
 
-#: observations/review_component.html
+#: observations/review_component.html observations/review_component.html.jinja
 msgid "Community Reviews"
 msgstr ""
 
-#: observations/review_component.html
+#: observations/review_component.html observations/review_component.html.jinja
 msgid "No community reviews have been submitted for this work."
 msgstr ""
 
-#: observations/review_component.html
+#: observations/review_component.html openlibrary/fastapi/book_pages.py
 msgid "+ Add your community review"
 msgstr ""
 
-#: observations/review_component.html
+#: observations/review_component.html observations/review_component.html.jinja
 msgid "+ Log in to add your community review"
 msgstr ""
 
@@ -5814,10 +5924,6 @@ msgstr ""
 
 #: publishers/view.html.jinja
 msgid "See more books by, and learn about, this author"
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py publishers/view.html.jinja search/advancedsearch.html.jinja type/edition/view.html type/work/view.html
-msgid "Publisher"
 msgstr ""
 
 #: SearchResultsWork.html.jinja publishers/view.html.jinja
@@ -6264,7 +6370,7 @@ msgstr ""
 msgid "Reader-curated collections"
 msgstr ""
 
-#: contribute/parts.html.jinja databarWork.html shell/browse_popover.html.jinja shell/header.html.jinja
+#: contribute/parts.html.jinja databarWork.html databarWork.html.jinja shell/browse_popover.html.jinja shell/header.html.jinja
 msgid "Browse"
 msgstr ""
 
@@ -6461,7 +6567,7 @@ msgstr ""
 msgid "Debug Stats"
 msgstr ""
 
-#: EditionNavBar.html lit/OlSearchStatus.js shell/stats.html.jinja
+#: EditionNavBar.html EditionNavBar.html.jinja lit/OlSearchStatus.js shell/stats.html.jinja
 msgid "Details"
 msgstr ""
 
@@ -6846,7 +6952,7 @@ msgstr ""
 msgid "Opening a task, or the drawer on a book's page, isn't counted here. See the %(link_start)sTaskForm and BookFill events in Matomo%(link_end)s."
 msgstr ""
 
-#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py subjects/notfound.html type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SearchNavigation.html.jinja SubjectTags.html SubjectTags.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py subjects/notfound.html type/author/view.html type/list/view_body.html
 msgid "Subjects"
 msgstr ""
 
@@ -6939,7 +7045,7 @@ msgstr ""
 msgid "name missing"
 msgstr ""
 
-#: type/author/view.html type/edition/view.html type/work/view.html
+#: openlibrary/fastapi/book_pages.py type/author/view.html type/edition/view.html type/work/view.html
 #, python-format
 msgid "%(page_title)s | Open Library"
 msgstr ""
@@ -6963,11 +7069,11 @@ msgstr ""
 msgid "There are no more works on this page. %(link_start)sBack to page 1%(link_end)s."
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html SubjectTags.html.jinja openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "Places"
 msgstr ""
 
-#: Profile.html type/author/view.html
+#: Profile.html Profile.html.jinja type/author/view.html
 msgid "Time"
 msgstr ""
 
@@ -6977,10 +7083,6 @@ msgstr ""
 
 #: type/author/view.html
 msgid "Inventaire.io:"
-msgstr ""
-
-#: type/author/view.html type/edition/view.html type/work/view.html
-msgid "Links <span class=\"gray small sansserif\">outside Open Library</span>"
 msgstr ""
 
 #: type/author/view.html
@@ -7019,39 +7121,35 @@ msgstr ""
 msgid "Recreate it"
 msgstr ""
 
-#: type/edition/admin_bar.html
+#: type/edition/admin_bar.html type/edition/admin_bar.html.jinja
 msgid "Sync Archive.org ID"
 msgstr ""
 
-#: type/edition/admin_bar.html
+#: type/edition/admin_bar.html type/edition/admin_bar.html.jinja
 msgid "View Book on Archive.org"
 msgstr ""
 
-#: SearchResultsWork.html.jinja type/edition/admin_bar.html
+#: SearchResultsWork.html.jinja type/edition/admin_bar.html type/edition/admin_bar.html.jinja
 msgid "Orphaned Edition"
 msgstr ""
 
-#: databarHistory.html databarView.html type/edition/compact_title.html
-msgid "Edit this page"
-msgstr ""
-
-#: type/edition/modal_links.html
+#: type/edition/modal_links.html type/edition/modal_links.html.jinja
 msgid "Review"
 msgstr ""
 
-#: type/edition/modal_links.html
+#: type/edition/modal_links.html type/edition/modal_links.html.jinja
 msgid "reviewing"
 msgstr ""
 
-#: NotesModalDialog.html type/edition/modal_links.html
+#: NotesModalDialog.html NotesModalDialog.html.jinja type/edition/modal_links.html type/edition/modal_links.html.jinja
 msgid "Notes"
 msgstr ""
 
-#: type/edition/modal_links.html
+#: type/edition/modal_links.html type/edition/modal_links.html.jinja
 msgid "adding notes to"
 msgstr ""
 
-#: type/edition/title_and_author.html
+#: type/edition/title_and_author.html type/edition/title_and_author.html.jinja
 msgid "An edition of"
 msgstr ""
 
@@ -7065,140 +7163,29 @@ msgstr ""
 msgid "Book %s"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: SearchResultsWork.html.jinja type/edition/title_and_author.html.jinja type/work/editions.html
+#, python-format
+msgid "First published in %(year)s"
+msgstr ""
+
+#: SearchResultsWork.html.jinja type/edition/title_and_author.html.jinja
+#, python-format
+msgid "Book %(position)s"
+msgstr ""
+
+#: openlibrary/fastapi/book_pages.py type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s by %(publishers)s"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/fastapi/book_pages.py type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s"
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/fastapi/book_pages.py type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published by %(publishers)s"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-#, python-format
-msgid "This work doesn't have a description yet. Can you <b><a href='%(url)s'>add one</a></b>?"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-#, python-format
-msgid "This edition doesn't have a description yet. Can you <b><a href='%(url)s'>add one</a></b>?"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Publish Date"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-#, python-format
-msgid "Show other books from %(publisher)s"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py type/edition/view.html type/work/view.html
-msgid "Pages"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "ISBNs"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Book Details"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "First Sentence"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Edition Notes"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Published in"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Volume"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Other Titles"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Copyright Date"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Translation Of"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Translated From"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "External Links"
-msgstr ""
-
-#: lit/OlPagination.js type/edition/view.html type/work/view.html
-msgid "Pagination"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Number of pages"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Weight"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Edition Identifiers"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Source records"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Work Description"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Original languages"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Excerpts"
-msgstr ""
-
-#: SearchResultsWork.html.jinja type/edition/view.html type/work/view.html
-#, python-format
-msgid "Page %(page)s"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-#, python-format
-msgid "added by %(authorlink)s."
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "added anonymously."
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Wikipedia"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Loading Lists"
 msgstr ""
 
 #: type/language/view.html
@@ -7409,7 +7396,7 @@ msgstr ""
 msgid "Derived from seed metadata"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html openlibrary/plugins/worksearch/code.py type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html SubjectTags.html.jinja openlibrary/plugins/worksearch/code.py type/list/view_body.html
 msgid "Times"
 msgstr ""
 
@@ -7665,12 +7652,7 @@ msgstr ""
 msgid "Members:"
 msgstr ""
 
-#: SearchResultsWork.html.jinja type/work/editions.html
-#, python-format
-msgid "First published in %(year)s"
-msgstr ""
-
-#: type/work/editions.html type/work/editions_datatable.html
+#: type/work/editions.html type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 #, python-format
 msgid "Add another edition of %(work)s"
 msgstr ""
@@ -7683,35 +7665,35 @@ msgstr ""
 msgid "Title missing"
 msgstr ""
 
-#: type/work/editions_datatable.html
+#: type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 #, python-format
 msgid "Showing %(count)d featured edition."
 msgid_plural "Showing %(count)d featured editions."
 msgstr[0] ""
 msgstr[1] ""
 
-#: type/work/editions_datatable.html
+#: type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 #, python-format
 msgid "View all %(count)d editions?"
 msgstr ""
 
-#: type/work/editions_datatable.html
+#: type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 msgid "Search:"
 msgstr ""
 
-#: type/work/editions_datatable.html
+#: type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 msgid "Edition"
 msgstr ""
 
-#: search-modal/constants.js type/work/editions_datatable.html
+#: search-modal/constants.js type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 msgid "Availability"
 msgstr ""
 
-#: type/work/editions_datatable.html
+#: type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 msgid "No editions available"
 msgstr ""
 
-#: type/work/editions_datatable.html
+#: type/work/editions_datatable.html type/work/editions_datatable.html.jinja
 msgid "Add another edition?"
 msgstr ""
 
@@ -7830,38 +7812,38 @@ msgstr ""
 msgid "Templates in the website are disabled now. Editing them will not have any effect on the live website."
 msgstr ""
 
-#: EditionNavBar.html
+#: EditionNavBar.html EditionNavBar.html.jinja
 #, python-format
 msgid "This book is currently unavailable on Open Library, check out %(link_start)savailable alternatives%(link_end)s."
 msgstr ""
 
-#: EditionNavBar.html
+#: EditionNavBar.html EditionNavBar.html.jinja
 msgid "Go to previous section"
 msgstr ""
 
-#: EditionNavBar.html
+#: EditionNavBar.html EditionNavBar.html.jinja
 msgid "Overview"
 msgstr ""
 
-#: EditionNavBar.html
+#: EditionNavBar.html EditionNavBar.html.jinja
 #, python-format
 msgid "View %(count)s Edition"
 msgid_plural "View %(count)s Editions"
 msgstr[0] ""
 msgstr[1] ""
 
-#: EditionNavBar.html
+#: EditionNavBar.html EditionNavBar.html.jinja
 #, python-format
 msgid "%(reviews)s Review"
 msgid_plural "%(reviews)s Reviews"
 msgstr[0] ""
 msgstr[1] ""
 
-#: EditionNavBar.html
+#: EditionNavBar.html EditionNavBar.html.jinja
 msgid "Related Books"
 msgstr ""
 
-#: EditionNavBar.html
+#: EditionNavBar.html EditionNavBar.html.jinja
 msgid "Go to next section"
 msgstr ""
 
@@ -7924,7 +7906,7 @@ msgstr ""
 msgid "Not in Library"
 msgstr ""
 
-#: NotesModalDialog.html
+#: NotesModalDialog.html NotesModalDialog.html.jinja
 msgid "Only you can see this"
 msgstr ""
 
@@ -7933,7 +7915,7 @@ msgstr ""
 msgid "by  %(authors)s"
 msgstr ""
 
-#: ObservationsModal.html
+#: ObservationsModal.html ObservationsModal.html.jinja
 msgid "My Book Review"
 msgstr ""
 
@@ -7945,7 +7927,7 @@ msgstr ""
 msgid "Search inside"
 msgstr ""
 
-#: Profile.html
+#: Profile.html Profile.html.jinja
 msgid "Component"
 msgstr ""
 
@@ -8009,11 +7991,6 @@ msgid "added to"
 msgstr ""
 
 #: SearchResultsWork.html.jinja
-#, python-format
-msgid "Book %(position)s"
-msgstr ""
-
-#: SearchResultsWork.html.jinja
 msgid "Show more"
 msgstr ""
 
@@ -8034,51 +8011,51 @@ msgstr ""
 msgid "Work Title"
 msgstr ""
 
-#: ShareModal.html
+#: ShareModal.html ShareModal.html.jinja
 msgid "Embed this book in your website"
 msgstr ""
 
-#: ShareModal.html
+#: ShareModal.html ShareModal.html.jinja
 msgid "Embed"
 msgstr ""
 
-#: ShareModal.html
+#: ShareModal.html ShareModal.html.jinja
 msgid "Copy url to clipboard"
 msgstr ""
 
-#: ShareModal.html
+#: ShareModal.html ShareModal.html.jinja
 msgid "Copy URL"
 msgstr ""
 
-#: ShareModal.html
+#: ShareModal.html ShareModal.html.jinja
 msgid "Open QR code"
 msgstr ""
 
-#: ShareModal.html
+#: ShareModal.html ShareModal.html.jinja
 msgid "QR Code"
 msgstr ""
 
-#: StarRatings.html
+#: StarRatings.html StarRatings.html.jinja
 msgid "leaving a 1 star review for"
 msgstr ""
 
-#: StarRatings.html
+#: StarRatings.html StarRatings.html.jinja
 msgid "leaving a 2 star review for"
 msgstr ""
 
-#: StarRatings.html
+#: StarRatings.html StarRatings.html.jinja
 msgid "leaving a 3 star review for"
 msgstr ""
 
-#: StarRatings.html
+#: StarRatings.html StarRatings.html.jinja
 msgid "leaving a 4 star review for"
 msgstr ""
 
-#: StarRatings.html
+#: StarRatings.html StarRatings.html.jinja
 msgid "leaving a 5 star review for"
 msgstr ""
 
-#: StarRatings.html
+#: StarRatings.html StarRatings.html.jinja
 msgid "Clear my rating"
 msgstr ""
 
@@ -8096,22 +8073,22 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. Short label displayed next to the count of readers who want to read this book, shown in the stats bar on a book page. Example: "2,389 Want to read".
-#: StarRatingsStats.html
+#: StarRatingsStats.html StarRatingsStats.html.jinja
 msgid "Want to read"
 msgstr ""
 
 #. Short label displayed next to the count of readers currently reading this book, shown in the stats bar on a book page. Example: "1,247 Currently reading".
-#: StarRatingsStats.html
+#: StarRatingsStats.html StarRatingsStats.html.jinja
 msgid "Currently reading"
 msgstr ""
 
 #. Short label displayed next to the count of readers who have finished this book, shown in the stats bar on a book page. Example: "15,420 Have read". This refers to the same shelf as the "Already Read" button.
-#: StarRatingsStats.html
+#: StarRatingsStats.html StarRatingsStats.html.jinja
 msgid "Have read"
 msgstr ""
 
 #. Short label displayed next to the count of readers who stopped reading this book before finishing, shown in the stats bar on a book page. Example: "348 Stopped reading".
-#: StarRatingsStats.html
+#: StarRatingsStats.html StarRatingsStats.html.jinja
 msgid "Stopped reading"
 msgstr ""
 
@@ -8128,7 +8105,7 @@ msgstr ""
 msgid "Search for a subject"
 msgstr ""
 
-#: SubjectTags.html bulk-tagger/index.js
+#: SubjectTags.html SubjectTags.html.jinja bulk-tagger/index.js
 msgid "Manage Subjects"
 msgstr ""
 
@@ -8210,28 +8187,20 @@ msgstr ""
 msgid "(Simplest solution: If you aren't sure whether this should be changed, don't change it.)"
 msgstr ""
 
-#: databarDiff.html databarEdit.html.jinja
-msgid "View the editing history of this page"
-msgstr ""
-
-#: databarDiff.html
-msgid "View this page (exit Comparison view)"
-msgstr ""
-
 #: databarEdit.html.jinja
 msgid "View this page (exit Edit mode)"
 msgstr ""
 
-#: databarHistory.html databarView.html
+#: databarHistory.html databarView.html databarView.html.jinja
 #, python-format
 msgid "Last edited by %(author_link)s"
 msgstr ""
 
-#: databarHistory.html databarView.html
+#: databarHistory.html databarView.html databarView.html.jinja
 msgid "Last edited anonymously"
 msgstr ""
 
-#: databarTemplate.html databarView.html
+#: databarTemplate.html databarView.html databarView.html.jinja
 msgid "View this template's edit history"
 msgstr ""
 
@@ -8239,12 +8208,12 @@ msgstr ""
 msgid "Edit this template"
 msgstr ""
 
-#: databarWork.html
+#: databarWork.html databarWork.html.jinja
 #, python-format
 msgid "View Volume %(num)d"
 msgstr ""
 
-#: databarWork.html
+#: databarWork.html databarWork.html.jinja
 msgid "Buy this book"
 msgstr ""
 
@@ -10100,6 +10069,10 @@ msgid "Please choose a series from the suggestions, or choose \"Create a new rec
 msgstr ""
 
 #: edit.js
+msgid "-- Move to a new work"
+msgstr ""
+
+#: edit.js
 msgid "Please choose a book from the suggestions."
 msgstr ""
 
@@ -10968,6 +10941,10 @@ msgstr ""
 
 #: openlibrary/contribute/field_guides.py
 msgid "Anthologies and collections take the form of what's inside. A book of essays about novels is nonfiction."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py openlibrary/fastapi/book_edit.py openlibrary/plugins/openlibrary/contribute.py
+msgid "Not sure"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -11894,6 +11871,40 @@ msgstr ""
 
 #: openlibrary/fastapi/barcodescanner.py
 msgid "Barcode Scanner (Beta)"
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+msgid "Editing..."
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+msgid "Add a little more?"
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+#, python-format
+msgid "We already know about the <b>%(year)s %(publisher)s edition</b> of <b>%(work_title)s</b>, but please, tell us more!"
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+msgid "Thank you for adding that book! Any more information you could provide would be wonderful!"
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+#, python-format
+msgid "We already know about <b>%(work_title)s</b>, but not the <b>%(year)s %(publisher)s edition</b>. Thanks! Do you know any more about this edition?"
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+msgid "Something went wrong. Please try again later."
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+msgid "Recaptcha solution was incorrect"
+msgstr ""
+
+#: openlibrary/fastapi/book_edit.py
+msgid "Please <a href=\"javascript:history.back()\">go back</a> and try again."
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py

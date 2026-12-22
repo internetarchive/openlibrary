@@ -1,0 +1,91 @@
+function render_series_autocomplete_item(item) {
+    var self = [],
+        loop;
+    if (item.key == '__new__') {
+        self.push('<div class="ac_author ac_addnew" title="');
+        self.push(websafe(_('Add a new series')));
+        self.push('">\n');
+        self.push('    <span class="action">');
+        self.push(websafe(_('Create a new record for')));
+        self.push(' </span>\n');
+        self.push('    <span class="name">');
+        self.push(websafe(item.name));
+        self.push('</span>\n');
+        self.push('</div>\n');
+    } else {
+        self.push('<div class="ac_work">\n');
+        self.push('    <div class="olid">');
+        self.push(websafe(item.key));
+        self.push('</div>\n');
+        self.push('    <div>');
+        self.push(websafe(item.name));
+        self.push('</div>\n');
+        self.push('</div>\n');
+        self.push('\n');
+    }
+    return self.join('');
+}
+function render_series(name_path, dict_path, readonly, i, series) {
+    var self = [],
+        loop;
+    self.push('<div class="input ac-input mia__input">\n');
+    self.push('    ');
+    self.push('\n');
+    self.push('    <div class="mia__reorder">\u2261</div>\n');
+    self.push('    <label class="floating-label mias__name">\n');
+    self.push('        <span class="floating-label__text">');
+    self.push(websafe(_('Series name')));
+    self.push('</span>\n');
+    self.push('        <input\n');
+    self.push('            class="ac-input__visible floating-label__input"\n');
+    self.push('            name="');
+    self.push(websafe(name_path));
+    self.push('--');
+    self.push(websafe(i));
+    self.push('"\n');
+    self.push('            type="text"\n');
+    self.push('            value="');
+    self.push(websafe(series.name));
+    self.push('"\n');
+    self.push('            ');
+    self.push(websafe(cond(readonly, 'readonly', '')));
+    self.push('\n');
+    self.push('            placeholder="');
+    self.push(websafe(_('Series name')));
+    self.push('"\n');
+    self.push('        >\n');
+    self.push('    </label>\n');
+    self.push('    <input class="ac-input__value" name="');
+    self.push(websafe(dict_path));
+    self.push('--');
+    self.push(websafe(i));
+    self.push('--series--key" type="hidden" value="');
+    self.push(websafe(series.key));
+    self.push('" />\n');
+    self.push('    <label class="floating-label mias__position">\n');
+    self.push('        <span class="floating-label__text">');
+    self.push(websafe(_('Series position')));
+    self.push('</span>\n');
+    self.push('        <input\n');
+    self.push('            class="floating-label__input"\n');
+    self.push('            name="');
+    self.push(websafe(dict_path));
+    self.push('--');
+    self.push(websafe(i));
+    self.push('--position"\n');
+    self.push('            type="text"\n');
+    self.push('            value="');
+    self.push(websafe(series.position));
+    self.push('"\n');
+    self.push('            placeholder="');
+    self.push(websafe(_('Series position')));
+    self.push('"\n');
+    self.push('        >\n');
+    self.push('    </label>\n');
+    self.push('    <a class="mia__remove" href="javascript:;" title="');
+    self.push(websafe(_('Remove this series')));
+    self.push('">[&times;]</a>&nbsp;\n');
+    self.push('</div>\n');
+    self.push('\n');
+    return self.join('');
+}
