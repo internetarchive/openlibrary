@@ -1,12 +1,8 @@
 """Hooks for collecting performance stats."""
 
-import logging
-
 import web
 
 from infogami.utils import stats
-
-logger = logging.getLogger("openlibrary.stats")
 
 
 def stats_hook():
