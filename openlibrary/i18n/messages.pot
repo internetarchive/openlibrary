@@ -7120,6 +7120,10 @@ msgid "Edition Notes"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
+msgid "By Statement"
+msgstr ""
+
+#: type/edition/view.html type/work/view.html
 msgid "Published in"
 msgstr ""
 
