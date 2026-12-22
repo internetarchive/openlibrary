@@ -1235,6 +1235,7 @@ const TOC_PEEK = 10;
  * authors, as in an anthology.
  * @param {any} work @param {any} edition
  * @param {any} solr - the work's search doc
+ * @returns {Promise<import('./services/toc.js').TocEntry[]|null>} Open Library's TOC, if it has one
  */
 async function renderToc(work, edition, solr) {
     const [tags, toc] = await Promise.all([
@@ -1244,13 +1245,13 @@ async function renderToc(work, edition, solr) {
             return null;
         })
     ]);
-    if (!toc) return false;
-    if (isFiction(tags, solr) && !toc.entries.some(e => e.authors?.length)) return true;
+    if (!toc) return null;
+    if (isFiction(tags, solr) && !toc.entries.some(e => e.authors?.length)) return toc.entries;
     // Page numbers only match the scan of the edition they were written for
     const ocaid = toc.source === 'edition' ? edition.ocaid : toc.from.ocaid;
     const note = toc.source === 'other-edition' ? `<p class="mk-blurb-source mk-toc-source">From ${renderEditionLink(toc.from)}</p>` : '';
     showToc(toc.entries, ocaid, note);
-    return true;
+    return toc.entries;
 }
 
 /**
@@ -2069,25 +2070,27 @@ async function renderAuthors(authors, workKey) {
 }
 
 /** Fewest pages a book needs for Tocky to look for its table of contents. */
-const TOCKY_TOC_MIN_PAGES = 100;
+const TOCKY_TOC_MIN_PAGES = 80;
 
 /**
  * For nonfiction, what Tocky reads off the preview's scan (fiction's blurbs and quotes say less, and
  * give away plot; its chapter list says little): see renderScanTexts and renderScanToc.
  * @param {any} data - from loadBook
  * @param {string} ocaid - the scan previewed, in the shown edition's language
- * @param {{described: Promise<any>, praised: Promise<any[]>, authorsRendered: Promise<void>, hasToc: Promise<boolean>}} rendered
+ * @param {{described: Promise<any>, praised: Promise<any[]>, authorsRendered: Promise<void>, olToc: Promise<any[]|null>}} rendered
  */
-async function renderTockyParts(data, ocaid, { described, praised, authorsRendered, hasToc }) {
+async function renderTockyParts(data, ocaid, { described, praised, authorsRendered, olToc }) {
     const tags = await fetchWorkTags(data.work).catch(() => ({ literaryForms: [], genres: [], subgenres: [] }));
     if (detectForm(data.work, tags, data.solr) !== 'nonfiction') return;
     const scanEdition = previewEditions.get(ocaid);
     const from = scanEdition ? renderEditionLink(scanEdition) : 'this edition';
     const pages = scanEdition?.number_of_pages || data.edition.number_of_pages || data.solr.number_of_pages_median;
-    const wantsToc = pages > TOCKY_TOC_MIN_PAGES && !(await hasToc);
+    // A TOC without page numbers is usually a poor one, e.g. a cataloguer's contents note
+    const toc = await olToc;
+    const wantsToc = pages > TOCKY_TOC_MIN_PAGES && !toc?.some(e => e.pagenum);
     const markDone = showAnalyzingPill(wantsToc ? ['Blurb, reviews and author bio', 'Table of contents'] : ['Blurb, reviews and author bio']);
     renderScanTexts(data, ocaid, from, described, praised, authorsRendered).finally(() => markDone(0));
-    if (wantsToc) renderScanToc(ocaid, from).finally(() => markDone(1));
+    if (wantsToc) renderScanToc(ocaid, from, Boolean(toc)).finally(() => markDone(1));
 }
 
 /** How long a job can take before the analyzing pill shows, so cached results don't flash it. */
@@ -2124,14 +2127,16 @@ function showAnalyzingPill(jobs) {
  * Fill in "Inside this book" from the table of contents Tocky reads off the scan.
  * @param {string} ocaid
  * @param {string} from - HTML naming the scan's edition
+ * @param {boolean} replacing - whether it would replace Open Library's TOC (one without page numbers)
  */
-async function renderScanToc(ocaid, from) {
+async function renderScanToc(ocaid, from, replacing) {
     const found = await fetchTockyResult('toc', ocaid).catch(e => {
         console.warn('tocky toc failed', e);
         return null;
     });
     const entries = normalizeToc((found?.toc || []).map(e => ({ ...e, authors: (e.authors || []).map(name => ({ name })) })));
-    if (entries.length > 1) showToc(entries, ocaid, `<p class="mk-blurb-source mk-toc-source">Read from the scan of ${from}</p>`);
+    if (entries.length > 1 && (!replacing || entries.some(e => e.pagenum)))
+        showToc(entries, ocaid, `<p class="mk-blurb-source mk-toc-source">Read from the scan of ${from}</p>`);
 }
 
 /**
@@ -3335,7 +3340,7 @@ async function main() {
     setUpEditions(data);
     setUpIndependentBar(data);
     const described = renderDescription(data.work, data.edition);
-    const hasToc = renderToc(data.work, data.edition, data.solr);
+    const olToc = renderToc(data.work, data.edition, data.solr);
     const classes = Promise.all([fetchDdcClass(data.solr.ddc_sort), fetchLccClass(data.solr.lcc_sort)])
         .then(found => found.filter(Boolean))
         .catch(() => []);
@@ -3351,7 +3356,7 @@ async function main() {
     const hasPreview = data.edition.ocaid ? await renderScanParts(data.edition.ocaid, data.edition.key, data.work.key) : false;
     const previewOcaid = hasPreview ? data.edition.ocaid : await renderOtherEditionPreview(data.work, data.edition);
     if (previewOcaid) snippetsRendered.then(() => renderSnippetLinks(previewOcaid));
-    if (previewOcaid) renderTockyParts(data, previewOcaid, { described, praised, authorsRendered, hasToc });
+    if (previewOcaid) renderTockyParts(data, previewOcaid, { described, praised, authorsRendered, olToc });
 }
 
 main().catch(e => {
