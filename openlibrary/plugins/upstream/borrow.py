@@ -23,10 +23,10 @@ from infogami.utils.view import public
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import (
+    app_metrics,
     cache,
     lending,
     models,  # noqa: F401 side effects may be needed
-    stats,
 )
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.models import JS_CALLBACK_RE
@@ -164,7 +164,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         # instead of raising.
         and acquisitions[0].access in ("open-access", "borrow", "sample")
     ):
-        stats.increment("ol.loans.webbook")
+        app_metrics.reader_handoff(provider.short_name, acquisitions[0].access)
         url = acquisitions[0].url
         raw_name = acquisitions[0].provider_name or ""
         display_name = raw_name.replace("_", " ").title()
@@ -200,10 +200,7 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
     response = await lending.get_availability_async("identifier", [edition.ocaid])
     availability = response.get(edition.ocaid)
     if availability and availability["status"] == "open":
-        from openlibrary.plugins.openlibrary.code import is_bot
-
-        if not is_bot():
-            stats.increment("ol.loans.openaccess")
+        app_metrics.reader_handoff("ia", "open_access")
         return BorrowRedirect(archive_url)
 
     error_redirect = archive_url
@@ -235,9 +232,10 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
 
             flash: tuple[FlashType, str]
             if await user.has_borrowed_async(edition):
+                app_metrics.loan_return("failed")
                 flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
             else:
-                stats.increment("ol.loans.return")
+                app_metrics.loan_return("returned")
                 flash = ("success", _("%s has been returned.") % title)
             return BorrowRedirect(edition_redirect, flash=flash)
         elif action in ("join-waitinglist", "leave-waitinglist"):
@@ -251,15 +249,14 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
                 borrow_access = await user_can_borrow_edition_async(edition, ia_itemname=ia_itemname, loan_count=len(loans))
 
                 if not (s3_keys and borrow_access):
-                    stats.increment("ol.loans.outdatedAvailabilityStatus")
+                    app_metrics.loan_request(None, "unavailable")
                     return BorrowRedirect(error_redirect)
 
                 try:
                     await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
-                    stats.increment("ol.loans.bookreader")
-                    stats.increment("ol.loans.%s" % borrow_access)
+                    app_metrics.loan_request(borrow_access, "started")
                 except lending.PatronAccessException:
-                    stats.increment("ol.loans.blocked")
+                    app_metrics.loan_request(borrow_access, "refused")
                     return BorrowRedirect(
                         key,
                         flash=(
@@ -290,7 +287,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
                     )
     except httpx2.HTTPError:
         logger.exception("archive.org lending call failed during %s of %s", action, key)
-        stats.increment("ol.loans.iaUnavailable")
         if action in ("borrow", "browse", "read"):
             # archive.org's own book page can still borrow and open the book when only its lending API is failing.
             return BorrowRedirect(error_redirect)
@@ -305,13 +301,13 @@ async def _change_waitlist(action: Literal["join-waitinglist", "leave-waitinglis
     try:
         await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist" if join else "leave_waitlist")
     except lending.PatronAccessException:
-        stats.increment("ol.loans.waitlistRejected")
+        app_metrics.waitlist_change("join" if join else "leave", "refused")
         title = edition.title or _("this book")
         return BorrowRedirect(
             edition_redirect,
             flash=("error", _("Unable to update the waiting list for %s. Please try again later or contact info@archive.org.") % title),
         )
-    stats.increment("ol.loans.joinWaitlist" if join else "ol.loans.leaveWaitlist")
+    app_metrics.waitlist_change("join" if join else "leave", "ok")
     # 303, not 301: this is the result of a POST, so the redirect is
     # per-request and must not be cached against the borrow URL.
     return BorrowRedirect(edition_redirect)

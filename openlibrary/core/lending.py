@@ -15,11 +15,11 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
-from openlibrary.core import cache, stats
+from openlibrary.core import cache
 from openlibrary.core.env import get_ol_env
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import login_intent_attrs, urlencode
-from openlibrary.utils import dateutil, uniq
+from openlibrary.utils import dateutil, server_timing, uniq
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import (
     req_context,
@@ -444,7 +444,7 @@ async def get_availability_async(
 
         if not response["success"]:
             logger.warning(f"AvailabilityServiceError: {response['error']}")
-            stats.increment("ol.availability.service_error", rate=0.01)
+            server_timing.IA_AVAILABILITY_SERVICE_ERRORS.inc()
             return {}
 
         uncached_values = {

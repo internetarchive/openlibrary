@@ -24,7 +24,7 @@ from infogami import config
 from infogami.infobase.client import ClientException
 from infogami.utils.view import public, render_template
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import helpers, stats
+from openlibrary.core import app_metrics, helpers
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
@@ -790,7 +790,6 @@ class OpenLibraryAccount(Account):
         _ol_account["internetarchive_itemname"] = None
         site.get().store[self._key] = _ol_account
         self.internetarchive_itemname = None
-        stats.increment("ol.account.xauth.unlinked")
 
     def link(self, itemname) -> None:
         """Careful, this will save any other changes to the ol user object as
@@ -802,7 +801,6 @@ class OpenLibraryAccount(Account):
         _ol_account["internetarchive_itemname"] = itemname
         site.get().store[self._key] = _ol_account
         self.internetarchive_itemname = itemname
-        stats.increment("ol.account.xauth.linked")
 
     def save_s3_keys(self, s3_keys: dict) -> None:
         _ol_account = site.get().store.get(self._key)
@@ -1244,7 +1242,9 @@ def audit_accounts(  # noqa: PLR0912
                     },
                 )
                 ol_account.unlink()
+                app_metrics.ia_account_link_change("unlink", "relink")
                 ol_account.link(ia_account.itemname)
+                app_metrics.ia_account_link_change("link", "relink")
 
         # At this point, it must either be the case that
         # (a) `ol_account` already links to our IA account (in which case `link` has a
@@ -1271,7 +1271,8 @@ def audit_accounts(  # noqa: PLR0912
                 return {"error": "max_retries_exceeded"}
 
             ol_account.link(ia_account.itemname)
-            stats.increment("ol.account.xauth.ia-auto-created-ol")
+            app_metrics.ACCOUNTS_CREATED_ON_IA_LOGIN.inc()
+            app_metrics.ia_account_link_change("link", "auto_create")
 
         # So long as there's either a linked OL account, or an unlinked OL account with
         # the same email, set them as linked (and let the finalize logic link them, if
@@ -1279,7 +1280,7 @@ def audit_accounts(  # noqa: PLR0912
         else:
             if not ol_account.itemname:
                 ol_account.link(ia_account.itemname)
-                stats.increment("ol.account.xauth.auto-linked")
+                app_metrics.ia_account_link_change("link", "auto_link")
             if not ol_account.verified:
                 # The IA account is activated (verifying the integrity of their email),
                 # so we make a judgement call to safely activate them.

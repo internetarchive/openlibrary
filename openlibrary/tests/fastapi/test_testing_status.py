@@ -649,7 +649,6 @@ def test_setup_ensures_testing_state_file_in_local_dev(monkeypatch):
     env = MagicMock()
     env.LOCAL_DEV = True
     monkeypatch.setattr(status_module, "get_ol_env", lambda: env)
-    monkeypatch.setattr(status_module.stats, "increment", lambda *args, **kwargs: None)
     monkeypatch.setattr(status_module, "get_software_version", lambda: "test")
 
     status_module.setup()
@@ -663,7 +662,6 @@ def test_setup_skips_state_file_creation_outside_local_dev(monkeypatch):
     env = MagicMock()
     env.LOCAL_DEV = False
     monkeypatch.setattr(status_module, "get_ol_env", lambda: env)
-    monkeypatch.setattr(status_module.stats, "increment", lambda *args, **kwargs: None)
     monkeypatch.setattr(status_module, "get_software_version", lambda: "test")
 
     status_module.setup()
