@@ -270,3 +270,24 @@ class TestAccountLoginRedirect:
         for call in mock_web.setcookie.call_args_list:
             assert call[0][0] != "pending_action"
         mock_web.seeother.assert_called_with("/account/books")
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [(None, "ok"), (account.OLAuthenticationError("username_registered"), "failed")],
+)
+def test_account_create_counts_signup(error, outcome):
+    form = mock.MagicMock()
+    with (
+        mock.patch.object(account.account_create, "get_form", return_value=form),
+        mock.patch.object(account, "web"),
+        mock.patch.object(account, "render"),
+        mock.patch.object(account, "get_login_error"),
+        mock.patch.object(account, "get_pd_options"),
+        mock.patch("openlibrary.plugins.openlibrary.sentry.sentry", enabled=False),
+        mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount.create", side_effect=error),
+        mock.patch("openlibrary.plugins.upstream.account.app_metrics") as app_metrics,
+    ):
+        account.account_create().POST()
+
+    app_metrics.signup.assert_called_once_with(outcome)

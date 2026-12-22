@@ -181,10 +181,12 @@ class account_create(delegate.page):
                     verified=False,
                     retries=USERNAME_RETRIES,
                 )
+                app_metrics.signup("ok")
                 if "pd_request" in web.input() and web.input().get("pd_program"):
                     web.setcookie("pda", web.input().get("pd_program"))
                 return render["account/verify"](username=f.username.value, email=f.email.value)
             except OLAuthenticationError as e:
+                app_metrics.signup("failed")
                 f.note = get_login_error(e.__str__())
                 from openlibrary.plugins.openlibrary.sentry import sentry
 

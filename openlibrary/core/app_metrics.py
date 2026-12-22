@@ -24,6 +24,7 @@ ReturnOutcome = Literal["returned", "failed"]
 WaitlistAction = Literal["join", "leave"]
 WaitlistOutcome = Literal["ok", "refused"]
 LoginVia = Literal["password", "email_verification"]
+SignupOutcome = Literal["ok", "failed"]
 LinkAction = Literal["link", "unlink"]
 LinkReason = Literal["auto_link", "auto_create", "relink", "admin", "migration"]
 VerificationOutcome = Literal["ok", "failed"]
@@ -55,6 +56,12 @@ READER_HANDOFFS = Counter(
     ("provider", "access", "visitor"),
 )
 LOGINS = Counter("ol_account_logins_total", "Patrons logged in, by how.", ("via",))
+SIGNUPS = Counter(
+    "ol_account_signups_total",
+    "Signup-form submissions that passed form validation. ok = archive.org account created and verification email sent; "
+    "failed = archive.org refused (e.g. username or email taken) or errored.",
+    ("outcome",),
+)
 IA_ACCOUNT_LINK_CHANGES = Counter(
     "ol_ia_account_link_changes_total",
     "Open Library accounts linked to or unlinked from an archive.org account.",
@@ -99,6 +106,7 @@ LOAN_REQUESTS.labels("none", "unavailable")
 _precreate(LOAN_RETURNS, get_args(ReturnOutcome))
 _precreate(WAITLIST_CHANGES, get_args(WaitlistAction), get_args(WaitlistOutcome))
 _precreate(LOGINS, get_args(LoginVia))
+_precreate(SIGNUPS, get_args(SignupOutcome))
 _precreate(IA_ACCOUNT_LINK_CHANGES, ("link",), get_args(LinkReason))
 _precreate(IA_ACCOUNT_LINK_CHANGES, ("unlink",), ("relink", "admin"))
 _precreate(EMAIL_VERIFICATIONS, get_args(VerificationOutcome))
@@ -133,6 +141,10 @@ def reader_handoff(provider: str, access: str) -> None:
 
 def login(via: LoginVia) -> None:
     LOGINS.labels(via).inc()
+
+
+def signup(outcome: SignupOutcome) -> None:
+    SIGNUPS.labels(outcome).inc()
 
 
 def ia_account_link_change(action: LinkAction, reason: LinkReason) -> None:

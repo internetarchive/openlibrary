@@ -104,10 +104,11 @@ app_metrics.email_verification("ok")
 ```
 
 Existing counters worth knowing: `ol_account_logins_total{via}` (**every** login — not scoped to any
-sub-flow), `ol_account_email_verifications_total{outcome}`, `ol_account_safe_mode_changes_total{state}`,
-`ol_loan_requests_total{loan_type, outcome}`, `ol_human_check_invalid_cookies_total`. Every route's requests
-are in `http_requests_total{handler, status, visitor}`, so a page's views need no counter of their own (the
-human check's challenges are `handler="/verify_human"`, `method="GET"`).
+sub-flow), `ol_account_signups_total{outcome}`, `ol_account_email_verifications_total{outcome}`,
+`ol_account_safe_mode_changes_total{state}`, `ol_loan_requests_total{loan_type, outcome}`,
+`ol_human_check_invalid_cookies_total`. Every route's requests are in `http_requests_total{handler,
+status, visitor}`, so a page's views need no counter of their own (the human check's challenges are
+`handler="/verify_human"`, `method="GET"`).
 
 Don't add statsd calls: the web servers run on Kubernetes, where there is no statsd server, and Graphite is
 being retired. Core Vitals still emits `stats.ol.retention.*`, `stats.ol.engagement.*` and
