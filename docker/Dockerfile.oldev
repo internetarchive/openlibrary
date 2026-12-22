@@ -29,11 +29,16 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv export --frozen --no-emit-project -o /tmp/requirements.txt \
  && uv pip install -r /tmp/requirements.txt \
  && uv cache prune --ci \
- && rm /tmp/requirements.txt
+ && rm /tmp/requirements.txt \
+# So ol-install-missing-deps.sh, running as openlibrary, can install and upgrade packages (owning
+# the directories is enough to replace any file), and reuse the git dependencies in uv's cache
+# instead of fetching them from GitHub. The test lets this build on an olbase that has no venv.
+ && { [ ! -d /opt/venv ] || find /opt/venv -type d -exec chown openlibrary:openlibrary {} +; } \
+ && mv /root/.cache/uv /opt/uv-cache \
+ && chown -R openlibrary:openlibrary /opt/uv-cache
+ENV UV_CACHE_DIR=/opt/uv-cache
+ENV OL_INSTALL_DEPS_ON_START=1
 USER openlibrary
-# In dev containers, `uv run` uses the packages above without syncing or creating a .venv
-ENV UV_PROJECT_ENVIRONMENT=/usr/local
-ENV UV_NO_SYNC=1
 
 COPY --chown=openlibrary:openlibrary package*.json ./
 RUN npm install --no-audit
