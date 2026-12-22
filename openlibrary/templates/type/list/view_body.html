@@ -57,6 +57,7 @@ $def seed_meta_line(seed):
     <span class="meta">
         <span class="type small">
             $if seed.type == "work":
+                $code: pass  # NOTE: Label under a list item saying it is a work, meaning a book or other creative work (not one edition of it). Not "job" or "labour".
                 $_("Work")
             $elif seed.type == "edition":
                 $_("Edition")

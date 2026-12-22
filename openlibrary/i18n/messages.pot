@@ -7371,6 +7371,7 @@ msgstr ""
 msgid "Remove this item?"
 msgstr ""
 
+#. Label under a list item saying it is a work, meaning a book or other creative work (not one edition of it). Not "job" or "labour".
 #: type/list/view_body.html
 msgid "Work"
 msgstr ""
