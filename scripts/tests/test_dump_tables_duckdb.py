@@ -215,12 +215,13 @@ def test_write_empty_gzip_to_s3(fake_s3):
     assert gzip.decompress((fake_s3 / "bucket" / "empty.gz").read_bytes()) == b""
 
 
-def test_a_size_that_cant_be_read_doesnt_fail_the_upload(fake_s3, monkeypatch):
+@pytest.mark.parametrize(("code", "output"), [(1, b""), (0, b"not json"), (0, b"{}")])
+def test_a_size_that_cant_be_read_doesnt_fail_the_upload(fake_s3, monkeypatch, code, output):
     real_run = subprocess.run
 
     def run(command, *args, **kwargs):
         if "size" in command:
-            return subprocess.CompletedProcess(command, 1, b"", b"")
+            return subprocess.CompletedProcess(command, code, output, b"")
         return real_run(command, *args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run)

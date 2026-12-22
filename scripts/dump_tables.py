@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import gzip
 import json
 import os
@@ -109,7 +110,8 @@ class S3GzipWriter:
             raise RuntimeError(f"rclone rcat {self.target} exited {self.rcat.returncode}")
         command, env = rclone_command("size", "--json", remote(self.target))
         # The object is already uploaded, so a size that can't be read only leaves the bytes metric at 0 and must not abort
-        if (listing := subprocess.run(command, env=env, check=False, capture_output=True)).returncode == 0:
+        listing = subprocess.run(command, env=env, check=False, capture_output=True)
+        with contextlib.suppress(ValueError, KeyError, TypeError):
             self.size = json.loads(listing.stdout)["bytes"]
 
     def abort(self) -> None:
