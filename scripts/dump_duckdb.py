@@ -1,12 +1,13 @@
 #!/usr/bin/env python
 """Generates the monthly dump and its per-type files from the cdump with DuckDB, and compares them with oldump.py's.
 
-    dump_duckdb.py <yyyy-mm-dd or empty for yesterday> <cdump> <store> <reference store>
+    dump_duckdb.py <yyyy-mm-dd or empty for yesterday> <cdump> <store> [<reference store>] [--compare-only]
 
 The dump keeps the latest revision of each document in the cdump. <store>/ol_dump_<date>.txt.gz holds all of them
 and ol_dump_<editions|authors|works|redirects|deletes|lists|other>_<date>.txt.gz one type each, as oldump.py sort, dump
 and split write them: `type, key, revision, timestamp, json` separated by tabs, in no particular order. The cdump and the
-stores are local paths or s3:// URLs; the reference store holds the files oldump.py wrote from the same cdump. A file
+stores are local paths or s3:// URLs; the reference store holds the files oldump.py wrote from the same cdump; without one nothing is compared,
+and --compare-only compares files already in <store> without writing them. A file
 whose lines differ from its reference by more than OL_DUCKDB_MAX_DIFF_RATIO (default 0) of them fails the run.
 DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes.
 """
@@ -64,7 +65,7 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
                     ) TO '{parts}' (FORMAT csv, DELIMITER '\t', QUOTE '', ESCAPE '', HEADER false, COMPRESSION gzip, PARTITION_BY (bucket))"""
                 )
                 metrics.set("write_seconds", round(time.monotonic() - started, 1), table="partitioned")
-                for kind in [None, *BUCKETS]:
+                for i, kind in enumerate([None, *BUCKETS]):
                     started = time.monotonic()
                     pattern = "bucket=*" if kind is None else f"bucket={kind}"
                     files = sorted(file for file in Path(parts).glob(f"{pattern}/*") if file.is_file())
@@ -79,6 +80,7 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
                         failed.append(name(kind, upto))
                         continue
                     metrics.set("write_seconds", round(time.monotonic() - started, 1), table=f"ol_dump_{kind or 'all'}")
+                    metrics.progress(i + 1, len(BUCKETS) + 1)
         if reference:
             for i, file in enumerate([None, *BUCKETS]):
                 file_name = name(file, upto)
