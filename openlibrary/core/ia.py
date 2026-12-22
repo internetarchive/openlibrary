@@ -127,8 +127,10 @@ async def _fetch_item_metadata(itemid: str, failed_key: str, http_timeout: float
 async def _get_download_options_cached(itemid: str) -> dict:
     # Nothing waits on this but the browser. Connecting and waiting for a pooled connection stay short,
     # so an unreachable archive.org can't tie up the pool that other lookups share.
-    metadata = await _fetch_item_metadata(itemid, f"ia.download_options.failed:{itemid}", httpx2.Timeout(10, connect=3, pool=3))
+    failed_key = f"ia.download_options.failed:{itemid}"
+    metadata = await _fetch_item_metadata(itemid, failed_key, httpx2.Timeout(10, connect=3, pool=3))
     if not metadata:
+        await async_cache.cache.set(failed_key, True, expire=5 * cache.MINUTE_SECS)
         raise MetadataUnavailableError(itemid)
     restricted = is_access_restricted(metadata)
     return {"restricted": restricted, "formats": {} if restricted else download_links(itemid, metadata)}

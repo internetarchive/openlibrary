@@ -48,11 +48,13 @@ def test_restricted_item_has_no_links(fastapi_client, archive_org, response_item
     assert response.json() == {"restricted": True, "formats": {"pdf": None, "txt": None, "epub": None, "mobi": None}}
 
 
-def test_unavailable_metadata_is_an_uncacheable_error(fastapi_client, archive_org):
+def test_missing_metadata_is_an_uncacheable_error_and_not_asked_again(fastapi_client, archive_org):
     archive_org.return_value = httpx2.Response(200, json={})
-    response = fastapi_client.get("/download_options/ia/foo.json")
-    assert response.status_code == 503
-    assert response.headers["Cache-Control"] == "no-store"
+    for _ in range(2):
+        response = fastapi_client.get("/download_options/ia/foo.json")
+        assert response.status_code == 503
+        assert response.headers["Cache-Control"] == "no-store"
+    archive_org.assert_called_once()
 
 
 def test_rejects_what_is_not_an_identifier(fastapi_client, archive_org):
