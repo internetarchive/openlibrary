@@ -161,6 +161,15 @@ class TestGetAvailability:
             assert asyncio.run(lending.get_availability_async("identifier", ["foo"])) == {"foo": {"status": "open", "identifier": "foo"}}
         session.assert_not_called()
 
+    def test_custom_timeout_is_forwarded(self, availability_cache):
+        mock_response = AsyncMock()
+        mock_response.json = Mock(return_value={"success": True, "responses": {"foo": {"status": "open"}}})
+        mock_response.raise_for_status = Mock()
+        mock_get = AsyncMock(return_value=mock_response)
+        with patch("openlibrary.core.ia.get_async_session", return_value=SimpleNamespace(get=mock_get)):
+            asyncio.run(lending.get_availability_async("identifier", ["foo"], request_timeout=3))
+        assert mock_get.call_args.kwargs["timeout"] == 3
+
 
 @pytest.mark.usefixtures("request_context_fixture")
 class TestGetLendingState:

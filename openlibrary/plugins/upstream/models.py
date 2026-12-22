@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import re
 import sys
@@ -18,6 +19,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.table_of_contents import TableOfContents
 from openlibrary.plugins.upstream.utils import MultiDict, get_identifier_config
 from openlibrary.plugins.worksearch.code import (
+    get_solr_edition_ebook_access,
     get_solr_edition_keys_for_work,
     works_by_author,
     works_by_author_async,
@@ -38,6 +40,8 @@ from openlibrary.utils.lccn import normalize_lccn
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.upstream")
+
+EDITION_AVAILABILITY_TIMEOUT = 3
 
 
 def follow_redirect(doc):
@@ -761,9 +765,17 @@ class Work(models.Work):
         # via editions-search, we can sidestep get_availability to only
         # check availability for borrowable editions
         ocaids = [ed.ocaid for ed in editions if ed.ocaid]
-        availability = lending.get_availability("identifier", ocaids)
+        availability = lending.get_availability("identifier", ocaids, request_timeout=EDITION_AVAILABILITY_TIMEOUT)
+        ebook_access_by_key = get_solr_edition_ebook_access(self.key) if "error" in availability and not query_db else {}
+        if ebook_access_by_key:
+            from openlibrary.book_providers import EbookAccess
+
         for ed in editions:
-            ed.availability = availability.get(ed.ocaid) or {"status": "error"}
+            ed_avail = availability.get(ed.ocaid) if ed.ocaid else None
+            if (not ed_avail or ed_avail.get("status") == "error") and ed.ocaid and (raw_access := ebook_access_by_key.get(ed.key)):
+                with contextlib.suppress(ValueError):
+                    ed_avail = lending.get_ebook_access_availability(ed.ocaid, EbookAccess.from_solr_str(raw_access))
+            ed.availability = ed_avail or {"status": "error"}
 
         return editions
 

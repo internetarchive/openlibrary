@@ -411,6 +411,7 @@ def update_availability_schema_to_v2(
 async def get_availability_async(
     id_type: Literal["identifier", "openlibrary_work", "openlibrary_edition"],
     ids: list[str],
+    request_timeout: float | None = None,
 ) -> dict[str, AvailabilityStatusV2]:
     ids = [id_ for id_ in ids if id_]  # remove infogami.infobase.client.Nothing
     if not ids:
@@ -442,7 +443,7 @@ async def get_availability_async(
                 "scope": "printdisabled",
             },
             headers=headers,
-            timeout=config_http_request_timeout,
+            timeout=config_http_request_timeout if request_timeout is None else request_timeout,
             extensions={"server_timing": "ia-availability"},
         )
 

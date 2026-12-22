@@ -508,7 +508,7 @@ class TestIntegratedBookPageRendering:
         monkeypatch.setattr(
             lending,
             "get_availability",
-            lambda kind, ids: {i: {"status": "open", "identifier": i, "is_readable": True} for i in ids},
+            lambda kind, ids, **kw: {i: {"status": "open", "identifier": i, "is_readable": True} for i in ids},
         )
 
         groundtruth_calls = []
@@ -560,7 +560,7 @@ class TestIntegratedBookPageRendering:
         mock_site.quicksave("/languages/spa", "/type/language", name="Spanish", code="spa")
         mock_site.quicksave("/works/OL3W", "/type/work", title="Meta Work", edition_count=1, **work_fields)
         mock_site.quicksave("/books/OL3M", "/type/edition", title="Meta Edition", works=[{"key": "/works/OL3W"}], **edition_fields)
-        monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
+        monkeypatch.setattr(lending, "get_availability", lambda kind, ids, **kw: {})
         monkeypatch.setattr(lending, "get_cached_groundtruth_availability", lambda ocaid: {})
 
         self._load_fake_request("/books/OL3M", mock_site, monkeypatch)

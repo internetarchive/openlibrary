@@ -312,7 +312,7 @@ class TestSiteContextMigration:
         current.quicksave("/books/OL1M", "/type/edition", title="Older", works=[{"key": work.key}], publish_date="1990", covers=[2])
         current.quicksave("/books/OL2M", "/type/edition", title="Newer", works=[{"key": work.key}], publish_date="2020", covers=[1])
         work._solr_data = {"cover_edition_key": "OL1M"}
-        monkeypatch.setattr(models.lending, "get_availability", lambda *args: {})
+        monkeypatch.setattr(models.lending, "get_availability", lambda *args, **kw: {})
         monkeypatch.setattr(models, "get_solr_edition_keys_for_work", lambda **kw: ["/books/OL2M", "/books/OL1M"])
         assert [cover.id for cover in work.get_covers_from_solr()] == [2]
         assert [ed.key for ed in work.get_sorted_editions()] == ["/books/OL2M", "/books/OL1M"]

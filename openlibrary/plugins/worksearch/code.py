@@ -1242,14 +1242,16 @@ def validate_search_json_query(q: str | None) -> str | None:
     return None
 
 
-def get_solr_edition_keys_for_work(
+def _query_solr_editions_for_work(
     work_key: ThingKey,
+    *,
+    fields: list[str],
     ebooks_only: bool = False,
     limit: int | None = None,
     # Readable copies first, so a limited result is a good pool for picking the main edition
     sort: str = "ebook_access desc,new",
-) -> list[ThingKey]:
-    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+) -> list[dict[str, Any]]:
+    """Query Solr ``EditionSearchScheme`` for a normalized ``/works/OL123W`` work key."""
     if not work_key:
         return []
 
@@ -1265,7 +1267,7 @@ def get_solr_edition_keys_for_work(
         {"q": "*:*"},
         offset=0,
         rows=rows,
-        fields=["key"],
+        fields=fields,
         sort=sort,
         facet=False,
         extra_params=extra_params,
@@ -1273,7 +1275,35 @@ def get_solr_edition_keys_for_work(
     )
     if response.error or response.num_found is None:
         raise RuntimeError(response.error or "Solr edition key query failed")
-    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+    return response.docs or []
+
+
+def get_solr_edition_keys_for_work(
+    work_key: ThingKey,
+    ebooks_only: bool = False,
+    limit: int | None = None,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> list[ThingKey]:
+    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+    docs = _query_solr_editions_for_work(
+        work_key,
+        fields=["key"],
+        ebooks_only=ebooks_only,
+        limit=limit,
+        sort=sort,
+    )
+    return [str(doc["key"]) for doc in docs if doc.get("key")]
+
+
+def get_solr_edition_ebook_access(work_key: ThingKey) -> dict[ThingKey, str]:
+    """Fetch Solr's ``ebook_access`` per edition key for a work, or ``{}`` on error."""
+    try:
+        docs = _query_solr_editions_for_work(work_key, fields=["key", "ebook_access"])
+    except Exception:
+        logger.exception("Failed to fetch Solr edition ebook_access for work %s", work_key)
+        return {}
+    return {str(doc["key"]): str(doc["ebook_access"]) for doc in docs if doc.get("key") and doc.get("ebook_access")}
 
 
 def setup():
