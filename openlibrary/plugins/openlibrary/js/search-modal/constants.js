@@ -205,6 +205,7 @@ export const UI_LANG_TO_MARC = {
     ko: 'kor',
     mr: 'mar',
     my: 'bur',
+    ne: 'nep',
     nl: 'dut',
     pl: 'pol',
     pt: 'por',
