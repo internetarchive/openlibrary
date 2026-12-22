@@ -1,8 +1,9 @@
-// What Tocky reads off a book's scan: the publisher's blurb, printed review quotes and "About the
-// author" texts, via this server's /mockup/api/tocky/ (which holds the API key). A job takes a
-// minute or so, so this asks again while it runs. Finished results are cached here and on the server.
+// What Tocky reads off a book's scan, via this server's /mockup/api/tocky/ (which holds the API key and
+// lets librarians only): the publisher's blurb, printed review quotes and "About the author" texts, or
+// the table of contents. A job takes a minute or so, so this asks again while it runs. Finished results
+// are cached here and on the server.
 
-const CACHE_PREFIX = 'mk:tocky:v1:';
+const CACHE_PREFIX = 'mk:tocky:v2:';
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Requests to make while the job runs; the server waits about 25s on each */
 const MAX_TRIES = 8;
@@ -15,11 +16,19 @@ const MAX_TRIES = 8;
  */
 
 /**
- * @param {string} ocaid
- * @returns {Promise<ScanTexts|null>} null if Tocky isn't set up, failed, or is still running after MAX_TRIES
+ * @typedef {object} ScanToc
+ * @property {{level: number, label?: string, title?: string, pagenum?: string, authors?: string[]}[]} toc
  */
-export async function fetchScanTexts(ocaid) {
-    const cacheKey = CACHE_PREFIX + ocaid;
+
+/**
+ * @template {'description'|'toc'} T
+ * @param {T} jobType
+ * @param {string} ocaid
+ * @returns {Promise<(T extends 'toc' ? ScanToc : ScanTexts)|null>} null if Tocky isn't set up, the reader
+ *   isn't a librarian, the job failed, or it's still running after MAX_TRIES
+ */
+export async function fetchTockyResult(jobType, ocaid) {
+    const cacheKey = `${CACHE_PREFIX}${jobType}:${ocaid}`;
     try {
         const parsed = JSON.parse(localStorage.getItem(cacheKey) || 'null');
         if (parsed && Date.now() - parsed.at < CACHE_TTL_MS) return parsed.value;
@@ -27,7 +36,7 @@ export async function fetchScanTexts(ocaid) {
         // ignore unreadable cache entries
     }
     for (let i = 0; i < MAX_TRIES; i++) {
-        const r = await fetch(`/mockup/api/tocky/description/${encodeURIComponent(ocaid)}`);
+        const r = await fetch(`/mockup/api/tocky/${jobType}/${encodeURIComponent(ocaid)}`);
         if (!r.ok) return null;
         const found = await r.json();
         if (!found.done) continue;
