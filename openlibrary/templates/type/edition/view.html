@@ -297,7 +297,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
               $ component_times['TableOfContents'] = time() - component_times['TableOfContents']
             </div>
 
-          $if edition.notes or edition.publish_places or edition.series or edition.volume or edition.other_titles or edition.copyright_date or edition.translation_of or edition.translated_from:
+          $if edition.notes or edition.by_statement or edition.publish_places or edition.series or edition.volume or edition.other_titles or edition.copyright_date or edition.translation_of or edition.translated_from:
             <div class="section">
                 <h3>$_("Edition Notes")</h3>
                 $if edition.notes:
@@ -305,6 +305,9 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                     $:format_user_text(edition.notes)
                     </div>
                 <dl class="meta">
+                    $if edition.by_statement:
+                        <dt>$_("By Statement")</dt>
+                        <dd class="object">$edition.by_statement</dd>
                     $:display_value(_("Published in"), edition.publish_places)
                     $:display_value(_("Series"), edition.series)
                     $:display_value(_("Volume"), edition.volume)
