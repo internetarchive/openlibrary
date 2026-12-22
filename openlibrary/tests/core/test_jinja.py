@@ -27,7 +27,7 @@ from openlibrary.core.helpers import commify, format_decimal
 from openlibrary.core.jinja import get_jinja_env, register_jinja_helpers
 from openlibrary.core.lending import get_read_button_state
 from openlibrary.core.shell import PageMeta, ShellRequest
-from openlibrary.core.shell.head import _javascript_catalog_url
+from openlibrary.core.shell.head import javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
 from openlibrary.plugins.upstream.loan_status import LoanStatus
@@ -662,7 +662,8 @@ def test_javascript_catalog_url_is_none_before_make_i18n(monkeypatch):
         raise FileNotFoundError(path)
 
     monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", missing)
-    assert _javascript_catalog_url("es") is None
+    assert javascript_catalog_url("es") is None
+    assert javascript_catalog_url("es", "explore") is None
 
 
 def test_head_omits_analytics_for_bots(monkeypatch, request_context_fixture):

@@ -400,9 +400,27 @@ def test_javascript_msgids_are_the_strings_in_the_javascript_sources(tmp_path, m
     (tmp_path / "openlibrary" / "components" / "lit" / "OlShelf.js").write_text("const n = ngettext('%(count)s list', '%(count)s lists', count);\n")
     (tmp_path / "openlibrary" / "plugins" / "openlibrary" / "js").mkdir(parents=True)
     (tmp_path / "openlibrary" / "plugins" / "openlibrary" / "js" / "edit.js").write_text("const a = gettext('Advanced');\n")
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer").mkdir()
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer" / "ddc.js").write_text("export default [{ name: _('Knowledge') }];\n")
     monkeypatch.setattr(i18n, "root", str(tmp_path / "openlibrary" / "i18n"))
 
-    assert sorted(i18n._javascript_msgids(), key=str) == [("%(count)s list", "%(count)s lists"), "Advanced"]
+    msgids = i18n._javascript_msgids()
+
+    assert sorted(msgids[None], key=str) == [("%(count)s list", "%(count)s lists"), "Advanced"]
+    assert msgids["explore"] == ["Knowledge"]
+
+
+def test_page_catalog_sources_exist_and_have_no_plurals():
+    # A renamed file would put its strings back in the catalog every page loads, and a page's
+    # catalog doesn't carry plurals.
+    repo = Path(i18n.root).parents[1]
+    for paths in i18n.PAGE_CATALOG_SOURCES.values():
+        for path in paths:
+            assert (repo / path).is_file(), path
+    for page in i18n.PAGE_CATALOG_SOURCES:
+        msgids = i18n._javascript_msgids()[page]
+        assert msgids
+        assert all(isinstance(msgid, str) for msgid in msgids)
 
 
 def test_every_javascript_translation_call_passes_literal_strings():
@@ -449,11 +467,13 @@ def test_javascript_catalog_has_the_translated_javascript_strings(monkeypatch, l
 def test_compile_translations_writes_the_javascript_catalog(tmp_path, monkeypatch):
     i18n_root = tmp_path / "openlibrary" / "i18n"
     (i18n_root / "es").mkdir(parents=True)
-    (tmp_path / "openlibrary" / "components").mkdir()
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer").mkdir(parents=True)
     (tmp_path / "openlibrary" / "components" / "BarcodeScanner.vue").write_text("<script>\nconst a = gettext('Advanced');\n</script>\n")
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer" / "lcc.js").write_text("export default [{ name: _('Indexes') }];\n")
     catalog = Catalog(locale="es")
     catalog.add("Advanced", "Avanzado")
     catalog.add("Edit", "Editar")
+    catalog.add("Indexes", "Índices")
     with open(i18n_root / "es" / "messages.po", "wb") as f:
         write_po(f, catalog)
     monkeypatch.setattr(i18n, "root", str(i18n_root))
@@ -464,6 +484,9 @@ def test_compile_translations_writes_the_javascript_catalog(tmp_path, monkeypatc
 
     assert (tmp_path / "static" / "build" / "i18n" / "es.js").read_text() == (
         'window.OL_I18N = {"Advanced": "Avanzado"};\nwindow.OL_I18N_PLURALS = {};\nwindow.OL_I18N_PLURAL_RULE = function (n) { return Number((n != 1)); };\n'
+    )
+    assert (tmp_path / "static" / "build" / "i18n" / "es.explore.js").read_text() == (
+        'window.OL_I18N = Object.assign(window.OL_I18N ?? {}, {"Indexes": "\\u00cdndices"});\n'
     )
 
 

@@ -185,6 +185,15 @@ JAVASCRIPT_METHODS = [("**.js", "javascript"), ("**.vue", "openlibrary.i18n:extr
 # Lit templates are tagged template literals; without this, calls inside them are missed.
 JAVASCRIPT_OPTIONS = {"**.js": {"parse_template_string": True}, "**.vue": {"parse_template_string": True}}
 
+# JavaScript sources with many strings that only one page shows, by page. ``make i18n`` leaves
+# them out of the catalog every page loads and writes ``<lang>.<page>.js``, which that page loads itself.
+PAGE_CATALOG_SOURCES = {
+    "explore": (
+        "openlibrary/components/LibraryExplorer/ddc.js",
+        "openlibrary/components/LibraryExplorer/lcc.js",
+    ),
+}
+
 
 def extract_messages(sources: list[str], verbose: bool, skip_untracked: bool):
     # The creation date is hard-coded to prevent merge conflicts from i18n auto-updates.
@@ -286,7 +295,15 @@ def compile_translations(locales: list[str]):
 
         if os.path.exists(po_path):
             _compile_translation(po_path, mo_path)
-            _write_javascript_catalog(locale, javascript_msgids)
+            _write_javascript_catalog(locale, javascript_msgids[None])
+            for page in PAGE_CATALOG_SOURCES:
+                _write_page_javascript_catalog(locale, page, javascript_msgids[page])
+
+
+def _javascript_catalog_path(name: str) -> Path:
+    path = Path(root).parents[1] / "static" / "build" / "i18n" / f"{name}.js"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def _write_javascript_catalog(locale: str, msgids: list[str | tuple[str, str]]) -> None:
@@ -298,16 +315,23 @@ def _write_javascript_catalog(locale: str, msgids: list[str | tuple[str, str]]) 
     server does. Plurals stay out of ``OL_I18N``: an ``i18n.js`` and a catalog from different
     builds then show a plural in English rather than misreading it.
     """
-    path = Path(root).parents[1] / "static" / "build" / "i18n" / f"{locale}.js"
-    path.parent.mkdir(parents=True, exist_ok=True)
     strings, plurals = javascript_catalog(locale, msgids)
     rule = plural_rule(load_translations(locale))
     # ASCII-only JSON, so the file reads the same whatever charset it's served with.
-    path.write_text(
+    _javascript_catalog_path(locale).write_text(
         f"window.OL_I18N = {json.dumps(strings, sort_keys=True)};\n"
         f"window.OL_I18N_PLURALS = {json.dumps(plurals, sort_keys=True)};\n"
         f"window.OL_I18N_PLURAL_RULE = function (n) {{ return Number({rule}); }};\n"
     )
+
+
+def _write_page_javascript_catalog(locale: str, page: str, msgids: list[str | tuple[str, str]]) -> None:
+    """Write ``static/build/i18n/<locale>.<page>.js``, which adds one page's strings to ``window.OL_I18N``.
+
+    Plurals aren't written, so a page's sources must not call ``ngettext()``.
+    """
+    strings, _plurals = javascript_catalog(locale, msgids)
+    _javascript_catalog_path(f"{locale}.{page}").write_text(f"window.OL_I18N = Object.assign(window.OL_I18N ?? {{}}, {json.dumps(strings, sort_keys=True)});\n")
 
 
 def check_po_file(po_path: str) -> list[str]:
@@ -480,18 +504,22 @@ def plural_rule(translations: Translations | None) -> str:
     return rule
 
 
-def _javascript_msgids() -> list[str | tuple[str, str]]:
+def _javascript_msgids() -> dict[str | None, list[str | tuple[str, str]]]:
     """The strings JavaScript translates: the ``_()`` / ``ngettext()`` calls in ``JAVASCRIPT_SOURCES``.
+
+    Keyed by the page whose catalog they go in (see ``PAGE_CATALOG_SOURCES``), ``None`` being
+    the catalog every page loads.
 
     Read from the sources rather than messages.pot, whose copy can lag them (testing's
     integration branch keeps one PR's .pot when two PRs change it).
     """
     repo = Path(root).parents[1]
-    msgids: dict[str | tuple[str, str], None] = {}
+    page_of = {path: page for page, paths in PAGE_CATALOG_SOURCES.items() for path in paths}
+    msgids: dict[str | None, dict[str | tuple[str, str], None]] = {page: {} for page in (None, *PAGE_CATALOG_SOURCES)}
     for source in JAVASCRIPT_SOURCES:
-        for _filename, _lineno, message, _comments, _context in extract_from_dir(repo / source, JAVASCRIPT_METHODS, JAVASCRIPT_OPTIONS):
-            msgids[message] = None
-    return list(msgids)
+        for filename, _lineno, message, _comments, _context in extract_from_dir(repo / source, JAVASCRIPT_METHODS, JAVASCRIPT_OPTIONS):
+            msgids[page_of.get(f"{source}/{filename}")][message] = None
+    return {page: list(found) for page, found in msgids.items()}
 
 
 def javascript_catalog(lang: str, msgids: list[str | tuple[str, str]]) -> tuple[dict[str, str], dict[str, list[str]]]:

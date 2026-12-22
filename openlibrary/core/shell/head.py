@@ -82,18 +82,21 @@ class HeadContext:
             icon_sprite_url=_safe(icon_sprite_url, "/static/icons/sprite.svg"),
             days_registered=_safe(lambda: get_days_registered(user), "visitor"),
             sentry=SentryContext.build(),
-            javascript_catalog_url=_safe(lambda: _javascript_catalog_url(get_request_lang()), None),
+            javascript_catalog_url=_safe(lambda: javascript_catalog_url(get_request_lang()), None),
         )
 
 
-def _javascript_catalog_url(lang: str) -> str | None:
-    """The URL of ``static/build/i18n/<lang>.js`` (written by ``make i18n``), or None when there's none."""
+def javascript_catalog_url(lang: str, page: str | None = None) -> str | None:
+    """The URL of ``static/build/i18n/<lang>.js``, or of one page's ``<lang>.<page>.js``.
+
+    ``make i18n`` writes them. None when there's no such file.
+    """
     from openlibrary.plugins.upstream.code import static_url
 
     # The language comes from the client (``?lang=``), so it mustn't reach the filesystem as a path.
     if lang == "en" or not re.fullmatch(r"[a-z]{2,3}", lang):
         return None
     try:
-        return static_url(f"build/i18n/{lang}.js")
+        return static_url(f"build/i18n/{lang}.{page}.js" if page else f"build/i18n/{lang}.js")
     except OSError:
         return None
