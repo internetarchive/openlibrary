@@ -1,0 +1,75 @@
+{# djlint:off H020,H021 #}
+{# Takes `page`, `prefix` and `links` (a list of {title, url}). #}
+<div id="link-errors" class="note" hidden></div>
+<fieldset class="major" id="links" data-prefix="{{ prefix }}">
+    <div id="links-form" class="links-form">
+        <div class="formElement">{{ _("Please connect Open Library records to <u>good</u><span class=\"orange\">*</span> online resources.") | safe }}</div>
+        <div class="formElement links-form__inputs">
+            <div class="formElement links-form__label">
+                <div class="label">
+                    <label for="link-label">{{ _("Give your link a label") }}</label>
+                </div>
+                <div class="input">
+                    <input type="text" name="title" id="link-label" class="addweb" value="" />
+                    <span class="tip">{{ _("For example: <em>New York Times review</em>") | safe }}</span>
+                </div>
+            </div>
+            <div class="formElement links-form__url">
+                <div class="label">
+                    <label for="link-url">{{ _("URL") }}</label>
+                </div>
+                <div class="input">
+                    <input type="url"
+                           name="url"
+                           id="link-url"
+                           class="addweb"
+                           placeholder="https://..." />
+                </div>
+            </div>
+        </div>
+        <input type="button"
+               id="repeat-add"
+               class="repeat-add"
+               value="{{ _('Add Link') }}" />
+    </div>
+    <div class="formElement">
+        <div class="label"></div>
+        <div class="input">
+            <ul class="booklinks" id="links-display">
+                <template id="links-template">
+                    <li class="repeat-item">
+                        <div class="linkRemove"><a href="#"
+   class="repeat-remove red plain"
+   title="{{ _('Remove this link') }}">[x]</a></div>
+                        <a data-repeat-text="title"></a>
+                        <span class="link wrap" data-repeat-text="url"></span>
+                        <input type="hidden" name="title" />
+                        <input type="hidden" name="url" />
+                    </li>
+                </template>
+                {% for link in links %}
+                    <li class="repeat-item" id="links--{{ loop.index0 }}">
+                        <div class="linkRemove"><a href="#"
+   class="repeat-remove red plain"
+   title="{{ _('Remove this link') }}">[x]</a></div>
+                        {% if link.url %}
+                            <a href="{{ link.url }}">{{ link.title }}</a>
+                        {% else %}
+                            {{ link.title }}
+                        {% endif %}
+                        <span class="link wrap">{{ link.url }}</span>
+                        <input type="hidden"
+                               name="{{ prefix }}links--{{ loop.index0 }}--title"
+                               value="{{ link.title }}" />
+                        <input type="hidden"
+                               name="{{ prefix }}links--{{ loop.index0 }}--url"
+                               value="{{ link.url }}" />
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</fieldset>
+<div class="formElement">
+    <div class="tip footnote"><span class="orange">*</span> {{ _("\"Good\" means no spammy links, please. Keep them relevant to the book. Irrelevant sites may be removed. Blatant spam will be deleted without remorse.") }}</div>
+</div>
