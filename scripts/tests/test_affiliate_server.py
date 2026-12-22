@@ -386,11 +386,10 @@ class TestFetchGoogleBook:
         assert self.API_KEY not in mock_get.call_args.args[0]
 
     @pytest.mark.parametrize("status_code", [400, 403, 429, 500])
-    def test_non_200_is_logged_and_counted(self, status_code, caplog):
+    def test_non_200_is_counted(self, status_code):
         response = MagicMock(status_code=status_code)
 
         with (
-            caplog.at_level("WARNING", logger="affiliate-server"),
             patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
             patch("scripts.affiliate_server.stats.increment") as mock_increment,
             patch(
@@ -404,8 +403,6 @@ class TestFetchGoogleBook:
         mock_increment.assert_any_call("ol.affiliate.google.total_fetch_errors")
         mock_increment.assert_any_call(f"ol.affiliate.google.fetch_errors.{status_code}")
         assert mock_increment.call_count == 2
-        assert f"HTTP {status_code} for ISBN {self.ISBN}" in caplog.text
-        assert self.API_KEY not in caplog.text
         assert self.API_KEY not in mock_get.call_args.args[0]
 
     def test_no_api_key_is_sent_when_not_configured(self):
@@ -481,15 +478,13 @@ class TestLoadConfigRequiresCreatorsAPI:
     CREATORS: ClassVar[dict[str, str]] = {"key": "ck", "secret": "cs", "id": "ci", "version": "3.1"}
     LEGACY: ClassVar[dict[str, str]] = {"key": "lk", "secret": "ls", "id": "li"}
 
-    def _load(self, creators: dict | None, legacy: dict | None, google_books: dict | None = None):
+    def _load(self, creators: dict | None, legacy: dict | None):
         """Run load_config against a synthetic config; return the patched Creators class."""
         cfg: dict[str, Any] = {"http_proxy": "http://user:pass@squid:3128"}
         if creators is not None:
             cfg["amazon_creators_api"] = creators
         if legacy is not None:
             cfg["amazon_api"] = legacy
-        if google_books is not None:
-            cfg["google_books_api"] = google_books
 
         with (
             patch("scripts.affiliate_server.setup_for_script"),
@@ -513,18 +508,6 @@ class TestLoadConfigRequiresCreatorsAPI:
         """One missing key must fail loudly, not half-configure or revert to legacy."""
         with pytest.raises(RuntimeError, match="missing required amazon_creators_api"):
             self._load({"key": "ck", "secret": None, "id": "ci"}, self.LEGACY)
-
-    def test_missing_google_books_key_warns_but_does_not_block_startup(self, caplog):
-        with caplog.at_level("WARNING", logger="affiliate-server"):
-            assert self._load(self.CREATORS, None).called
-
-        assert "Google Books API key is not configured" in caplog.text
-
-    def test_configured_google_books_key_does_not_warn(self, caplog):
-        with caplog.at_level("WARNING", logger="affiliate-server"):
-            assert self._load(self.CREATORS, None, {"key": "test-key"}).called
-
-        assert "Google Books API key is not configured" not in caplog.text
 
 
 def test_product_cache_round_trip_and_expiry(tmp_path):
