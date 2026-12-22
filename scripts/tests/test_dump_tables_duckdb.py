@@ -55,14 +55,14 @@ def test_compare_ignores_row_order_and_shows_differences(con, tmp_path):
     reference = file(tmp_path, "a.txt.gz", ["1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02", "4\t5\t6\t2026-01-02"])
     same = file(tmp_path, "same.txt.gz", ["4\t5\t6\t2026-01-02", "1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02"])
     other = file(tmp_path, "other.txt.gz", ["1\t2\t3\t2026-01-01", "4\t5\t6\t2026-01-02", "9\t9\t9\t2026-01-09"])
-    assert compare(con, "covers-metadata", reference, same) == (3, 3, [], [])
-    assert compare(con, "covers-metadata", reference, other) == (3, 3, [("4", "5", "6", "2026-01-02")], [("9", "9", "9", "2026-01-09")])
+    assert compare(con, "covers-metadata", reference, same) == (3, 3, 0, 0, [], [])
+    assert compare(con, "covers-metadata", reference, other) == (3, 3, 1, 1, [("4", "5", "6", "2026-01-02")], [("9", "9", "9", "2026-01-09")])
 
 
 def test_compare_tells_an_empty_string_from_null(con, tmp_path):
     empty_string = file(tmp_path, "a.txt.gz", ['Q1\t""\t'])
     null = file(tmp_path, "b.txt.gz", ["Q1\t\t"])
-    assert compare(con, "wikidata", empty_string, null) == (1, 1, [("Q1", "", None)], [("Q1", None, None)])
+    assert compare(con, "wikidata", empty_string, null) == (1, 1, 1, 1, [("Q1", "", None)], [("Q1", None, None)])
 
 
 def test_limit_resources(con, monkeypatch, tmp_path):
@@ -74,3 +74,26 @@ def test_limit_resources(con, monkeypatch, tmp_path):
     assert settings["memory_limit"].startswith("953.6")
     assert settings["threads"] == "2"
     assert settings["temp_directory"] == str(tmp_path / "spill")
+
+
+def test_write_joins_the_threads_files_into_one_gzip_file(con, monkeypatch, tmp_path):
+    monkeypatch.setenv("OL_DUCKDB_TEMP_DIRECTORY", str(tmp_path / "spill"))
+    con.execute("CREATE TABLE pg.public.cover (id INT, width INT, height INT, created TIMESTAMP)")
+    con.execute("INSERT INTO pg.public.cover SELECT i, 1, 2, '2026-01-01' FROM range(200000) r(i)")
+    write(con, "covers-metadata", "pg", UPTO, str(tmp_path / "out.txt.gz"))
+    rows = text(tmp_path / "out.txt.gz").splitlines()
+    assert sorted(rows, key=lambda row: int(row.split("\t")[0])) == [f"{i}\t1\t2\t2026-01-01" for i in range(200000)]
+    assert not any((tmp_path / "spill").iterdir())
+
+
+def test_write_uploads_to_s3_with_rclone(con, monkeypatch, tmp_path):
+    rclone = tmp_path / "rclone"
+    rclone.write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\ncat > "$(dirname "$0")/body.gz"\n')
+    rclone.chmod(0o755)
+    monkeypatch.setenv("RCLONE", str(rclone))
+    monkeypatch.setenv("AWS_ENDPOINT_URL", "http://s3.example:80")
+    con.execute("CREATE TABLE pg.public.cover (id INT, width INT, height INT, created TIMESTAMP)")
+    con.execute("INSERT INTO pg.public.cover VALUES (1, 2, 3, '2026-01-01')")
+    write(con, "covers-metadata", "pg", UPTO, "s3://bucket/runs/x/ol_dump_covers-metadata.txt.gz")
+    assert (tmp_path / "args").read_text().strip() == "rcat :s3:bucket/runs/x/ol_dump_covers-metadata.txt.gz"
+    assert text(tmp_path / "body.gz") == "1\t2\t3\t2026-01-01\n"
