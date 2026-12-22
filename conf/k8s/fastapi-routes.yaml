@@ -13,6 +13,8 @@ fastapiRoutes:
     - GET HEAD /barcodescanner
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
+    - GET HEAD /data/ol_cdump_{version}.txt.gz
+    - GET HEAD /data/ol_dump_{version}.txt.gz
     - GET HEAD /explore
     - GET HEAD /languages
     - GET HEAD /lists
