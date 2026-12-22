@@ -76,20 +76,19 @@ jobs:
   analyze:
     runs-on: ubuntu-latest
     # Runs on:
-    #   - a non-draft PR's review request for the team or the bot. A PR can't request its own author
+    #   - a review request for the team or the bot. A PR can't request its own author
     #     but can request a team, so the team path also reviews the bot's own PRs. Only for PRs into
     #     the default branch: pull_request_target runs this file and its scripts as they are on the
     #     PR's base branch, so for a PR stacked on another PR's branch it would run that branch's
     #     unmerged copy of the bot. `stacked` dispatches master's copy instead.
     #   - an @openlibrary-bot comment on a PR, from staff or the PR's author. The author is allowed
     #     because a fork contributor may not see the re-request button but can always comment.
-    #   - workflow_dispatch, which needs write access and also reviews drafts.
+    #   - workflow_dispatch, which needs write access.
     if: >
       github.event_name == 'workflow_dispatch' ||
       (
         github.event_name == 'pull_request_target' &&
         github.event.action == 'review_requested' &&
-        !github.event.pull_request.draft &&
         github.event.pull_request.base.ref == github.event.repository.default_branch &&
         (
           github.event.requested_team.slug == 'openlibrary-agentic-code-reviewer' ||
@@ -121,7 +120,7 @@ jobs:
       base_sha: ${{ steps.range.outputs.base_sha }}
       incremental: ${{ steps.range.outputs.incremental }}
       skip: ${{ steps.range.outputs.skip }}
-      # Why a run skipped (draft, closed or reviewed), and the commit already reviewed, for `skipped`.
+      # Why a run skipped (closed or reviewed), and the commit already reviewed, for `skipped`.
       skip_reason: ${{ steps.range.outputs.skip_reason }}
       skip_sha: ${{ steps.range.outputs.skip_sha }}
       # From .pr_agent.toml, read before the model ran.
@@ -458,7 +457,7 @@ jobs:
             const { replyDecline } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/reply.cjs`);
             await replyDecline({ github, context, core, require, process });
 
-  # Replies once per commit when someone allowed to ask gets no review: a draft, a closed PR, or a
+  # Replies once per commit when someone allowed to ask gets no review: a closed PR, or a
   # commit already reviewed whose check is up to date. Without it, the 👀 reaction is all they see.
   skipped:
     needs: analyze
@@ -498,7 +497,6 @@ jobs:
     if: >
       github.event_name == 'pull_request_target' &&
       github.event.action == 'review_requested' &&
-      !github.event.pull_request.draft &&
       github.event.pull_request.base.ref != github.event.repository.default_branch &&
       (
         github.event.requested_team.slug == 'openlibrary-agentic-code-reviewer' ||
@@ -535,7 +533,6 @@ jobs:
       (
         github.event_name == 'pull_request_target' &&
         github.event.action == 'review_requested' &&
-        !github.event.pull_request.draft &&
         github.event.pull_request.base.ref == github.event.repository.default_branch &&
         (
           github.event.requested_team.slug == 'openlibrary-agentic-code-reviewer' ||
