@@ -7,7 +7,6 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
-import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -60,6 +59,7 @@ from openlibrary.plugins.upstream.account import get_login_error
 from openlibrary.plugins.upstream.forms import vlogin
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
 from openlibrary.plugins.upstream.utils import icon_sprite_url, is_safe_redirect
+from openlibrary.utils import ia_host_for_dev
 from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 
@@ -1350,8 +1350,7 @@ def _recaptcha() -> recaptcha.Recaptcha | None:
 
 def _third_party_login_url(request: Request) -> str:
     origin = str(request.base_url).rstrip("/").replace("http:", "https:", 1)
-    dev_host = request.query_params.get("dev_host", "")
-    host = f"{dev_host}.archive.org" if re.match(r"^[a-zA-Z0-9-.]+$", dev_host) else "archive.org"
+    host = ia_host_for_dev(request.query_params.get("dev_host", ""))
     return f"https://{host}/account/login.thirdparty.php?{urlencode({'origin': origin})}"
 
 

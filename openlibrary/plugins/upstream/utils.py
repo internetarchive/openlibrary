@@ -51,7 +51,7 @@ from infogami.utils.view import (
 from openlibrary.core import cache
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
-from openlibrary.utils import normalize_subject_name, request_context, server_timing
+from openlibrary.utils import ia_host_for_dev, normalize_subject_name, request_context, server_timing
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import (
@@ -1317,8 +1317,7 @@ def get_ia_host(allow_dev: bool = False) -> str:
     if allow_dev:
         web_input = web.input()
         dev_host = web_input.pop("dev_host", "")  # e.g. `www-user`
-        if dev_host and re.match("^[a-zA-Z0-9-.]+$", dev_host):
-            return dev_host + ".archive.org"
+        return ia_host_for_dev(dev_host)
 
     return "archive.org"
 
