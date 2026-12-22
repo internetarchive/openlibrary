@@ -1,0 +1,28 @@
+{# Takes `databar`: author_link (Markup or None), date, history_url, edit_url and show_edit. #}
+<div id="editTools" class="edit">
+    <div id="editInfo">
+        <div class="brown smaller sansserif">
+            {% if databar.author_link %}
+                {{ _('Last edited by %(author_link)s', author_link=databar.author_link) | safe }}
+            {% else %}
+                {{ _("Last edited anonymously") }}
+            {% endif %}
+        </div>
+        <div class="smallest gray sansserif">
+            {{ databar.date }} |
+            <a href="{{ databar.history_url }}"
+               rel="nofollow"
+               title="{{ _('View this template\'s edit history') }}">{{ _("History") }}</a>
+        </div>
+    </div>
+    {% if databar.show_edit %}
+        <div class="editButton">
+            <a class="ol-button-static ol-button-static--small"
+               href="{{ databar.edit_url }}"
+               title="{{ _('Edit this page') }}"
+               data-ol-link-track="CTAClick|Edit"
+               accesskey="e"
+               rel="nofollow">{{ _("Edit") }}</a>
+        </div>
+    {% endif %}
+</div>
