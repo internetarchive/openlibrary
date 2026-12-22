@@ -98,6 +98,25 @@ class TestUpdateWorkID:
         assert len(list(self.db.select("bookshelves_books"))) == 1
         Bookshelves.update_work_id(self.source_book["work_id"], "2")
 
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_update_keeps_one_preset_shelf_per_patron(self, dry_run):
+        custom_shelf_id = 99
+        before = [
+            ("@cdrini", 1, 1),  # Added by setup_method; also has work 2 on another shelf
+            ("@cdrini", 1, custom_shelf_id),
+            ("@cdrini", 2, 3),
+            ("@mek", 1, 1),  # Doesn't have work 2
+        ]
+        for username, work_id, bookshelf_id in before[1:]:
+            self.db.insert("bookshelves_books", username=username, work_id=work_id, bookshelf_id=bookshelf_id)
+
+        summary = Bookshelves.update_work_id("1", "2", _test=dry_run)
+
+        assert summary == {"rows_changed": 2, "rows_deleted": 1, "failed_deletes": 0}
+        rows = [(row.username, row.work_id, row.bookshelf_id) for row in self.db.select("bookshelves_books")]
+        after = [("@cdrini", 2, 3), ("@cdrini", 2, custom_shelf_id), ("@mek", 2, 1)]
+        assert sorted(rows) == (before if dry_run else after)
+
     def test_no_allow_delete_on_conflict(self):
         rows = [
             {"username": "@mek", "work_id": 1, "edition_id": 1, "notes": "Jimmeny"},
