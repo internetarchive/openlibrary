@@ -159,15 +159,55 @@ class LocalGzipWriter:
         self.partial.unlink(missing_ok=True)
 
 
+class CopyProgress:
+    """Reports how many rows a long copy has written, at most every `interval` seconds, to the log, the metrics and Argo.
+
+    `expected` is an estimate of the total rows, 0 when unknown; the progress shown stops at it.
+    """
+
+    def __init__(self, table: str, expected: int, metrics: JobMetrics, interval: float = 60) -> None:
+        self.table = table
+        self.expected = expected
+        self.metrics = metrics
+        self.interval = interval
+        self.started = self.last = time.monotonic()
+
+    def update(self, rows: int) -> None:
+        now = time.monotonic()
+        if now - self.last < self.interval:
+            return
+        self.last = now
+        rate = rows / (now - self.started)
+        of = f" of about {self.expected}" if self.expected else ""
+        print(f"{self.table}: {rows} rows{of}, {rate:.0f} rows/s", flush=True)
+        self.metrics.set("rows_written", rows, table=self.table)
+        if self.expected:
+            self.metrics.progress(min(rows, self.expected), self.expected)
+
+
+async def estimated_rows(conn: psycopg.AsyncConnection, table: str, limit: int) -> int:
+    """Returns how many rows the copy of `table` will write, as far as Postgres's statistics know; 0 if unknown."""
+    if limit:
+        return limit
+    if table != "data":
+        return 0
+    cursor = await conn.execute("SELECT reltuples::bigint FROM pg_class WHERE oid = 'data'::regclass")
+    row = await cursor.fetchone()
+    return max(row[0], 0) if row else 0
+
+
 async def dump_table(table: str, upto: date, limit: int, out_dir: str, metrics: JobMetrics) -> None:
     database, name = TABLES[table]
     target = f"{out_dir}/{name.format(date=upto.isoformat())}"
     started = time.monotonic()
     writer = S3GzipWriter(target) if target.startswith("s3://") else LocalGzipWriter(target)
     try:
-        async with await psycopg.AsyncConnection.connect(**connection_args(database)) as conn, conn.cursor().copy(statement(table, upto, limit)) as copy:
-            async for chunk in copy:
-                writer.add(chunk)
+        async with await psycopg.AsyncConnection.connect(**connection_args(database)) as conn:
+            progress = CopyProgress(table, await estimated_rows(conn, table, limit), metrics)
+            async with conn.cursor().copy(statement(table, upto, limit)) as copy:
+                async for chunk in copy:
+                    writer.add(chunk)
+                    progress.update(writer.rows)
         writer.finish()
     except BaseException:
         writer.abort()
