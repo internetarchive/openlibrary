@@ -160,7 +160,7 @@ make test                # All tests
 
 ## Performance
 
-Infobase document reads use the Valkey document cache when `infobase_cache_to_valkey` is enabled. They read from Postgres on a cache miss or when document caching is disabled. FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
+Infobase document reads use the Valkey document cache when `async_cache_url` is Valkey, unless `infobase_cache_to_valkey` is turned off. They read from Postgres on a cache miss or when document caching is off. FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
 
 ## Related Processes
 

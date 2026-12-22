@@ -27,7 +27,7 @@ from openlibrary.core.helpers import commify, format_decimal
 from openlibrary.core.jinja import get_jinja_env, register_jinja_helpers
 from openlibrary.core.lending import get_read_button_state
 from openlibrary.core.shell import PageMeta, ShellRequest
-from openlibrary.core.shell.head import _javascript_catalog_url
+from openlibrary.core.shell.head import javascript_catalog_url
 from openlibrary.i18n import load_translations
 from openlibrary.plugins.upstream.code import static_url as upstream_static_url
 from openlibrary.plugins.upstream.loan_status import LoanStatus
@@ -494,7 +494,12 @@ def _sample_provider_read_button() -> dict[str, Any]:
 
 def _sample_loan_status() -> dict[str, Any]:
     doc = {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "loan": {"expiry": "2026-12-05T00:00:00"}}
-    return {"status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True)}
+    return {
+        "status": LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, debug=True),
+        "size": "small",
+        "track": "BookCarousel|{action}Click|trending",
+        "redirect_to": "/books/OL1M",
+    }
 
 
 def _sample_fulltext_hit() -> dict[str, Any]:
@@ -657,7 +662,14 @@ def test_javascript_catalog_url_is_none_before_make_i18n(monkeypatch):
         raise FileNotFoundError(path)
 
     monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", missing)
-    assert _javascript_catalog_url("es") is None
+    assert javascript_catalog_url("es") is None
+    assert javascript_catalog_url("es", "explore") is None
+
+
+def test_javascript_catalog_url_only_serves_known_pages(monkeypatch):
+    monkeypatch.setattr("openlibrary.plugins.upstream.code.static_url", lambda path: f"/static/{path}")
+    assert javascript_catalog_url("es", "explore") == "/static/build/i18n/es.explore.js"
+    assert javascript_catalog_url("es", "../../x") is None
 
 
 def test_head_omits_analytics_for_bots(monkeypatch, request_context_fixture):

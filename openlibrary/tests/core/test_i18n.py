@@ -1,5 +1,6 @@
 import functools
 import re
+import subprocess
 from gettext import c2py
 from io import BytesIO
 from pathlib import Path
@@ -166,6 +167,39 @@ def _write_locale(base, lang, body):
     path.mkdir(parents=True, exist_ok=True)
     (path / "messages.po").write_text(PO_HEADER + body, encoding="utf-8")
     return path / "messages.po"
+
+
+def test_pull_translations(tmp_path, monkeypatch):
+    repo, dest = tmp_path / "repo", tmp_path / "dest"
+    _write_locale(repo / "locale", "de", 'msgid "a"\nmsgstr "pulled"\n')
+    _write_locale(repo / "locale", "hr", 'msgid "by %(name)s"\nmsgstr "od %(author)s"\n')
+    _write_locale(repo / "locale", "xx", 'msgid "a"\nmsgstr "new language"\n')
+    committed = [
+        _write_locale(dest, "de", 'msgid "a"\nmsgstr "committed"\n'),
+        _write_locale(dest, "hr", 'msgid "a"\nmsgstr "committed"\n'),
+    ]
+    before = [path.read_bytes() for path in committed]
+    for args in (
+        ["init", "-q", "-b", "main"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "t"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *args], check=True)
+    monkeypatch.setenv("I18N_REPO", str(repo))
+    monkeypatch.setattr(i18n, "root", str(dest))
+    monkeypatch.setattr(i18n, "_javascript_msgids", list)
+    monkeypatch.setattr(i18n, "_write_javascript_catalog", lambda locale, msgids: None)
+
+    results = i18n.pull_translations()
+
+    def compiled(lang):
+        with open(dest / lang / "messages.mo", "rb") as f:
+            return Translations(f).gettext("a")
+
+    assert [locale for locale, errors in results.items() if errors] == ["hr"]
+    assert {lang: compiled(lang) for lang in ("de", "hr", "xx")} == {"de": "pulled", "hr": "committed", "xx": "new language"}
+    assert [path.read_bytes() for path in committed] == before
+    assert not (dest / "xx" / "messages.po").exists()
 
 
 class Test_install_translations:
@@ -400,9 +434,27 @@ def test_javascript_msgids_are_the_strings_in_the_javascript_sources(tmp_path, m
     (tmp_path / "openlibrary" / "components" / "lit" / "OlShelf.js").write_text("const n = ngettext('%(count)s list', '%(count)s lists', count);\n")
     (tmp_path / "openlibrary" / "plugins" / "openlibrary" / "js").mkdir(parents=True)
     (tmp_path / "openlibrary" / "plugins" / "openlibrary" / "js" / "edit.js").write_text("const a = gettext('Advanced');\n")
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer").mkdir()
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer" / "ddc.js").write_text("export default [{ name: _('Knowledge') }];\n")
     monkeypatch.setattr(i18n, "root", str(tmp_path / "openlibrary" / "i18n"))
 
-    assert sorted(i18n._javascript_msgids(), key=str) == [("%(count)s list", "%(count)s lists"), "Advanced"]
+    msgids = i18n._javascript_msgids()
+
+    assert sorted(msgids[None], key=str) == [("%(count)s list", "%(count)s lists"), "Advanced"]
+    assert msgids["explore"] == ["Knowledge"]
+
+
+def test_page_catalog_sources_exist_and_have_no_plurals():
+    # A renamed file would put its strings back in the catalog every page loads, and a page's
+    # catalog doesn't carry plurals.
+    repo = Path(i18n.root).parents[1]
+    for paths in i18n.PAGE_CATALOG_SOURCES.values():
+        for path in paths:
+            assert (repo / path).is_file(), path
+    for page in i18n.PAGE_CATALOG_SOURCES:
+        msgids = i18n._javascript_msgids()[page]
+        assert msgids
+        assert all(isinstance(msgid, str) for msgid in msgids)
 
 
 def test_every_javascript_translation_call_passes_literal_strings():
@@ -449,11 +501,13 @@ def test_javascript_catalog_has_the_translated_javascript_strings(monkeypatch, l
 def test_compile_translations_writes_the_javascript_catalog(tmp_path, monkeypatch):
     i18n_root = tmp_path / "openlibrary" / "i18n"
     (i18n_root / "es").mkdir(parents=True)
-    (tmp_path / "openlibrary" / "components").mkdir()
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer").mkdir(parents=True)
     (tmp_path / "openlibrary" / "components" / "BarcodeScanner.vue").write_text("<script>\nconst a = gettext('Advanced');\n</script>\n")
+    (tmp_path / "openlibrary" / "components" / "LibraryExplorer" / "lcc.js").write_text("export default [{ name: _('Indexes') }];\n")
     catalog = Catalog(locale="es")
     catalog.add("Advanced", "Avanzado")
     catalog.add("Edit", "Editar")
+    catalog.add("Indexes", "Índices")
     with open(i18n_root / "es" / "messages.po", "wb") as f:
         write_po(f, catalog)
     monkeypatch.setattr(i18n, "root", str(i18n_root))
@@ -464,6 +518,9 @@ def test_compile_translations_writes_the_javascript_catalog(tmp_path, monkeypatc
 
     assert (tmp_path / "static" / "build" / "i18n" / "es.js").read_text() == (
         'window.OL_I18N = {"Advanced": "Avanzado"};\nwindow.OL_I18N_PLURALS = {};\nwindow.OL_I18N_PLURAL_RULE = function (n) { return Number((n != 1)); };\n'
+    )
+    assert (tmp_path / "static" / "build" / "i18n" / "es.explore.js").read_text() == (
+        'window.OL_I18N = Object.assign(window.OL_I18N ?? {}, {"Indexes": "\\u00cdndices"});\n'
     )
 
 

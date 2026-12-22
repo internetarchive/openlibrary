@@ -37,8 +37,8 @@ def _work():
     return {"key": "/works/OL1W", "title": "A Work", "availability": {}}
 
 
-def _render(status) -> BeautifulSoup:
-    return BeautifulSoup(render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status), "lxml")
+def _render(status, **presentation) -> BeautifulSoup:
+    return BeautifulSoup(render_jinja_macro("LoanStatus.html.jinja", "loan_status", status=status, **presentation), "lxml")
 
 
 @pytest.mark.parametrize(
@@ -112,9 +112,9 @@ def test_every_cta_renders(cta, monkeypatch):
 def test_a_carousels_tracking_name_replaces_the_default(cta, monkeypatch):
     _partner_button(monkeypatch)
     example = CTA_EXAMPLES[cta]
-    status = LoanStatus.build(example["doc"], user=None, lending_state=example["lending_state"], analytics_override="BookCarousel|{action}Click|t")
+    status = LoanStatus.build(example["doc"], user=None, lending_state=example["lending_state"])
 
-    element = _render(status).select_one(CTA_MARKUP[cta][0])
+    element = _render(status, track="BookCarousel|{action}Click|t").select_one(CTA_MARKUP[cta][0])
 
     assert element["data-ol-link-track"] == CTA_MARKUP[cta][1].replace("CTAClick|", "BookCarousel|") + "Click|t"
 
@@ -150,9 +150,9 @@ def test_a_partner_book_without_a_readable_acquisition_gets_no_button(monkeypatc
 def test_a_borrowed_book_on_the_book_page_renders_its_return_form():
     doc = _edition()
     doc["loan"] = {"expiry": "2026-10-01T00:00:00", "userid": "ol:patron"}
-    status = LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True, redirect_to="/books/OL1M")
+    status = LoanStatus.build(doc, user=None, lending_state="borrowed", is_book_page=True)
 
-    soup = _render(status)
+    soup = _render(status, redirect_to="/books/OL1M")
 
     form = soup.select_one("form.return-form")
     assert form is not None
@@ -252,6 +252,8 @@ def test_a_borrow_from_ebook_access_carries_its_waitlist_button():
     assert borrow.select_one("a.cta-btn").get_text() == "Borrow"
     assert template.name == "template"
     assert template["data-ol-load-availability"] == "abook00"
+    assert template["data-ol-availability"] == "waitlist"
+    assert not html.select_one('template[data-ol-availability="specialaccess"]')
 
     form = template.select_one("form.join-waitlist")
     assert form["method"] == "post"
@@ -260,6 +262,32 @@ def test_a_borrow_from_ebook_access_carries_its_waitlist_button():
     button = form.select_one("button.cta-btn")
     assert "js-login-intent" in button["class"]
     assert button["data-ol-link-track"] == "CTAClick|JoinWaitlist"
+
+
+def test_a_print_disabled_patrons_borrow_from_ebook_access_carries_only_special_access():
+    """Print-disabled patrons don't wait in line: with every copy out they read through Special Access, as on the live path."""
+    solr = {"is_printdisabled": True, "is_lendable": True, "available_to_borrow": True, "from_ebook_access": True}
+    html = _render(LoanStatus.build(_edition(**solr), user=None, lending_state="printdisabled"))
+    assert html.select_one(".cta-button-group a.cta-btn").get_text() == "Borrow"
+    [template] = html.select("template")
+    assert (template["data-ol-load-availability"], template["data-ol-availability"]) == ("abook00", "specialaccess")
+    special_access = template.select_one("a.cta-btn")
+    assert special_access.string == "Special Access"
+    assert special_access["data-ol-link-track"] == "CTAClick|PrintDisabled"
+
+
+def test_a_print_disabled_patrons_button_from_the_availability_service_has_no_template():
+    live = {"is_printdisabled": True, "is_lendable": True, "available_to_borrow": True}
+    assert not _render(LoanStatus.build(_edition(**live), user=None, lending_state="printdisabled")).select_one("template")
+
+
+def test_a_borrow_from_ebook_access_carries_its_checked_out_version():
+    """With every copy out and the waitlist closed, a card links to the book's page, as it does from the availability service."""
+    html = _render(LoanStatus.build(_edition(is_lendable=True, available_to_borrow=True, from_ebook_access=True), user=None))
+    template = html.select_one('template[data-ol-availability="checkedout"]')
+    assert template["data-ol-load-availability"] == "abook00"
+    assert template.select_one("ol-button")["href"] == "/books/OL1M"
+    assert not template.select_one("form")
 
 
 def test_a_borrow_from_the_availability_service_has_no_waitlist_template():
