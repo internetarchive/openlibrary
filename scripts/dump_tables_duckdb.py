@@ -6,10 +6,12 @@
 DuckDB reads the tables from Postgres and writes <store>/ol_dump_<table>_<date>.txt.gz, in the dump's format.
 <store> and <reference store> are directories or s3:// prefixes; the reference holds the files dump_tables.py wrote
 for the same date. A table whose rows differ from its reference file, or that fails, fails the run. Settings come
-from OL_* env vars.
+from OL_* env vars. DuckDB's resources come from OL_DUCKDB_MEMORY_LIMIT (e.g. 10GB), OL_DUCKDB_TEMP_DIRECTORY (where it
+spills past that limit), OL_DUCKDB_MAX_TEMP_SIZE and OL_DUCKDB_THREADS; any left unset keeps DuckDB's default.
 """
 
 import argparse
+import os
 import sys
 import time
 from datetime import date
@@ -86,11 +88,25 @@ def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: 
     return rows("old"), rows("new"), only("old", "new"), only("new", "old")
 
 
+def limit_resources(con: duckdb.DuckDBPyConnection) -> None:
+    """DuckDB sizes itself to the machine, not to the pod, and does not count everything the process allocates."""
+    for setting, var in (
+        ("memory_limit", "OL_DUCKDB_MEMORY_LIMIT"),
+        ("temp_directory", "OL_DUCKDB_TEMP_DIRECTORY"),
+        ("max_temp_directory_size", "OL_DUCKDB_MAX_TEMP_SIZE"),
+        ("threads", "OL_DUCKDB_THREADS"),
+    ):
+        if value := os.environ.get(var):
+            con.execute(f"SET {setting} = ?", [value])
+    con.execute("SET preserve_insertion_order = false")
+
+
 def main(tables: list[str], upto: date, store: str, reference: str) -> int:
     load_settings(None)
     # One S3 secret serves every s3:// path, so either store can ask for it
     con = connect(store if store.startswith("s3://") else reference)
     con.execute("LOAD postgres")
+    limit_resources(con)
     attached = {}
     failed = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
@@ -103,7 +119,8 @@ def main(tables: list[str], upto: date, store: str, reference: str) -> int:
                     attached[database] = attach(con, database)
                 started = time.monotonic()
                 write(con, table, attached[database], upto, f"{store}/{name}")
-                metrics.set("seconds", round(time.monotonic() - started, 1), table=table)
+                written = time.monotonic()
+                metrics.set("write_seconds", round(written - started, 1), table=table)
                 old_rows, new_rows, only_old, only_new = compare(con, table, f"{reference}/{name}", f"{store}/{name}")
             except duckdb.Error as e:
                 print(f"{table}: FAILED: {e}")

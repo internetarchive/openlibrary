@@ -9,7 +9,7 @@ import pytest
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.dump_tables_duckdb import compare, write
+from scripts.dump_tables_duckdb import compare, limit_resources, write
 
 UPTO = date(2026, 12, 21)
 
@@ -63,3 +63,14 @@ def test_compare_tells_an_empty_string_from_null(con, tmp_path):
     empty_string = file(tmp_path, "a.txt.gz", ['Q1\t""\t'])
     null = file(tmp_path, "b.txt.gz", ["Q1\t\t"])
     assert compare(con, "wikidata", empty_string, null) == (1, 1, [("Q1", "", None)], [("Q1", None, None)])
+
+
+def test_limit_resources(con, monkeypatch, tmp_path):
+    monkeypatch.setenv("OL_DUCKDB_MEMORY_LIMIT", "1GB")
+    monkeypatch.setenv("OL_DUCKDB_TEMP_DIRECTORY", str(tmp_path / "spill"))
+    monkeypatch.setenv("OL_DUCKDB_THREADS", "2")
+    limit_resources(con)
+    settings = dict(con.execute("SELECT name, value FROM duckdb_settings() WHERE name IN ('memory_limit', 'threads', 'temp_directory')").fetchall())
+    assert settings["memory_limit"].startswith("953.6")
+    assert settings["threads"] == "2"
+    assert settings["temp_directory"] == str(tmp_path / "spill")
