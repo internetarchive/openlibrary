@@ -3,6 +3,7 @@
 // `review_requested` for that team or the bot user, a staff or author @-mention, or a dispatch.
 // The `if:` expressions are transpiled to JS and evaluated against synthetic events. The team slug
 // must match in both workflows, or the request would never start a review.
+import { createRequire } from 'node:module';
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -113,21 +114,17 @@ test('a request for the openlibrary-bot user fires (the re-request button on its
     assert.equal(evalIf(reviewIf, ev), true);
 });
 
-test('a request for any other user, or for the bot on a draft, does NOT fire', () => {
-    for (const event of [
-        { action: 'review_requested', requested_reviewer: { login: 'someone-else' }, requested_team: { slug: null } },
-        { action: 'review_requested', pull_request: { draft: true }, requested_reviewer: { login: 'openlibrary-bot' }, requested_team: { slug: null } }
-    ]) {
-        assert.equal(evalIf(reviewIf, ctx({ event_name: 'pull_request_target', event })), false);
-    }
+test('a request for any other user does NOT fire', () => {
+    const event = { action: 'review_requested', requested_reviewer: { login: 'someone-else' }, requested_team: { slug: null } };
+    assert.equal(evalIf(reviewIf, ctx({ event_name: 'pull_request_target', event })), false);
 });
 
-test('a DRAFT PR does not fire even with the right team requested', () => {
+test('a review requested on a DRAFT PR fires', () => {
     const ev = ctx({
         event_name: 'pull_request_target',
         event: { action: 'review_requested', requested_team: { slug: TEAM_SLUG }, pull_request: { draft: true } }
     });
-    assert.equal(evalIf(reviewIf, ev), false);
+    assert.equal(evalIf(reviewIf, ev), true);
 });
 
 // pull_request_target runs the base branch's copy of the workflow, so on a PR stacked on another PR's
@@ -151,7 +148,7 @@ test('a review request on a PR stacked on another branch starts no review here; 
         event_name: 'pull_request_target',
         event: { action: 'review_requested', requested_team: { slug: TEAM_SLUG }, pull_request: { draft: true, base: { ref: 'x' } } }
     });
-    assert.equal(evalIf(stackedIf, draft), false, 'a draft is not dispatched');
+    assert.equal(evalIf(stackedIf, draft), true, 'a stacked draft is dispatched too');
     const otherTeam = ctx({
         event_name: 'pull_request_target',
         event: { action: 'review_requested', requested_team: { slug: 'other' }, pull_request: { base: { ref: 'x' } } }
@@ -331,10 +328,19 @@ function extractFn(lines, name) {
 
 const requestReviewTeam = extractFn(assignText.split('\n'), 'requestReviewTeam');
 
+const { botReviews, coversSha } = createRequire(import.meta.url)('../../../.github/scripts/code_review/shared.cjs');
+const HEAD = 'a'.repeat(40);
+const isReviewed = reviews => botReviews(reviews).some(r => coversSha(r, HEAD));
+const review = (sha, extra = '') => ({
+    user: { login: 'openlibrary-bot' },
+    commit_id: sha === 'head' ? HEAD : sha,
+    body: `x\n<!-- ol-pr-review-bot f=0 -->\n${extra}`
+});
+
 // Build a mock `github` whose two listRequestedReviewers reads (pre-request, post-request) return the
 // given team arrays, records whether requestReviewers fired, and serves listReviews via paginate.
 function mockGithub({ before = [], after = [], reviews = [] }) {
-    const calls = { requested: false, requestedWith: null };
+    const calls = { requested: false, requestedWith: null, removed: false };
     let reads = 0;
     return {
         calls,
@@ -345,6 +351,9 @@ function mockGithub({ before = [], after = [], reviews = [] }) {
                 listRequestedReviewers: async () => {
                     reads += 1;
                     return { data: { teams: reads === 1 ? before : after } };
+                },
+                removeRequestedReviewers: async () => {
+                    calls.removed = true;
                 },
                 requestReviewers: async params => {
                     calls.requested = true;
@@ -370,7 +379,7 @@ const TEAM_OBJ = { slug: TEAM_SLUG };
 test('requestReviewTeam: team lands after the request -> succeeds, no setFailed', async () => {
     const gh = mockGithub({ before: [], after: [TEAM_OBJ], reviews: [] });
     const { core, state } = mockCore();
-    await requestReviewTeam({ github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
+    await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
     assert.equal(gh.calls.requested, true, 'it must call requestReviewers');
     assert.deepEqual(gh.calls.requestedWith.team_reviewers, [TEAM_SLUG], 'it must request the team by slug');
     assert.equal(state.failed, null, 'a landed request must not fail the job');
@@ -379,7 +388,7 @@ test('requestReviewTeam: team lands after the request -> succeeds, no setFailed'
 test('requestReviewTeam: request returns OK but team is ABSENT afterward -> fails loud (silent no-op caught)', async () => {
     const gh = mockGithub({ before: [], after: [], reviews: [] }); // post-request read still empty
     const { core, state } = mockCore();
-    await requestReviewTeam({ github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
+    await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
     assert.equal(gh.calls.requested, true, 'it must have attempted the request');
     assert.ok(state.failed, 'an unlanded team request MUST core.setFailed, not pass silently');
     assert.ok(state.failed.includes(TEAM_SLUG), 'the failure message must name the team');
@@ -388,17 +397,39 @@ test('requestReviewTeam: request returns OK but team is ABSENT afterward -> fail
 test('requestReviewTeam: team already requested -> skips without requesting again', async () => {
     const gh = mockGithub({ before: [TEAM_OBJ], after: [TEAM_OBJ], reviews: [] });
     const { core, state } = mockCore();
-    await requestReviewTeam({ github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
+    await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
     assert.equal(gh.calls.requested, false, 'an already-requested team must not be re-requested');
     assert.equal(state.failed, null, 'the skip path must not fail the job');
 });
 
-test('requestReviewTeam: an existing openlibrary-bot review -> skips without requesting', async () => {
-    const gh = mockGithub({ before: [], after: [], reviews: [{ user: { login: 'openlibrary-bot' } }] });
+test('requestReviewTeam: an openlibrary-bot review of the head -> skips without requesting', async () => {
+    const gh = mockGithub({ before: [], after: [], reviews: [review('head')] });
     const { core, state } = mockCore();
-    await requestReviewTeam({ github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
+    await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
     assert.equal(gh.calls.requested, false, 'a PR already reviewed by the bot must not get a fresh request');
     assert.equal(state.failed, null, 'the skip path must not fail the job');
+});
+
+test('requestReviewTeam: only a verdict covering the head counts as reviewed', async () => {
+    for (const [reviews, expected] of [
+        [[review('old')], true],
+        [[review('old', `<!-- ol-pr-review-bot rereviewed=${HEAD} at=2026-01-01T00:00:00Z -->`)], false],
+        [[{ user: { login: 'openlibrary-bot' }, commit_id: HEAD, body: 'a thread reply' }], true],
+        [[review(HEAD, `<!-- ol-pr-review-bot superseded reviewed=${HEAD} -->`)], true]
+    ]) {
+        const gh = mockGithub({ after: [TEAM_OBJ], reviews });
+        const { core } = mockCore();
+        await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER' });
+        assert.equal(gh.calls.requested, expected, JSON.stringify(reviews));
+    }
+});
+
+test('requestReviewTeam: marked ready with a leftover team request -> removes it and requests again', async () => {
+    const gh = mockGithub({ before: [TEAM_OBJ], after: [TEAM_OBJ] });
+    const { core } = mockCore();
+    await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: 'MEMBER', readied: true });
+    assert.equal(gh.calls.removed, true);
+    assert.equal(gh.calls.requested, true);
 });
 
 // ---- Spend gate: auto-request only for known authors ----
@@ -409,7 +440,7 @@ for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR']) {
     test(`requestReviewTeam: a known author (${association}) STILL gets the team requested (incl. forks)`, async () => {
         const gh = mockGithub({ before: [], after: [TEAM_OBJ], reviews: [] });
         const { core, state } = mockCore();
-        await requestReviewTeam({ github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: association });
+        await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: association });
         assert.equal(gh.calls.requested, true, `a ${association} author must get the team auto-requested`);
         assert.equal(state.failed, null, 'a landed request must not fail the job');
     });
@@ -419,7 +450,7 @@ for (const association of ['NONE', 'FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'MAN
     test(`requestReviewTeam: a first-timer/untrusted author (${association}) is SKIPPED -- no request, no fail (spend gate)`, async () => {
         const gh = mockGithub({ before: [], after: [TEAM_OBJ], reviews: [] });
         const { core, state } = mockCore();
-        await requestReviewTeam({ github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: association });
+        await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: association });
         assert.equal(gh.calls.requested, false, `a ${association} author must NOT trigger an auto-request (the fork spend gate)`);
         assert.equal(state.failed, null, 'the spend-gate skip is normal, not a failure');
     });
@@ -429,7 +460,7 @@ test('requestReviewTeam: an unexpected/empty author_association fails SAFE -> sk
     for (const association of [undefined, '', 'SOMETHING_NEW', 'member' /* wrong case still normalized -> MEMBER fires */]) {
         const gh = mockGithub({ before: [], after: [TEAM_OBJ], reviews: [] });
         const { core } = mockCore();
-        await requestReviewTeam({ github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: association });
+        await requestReviewTeam({ isReviewed, github: gh, core, owner: 'o', repo: 'r', prNumber: 1, team: TEAM_SLUG, authorAssociation: association });
         const shouldFire = association === 'member'; // normalized to MEMBER
         assert.equal(gh.calls.requested, shouldFire, `author_association=${JSON.stringify(association)} -> requested should be ${shouldFire}`);
     }

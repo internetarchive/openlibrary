@@ -13,7 +13,7 @@ and a person still reviews and merges every PR.
 flowchart TD
     subgraph starts["What starts a review"]
         direction LR
-        open["PR opened or marked ready for review"]
+        open["PR opened (not as a draft) or marked ready for review"]
         push["New commits pushed"]
         ask["Someone comments @openlibrary-bot"]
     end
@@ -38,7 +38,7 @@ flowchart TD
 
 A review starts in one of these ways:
 
-- **When a PR is opened or marked ready for review.** The review team
+- **When a PR is opened or marked ready for review.** Opening a draft starts nothing. The review team
   (`openlibrary-agentic-code-reviewer`) is requested automatically if the author is a known
   contributor: an owner, member, collaborator or past contributor of this repository. A
   first-time contributor's PR waits for a maintainer to request the team, so drive-by PRs don't
@@ -52,8 +52,13 @@ A review starts in one of these ways:
   `@openlibrary-bot full review` to review the whole PR again, even a commit already reviewed. See
   [What a re-review covers](#what-a-re-review-covers).
 
-It never reviews a draft or a closed PR. If you ask for a review and there's nothing to review (a
-draft, a closed PR, or a commit it already reviewed), the bot replies to say so.
+**Drafts** are reviewed when you ask, by any of the ways above. On their own, pushes to a draft are
+reviewed only if it has the [`Bot: Fast Review` label](#labels) and the bot has reviewed it before.
+When a draft is marked ready for review, the team is requested unless the bot already reviewed its
+latest commit.
+
+It never reviews a closed PR. If you ask for a review and there's nothing to review (a closed PR, or
+a commit it already reviewed), the bot replies to say so.
 
 A PR stacked on another PR's branch, rather than master, is reviewed the same way. For those,
 GitHub would run the other branch's copy of the bot, which may not be merged yet, so a review
@@ -289,6 +294,7 @@ dismissing that review. The first review of a PR is always posted too.
 | ⏳ pending | Review in progress. | The bot is reviewing this commit. |
 | ⏳ pending | `<time>` UTC: review starts if there are no more pushes. To start it now, re-request review from openlibrary-bot. | A re-review starts 10 minutes after the last push. Re-requesting the review starts it right away. |
 | ⏳ pending | `<time>` UTC: review starts now (Bot: Fast Review label). | The PR, or an issue it links to, has the `Bot: Fast Review` label, so the re-review starts without waiting. |
+| ⏳ pending | Not reviewed at this commit. If no review starts, re-request review from openlibrary-bot. | A reviewed PR was marked ready for review with a commit that has no check yet. A review is normally being requested at the same time. |
 | ⏳ pending | New commits since the last review. Re-request review from openlibrary-bot to review them. | This push doesn't start a re-review (for example, the PR is labelled `Bot: No Automation`). |
 | ⏳ pending | Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer. | No review has been requested yet. |
 | ⏳ pending | Superseded by `<commit>`: the PR changed during the review. | New commits arrived mid-review. The review was posted on this commit; the newest commit's check says when it will be reviewed. |
@@ -382,7 +388,7 @@ A maintainer can add these labels to a PR to change what the bot does with it.
 
 | Label | What it does |
 |---|---|
-| `Bot: Fast Review` | Skips the wait after a push, so each push is reviewed right away instead of after 10 quiet minutes. Put it on the PR, or on an issue the PR links to, to cover every PR for that issue. |
+| `Bot: Fast Review` | Skips the wait after a push, so each push is reviewed right away instead of after 10 quiet minutes. Put it on the PR, or on an issue the PR links to, to cover every PR for that issue. It's also the only way pushes to a draft are reviewed without asking. |
 | `Bot: No Automation` | The bot doesn't re-review pushes to the PR. A review can still be requested by hand. |
 
 How `Bot: Fast Review` is applied:
