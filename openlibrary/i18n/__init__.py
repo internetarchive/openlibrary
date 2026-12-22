@@ -26,7 +26,6 @@ from babel.support import Translations
 from .validators import check_source_string, render_errors, validate
 
 root = os.path.dirname(__file__)
-I18N_REPO = "https://github.com/internetarchive/openlibrary-i18n"
 
 
 def error_color_fn(text: str) -> str:
@@ -68,7 +67,7 @@ def _compile_translation(po, mo):
 
         with open(mo, "wb") as mo_file:
             write_mo(mo_file, catalog)
-        print("compiled", po, file=web.debug)
+        print("compiled", mo, file=web.debug)
     except Exception as e:
         print("failed to compile", po, file=web.debug)
         raise e
@@ -366,17 +365,19 @@ def install_translations(source: str, dest: str = root) -> dict[str, list[str]]:
     return results
 
 
-def pull_translations(repo: str = I18N_REPO) -> dict[str, list[str]]:
+def pull_translations() -> dict[str, list[str]]:
     """Compile openlibrary-i18n's translations, leaving the committed ``.po`` files alone.
 
+    The ``I18N_REPO`` environment variable overrides the repository URL.
     Returns each locale's problems, as ``install_translations`` does.
     """
+    repo = os.environ.get("I18N_REPO") or "https://github.com/internetarchive/openlibrary-i18n"
     with tempfile.TemporaryDirectory() as tmp:
-        for args in (["init", "-q"], ["fetch", "-q", "--depth=1", repo, "main"], ["checkout", "-q", "FETCH_HEAD"]):
-            subprocess.run(["git", "-C", tmp, *args], check=True)
+        clone = os.path.join(tmp, "openlibrary-i18n")
+        subprocess.run(["git", "clone", "-q", "--depth=1", "--branch=main", repo, clone], check=True)
         # Install over a copy, so a rejected locale still compiles from its committed file
         merged = shutil.copytree(root, os.path.join(tmp, "merged"))
-        results = install_translations(os.path.join(tmp, "locale"), merged)
+        results = install_translations(os.path.join(clone, "locale"), merged)
         compile_translations(list(results), merged)
     return results
 

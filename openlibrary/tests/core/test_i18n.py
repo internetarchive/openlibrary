@@ -185,11 +185,12 @@ def test_pull_translations(tmp_path, monkeypatch):
         ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "t"],
     ):
         subprocess.run(["git", "-C", str(repo), *args], check=True)
+    monkeypatch.setenv("I18N_REPO", str(repo))
     monkeypatch.setattr(i18n, "root", str(dest))
     monkeypatch.setattr(i18n, "_javascript_msgids", list)
     monkeypatch.setattr(i18n, "_write_javascript_catalog", lambda locale, msgids: None)
 
-    results = i18n.pull_translations(str(repo))
+    results = i18n.pull_translations()
 
     def compiled(lang):
         with open(dest / lang / "messages.mo", "rb") as f:
