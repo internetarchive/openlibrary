@@ -50,8 +50,13 @@ function initPage() {
     // <script type="application/json" id="page-view-events">[["Category", "Action"]]</script>
     const pageViewEvents = document.getElementById('page-view-events');
     if (pageViewEvents) {
-        for (const [category, action, label] of JSON.parse(pageViewEvents.textContent)) {
-            trackEvent(category, action, label);
+        try {
+            for (const [category, action, label] of JSON.parse(pageViewEvents.textContent)) {
+                trackEvent(category, action, label);
+            }
+        } catch (error) {
+            // eslint-disable-next-line no-console
+            console.warn('Failed to send page-view analytics events:', error);
         }
     }
 
