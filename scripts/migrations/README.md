@@ -17,3 +17,14 @@ Created as a follow-up to [issue #10920](https://github.com/internetarchive/open
 ## `update_legacy_preferences.py`
 
 Created in support of [issue #11009](https://github.com/internetarchive/openlibrary/issues/11009).  When executed, this will update all legacy preference objects, removing `pda` and `rpd` key-value pairs.
+
+
+## `cleanup_empty_work_authors.py`
+
+Created as step 2 of issue #15178. It removes work-author entries without
+`author.key` from the latest stored work revisions. Valid entries and their
+order are preserved. The script defaults to dry-run; `--apply` is required
+to save changes through Infobase as `ImportBot`. Completed records are not
+modified again on subsequent runs.
+
+Run it from the repository root as `python -m scripts.migrations.cleanup_empty_work_authors`.
