@@ -170,6 +170,19 @@ class TestGetAvailability:
             asyncio.run(lending.get_availability_async("identifier", ["foo"], request_timeout=3))
         assert mock_get.call_args.kwargs["timeout"] == 3
 
+    def test_service_error_preserves_cache_and_marks_error(self, availability_cache):
+        key = cache.build_cache_key("lending.get_availability", "identifier", "cached")
+        availability_cache.set(key, {"status": "open", "identifier": "cached"})
+        mock_response = AsyncMock()
+        mock_response.json = Mock(return_value={"success": False, "error": "backend busy"})
+        mock_response.raise_for_status = Mock()
+        mock_get = AsyncMock(return_value=mock_response)
+        with patch("openlibrary.core.ia.get_async_session", return_value=SimpleNamespace(get=mock_get)):
+            result = asyncio.run(lending.get_availability_async("identifier", ["cached", "uncached"]))
+        assert result["cached"] == {"status": "open", "identifier": "cached"}
+        assert result["uncached"]["status"] == "error"
+        assert result["error"] == "service_error"
+
 
 @pytest.mark.usefixtures("request_context_fixture")
 class TestGetLendingState:

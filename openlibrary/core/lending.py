@@ -408,6 +408,25 @@ def update_availability_schema_to_v2(
     return v2_resp
 
 
+def _availability_error(
+    availabilities: dict[str, AvailabilityStatusV2],
+    ids_to_fetch: set[str],
+    id_type: Literal["identifier", "openlibrary_work", "openlibrary_edition"],
+    error: str,
+    details: str,
+) -> dict[str, AvailabilityStatusV2]:
+    availabilities.update(
+        {
+            _id: update_availability_schema_to_v2(
+                cast(AvailabilityStatus, {"status": "error"}),
+                ocaid=_id if id_type == "identifier" else None,
+            )
+            for _id in ids_to_fetch
+        }
+    )
+    return availabilities | {"error": error, "details": details}  # type: ignore
+
+
 async def get_availability_async(
     id_type: Literal["identifier", "openlibrary_work", "openlibrary_edition"],
     ids: list[str],
@@ -455,7 +474,7 @@ async def get_availability_async(
         if not response["success"]:
             logger.warning(f"AvailabilityServiceError: {response['error']}")
             server_timing.IA_AVAILABILITY_SERVICE_ERRORS.inc()
-            return {}
+            return _availability_error(availabilities, ids_to_fetch, id_type, "service_error", str(response.get("error") or ""))
 
         uncached_values = {
             _id: update_availability_schema_to_v2(
@@ -472,19 +491,7 @@ async def get_availability_async(
         return availabilities
     except Exception as e:  # TODO: Narrow exception scope
         logger.exception("lending.get_availability", extra={"ids": ids})
-        availabilities.update(
-            {
-                _id: update_availability_schema_to_v2(
-                    cast(AvailabilityStatus, {"status": "error"}),
-                    ocaid=_id if id_type == "identifier" else None,
-                )
-                for _id in ids_to_fetch
-            }
-        )
-        return availabilities | {
-            "error": "request_timeout",
-            "details": str(e),
-        }  # type: ignore
+        return _availability_error(availabilities, ids_to_fetch, id_type, "request_timeout", str(e))
 
 
 get_availability = async_bridge.wrap(get_availability_async)
