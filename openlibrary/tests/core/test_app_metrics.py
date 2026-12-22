@@ -43,16 +43,6 @@ def test_loan_request_without_a_loan_type_is_none():
 
 
 @pytest.mark.parametrize(
-    ("action", "label"),
-    [("join-waitinglist", "join_waitlist"), ("leave-waitinglist", "leave_waitlist"), ("borrow", "borrow")],
-)
-def test_lending_ia_error_labels(action, label):
-    before = _value("ol_lending_ia_errors_total", action=label)
-    app_metrics.lending_ia_error(action)
-    assert _value("ol_lending_ia_errors_total", action=label) == before + 1
-
-
-@pytest.mark.parametrize(
     ("current", "label"),
     [
         (None, "anonymous"),

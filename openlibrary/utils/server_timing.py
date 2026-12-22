@@ -30,7 +30,7 @@ import httpx2
 import redis.exceptions
 import requests
 import web
-from prometheus_client import Histogram
+from prometheus_client import Counter, Histogram
 
 from infogami.utils import stats
 from openlibrary.utils.async_utils import AsyncBridge, async_bridge
@@ -47,6 +47,10 @@ CALL_SECONDS = Histogram(
     "or pool_timeout (no free connection in our own HTTP client's pool, so the backend was never asked).",
     ("server", "call", "outcome"),
     buckets=CALL_BUCKETS,
+)
+IA_AVAILABILITY_SERVICE_ERRORS = Counter(
+    "ol_ia_availability_service_errors_total",
+    "archive.org availability API answers that reported an error. ol_backend_call_seconds counts these calls as ok.",
 )
 # fastapi or webpy, set by openlibrary.utils.prometheus.request_metrics; other in scripts.
 _server = "other"

@@ -287,7 +287,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
                     )
     except httpx2.HTTPError:
         logger.exception("archive.org lending call failed during %s of %s", action, key)
-        app_metrics.lending_ia_error(action)
         if action in ("borrow", "browse", "read"):
             # archive.org's own book page can still borrow and open the book when only its lending API is failing.
             return BorrowRedirect(error_redirect)

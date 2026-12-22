@@ -22,7 +22,6 @@ LoanOutcome = Literal["started", "refused", "unavailable"]
 ReturnOutcome = Literal["returned", "failed"]
 WaitlistAction = Literal["join", "leave"]
 WaitlistOutcome = Literal["ok", "refused"]
-LendingAction = Literal["borrow", "browse", "read", "locate", "return", "join_waitlist", "leave_waitlist"]
 LoginVia = Literal["password", "email_verification"]
 LinkAction = Literal["link", "unlink"]
 LinkReason = Literal["auto_link", "auto_create", "relink", "admin", "migration"]
@@ -49,11 +48,6 @@ LOAN_REQUESTS = Counter(
 )
 LOAN_RETURNS = Counter("ol_loan_returns_total", "Book returns requested on Open Library.", ("outcome",))
 WAITLIST_CHANGES = Counter("ol_waitlist_changes_total", "Requests to join or leave a book's waiting list.", ("action", "outcome"))
-LENDING_IA_ERRORS = Counter(
-    "ol_lending_ia_errors_total",
-    "Borrow-page actions that failed because an archive.org lending call failed.",
-    ("action",),
-)
 READER_HANDOFFS = Counter(
     "ol_reader_handoffs_total",
     "Read clicks sent on to read the book elsewhere: archive.org for open-access books, or a partner's site.",
@@ -97,10 +91,6 @@ BULK_TAG_SUBJECT_CHANGES = Counter(
     "Subjects added to or removed from works by bulk tagging, one per subject per work.",
     ("page", "action"),
 )
-IA_AVAILABILITY_SERVICE_ERRORS = Counter(
-    "ol_ia_availability_service_errors_total",
-    "archive.org availability API answers that reported an error. Failed HTTP calls are in ol_backend_call_seconds.",
-)
 
 
 def _precreate(counter: Counter, *label_values: tuple[str, ...]) -> None:
@@ -112,7 +102,6 @@ _precreate(LOAN_REQUESTS, get_args(LoanType), ("started", "refused"))
 LOAN_REQUESTS.labels("none", "unavailable")
 _precreate(LOAN_RETURNS, get_args(ReturnOutcome))
 _precreate(WAITLIST_CHANGES, get_args(WaitlistAction), get_args(WaitlistOutcome))
-_precreate(LENDING_IA_ERRORS, get_args(LendingAction))
 _precreate(LOGINS, get_args(LoginVia))
 _precreate(IA_ACCOUNT_LINK_CHANGES, ("link",), get_args(LinkReason))
 _precreate(IA_ACCOUNT_LINK_CHANGES, ("unlink",), ("relink", "admin"))
@@ -135,11 +124,6 @@ def loan_return(outcome: ReturnOutcome) -> None:
 
 def waitlist_change(action: WaitlistAction, outcome: WaitlistOutcome) -> None:
     WAITLIST_CHANGES.labels(action, outcome).inc()
-
-
-def lending_ia_error(action: str) -> None:
-    """``action`` is a ``BorrowParams.action``, such as ``join-waitinglist``."""
-    LENDING_IA_ERRORS.labels(action.replace("-waitinglist", "_waitlist")).inc()
 
 
 def reader_handoff(provider: str, access: str) -> None:
