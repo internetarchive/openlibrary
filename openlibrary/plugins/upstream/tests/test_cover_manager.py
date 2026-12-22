@@ -26,6 +26,19 @@ class FakeEdition:
         self._site.get_many.return_value = []
         self._site.get.return_value = self
         self.saves = []
+        self.title = "Fermat's Last Theorem"
+        self.publishers = ["Pan"]
+        self.physical_format = "Paperback"
+        self.languages = [web.storage(key="/languages/eng", name="English")]
+
+    def get_title(self):
+        return self.title
+
+    def get_authors(self):
+        return [web.storage(key="/authors/OL1A", name="Simon Singh")]
+
+    def get_publish_year(self):
+        return 1997
 
     def get_covers(self):
         return [Image(self._site, "b", i) for i in self.covers or []]
@@ -107,7 +120,18 @@ class TestCoverManagerState:
         assert (state["current"], state["suggested"]) == ("img:10", None)
 
     def test_no_scan_no_cover(self, infos):
-        assert covers.cover_manager_state(FakeEdition([], ocaid=None)) == {"key": "/books/OL1M", "current": None, "suggested": None, "items": []}
+        state = covers.cover_manager_state(FakeEdition([], ocaid=None))
+        assert {k: state[k] for k in ("current", "suggested", "items")} == {"current": None, "suggested": None, "items": []}
+
+    def test_an_edition_says_which_edition_it_is(self, infos):
+        assert covers.cover_manager_state(FakeEdition([], ocaid=None))["edition"] == {
+            "title": "Fermat's Last Theorem",
+            "authors": ["Simon Singh"],
+            "publishers": ["Pan"],
+            "year": "1997",
+            "format": "Paperback",
+            "languages": ["English"],
+        }
 
     def test_a_work_offers_its_editions_covers(self, infos):
         items = covers.cover_manager_state(FakeWork([], edition_covers=[70]))["items"]
@@ -115,6 +139,9 @@ class TestCoverManagerState:
             {"id": "suggestion:edition-70", "kind": "edition", "suggestion": "edition-70", "thumb": items[0]["thumb"], "details": ["Penguin", "1990"]}
         ]
         assert "/b/id/70-M.jpg" in items[0]["thumb"]
+
+    def test_a_work_names_no_edition(self, infos):
+        assert "edition" not in covers.cover_manager_state(FakeWork([]))
 
     def test_a_work_offers_only_a_few_edition_covers(self, infos):
         items = covers.cover_manager_state(FakeWork([], edition_covers=range(70, 90)))["items"]
