@@ -77,13 +77,19 @@ DEPLOY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/openlibrary_deploy.XXXXXX")
 ALL_HOSTNAMES="ol-home0 ol-covers1 ol-www1"
 SERVER_SUFFIX=${SERVER_SUFFIX:-".us.archive.org"}
 
-# `deploy.sh auto`, or AUTO=1: run the wizard unattended. Every question takes its
-# default, the Slack announcements are skipped, and anything that would wait for someone
-# to fix a problem ends the deploy instead. Exported so it survives the wizard restarting
-# itself after a pull, and reaches deploy_k8s.py.
-if [ "${1:-}" == "auto" ]; then
-    AUTO=1
-fi
+# --auto or AUTO=1: run unattended. Every question takes its
+# default, except that `k8s` goes ahead and deploys; the Slack announcements are skipped,
+# and anything that would wait for someone to fix a problem ends the deploy instead.
+# Exported so it survives the wizard restarting itself after a pull, and reaches deploy_k8s.py.
+args=()
+for arg in "$@"; do
+    if [ "$arg" == "--auto" ]; then
+        AUTO=1
+    else
+        args+=("$arg")
+    fi
+done
+set -- "${args[@]}"
 export AUTO=${AUTO:-""}
 KILL_CRON=${KILL_CRON:-""}
 SKIP_NGINX_CHECK=${SKIP_NGINX_CHECK:-""}
@@ -1298,16 +1304,18 @@ deploy_k8s() {
 }
 
 # `deploy.sh k8s [sha] [--push|--watch]`. With no SHA and no DEPLOY_SHA, a push offers
-# master's head. --watch alone doesn't: it has to watch the commit an earlier push rolled out.
+# master's head, or with AUTO deploys it without asking. --watch alone doesn't: it has to watch the commit an earlier push rolled out.
 deploy_k8s_command() {
     if [ -z "$DEPLOY_SHA" ] && { [ -z "$1" ] || [ "$1" == "--push" ]; }; then
         resolve_deploy_sha || return 1
         echo "  $(github_api "repos/internetarchive/openlibrary/commits/$DEPLOY_SHA" | jq -r '.commit.message // empty | split("\n")[0]')"
         echo "  https://github.com/internetarchive/openlibrary/commit/$DEPLOY_SHA"
-        ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
-        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-            echo "Not deploying."
-            return 0
+        if [ -z "$AUTO" ]; then
+            ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
+            if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+                echo "Not deploying."
+                return 0
+            fi
         fi
         deploy_k8s "$DEPLOY_SHA" "$@"
     elif [[ "$1" == --* ]]; then
@@ -1503,12 +1511,13 @@ elif [ "$1" == "prune" ]; then
     fi
 elif [ "$1" == "check_server_storage" ]; then
     check_server_storage
-elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
+elif [ "$1" == "" ]; then
     deploy_wizard
 else
-    echo "Usage: $0 [auto|vms|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
+    echo "Usage: $0 [vms|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]] [--auto]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
-    echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
+    echo "No command runs the deploy wizard."
+    echo "--auto runs unattended, with every default and no announcements; \`k8s --auto\` deploys without asking."
     echo "Env vars: SKIP_NGINX_CHECK=1        skip the \`nginx -t\` test run after the olsystem deploy"
     echo "          DEPLOY_SHA=<full sha>     deploy this commit and its olbase image instead of master's head"
     exit 1
