@@ -228,10 +228,17 @@ def fetch_google_book(isbn: str) -> dict | None:
     """
     url = f"https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}"
     headers = {"User-Agent": "Open Library BookWorm/1.0"}
+    if api_key := (config.get("google_books_api") or {}).get("key"):
+        headers["X-Goog-Api-Key"] = api_key
+
     try:
         r = requests.get(url, headers=headers)
         if r.status_code == 200:
             return r.json()
+
+        logger.warning(f"Google Books returned HTTP {r.status_code} for ISBN {isbn}")
+        stats.increment("ol.affiliate.google.total_fetch_errors")
+        stats.increment(f"ol.affiliate.google.fetch_errors.{r.status_code}")
 
     except Exception as e:
         logger.exception(f"Error processing ISBN {isbn} on Google Books: {e!s}")
@@ -647,6 +654,9 @@ def load_config(configfile):
     http_proxy_url = config.get("http_proxy", "")
 
     stats.client = stats.create_stats_client(cfg=config)
+
+    if not (config.get("google_books_api") or {}).get("key"):
+        logger.warning("Google Books API key is not configured; requests will be sent without an API key")
 
     web.amazon_api = None
 
