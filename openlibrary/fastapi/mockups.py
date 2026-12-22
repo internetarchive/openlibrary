@@ -145,13 +145,7 @@ async def fetch_tocky_result(job_type: Literal["description", "toc"], ocaid: str
         r = await client.post(
             f"{get_tocky_url()}/api/process",
             headers={"X-API-Key": config.get("tocky_librarian_key") or os.environ.get("TOCKY_API_KEY", "")},
-            json={
-                "ia_id": ocaid,
-                "job_type": job_type,
-                "timeout": TOCKY_WAIT,
-                # Reads the TOC pages from archive.org's OCR rather than OCRing them again
-                **({"extractor": {"type": "ai_extractor", "options": {"redo_ocr": False}}} if job_type == "toc" else {}),
-            },
+            json={"ia_id": ocaid, "job_type": job_type, "timeout": TOCKY_WAIT},
         )
     r.raise_for_status()
     job = r.json()
