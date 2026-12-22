@@ -71,6 +71,23 @@ describe('loadAvailability', () => {
         expect(document.querySelector('#a00 template')).toBeNull();
     });
 
+    test("a print-disabled patron's card swaps in Special Access when every copy is out", async () => {
+        const specialAccess = ocaid => `
+            <div class="result" id="${ocaid}">
+                <div class="cta-button-group"><a class="cta-btn" href="/borrow/ia/${ocaid}?ref=ol">Borrow</a></div>
+                <template data-ol-load-availability="${ocaid}" data-ol-availability="specialaccess">
+                    <div class="cta-button-group"><a class="cta-btn" href="/borrow/ia/${ocaid}?ref=ol">Special Access</a></div>
+                </template>
+            </div>`;
+        respond([waitlistClosed('pd00'), free('pd01')]);
+        document.body.innerHTML = specialAccess('pd00') + specialAccess('pd01');
+        await loadAvailability(document.querySelectorAll('template[data-ol-load-availability]'));
+
+        expect(cta('pd00').textContent).toBe('Special Access');
+        expect(document.querySelector('#pd00 template')).toBeNull();
+        expect(cta('pd01').textContent).toBe('Borrow');
+    });
+
     test('keeps keyboard focus on the button', async () => {
         respond([out('a00')]);
         const templates = mount('a00');

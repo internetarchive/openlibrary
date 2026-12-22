@@ -1,10 +1,10 @@
 /**
- * Swaps a Borrow button for Join Waitlist, or for what a checked-out book shows, when every copy is out.
+ * Swaps a Borrow button for Special Access, Join Waitlist, or what a checked-out book shows, when every copy is out.
  *
  * The server builds a Borrow button from Solr's ebook_access, which can't tell whether a copy is
- * free, and renders both alternatives right after it in `<template data-ol-load-availability="<ocaid>"
- * data-ol-availability="waitlist|checkedout">`s (LoanStatus.html.jinja). If the lookup fails, the Borrow
- * buttons stay; the borrow flow checks again when one is clicked.
+ * free, and renders the alternatives right after it in `<template data-ol-load-availability="<ocaid>"
+ * data-ol-availability="specialaccess|waitlist|checkedout">`s (LoanStatus.html.jinja). If the lookup
+ * fails, the Borrow buttons stay; the borrow flow checks again when one is clicked.
  *
  * @module load-availability
  */
@@ -35,7 +35,9 @@ export async function loadAvailability(templates) {
     for (let i = 0; i < ocaids.length; i += BATCH_SIZE) chunks.push(ocaids.slice(i, i + BATCH_SIZE));
     const states = new Map((await Promise.all(chunks.map(fetchAllCopiesOut))).flat());
     for (const template of templates) {
-        if (states.get(template.dataset.olLoadAvailability) === template.dataset.olAvailability) swapIn(template);
+        const state = states.get(template.dataset.olLoadAvailability);
+        // A print-disabled patron's card has only the specialaccess template, which fits either state.
+        if (state && [state, 'specialaccess'].includes(template.dataset.olAvailability)) swapIn(template);
     }
 }
 

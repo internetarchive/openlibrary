@@ -253,6 +253,7 @@ def test_a_borrow_from_ebook_access_carries_its_waitlist_button():
     assert template.name == "template"
     assert template["data-ol-load-availability"] == "abook00"
     assert template["data-ol-availability"] == "waitlist"
+    assert not html.select_one('template[data-ol-availability="specialaccess"]')
 
     form = template.select_one("form.join-waitlist")
     assert form["method"] == "post"
@@ -261,6 +262,23 @@ def test_a_borrow_from_ebook_access_carries_its_waitlist_button():
     button = form.select_one("button.cta-btn")
     assert "js-login-intent" in button["class"]
     assert button["data-ol-link-track"] == "CTAClick|JoinWaitlist"
+
+
+def test_a_print_disabled_patrons_borrow_from_ebook_access_carries_only_special_access():
+    """Print-disabled patrons don't wait in line: with every copy out they read through Special Access, as on the live path."""
+    solr = {"is_printdisabled": True, "is_lendable": True, "available_to_borrow": True, "from_ebook_access": True}
+    html = _render(LoanStatus.build(_edition(**solr), user=None, lending_state="printdisabled"))
+    assert html.select_one(".cta-button-group a.cta-btn").get_text() == "Borrow"
+    [template] = html.select("template")
+    assert (template["data-ol-load-availability"], template["data-ol-availability"]) == ("abook00", "specialaccess")
+    special_access = template.select_one("a.cta-btn")
+    assert special_access.string == "Special Access"
+    assert special_access["data-ol-link-track"] == "CTAClick|PrintDisabled"
+
+
+def test_a_print_disabled_patrons_button_from_the_availability_service_has_no_template():
+    live = {"is_printdisabled": True, "is_lendable": True, "available_to_borrow": True}
+    assert not _render(LoanStatus.build(_edition(**live), user=None, lending_state="printdisabled")).select_one("template")
 
 
 def test_a_borrow_from_ebook_access_carries_its_checked_out_version():

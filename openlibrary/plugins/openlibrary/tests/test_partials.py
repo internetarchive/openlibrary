@@ -451,6 +451,17 @@ class TestCarouselCardAvailability:
         assert waitlist.string == "Join Waitlist"
         assert waitlist["data-ol-link-track"] == "BookCarousel|JoinWaitlistClick|trending"
 
+    def test_print_disabled_patrons_card_carries_only_special_access(self, request_context_fixture):
+        request_context_fixture(lang="en")
+        [book] = add_carousel_availability([{"key": "/books/OL1M", "title": "T", "ia": ["foo00bar"], "ebook_access": "borrowable"}])
+        reader = Mock(is_printdisabled=Mock(return_value=True))
+        with patch("openlibrary.plugins.openlibrary.partials.shelf_button_for", return_value=""):
+            data = get_carousel_card_data(web.storage(book), False, "ol-carousel", "trending", "/", user=reader)
+        soup = BeautifulSoup(render_jinja_template("books/custom_carousel_card.html.jinja", **data), "html.parser")
+
+        assert soup.select_one(".ol-macro-wrapper a.cta-btn").get_text(strip=True) == "Borrow"
+        assert [t["data-ol-availability"] for t in soup.select("template")] == ["specialaccess"]
+
 
 class TestSolrQueryToSubjectKey:
     """Tests for _solr_query_to_subject_key conversion."""

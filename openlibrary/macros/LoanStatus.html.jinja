@@ -14,11 +14,16 @@
     {% if status.cta == 'ia_button' %}
         {{ read_button(status.ia_button, status.edition_key, status.track_pattern) }}
         {% if status.load_availability %}
-            {# If every copy is out, load-availability.js puts one of these in place of the button above: the waitlist if it's open, else the checked-out version. #}
-            <template data-ol-load-availability="{{ status.ocaid }}"
-                      data-ol-availability="waitlist">{{ loan_status(status.waitlist_status) }}</template>
-            <template data-ol-load-availability="{{ status.ocaid }}"
-                      data-ol-availability="checkedout">{{ loan_status(status.checked_out_status) }}</template>
+            {# If every copy is out, load-availability.js puts one of these in place of the button above: Special Access for a print-disabled patron, else the waitlist if it's open, else the checked-out version. #}
+            {% if status.special_access_button %}
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="specialaccess">{{ loan_status(status.special_access_status) }}</template>
+            {% else %}
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="waitlist">{{ loan_status(status.waitlist_status) }}</template>
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="checkedout">{{ loan_status(status.checked_out_status) }}</template>
+            {% endif %}
         {% endif %}
         {% if status.show_return_form %}
             {{ return_form(status.borrow_link, status.loan_expiry, status.redirect_to, "LoanStatus|ReturnClick") }}
