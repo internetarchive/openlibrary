@@ -44,6 +44,7 @@ def main(upto: str, cdump: str, store: str, reference: str) -> int:
     limit_resources(con)
     options, null = DIALECTS["cdump"]
     columns = "{'type': 'VARCHAR', 'key': 'VARCHAR', 'revision': 'BIGINT', 'timestamp': 'VARCHAR', 'doc': 'VARCHAR'}"
+    outputs = files(upto)
     failed = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
         metrics.summary(date=upto)
@@ -54,7 +55,7 @@ def main(upto: str, cdump: str, store: str, reference: str) -> int:
             SELECT * FROM read_csv('{cdump}', delim='\\t', quote='', escape='', header=false, columns={columns})
             QUALIFY row_number() OVER (PARTITION BY key ORDER BY revision DESC) = 1""")
         metrics.set("write_seconds", round(time.monotonic() - started, 1), table="latest")
-        for i, (name, condition) in enumerate(files(upto).items()):
+        for i, (name, condition) in enumerate(outputs.items()):
             table = name.removesuffix(f"_{upto}.txt.gz")
             started = time.monotonic()
             try:
@@ -75,7 +76,7 @@ def main(upto: str, cdump: str, store: str, reference: str) -> int:
                 print(f"  only in oldump.py's: {only_old}, first 5: {show(sample_old)}\n  only in duckdb's: {only_new}, first 5: {show(sample_new)}")
             if fails:
                 failed.append(name)
-            metrics.progress(i + 1, len(files(upto)))
+            metrics.progress(i + 1, len(outputs))
         metrics.set("failed_tables", len(failed))
     return int(bool(failed))
 
