@@ -14,12 +14,13 @@ from openlibrary.core.shell.chrome import AnnouncementBanner, can_show_librarian
 from openlibrary.core.shell.context import LayoutContext, SiteLayoutTemplate, render_site
 from openlibrary.core.shell.head import HeadContext, SentryContext
 from openlibrary.core.shell.header import HeaderContext, HeaderUser
-from openlibrary.core.shell.nav import BROWSE_FEATURED_COUNT, NavLink, browse_links
+from openlibrary.core.shell.nav import BROWSE_FEATURED_COUNT, CONTRIBUTE_FEATURED_COUNT, NavLink, browse_links, contribute_links
 from openlibrary.core.shell.request import PageMeta, ShellRequest
 from openlibrary.core.shell.user import ShellUser, load_shell_user
 
 __all__ = [
     "BROWSE_FEATURED_COUNT",
+    "CONTRIBUTE_FEATURED_COUNT",
     "AnnouncementBanner",
     "HeadContext",
     "HeaderContext",
@@ -33,6 +34,7 @@ __all__ = [
     "SiteLayoutTemplate",
     "browse_links",
     "can_show_librarian_tools",
+    "contribute_links",
     "load_shell_user",
     "render_site",
 ]

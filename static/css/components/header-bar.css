@@ -10,12 +10,11 @@
 
 .header-bar {
   /* One height for every control in the header row — search field, My Books /
-     Browse, account button — so they line up. Large at every width: touch-friendly
+     Browse / Contribute, account button — so they line up. Large at every width: touch-friendly
      on mobile, roomy around the account button's 24px glyphs. */
   --header-control-height: var(--control-height-large);
-  /* One type size for the row's labels too. A one-off step between the 14px
-     and 16px tokens. */
-  --header-control-font-size: 15px;
+  /* One type size for the row's labels too: the size of the menu rows they open. */
+  --header-control-font-size: var(--font-size-body-medium);
   max-width: 1060px;
   min-width: 300px;
   margin: 0 auto;
@@ -250,7 +249,7 @@
 }
 
 /* stylelint-disable selector-max-specificity */
-/* No `display` here: the two nav items (My Books, Browse) are ghost
+/* No `display` here: the nav items (My Books, Browse, Contribute) are ghost
    `.ol-button-static`s that need the class's own `inline-flex` centering, and
    this selector outranks it. */
 .header-bar .navigation-component li button,
@@ -447,18 +446,21 @@
   .header-bar .auth-component .ol-button-static {
     padding-inline: var(--spacing-md);
   }
-}
 
-/* Leading glyphs only echo the label beside them, so they sit on the
-   decorative tier like the browse popover's link icons. */
-.header-bar .ol-button-static__icon {
-  flex: none;
-  color: var(--color-icon-muted);
+  /* Three labels share a phone's width, so they sit closer, and a long
+     translation wraps onto a second line instead of widening the page. */
+  .header-bar.mobile .ol-button-static {
+    height: auto;
+    min-height: var(--ol-button-height);
+    padding-inline: var(--spacing-inset-sm);
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 
 /* A subtle darken of the canvas the header sits on, in place of the component's
  * neutral grey. (--beige is a near match for that canvas, so the default would
- * read as no hover at all.) The open Browse trigger holds the same fill. */
+ * read as no hover at all.) An open popover's trigger holds the same fill. */
 @media (hover: hover) and (pointer: fine) {
   .header-bar .ol-button-static--ghost:hover {
     background-color: var(--beige-three);
@@ -466,23 +468,23 @@
 }
 
 .header-bar .ol-button-static--ghost:focus-visible,
-.browse-popover[open] .browse-popover__trigger {
+.nav-popover[open] .nav-popover__trigger {
   background-color: var(--beige-three);
 }
 
-/* ── Browse popover ──────────────────────────────────────────
- * The Browse nav item is an <ol-popover> (see lib/browse_popover.html), not a
- * <details> dropdown. ol-popover owns the panel chrome and the mobile tray;
+/* ── Nav popovers ────────────────────────────────────────────
+ * Browse and Contribute are <ol-popover>s (see shell/nav_popover.html.jinja),
+ * not <details> dropdowns. ol-popover owns the panel chrome and the mobile tray;
  * these rules style the slotted trigger and content.
  */
 
-.header-bar .browse-popover {
+.header-bar .nav-popover {
   display: inline-flex;
 }
 
 /* Stroked chevron matching the web-component popovers (OlSelectPopover etc.),
  * rotated when the popover opens. */
-.navigation-component .browse-popover__trigger .down-arrow {
+.navigation-component .nav-popover__trigger .down-arrow {
   width: 16px;
   height: 16px;
   /* Tucks against the label like ol-button's own chevron: the static button's
@@ -491,12 +493,12 @@
   transition: transform var(--duration-fast) var(--ease-enter);
 }
 
-.browse-popover[open] .down-arrow {
+.nav-popover[open] .down-arrow {
   transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .navigation-component .browse-popover__trigger .down-arrow {
+  .navigation-component .nav-popover__trigger .down-arrow {
     transition: none;
   }
 }
@@ -506,7 +508,7 @@
  * the panel rather than a band running to its edges. It has to be the same on
  * all four sides — the corner rows are concentric with the panel only when
  * they sit the same distance in from every edge. */
-.header-bar .browse-popover__panel {
+.header-bar .nav-popover__panel {
   box-sizing: border-box;
   width: 240px;
   max-width: calc(100vw - 24px);
@@ -517,18 +519,18 @@
 /* In the mobile bottom-tray the popover spans the full viewport width, so let
  * the panel fill it instead of staying pinned to the 240px desktop width. */
 @media (max-width: 767px) /* --width-breakpoint-tablet - 1px; matches OlPopover.js _mobile */ {
-  .header-bar .browse-popover__panel {
+  .header-bar .nav-popover__panel {
     width: 100%;
     max-width: none;
   }
 }
 
-.header-bar .browse-popover__featured {
+.header-bar .nav-popover__featured {
   display: flex;
   flex-direction: column;
 }
 
-.header-bar .navigation-component .browse-feature {
+.header-bar .navigation-component .nav-feature {
   display: flex;
   align-items: flex-start;
   gap: var(--spacing-inline-md);
@@ -538,12 +540,12 @@
   text-decoration: none;
 }
 
-.navigation-component .browse-feature:hover,
-.navigation-component .browse-feature:focus-visible {
+.navigation-component .nav-feature:hover,
+.navigation-component .nav-feature:focus-visible {
   background-color: var(--color-hover-overlay);
 }
 
-.header-bar .browse-feature__icon {
+.header-bar .nav-feature__icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -557,12 +559,12 @@
 
 /* The hover fill darkens the panel under the tile too, so deepen the tile to
  * --beige to keep it reading as a tile rather than dissolving into the row. */
-.browse-feature:hover .browse-feature__icon,
-.browse-feature:focus-visible .browse-feature__icon {
+.nav-feature:hover .nav-feature__icon,
+.nav-feature:focus-visible .nav-feature__icon {
   background: var(--beige);
 }
 
-.header-bar .browse-feature__body {
+.header-bar .nav-feature__body {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -571,40 +573,40 @@
 /* A menu row with a description, like an options-popover row: the title takes
    the control label weight and the description goes regular. The icon tile
    carries the "featured" emphasis, not a heavier title. */
-.header-bar .browse-feature__title {
+.header-bar .nav-feature__title {
   font-size: var(--font-size-body-medium);
   font-weight: var(--font-weight-button);
   line-height: var(--line-height-tight);
 }
 
-.header-bar .browse-feature__desc {
+.header-bar .nav-feature__desc {
   font-size: var(--font-size-label-medium);
   font-weight: var(--font-weight-regular);
   color: var(--mid-grey);
   line-height: var(--line-height-tight);
 }
 
-.header-bar .browse-popover__divider {
+.header-bar .nav-popover__divider {
   height: 1px;
   margin: var(--spacing-stack-xs) 0;
   border: 0;
   background: var(--lighter-grey);
 }
 
-.header-bar .browse-popover__links {
+.header-bar .nav-popover__links {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.header-bar .browse-popover__links li {
+.header-bar .nav-popover__links li {
   margin: 0;
 }
 
 /* min-height rather than `height`: these rows are the one place in the panel a
    label can wrap (the mobile tray narrows to the viewport), so the row grows
    with its text instead of clipping it. */
-.header-bar .navigation-component .browse-popover__link {
+.header-bar .navigation-component .nav-popover__link {
   display: flex;
   align-items: center;
   gap: var(--spacing-inline-md);
@@ -619,12 +621,12 @@
 
 /* These glyphs only echo the label they sit beside, so they stay on the
    decorative tier rather than competing with the text. */
-.header-bar .browse-popover__link .ol-icon {
+.header-bar .nav-popover__link .ol-icon {
   color: var(--color-icon-muted);
 }
 
-.header-bar .browse-popover__link:hover,
-.header-bar .browse-popover__link:focus-visible {
+.header-bar .nav-popover__link:hover,
+.header-bar .nav-popover__link:focus-visible {
   background-color: var(--color-hover-overlay);
 }
 
@@ -1030,6 +1032,8 @@
     -webkit-box-flex: 1;
     -ms-flex: 1;
     flex: 1;
+    /* Keeps the last item's hover and open fill off the search field. */
+    margin-inline-end: var(--spacing-inline-md);
   }
 
   /* Restores the wide "Search 🔍" bar: the wrapper gains the faux-input chrome
@@ -1044,6 +1048,11 @@
     background-color: var(--color-control-bg);
     border: 1px solid var(--color-border-muted);
     border-radius: var(--border-radius-input);
+    /* A size container, so its label can't hold the row open: when a long
+       translation crowds the row, the field narrows to a square icon button
+       before the account controls wrap onto a second line. */
+    container: header-search / inline-size;
+    min-width: var(--header-control-height);
   }
 
   .header-bar .search-bar-trigger {
@@ -1073,6 +1082,18 @@
   }
 
   .header-bar.mobile {
+    display: none;
+  }
+}
+
+/* Narrower than this the label has no room beside the icon. */
+@container header-search (max-width: 119px) {
+  .header-bar .search-bar-trigger {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .header-bar .search-bar-trigger__label {
     display: none;
   }
 }

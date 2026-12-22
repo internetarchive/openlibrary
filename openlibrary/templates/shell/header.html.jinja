@@ -1,6 +1,6 @@
 {# djlint:off H021 #}
 {% from "shell/header_dropdown.html.jinja" import header_dropdown %}
-{% from "shell/browse_popover.html.jinja" import browse_popover %}
+{% from "shell/nav_popover.html.jinja" import browse_popover, contribute_popover %}
 <header id="header-bar" class="header-bar">
     <div class="logo-component">
         <a href="/"
@@ -26,6 +26,7 @@
     <ul class="navigation-component">
         <li>{{ header_dropdown(layout.header.my_books_props, "MainNav") }}</li>
         <li>{{ browse_popover(layout.header.browse_links, layout.header.browse_featured_count, "MainNav") }}</li>
+        <li>{{ contribute_popover(layout.header.contribute_links, layout.header.contribute_featured_count, "MainNav") }}</li>
     </ul>
     <div class="search-component">
         <div class="search-bar-component">
@@ -154,17 +155,6 @@
                    data-ol-link-track="Hamburger|{{ link.track }}">{{ link.text }}</a>
             </li>
         {% endfor %}
-        {# ── Contribute ── #}
-        <li class="drawer-menu__subsection">{{ _("Contribute") }}</li>
-        <li class="drawer-menu__item">
-            <a href="/tasks" data-ol-link-track="Hamburger|Tasks">{{ _("Improve the Catalog") }}</a>
-        </li>
-        <li class="drawer-menu__item">
-            <a href="/books/add" data-ol-link-track="Hamburger|AddBook">{{ _("Add a Book") }}</a>
-        </li>
-        <li class="drawer-menu__item">
-            <a href="/recentchanges" data-ol-link-track="Hamburger|RecentEdits">{{ _("Recent Community Edits") }}</a>
-        </li>
         {# ── Resources ── #}
         <li class="drawer-menu__subsection">{{ _("Resources") }}</li>
         <li class="drawer-menu__item">
@@ -181,8 +171,8 @@
 <header class="header-bar mobile">
     <ul class="navigation-component mobile">
         <li>{{ header_dropdown(layout.header.my_books_props, "MainNav") }}</li>
-        {# Distinct prefix so browse analytics separate the mobile tray from the
-        desktop popover (see the tracking note in browse_popover.html.jinja). #}
+        {# Distinct prefix so analytics separate the mobile trays from the desktop popovers. #}
         <li>{{ browse_popover(layout.header.browse_links, layout.header.browse_featured_count, "MainNavMobile") }}</li>
+        <li>{{ contribute_popover(layout.header.contribute_links, layout.header.contribute_featured_count, "MainNavMobile") }}</li>
     </ul>
 </header>

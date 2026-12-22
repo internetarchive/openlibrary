@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from openlibrary.core.helpers import datestr
 from openlibrary.core.shell._util import _safe
-from openlibrary.core.shell.nav import BROWSE_FEATURED_COUNT, NavLink, browse_links
+from openlibrary.core.shell.nav import BROWSE_FEATURED_COUNT, CONTRIBUTE_FEATURED_COUNT, NavLink, browse_links, contribute_links
 from openlibrary.utils.request_context import get_request_lang
 
 if TYPE_CHECKING:
@@ -61,7 +61,6 @@ def _extract_my_books_props(homepath: str) -> dict[str, Any]:
     return {
         "name": "mybooks",
         "label": _("My Books"),
-        "icon": "bookmark",
         "links": [
             {
                 "href": f"{homepath}/account/books",
@@ -85,6 +84,8 @@ class HeaderContext:
     my_books_props: dict[str, Any]
     browse_links: list[NavLink]
     browse_featured_count: int
+    contribute_links: list[NavLink]
+    contribute_featured_count: int
 
     @classmethod
     def build(cls, *, req: ShellRequest, user: ShellUser | None) -> HeaderContext:
@@ -92,6 +93,7 @@ class HeaderContext:
         from openlibrary.utils.request_context import req_context
 
         links: list[NavLink] = _safe(browse_links, [])
+        contribute: list[NavLink] = _safe(contribute_links, [])
 
         return cls(
             user=_extract_header_user(user),
@@ -102,4 +104,6 @@ class HeaderContext:
             my_books_props=_extract_my_books_props(req.homepath),
             browse_links=links,
             browse_featured_count=BROWSE_FEATURED_COUNT,
+            contribute_links=contribute,
+            contribute_featured_count=CONTRIBUTE_FEATURED_COUNT,
         )
