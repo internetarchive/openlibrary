@@ -34,6 +34,46 @@ def test_get_item_status_checked_out(checked_out_ocaids, expected, mock_site):
     assert status == expected
 
 
+def _get_items(collection, publish_dates):
+    """The Read API's items for a work with one scanned edition per publish date."""
+    processor = readlinks.ReadProcessor({"no_data": True})
+    processor.docs = {"olid:OL1M": {"key": "/books/OL1M", "works": [{"key": "/works/OL1W"}]}}
+    processor.datas = {"olid:OL1M": {"key": "/books/OL1M", "url": ""}}
+    processor.detailss = {}
+    processor.iaid_to_ed = {f"ia{i}": {"key": f"/books/OL{i}M", "publish_date": date} for i, date in enumerate(publish_dates, start=2)}
+    processor.iaid_to_meta = {iaid: {"collection": [collection]} for iaid in processor.iaid_to_ed}
+    processor.wkey_to_iaids = {"/works/OL1W": list(processor.iaid_to_ed)}
+    return processor.make_record(["olid:OL1M"])["items"]
+
+
+@pytest.mark.parametrize(
+    ("publish_date", "expected"),
+    [
+        ("2005", "2005"),
+        ("May 2005", "2005"),
+        ("c2005", "2005"),
+        ("Jan 01, 2005", "2005"),
+        ("January 1, 2005", "2005"),
+        ("20050101", "2005"),
+        ("n.d.", ""),
+        ("", ""),
+    ],
+)
+def test_item_publish_date_is_the_year(publish_date, expected, mock_site):
+    assert [item["publishDate"] for item in _get_items("inlibrary", [publish_date])] == [expected]
+
+
+@pytest.mark.parametrize(
+    ("collection", "expected"),
+    [
+        ("inlibrary", ["2010", "1990", ""]),  # lendable: newest first
+        ("some other collection", ["1990", "2010", ""]),  # full access: oldest first
+    ],
+)
+def test_undated_items_sort_last(collection, expected, mock_site):
+    assert [item["publishDate"] for item in _get_items(collection, ["", "1990", "2010"])] == expected
+
+
 @pytest.mark.asyncio
 async def test_readlinks_forwards_base_url(monkeypatch, mock_site):
     captured = {}
