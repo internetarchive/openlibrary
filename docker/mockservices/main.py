@@ -43,7 +43,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-import httpx
+import httpx2
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 
@@ -530,7 +530,7 @@ async def _fetch_real_ia_ids(limit: int = 200) -> list[str]:
     case on a completely fresh dev environment before any content is indexed.
     """
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx2.AsyncClient(timeout=3) as client:
             resp = await client.get(
                 _SOLR_URL,
                 params={"q": "ia:*", "fl": "ia", "rows": limit, "wt": "json"},
@@ -539,7 +539,7 @@ async def _fetch_real_ia_ids(limit: int = 200) -> list[str]:
             docs = resp.json()["response"]["docs"]
             ids = [ia_id for doc in docs for ia_id in doc.get("ia", [])]
             return ids or list(_FALLBACK_IA_IDS)
-    except (httpx.HTTPError, KeyError, ValueError):  # fmt: skip
+    except (httpx2.HTTPError, KeyError, ValueError):  # fmt: skip
         logger.warning("loan changes: could not fetch real ia ids from solr, using fallback pool")
         return list(_FALLBACK_IA_IDS)
 

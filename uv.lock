@@ -1022,6 +1022,12 @@ dev = [
     { name = "ty" },
     { name = "webtest" },
 ]
+mockservices = [
+    { name = "fastapi" },
+    { name = "httpx2" },
+    { name = "python-multipart" },
+    { name = "uvicorn", extra = ["standard"] },
+]
 scripts = [
     { name = "mwparserfromhell" },
     { name = "nameparser" },
@@ -1091,6 +1097,12 @@ dev = [
     { name = "ruff", specifier = "==0.17.6" },
     { name = "ty", specifier = "==1.5.0" },
     { name = "webtest", specifier = "==3.0.7" },
+]
+mockservices = [
+    { name = "fastapi" },
+    { name = "httpx2" },
+    { name = "python-multipart" },
+    { name = "uvicorn", extras = ["standard"] },
 ]
 scripts = [
     { name = "mwparserfromhell", specifier = "==0.7.2" },

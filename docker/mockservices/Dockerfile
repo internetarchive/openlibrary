@@ -1,4 +1,4 @@
-FROM python:3.14-slim
+FROM python:3.14.5-slim-trixie
 
 # Install mailpit (SMTP capture + web UI)
 ARG MAILPIT_VERSION=1.21.6
@@ -12,9 +12,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
     && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /bin/
+# Outside /app, which compose.override.yaml mounts over
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv
+# Use the image's Python, never one uv downloads
+ENV UV_PYTHON_DOWNLOADS=never
+ENV PATH=/opt/venv/bin:$PATH
+
 WORKDIR /app
-COPY docker/mockservices/requirements.txt .
-RUN pip install --no-cache-dir --upgrade "pip>=26.2.2" && pip install --no-cache-dir -r requirements.txt
+# --frozen, not --locked: checking the lock fetches the git dependencies, and this image has no git
+RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --frozen --no-cache --only-group mockservices
 
 COPY docker/mockservices/main.py .
 COPY docker/mockservices/start.sh .
