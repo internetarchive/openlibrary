@@ -87,8 +87,8 @@ def series_total(positions: Iterable[str]) -> int | None:
 async def get_series_positions_async(olids: Iterable[str]) -> dict[str, list[str]]:
     """The positions of each series' books, from one Solr query.
 
-    A series Solr has no books for is left out, and so is every series when the query fails:
-    the chips then show a book's place without the series' total.
+    A series Solr has no books for is left out, and so is every series when the query fails or
+    matches more books than it returns: the chips then show a book's place without the series' total.
     """
     olids = sorted({olid for olid in olids if re.fullmatch(r"OL\d+L", olid)})
     if not olids:
@@ -102,6 +102,9 @@ async def get_series_positions_async(olids: Iterable[str]) -> dict[str, list[str
         )
     except httpx2.HTTPError, KeyError, ValueError:
         logger.warning("Series books lookup failed for %s", olids, exc_info=True)
+        return {}
+    # The books left out could be in any of the series, and the rest can still run unbroken from 1.
+    if result.num_found > len(result.docs):
         return {}
     wanted = set(olids)
     positions: dict[str, list[str]] = {}
