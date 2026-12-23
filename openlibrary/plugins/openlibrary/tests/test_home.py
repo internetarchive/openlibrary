@@ -148,9 +148,8 @@ class TestGenreTiles:
         with (
             patch.object(home.home_genres, "load_home_genres", return_value=TILE_GENRES),
             patch.object(home.home_genres, "load_tile_covers", return_value=picked),
-            patch.object(home.home_genres, "language_marc", return_value=marc),
         ):
-            return home.get_genre_tiles(trending_covers and list(trending_covers))
+            return home.get_genre_tiles(trending_covers and list(trending_covers), marc)
 
     def test_tiles_fan_three_picked_covers(self):
         genres = self.tiles()
@@ -180,10 +179,6 @@ class TestGenreTiles:
             assert await home.get_featured_tile_covers() == [5, 6, 7]
         query, kwargs = search.call_args.args[0], search.call_args.kwargs
         assert (query["q"], query["has_fulltext"], kwargs["sort"]) == (TRENDING_QUERY, "true", "trending")
-
-    def test_unreadable_languages_do_not_cost_the_tiles(self):
-        with patch("openlibrary.plugins.upstream.utils.convert_iso_to_marc", side_effect=ConnectionError("infobase down")):
-            assert home.get_genre_tiles([1, 2, 3])[0]["covers"] == [1, 2, 3]
 
     def test_no_picked_covers_no_tile(self):
         genres = self.tiles(picked={"horror": [10, 11, 12]})
@@ -270,6 +265,57 @@ class TestCachedInputs:
             await asyncio.sleep(0.05)
             assert await home.get_featured_tile_covers() == [5]
         assert mock.call_count == 1
+
+
+def language(code, *iso_639_1, **fields):
+    return {"key": f"/languages/{code}", "code": code, **({"identifiers": {"iso_639_1": list(iso_639_1)}} if iso_639_1 else {}), **fields}
+
+
+class TestMarcCodes:
+    """The awaited stand-in for convert_iso_to_marc() on the home page."""
+
+    @pytest_asyncio.fixture(autouse=True)
+    async def empty_cache(self):
+        await async_cache.cache.clear()
+        await async_cache.local_cache.clear()
+
+    @pytest.mark.asyncio
+    async def test_maps_like_convert_iso_to_marc(self):
+        languages = [
+            language("scr", "hr", deprecated=True),
+            language("hrv", "hr"),
+            language("fre", "fr"),
+            language("frm", "fr"),
+            language("yue"),
+            {**language("cmn"), "identifiers": {"iso_639_1": []}},
+        ]
+        with patch.object(home, "latest_data_of_type", new=AsyncMock(return_value=languages)) as read:
+            assert await home.get_marc_codes() == {"hr": "hrv", "fr": "fre"}
+            assert await home.get_marc_codes() == {"hr": "hrv", "fr": "fre"}
+        read.assert_awaited_once_with("/type/language")
+
+    @pytest.mark.asyncio
+    async def test_a_failed_read_is_retried_soon_but_not_by_every_visitor(self):
+        with patch.object(home, "latest_data_of_type", side_effect=ConnectionError("db down")) as read:
+            assert [await home.get_shelf_marc() for _ in range(3)] == [None] * 3
+        assert read.call_count == 1
+        async for key in async_cache.local_cache.scan("*get_marc_codes*"):
+            assert await async_cache.local_cache.get_expire(key) <= 60
+            # A minute on.
+            await async_cache.local_cache.delete(key)
+        with patch.object(home, "latest_data_of_type", new=AsyncMock(return_value=[language("eng", "en")])):
+            assert await home.get_shelf_marc() == "eng"
+
+    @pytest.mark.asyncio
+    async def test_a_slow_read_does_not_hang_the_page(self, monkeypatch):
+        timeout = asyncio.timeout
+        monkeypatch.setattr(home.asyncio, "timeout", lambda seconds: timeout(0.01))
+
+        async def never(type_key):
+            await asyncio.Event().wait()
+
+        with patch.object(home, "latest_data_of_type", never):
+            assert await home.get_marc_codes() is None
 
 
 def test_parse_blog_feed():
