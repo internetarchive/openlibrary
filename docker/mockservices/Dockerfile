@@ -1,6 +1,7 @@
 FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
 
-FROM python:3.14.5-alpine
+# The same base as docker/Dockerfile.olbase, so its layers are already on disk; Alpine would add more
+FROM python:3.14.5-slim-trixie
 
 # SMTP capture + web UI
 COPY --from=axllent/mailpit:v1.21.6 /mailpit /usr/local/bin/
