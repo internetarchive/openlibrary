@@ -29,25 +29,13 @@ const declineText = ({ login, settings }) => {
 
 // reason: the `skip_reason` output of range.cjs.
 const skippedText = ({ reason, sha, settings }) => {
-    if (reason === 'draft')
-        return `This PR is a draft, so I won't review it yet. Mark it ready for review, then ask again if a review doesn't start. ${SEE_DOC}`;
     if (reason === 'closed') return `This PR is closed, so I won't review it. ${SEE_DOC}`;
-    if (reason === 'reviewed') {
-        const again = pushRule(settings);
+    if (reason === 'reviewed' || reason === 'reviewed_draft') {
+        const again = reason === 'reviewed' && pushRule(settings);
         const next = again ? `Push new commits and I'll review them ${again}.` : 'Push new commits, then ask again.';
         return `I've already reviewed this commit (\`${String(sha).slice(0, 7)}\`) and its \`code-review\` check is up to date, so there's nothing new to review. ${next} ${SEE_DOC}`;
     }
     return null;
-};
-
-// A review requested on a PR whose base isn't the default branch starts nothing (see the analyze
-// job), so say how to get one. The base branch is named only when it's a plain branch name.
-const stackedText = ({ base }) => {
-    const on = /^[A-Za-z0-9._/-]{1,100}$/.test(String(base || '')) ? `\`${base}\`` : 'another branch';
-    return [
-        `This PR is stacked on ${on}, not master, so I didn't start a review on my own. Comment \`@openlibrary-bot review\` to start one: I'll review only this PR's changes on top of ${on}.`,
-        `Once the PR it's stacked on merges, rebase this one onto master, and the next review covers it against master. ${SEE_DOC}`
-    ].join('\n\n');
 };
 
 // Posts body + tag on the PR unless the bot already posted that tag there. Returns whether it posted.
@@ -79,18 +67,4 @@ async function replySkipped({ github, context, core, require, process }) {
     core.info(posted ? `Explained the skip (${reason}).` : `Already explained this skip (${reason}).`);
 }
 
-async function replyStacked({ github, context, core, process }) {
-    const { owner, repo } = context.repo;
-    const pr = context.payload.pull_request;
-    const posted = await postOnce({
-        github,
-        owner,
-        repo,
-        issue_number: pr.number,
-        body: stackedText({ base: process.env.BASE_REF }),
-        tag: marker('stacked', 'pr')
-    });
-    core.info(posted ? 'Explained how to review a stacked PR.' : 'Already explained this on the PR.');
-}
-
-module.exports = { marker, declineText, skippedText, stackedText, postOnce, replyDecline, replySkipped, replyStacked };
+module.exports = { marker, declineText, skippedText, postOnce, replyDecline, replySkipped };

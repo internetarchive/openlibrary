@@ -110,3 +110,20 @@ def test_ask_reads_the_answer_and_falls_back_to_the_default(monkeypatch, answer,
     typed(answer, monkeypatch)
 
     assert deploy_k8s.ask("Push? ", default) is expected
+
+
+@pytest.mark.parametrize("default", ["y", "n"])
+def test_ask_takes_the_default_without_asking_in_auto(monkeypatch, default):
+    monkeypatch.setenv("AUTO", "1")
+    typed("n\n" if default == "y" else "y\n", monkeypatch)
+
+    assert deploy_k8s.ask("Push? ", default) is (default == "y")
+
+
+@pytest.mark.parametrize("line", ['  tag: "840727834639"', "  tag: 840727834639"], ids=["quoted", "unquoted"])
+def test_previous_tag_reads_the_pinned_tag(monkeypatch, tmp_path, line):
+    (tmp_path / "application-manifests").mkdir()
+    values = f"image:\n{line}\n"
+    monkeypatch.setattr(deploy_k8s.subprocess, "run", lambda args, **kwargs: subprocess.CompletedProcess(args, 0, stdout=values))
+
+    assert deploy_k8s.previous_tag(tmp_path) == "840727834639"

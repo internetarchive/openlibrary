@@ -1,2 +1,5 @@
-{# Takes `vue_component_html` #}
+{# Takes `vue_component_html` and `catalog_url`, this page's own translations (or None) #}
+{% if catalog_url %}
+    <script src="{{ catalog_url }}"></script>
+{% endif %}
 {{ vue_component_html("LibraryExplorer") }}

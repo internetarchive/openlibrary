@@ -11,16 +11,11 @@ $def radiobuttons(name, options, value):
         $ id = name + '--' + v.replace(' ', '-')
         $ checked = cond(v == value, 'checked="checked"', '')
         <input name="$name" type="radio" id="$id" value="$v" $checked />
-        <label for="$id">$v</label>
+        <label for="$id">$_(v)</label>
         &nbsp;&nbsp;
 
-$jsdef render_language_autocomplete_item(item):
-    <div class="ac_language" title="$_('Select this language')">
-        <span class="name">$item.name</span>
-    </div>
-
 $# Render the ith language input field
-$jsdef render_language_field(i, language, i18n_name):
+$def render_language_field(i, language, i18n_name):
     $ lang_name = i18n_name or language.name
     <div class="input ac-input mia__input">
       <div class="mia__reorder">≡</div>  $# detect-missing-i18n-skip-line
@@ -30,7 +25,7 @@ $jsdef render_language_field(i, language, i18n_name):
     </div>
 
 $# Render the ith translated_from language input field
-$jsdef render_translated_from_language_field(i, language, i18n_name):
+$def render_translated_from_language_field(i, language, i18n_name):
     $ lang_name = i18n_name or language.name
     <div class="input ac-input">
       <input class="ac-input__visible" type="text" name="translated_from--$i" value="$lang_name"/>
@@ -39,24 +34,12 @@ $jsdef render_translated_from_language_field(i, language, i18n_name):
 
 
 $# Render the ith work input field
-$jsdef render_work_field(i, work):
+$def render_work_field(i, work):
     <div class="input ac-input">
         <input class="ac-input__visible" name="works--$i" type="text" value="$work.key.split('/')[-1]"/>
         <input class="ac-input__value" name="edition--works--$i--key" type="hidden" value="$work.key" />
         <a class="mia__remove hidden" href="javascript:;" title="$_('Remove this work')">[x]</a>
     </div>
-
-$# Import the side-effect of the jsdef function
-$:render_template('jsdef/LazyWorkPreview', None)
-
-$jsdef render_work_autocomplete_item(item):
-    $if item.key == "__new__":
-        <div class="ac_work ac_addnew">
-            <span class="action">$_('-- Move to a new work')</span>
-        </div>
-    $else:
-        $:render_lazy_work_preview(item)
-
 
 <fieldset class="major">
     <legend>$_("This Edition")</legend>
@@ -292,6 +275,7 @@ $jsdef render_work_autocomplete_item(item):
                 $else:
                     $:render_language_field(0, storage(name="", key=""), None)
                 <a href="javascript:;" class="mia__add small">$_('Add another language?')</a>
+                <template class="mia__template">$:render_language_field(0, storage(name="", key=""), None)</template>
             </div>
 
             <div class="formElement" id="translated-from">
@@ -586,7 +570,9 @@ $jsdef render_work_autocomplete_item(item):
                         <table cellpadding="1">
                         <tbody>
                             <tr>
-                                <td rowspan="3"><img src="/static/images/dimensions.png" alt="$_('dimensions')" width="107" height="69" align="left"/></td>
+                                <td rowspan="3">
+                                    <img src="/static/images/dimensions.svg" alt="$_('dimensions')" width="107"/>
+                                </td>
                                 <td><span class="tip"><label for="dimensions-height">$_("Height:")</label> </span></td>
                                 <td><input name="edition--physical_dimensions--height" type="number" step="any" min="0"
                                            id="dimensions-height" size="6" value="$dimensions.height"/></td>

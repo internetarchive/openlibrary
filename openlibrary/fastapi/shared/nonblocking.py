@@ -28,12 +28,12 @@ def nonblocking[F: Callable[..., Any]](endpoint: F) -> F:
     Being ``async def`` isn't enough. Everything the route calls, at any depth, must be one of:
 
     - awaited async I/O: ``openlibrary.core.async_db`` (``fetch_one``, ``fetch_all``, ``fetch_val``, ``execute``),
-      ``httpx.AsyncClient``, Solr through ``run_solr_query_async``
+      ``httpx2.AsyncClient``, Solr through ``run_solr_query_async``
     - quick pure-CPU work (parsing, building a response)
 
     and none of these, which block:
 
-    - memcache, including ``cache.memoize``, ``cache.singleflight_cache`` and ``get_memcache()`` (the client is sync)
+    - synchronous cache calls such as ``shared_cache().get()`` or sync ``cache.memoize``
     - infobase: ``site.get()`` and web.py's site object, ``get_current_user()``, ``accounts.find``
     - the legacy database (``db.get_db()``) and ``async_bridge.run``
     - template rendering (Jinja or Templetor), file reads, ``requests``
@@ -50,7 +50,7 @@ def nonblocking[F: Callable[..., Any]](endpoint: F) -> F:
     It can go above or below the route decorator: it only tags the function, which the router keeps a reference to.
     """
     if not inspect.iscoroutinefunction(endpoint):
-        raise TypeError(f"@nonblocking needs an `async def` endpoint, not {endpoint.__qualname__}")
+        raise TypeError(f"@nonblocking needs an `async def` endpoint, not {getattr(endpoint, '__qualname__', endpoint)}")
     setattr(endpoint, _ATTR, True)
     return endpoint
 

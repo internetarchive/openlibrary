@@ -44,7 +44,11 @@ from openlibrary.plugins.upstream import (
     utils,
     yearly_reading_goals,
 )  # TODO: unused imports?
-from openlibrary.plugins.upstream.utils import render_component, vue_component_html
+from openlibrary.plugins.upstream.utils import (
+    has_unsafe_url_scheme,
+    is_safe_redirect,
+    render_component,
+)
 
 if not config.get("coverstore_url"):
     config.coverstore_url = "https://covers.openlibrary.org"  # type: ignore[attr-defined]
@@ -73,6 +77,10 @@ class history(delegate.mode):
         return json.dumps(history)
 
 
+# The ?m=edit form fields that are rendered as links: website#0, wikipedia, links#0.url.
+LINK_FIELD_RE = re.compile(r"(website|wikipedia)(#[^.]*)?|links#[^.]*\.url")
+
+
 class edit(core.edit):
     """Overwrite ?m=edit behaviour for author, book, work, and people pages."""
 
@@ -89,6 +97,11 @@ class edit(core.edit):
 
     def POST(self, key):
         # A direct POST to ?m=edit saves any page, skipping the checks on the /edit forms.
+        if any(LINK_FIELD_RE.fullmatch(k) and has_unsafe_url_scheme(v) for k, v in web.input(_method="post").items()):
+            raise web.badrequest()
+        # core.edit.POST redirects to this parameter after saving.
+        if (redirect := web.input(_method="GET").get("redirect")) and not is_safe_redirect(redirect):
+            raise web.badrequest()
         is_profile = re.match("/people/[^/]+", key)
         if spamcheck.is_spam(web.input(), allow_privileged_edits=not is_profile):
             return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
@@ -169,22 +182,6 @@ class components_test(delegate.page):
 
     def GET(self):
         return render_component("HelloWorld") + render_component("HelloWorld")
-
-
-class library_explorer(delegate.page):
-    path = "/explore"
-
-    def GET(self):
-        # Local imports: this handler is temporary.
-        from markupsafe import escape
-
-        from openlibrary.core.jinja import render_jinja_template
-        from openlibrary.i18n import gettext as _
-
-        context.setdefault("bodyclass", []).extend(("full-width", "library-explorer"))
-        body = render_jinja_template("library_explorer.html.jinja", vue_component_html=vue_component_html)
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Library Explorer")))
 
 
 class merge_work(delegate.page):
@@ -288,8 +285,7 @@ def _resolve_edition_request(page, query_params):
 def _fetch_editions(work, requested, provider, selected_id, mode):
     """Fetch a work's editions, applying the ebooks-only / edition-limit rules.
 
-    Book availability of the fetched editions is injected by the bulk
-    get_availability API inside get_sorted_editions().
+    get_sorted_editions() sets each edition's availability.
     """
     edition_count = work.edition_count if work and work.edition_count else 1
     ebooks_only = (mode == "ebooks") or (mode != "all" and edition_count > 10)
@@ -331,13 +327,14 @@ def _select_edition(editions, requested, provider, selected_id, page):
 
 def _attach_availability(edition, availabilities):
     """Seed the selected edition's availability from the bulk map, falling
-    back to the ground-truth API for that edition only when bulk errored
-    (the one outbound call left on book pages)."""
+    back to the ground-truth API for that edition only when bulk errored."""
     if not edition.get("availability"):
         edition["availability"] = (edition.get("ocaid") and availabilities.get(edition["ocaid"])) or {}
 
     ocaid = edition.get("ocaid")
-    if edition.get("availability", {}).get("status") == "error" and ocaid:
+    availability = edition.get("availability", {})
+    # Solr reports "error" for books nobody can borrow or read, which needs no second opinion
+    if availability.get("status") == "error" and not availability.get("from_ebook_access") and ocaid:
         try:
             if gt := lending.get_cached_groundtruth_availability(ocaid):
                 # Copy, not mutate: the bulk dict may be shared with availabilities/editions
@@ -488,7 +485,7 @@ def setup():
     checkins.setup()
     yearly_reading_goals.setup()
 
-    from openlibrary.plugins.upstream import data, jsdef
+    from openlibrary.plugins.upstream import data
 
     data.setup()
 
@@ -508,8 +505,6 @@ def setup():
             "locals": locals,
         }
     )
-
-    web.template.STATEMENT_NODES["jsdef"] = jsdef.JSDefNode
 
 
 setup()

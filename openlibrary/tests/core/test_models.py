@@ -332,3 +332,58 @@ class TestLoggedBooksDataLoadRatings:
 
         get_ratings.assert_called_once_with("alice", [3, 1, 2])
         assert data.ratings == [2, 5, 0]
+
+
+class TestDataEntryExpiry:
+    """The ("d" + key, sub) memoize sites share one cache entry, so each must write it with the same expiry."""
+
+    @pytest.fixture
+    def cache_set(self, monkeypatch):
+        fake = Mock()
+        fake.get.return_value = None
+        monkeypatch.setattr(models.cache, "shared_cache", lambda: fake)
+        return fake.set
+
+    @pytest.fixture
+    def thing(self):
+        return Mock(key="/works/OL1W", revision=10, _get_versions=Mock(return_value=[]), _get_lists_uncached=Mock(return_value=[]))
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            pytest.param(models.Thing._get_history_preview, id="thing-history"),
+            pytest.param(models.Thing._get_lists_cached, id="thing-lists"),
+            pytest.param(models.Work.__dict__["edition_count"].func, id="work-edition-count"),
+            pytest.param(models.User._get_lists_cached, id="user-lists"),
+        ],
+    )
+    def test_site_writes_shared_expiry(self, cache_set, thing, method):
+        thing._site._request.return_value = 3
+        method(thing)
+        cache_set.assert_called_once()
+        assert cache_set.call_args.args[0] == "d/works/OL1W"
+        assert cache_set.call_args.kwargs["expires"] == models.DATA_ENTRY_EXPIRES == 3600
+
+
+class TestGetListsUncached:
+    """Infobase returns one key per index row, and a list can have a leftover duplicate row (#8998)."""
+
+    RETRO_MAC = "/people/alice/lists/OL1L"
+    DESIGN = "/people/bob/lists/OL2L"
+
+    @pytest.fixture
+    def edition(self):
+        index_rows = [self.RETRO_MAC, self.RETRO_MAC, self.DESIGN]
+
+        def things(query):
+            offset = query.get("offset", 0)
+            return index_rows[offset : offset + query["limit"]]
+
+        return models.Edition(Mock(things=things), "/books/OL1M", data={})
+
+    def test_returns_each_list_once(self, edition):
+        assert edition._get_lists_uncached(limit=50, offset=0) == [self.RETRO_MAC, self.DESIGN]
+
+    def test_pages_over_unique_lists(self, edition):
+        pages = [edition._get_lists_uncached(limit=1, offset=offset) for offset in range(3)]
+        assert pages == [[self.RETRO_MAC], [self.DESIGN], []]

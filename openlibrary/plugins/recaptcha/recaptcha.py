@@ -6,6 +6,7 @@ import requests
 import web
 
 from infogami import config
+from openlibrary.utils import server_timing
 
 logger = logging.getLogger("openlibrary")
 
@@ -31,6 +32,10 @@ class Recaptcha(web.form.Input):
 
         self.error = None
 
+    @property
+    def script_url(self) -> str:
+        return config.get("recaptcha_script_url")
+
     def validate(self, value=None):
         """web.py form Validator shim. Signup forms call this with the field value."""
         i = web.input()
@@ -50,7 +55,9 @@ class Recaptcha(web.form.Input):
         }
 
         try:
-            r = requests.get(url, params=params, timeout=3)
+            with server_timing.timed("recaptcha") as call:
+                r = requests.get(url, params=params, timeout=3)
+                call.failed = r.status_code >= 500
             r.raise_for_status()
             data = r.json()
         except requests.exceptions.RequestException, ValueError:

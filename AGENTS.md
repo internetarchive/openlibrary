@@ -4,9 +4,9 @@
 
 ## Quick Reference
 
-**Stack:** Python 3.14 / web.py (Infogami) + FastAPI · Templetor (legacy) / **Jinja2 (preferred for new code)** templates · Native JavaScript, Vue 3, Lit, legacy jQuery · Vite · Solr 10
+**Stack:** Python 3.14 / web.py (Infogami) + FastAPI · Templetor (legacy) / **Jinja2 (preferred for new code)** templates · Native JavaScript, Vue 3, Lit · Vite · Solr 10
 
-> 📖 **Guides:** [`docs/i18n/i18n.md`](/docs/i18n/i18n.md) — i18n best practices for Templetor, Jinja, and client-side strings. [`docs/frontend/design.md`](/docs/frontend/design.md) — read before touching `static/css/`, templates, macros, or `openlibrary/components/`; [`docs/frontend/web-components.md`](/docs/frontend/web-components.md) — also read before touching `openlibrary/components/lit/`. [`docs/ai-coding-guide.md`](/docs/ai-coding-guide.md) — full architecture and data-model. [`docs/core/database.md`](/docs/core/database.md) — read before writing SQL or touching the DB models. [`docs/core/fastapi-pages.md`](/docs/core/fastapi-pages.md) — read before moving an HTML page from web.py to FastAPI. [`docs/wiki/developers/frontend/jinja.md`](/developers/frontend/jinja.md) — Jinja template conventions and Templetor→Jinja conversion.
+> 📖 **Guides:** [`docs/i18n/i18n.md`](/docs/i18n/i18n.md) — i18n best practices for Templetor, Jinja, and client-side strings. [`docs/frontend/design.md`](/docs/frontend/design.md) — read before touching `static/css/`, templates, macros, or `openlibrary/components/`; [`docs/frontend/web-components.md`](/docs/frontend/web-components.md) — also read before touching `openlibrary/components/lit/`. [`docs/ai-coding-guide.md`](/docs/ai-coding-guide.md) — full architecture and data-model. [`docs/core/database.md`](/docs/core/database.md) — read before writing SQL or touching the DB models. [`docs/core/fastapi-pages.md`](/docs/core/fastapi-pages.md) — read before moving an HTML page from web.py to FastAPI. [`docs/core/scheduled-jobs.md`](/docs/core/scheduled-jobs.md) — read before writing or changing a script that runs on a schedule (cron job). [`docs/wiki/developers/frontend/jinja.md`](/developers/frontend/jinja.md) — Jinja template conventions and Templetor→Jinja conversion.
 
 > 🏗️ **FastAPI:** When working on FastAPI endpoints, always load the [FastAPI skill](https://raw.githubusercontent.com/fastapi/fastapi/refs/heads/master/fastapi/.agents/skills/fastapi/SKILL.md) and follow the existing patterns in the codebase. Don't invent new architectural patterns — match what's already there.
 >
@@ -19,6 +19,8 @@
 > 🗄️ **Databases:** New DB code goes through the async psycopg3 pool in `openlibrary/core/async_db.py`. Single-statement helpers (`execute`, `fetch_all`, `fetch_one`, `fetch_val`) run one query each; `async with connection()` wraps multi-statement transactions. Legacy sync code keeps `openlibrary/core/db.py` (Ruff `TID251` bans it; never add a `# noqa: TID251` or new sync queries); sync web.py callers reach async model methods via `async_bridge.run` (`_sync` suffix). Reference migration: `openlibrary/core/yearly_reading_goals.py` + `openlibrary/plugins/upstream/yearly_reading_goals.py`. Full guide: [`docs/core/database.md`](/docs/core/database.md).
 
 **Dev setup:** `make git && docker compose up` → http://localhost:8080
+
+**Python dependencies:** `pyproject.toml`, locked in `uv.lock`. Change them with `uv add "<package>==<version>"` and commit both files.
 
 ### Key Commands
 
@@ -45,7 +47,7 @@ make test-py                # Python tests
 
 # Run a subset of Python tests by specifying a path:
 make test-py-uv PYTEST_ARGS="openlibrary/tests/fastapi/"
-# Or directly: uv run --with-requirements requirements_test.txt pytest openlibrary/tests/fastapi/
+# Or directly: uv run pytest openlibrary/tests/fastapi/
 
 npm run test:js             # JS tests
 npm run test:js:browser     # JS component tests in real Chromium (browser mode)
@@ -58,6 +60,7 @@ npm run watch               # Dev mode with hot reload
 ### Code Style
 
 - **Python:** Ruff for linting and `ruff format` for formatting, line length 162, double quotes
+- **Type checking:** ty (`uv run ty check`, or `ty server` in your editor) covers `openlibrary/fastapi/`, `openlibrary/tests/fastapi/`, `openlibrary/contribute/`, `asgi_app.py` and `scripts/` (run `uv sync --group scripts` first). mypy checks the rest, and `scripts/` too.
 - **Lint suppressions:** scope them to one line with `# noqa: <CODE>`; never add a file, or a code, to `per-file-ignores` in `pyproject.toml`
 - **JS:** oxlint + oxfmt (ESLint for Vue files only), single quotes, no jQuery in new code
 - **CSS:** Stylelint — no hex/named colors, use variables

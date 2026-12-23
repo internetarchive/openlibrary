@@ -1,9 +1,17 @@
-"""Async, read-only access to Infobase's tables, for hot read paths.
+"""Async, read-only access to Infobase's tables, for hot read paths: ``get``, ``get_many`` and ``things`` stand in for
+``site.get()``'s without blocking the event loop.
 
-Infobase (``site.get()``) stays the only writer, and handles every read this module
-doesn't. A typed ``site.get().things()`` call runs synchronously on the event loop and
+- Infobase (``site.get()``) stays the only writer, and handles every read this module doesn't. Nothing here writes a
+  cache, so a read can't race a save that clears it.
+- Documents are plain dicts, never Things, whose lazy attributes would read through the sync ``site``, cleaned up as
+  the sync path cleans them (``legacy_docs.normalize``). Latest revisions only; redirects and deleted documents come
+  back as stored.
+- Keys a connection middleware makes up, such as ``/books/ia:...``, don't exist here.
+- A query this module can't answer exactly raises ``UnsupportedQuery`` rather than approximate it.
+
+A typed ``site.get().things()`` call runs synchronously on the event loop and
 does a lot of work before its one indexed query: two in-process JSON round trips and
-about two memcache lookups per property of the type (#14078). ``things()`` here runs
+about two cache lookups per property of the type (#14078). ``things()`` here runs
 the same query against the same tables, awaited, with the type schema and ids looked
 up once per process.
 """
@@ -11,8 +19,10 @@ up once per process.
 import functools
 import json
 import re
+from collections.abc import Iterable
 from typing import Any
 
+from openlibrary.core import infobase_cache, legacy_docs
 from openlibrary.core.async_db import fetch_all, fetch_val
 from openlibrary.core.schema import get_schema
 
@@ -44,6 +54,16 @@ _property_ids: dict[tuple[int, str], int] = {}
 @functools.cache
 def _schema():
     return get_schema()
+
+
+async def is_reading_log_public(user_key: str) -> bool:
+    """Read only the public-reading-log flag from the Infobase preferences store."""
+    return bool(
+        await fetch_val(
+            "SELECT json::jsonb ->> 'public_readlog' = 'yes' FROM store WHERE key = %(key)s",
+            {"key": f"{user_key}/preferences"},
+        )
+    )
 
 
 async def _type_id(type_key: str) -> int | None:
@@ -90,6 +110,26 @@ def _value_datatype(value: Any, datatypes: dict[str, str], name: str) -> str:
     return datatypes.get(name, "str")
 
 
+async def get(key: str) -> dict[str, Any] | None:
+    """The document at ``key``, like ``site.get().get(key)``, or None if there's none."""
+    return (await get_many([key])).get(key)
+
+
+async def get_many(keys: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """Each document that exists, by key, like ``site.get().get_many(keys)``. On the loop serving requests a document
+    comes from Infobase's Valkey document cache when it's there, else (and while Valkey is unreachable) from the
+    database."""
+    keys = list(dict.fromkeys(keys))
+    found = await infobase_cache.get_multi_async(keys)
+    if missing := [k for k in keys if k not in found]:
+        rows = await fetch_all(
+            "SELECT t.key, d.data FROM thing t JOIN data d ON d.thing_id = t.id AND d.revision = t.latest_revision WHERE t.key = ANY(%(keys)s)",
+            {"keys": missing},
+        )
+        found |= {row["key"]: row["data"] for row in rows}
+    return {key: legacy_docs.normalize(key, json.loads(doc)) for key, doc in found.items()}
+
+
 async def things(query: dict[str, Any]) -> list[str]:
     """Keys of the things matching ``query``, like ``site.get().things(query)``.
 
@@ -129,3 +169,17 @@ async def things(query: dict[str, Any]) -> list[str]:
 
     rows = await fetch_all(f"SELECT thing.key FROM {', '.join(tables)} WHERE {' AND '.join(wheres)} LIMIT %(limit)s", params)
     return [row["key"] for row in rows]
+
+
+async def latest_data_of_type(type_key: str, limit: int = 1000) -> list[dict[str, Any]]:
+    """The latest revision's data of up to ``limit`` things of one type, like ``site.get_many(site.things({"type": T}))``.
+
+    For small, rarely edited types such as ``/type/language``.
+    """
+    if (type_id := await _type_id(type_key)) is None:
+        return []
+    rows = await fetch_all(
+        "SELECT t.key, d.data FROM thing t JOIN data d ON d.thing_id = t.id AND d.revision = t.latest_revision WHERE t.type = %(type_id)s LIMIT %(limit)s",
+        {"type_id": type_id, "limit": limit},
+    )
+    return [legacy_docs.normalize(row["key"], json.loads(row["data"])) for row in rows]

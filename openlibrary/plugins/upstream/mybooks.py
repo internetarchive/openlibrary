@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import re
@@ -14,13 +15,11 @@ from infogami.utils import delegate
 from infogami.utils.view import public, render
 from openlibrary import accounts
 from openlibrary.accounts.model import (
-    OpenLibraryAccount,
     get_internet_archive_id,
 )
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
-from openlibrary.core.cache import memcache_memoize
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
@@ -32,10 +31,10 @@ from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortMenuItem
-from openlibrary.utils import dateutil, extract_numeric_id_from_olid
+from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import current_year
-from openlibrary.utils.request_context import caching_prethread, site
+from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
     from web.template import TemplateResult
@@ -323,6 +322,8 @@ class readinglog_yearly(delegate.page):
             # ensuring that the year is at least four digits long avoids incorrect results.
             raise web.badrequest(message="Year must be four digits")
         mb = MyBooksTemplate(username, "already-read")
+        if not (mb.is_my_page or mb.is_public):
+            raise web.seeother(mb.user.key)
         mb.selected_year = str(year)
         template = mybooks_readinglog().render_template(mb, year=year)
         # Without the year menu, nothing else on the page names the year.
@@ -450,10 +451,10 @@ class MyBooksTemplate:
     def __init__(self, username: str, key: str) -> None:
         """The following is data required by every My Books sub-template (e.g. sidebar)"""
         self.username = username
-        self.user = site.get().get("/people/%s" % self.username)
+        self.user = site.get().get("/people/%s" % html.escape(self.username))
 
         if not self.user:
-            raise web.notfound("User %s" % self.username)
+            raise web.notfound("User %s" % html.escape(self.username))
 
         self.is_public = self.user.preferences().get("public_readlog", "no") == "yes"
         self.user_itemname = self.user.get_account().get("internetarchive_itemname")
@@ -701,7 +702,8 @@ def shelf_button_for(
     async_load: bool = False,
     size: str | None = None,
     slot: str | None = None,
-    user_key: str | None = None,
+    user: User | None = None,
+    user_known: bool = False,
 ) -> str:
     """The `<ol-shelf-button>` for a doc, Solr or Infogami: a work or an edition to shelve, or an
     author or orphaned edition that can only join a list (`lists-only`). Empty for anything else.
@@ -711,20 +713,17 @@ def shelf_button_for(
     per-reader (carousel cards, which are cached or fetched lazily); book-state.js fills both in.
     `size="large"` is the `icon` badge for a book page's big cover.
     `slot` places the button in a host's named slot, e.g. `<ol-book-cover>`'s "overlay".
-    `user_key` is the reader's key ("" for a visitor), for a caller that already has the
-    reader; left out, the button looks the reader up. A visitor has no reading states to look up.
+    `user` is the reader, when the caller has them; `user_known` says a None `user` is a
+    visitor rather than a reason to look the reader up. A visitor has no reading states to look up.
     """
     work_key = work_key_of(doc)
     seed_key = work_key or list_seed_of(doc)
     if not seed_key:
         return ""
-    user = None
     if async_load:
-        user_key = ""
-    elif user_key is None or (reading_states is None and user_key):
+        user = None
+    elif user is None and not user_known:
         user = accounts.get_current_user()
-        if user_key is None:
-            user_key = user.key if user else ""
     state: ReadingState | dict[str, Any] = {}
     if work_key and not async_load:
         states = reading_states if reading_states is not None else get_reading_states(user, [doc])
@@ -736,7 +735,7 @@ def shelf_button_for(
         work_key=seed_key,
         title=_shelf_title_of(doc),
         edition_key=edition_key_of(doc) if work_key else None,
-        user_key=user_key,
+        user_key=user.key if user else "",
         state=state,
         hydrated=not async_load,
         lists_only=not work_key,
@@ -844,85 +843,3 @@ class PatronBooknotes:
             "notes": Booknotes.count_works_with_notes_by_user_sync(username),
             "observations": Observations.count_distinct_observations(username),
         }
-
-
-class ActivityFeed:
-    @classmethod
-    def get_activity_feed(cls, username):
-        """Returns up to three of the most recent events from one of two feeds.
-        If the given user is not following others, the feed will contain recently
-        logged books.  Otherwise, the feed will contain events from the patron's
-        `PubSub.get_feed` results.
-        """
-        following = PubSub.is_following_sync(username)
-        if following:
-            feed = cls.get_cached_pub_sub_feed(username)
-        else:
-            feed = cls.get_cached_trending_feed(username)
-
-        return feed or [], following
-
-    @classmethod
-    def get_pub_sub_feed(cls, username):
-        feed = PubSub.get_feed_sync(username, limit=3)
-        return feed
-
-    @classmethod
-    def get_cached_pub_sub_feed(cls, username):
-        five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
-            cls.get_pub_sub_feed,
-            key_prefix="mybooks.pubsub.feed",
-            timeout=five_minutes,
-            prethread=caching_prethread(),
-        )
-        results = mc(username)
-
-        for r in results:
-            if isinstance(r["created"], str):  # `datetime` objects are stored in cache as strings
-                # Update `created` to datetime, which is the type expected by `datestr` (called in card template)
-                r["created"] = datetime.fromisoformat(r["created"])
-        return results
-
-    @classmethod
-    def get_trending_feed(cls, username):
-        def has_public_reading_log(_username):
-            if acct := OpenLibraryAccount.get_by_username(_username):
-                user = acct.get_user()
-                return user and user.preferences().get("public_readlog", "no") == "yes"
-            return False
-
-        logged_books = Bookshelves.get_recently_logged_books(
-            shelf_ids=[
-                Bookshelves.PRESET_BOOKSHELVES["Want to Read"],
-                Bookshelves.PRESET_BOOKSHELVES["Currently Reading"],
-                Bookshelves.PRESET_BOOKSHELVES["Already Read"],
-            ],
-            limit=10,
-        )
-        Bookshelves.add_solr_works(logged_books)
-
-        feed = []
-        for idx, item in enumerate(logged_books):
-            if item["work"] and item["username"] != username and has_public_reading_log(item["username"]):
-                feed.append(item)
-            if len(feed) > 2:
-                break
-
-        return feed
-
-    @classmethod
-    def get_cached_trending_feed(cls, username):
-        five_minutes = 5 * dateutil.MINUTE_SECS
-        mc = memcache_memoize(
-            cls.get_trending_feed,
-            key_prefix="mybooks.trending.feed",
-            timeout=five_minutes,
-            prethread=caching_prethread(),
-        )
-        results = mc(username)
-
-        for r in results:
-            if isinstance(r["created"], str):  # `datetime` objects are stored in cache as strings
-                r["created"] = datetime.fromisoformat(r["created"])
-        return results

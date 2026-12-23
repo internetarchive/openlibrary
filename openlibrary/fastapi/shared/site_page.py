@@ -25,10 +25,11 @@ from urllib.parse import quote, unquote
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
 from openlibrary.accounts.model import HUMAN_CHECK_EXEMPT_PATHS, check_human_cookies
+from openlibrary.core import app_metrics
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
@@ -58,16 +59,19 @@ async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResp
     return JSONResponse({"detail": "Search is temporarily unavailable. Please try again shortly."}, status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
 
 
-def get_shell_user(request: Request) -> ShellUser | None:
+async def get_shell_user(request: Request) -> ShellUser | None:
     """The logged-in user, or None for a visitor. Looked up once per request.
 
     Not ``openlibrary.accounts.get_current_user``, which returns the full ``User``.
-    Sync def, so FastAPI runs it in a worker thread: ``load_shell_user()`` blocks
-    (see its TODO). ``SitePageRoute`` reuses the result for the shell, so a page
-    that takes ``CurrentUserDep`` costs no second lookup.
+    ``load_shell_user()`` blocks (see its TODO), so it runs in a worker thread. A request
+    without a session has no user to find and skips it, so visitors' pages,
+    /verify_human above all, don't queue for a thread when the pool is busy.
+    ``SitePageRoute`` reuses the result for the shell, so a page that takes
+    ``CurrentUserDep`` costs no second lookup.
     """
     if not hasattr(request.state, "current_user"):
-        request.state.current_user = load_shell_user()
+        has_session = site.get()._conn.get_auth_token() is not None
+        request.state.current_user = await run_in_threadpool(load_shell_user) if has_session else None
     return request.state.current_user
 
 
@@ -114,6 +118,12 @@ def _human_check_response(request: Request) -> Response | None:
     nginx challenges suspicious requests only when they carry no cookies, and
     leaves checking the cookies to the app, so without this a bot skips the
     challenge by sending any ``vf`` cookie. A signature check, no I/O.
+
+    An unverifiable cookie fails open to the challenge rather than a hard 403: a
+    bad signature can't be told from a stale or mis-signed genuine one, so a 403
+    would lock the patron out permanently. Clearing the bad cookie (host-only, the
+    only scope the app sets it at) and re-challenging lets it degrade to
+    "re-verify" (recoverable), while still never serving it past the challenge.
     """
     if request.url.path in HUMAN_CHECK_EXEMPT_PATHS or req_context.get().is_recognized_bot:
         return None
@@ -121,13 +131,14 @@ def _human_check_response(request: Request) -> Response | None:
     check = check_human_cookies({name: unquote(value) for name, value in request.cookies.items()})
     if check.verified:
         return None
-    if check.spoofed:
-        response = PlainTextResponse("Forbidden", status_code=403, headers={"X-Abuse": "spoofed-cookie"})
-        response.delete_cookie(check.spoofed, secure=True, httponly=True)
-        return response
-    if request.headers.get("x-ol-verify-human") == "1":
+    if check.spoofed or request.headers.get("x-ol-verify-human") == "1":
         next_url = request.headers.get("x-request-uri") or request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        return RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
+        response = RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
+        if check.spoofed:
+            # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
+            app_metrics.HUMAN_CHECK_INVALID_COOKIES.labels(check.spoofed).inc()
+            response.delete_cookie(check.spoofed, secure=True, httponly=True)
+        return response
     return None
 
 
@@ -162,8 +173,9 @@ def _copy_headers(sub_response: Response, response: Response) -> None:
 class SitePageRoute(APIRoute):
     """Wraps a ``SitePage`` returned by the route in the site shell.
 
-    Before the route runs, it rejects forged ``vf`` and session cookies, as
-    web.py does for every page. After, it loads the user for the shell only if
+    Before the route runs, a forged ``vf`` or session cookie fails open: the
+    bad cookie is cleared and the request is 303-redirected to ``/verify_human``
+    rather than rejected, as web.py does for every page. After, it loads the user for the shell only if
     the route returned a ``SitePage`` (a redirect or an error needs none) and
     the request has a session, reusing ``CurrentUserDep``'s if the route took it. Headers and cookies set on
     FastAPI's injected ``Response`` are added to whatever the route returns (see
@@ -179,7 +191,8 @@ class SitePageRoute(APIRoute):
         # FastAPI, unlike Starlette and web.py, doesn't answer HEAD for a GET route; crawlers and uptime checks send it.
         if (methods := kwargs.get("methods")) and "GET" in methods:
             kwargs["methods"] = {*methods, "HEAD"}
-        super().__init__(path, endpoint, dependencies=dependencies, **kwargs | {"include_in_schema": False})
+        kwargs["include_in_schema"] = False
+        super().__init__(path, endpoint, dependencies=dependencies, **kwargs)
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()
@@ -193,14 +206,7 @@ class SitePageRoute(APIRoute):
                 log_solr_unavailable(exc)
                 response = SitePage(render_jinja_template("solr_unavailable.html.jinja"), status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
             if isinstance(response, SitePage):
-                if hasattr(request.state, "current_user"):
-                    user = request.state.current_user
-                elif site.get()._conn.get_auth_token() is None:
-                    # No session, so load_shell_user() would return None without I/O: skip the worker thread.
-                    # Keeps visitors' pages, /verify_human above all, from queueing for a thread when the pool is busy.
-                    user = None
-                else:
-                    user = await run_in_threadpool(get_shell_user, request)
+                user = await get_shell_user(request)
                 # The shell is built from values loaded already, so it does no I/O on the event loop.
                 response.wrap_in_shell(ShellRequest.from_starlette(request), user)
             if (sub_response := getattr(request.state, "sub_response", None)) is not None:

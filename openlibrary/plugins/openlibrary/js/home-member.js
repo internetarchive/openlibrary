@@ -3,8 +3,8 @@
  * or a hold ready to borrow, and the books on their Currently Reading and Want
  * to Read shelves with a copy free now.
  *
- * The home page is cached and the same for everyone, so the reader's own part
- * is fetched here, in two halves, and put in the skeleton home/index.html
+ * The reader's own books are slow to look up, so they are fetched here after the
+ * page loads, in two halves, and put in the skeleton home/index.html.jinja
  * leaves for it. Signed out, or with nothing to show, the slot is removed.
  *
  * @module home-member
@@ -35,8 +35,31 @@ export async function initHomeMember(slot) {
         const track = e.target.closest('[data-cover-track]')?.dataset.coverTrack;
         if (track) trackEvent(...track.split('|'));
     });
+    showLoadingOnAction(section);
     section.classList.remove('home-now--skeleton');
     section.querySelector('.home-now__loading')?.remove();
+}
+
+/**
+ * Spins a book's button once it is pressed: borrowing and opening the reader
+ * can take a few seconds to answer.
+ *
+ * @param {HTMLElement} section - `.home-now`
+ */
+function showLoadingOnAction(section) {
+    section.addEventListener('submit', e => {
+        const button = e.submitter?.closest('.home-now__action ol-button');
+        if (button && !e.defaultPrevented) button.loading = true;
+    });
+    section.addEventListener('click', e => {
+        const button = e.target.closest('.home-now__action ol-button[href]');
+        if (!button || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        button.loading = true;
+    });
+    // Back/forward restores the page from bfcache with the spinner still showing.
+    window.addEventListener('pageshow', () => {
+        section.querySelectorAll('.home-now__action ol-button[loading]').forEach(button => (button.loading = false));
+    });
 }
 
 /**

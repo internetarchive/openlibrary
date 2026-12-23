@@ -35,7 +35,7 @@ S3 keys are accepted from form params (`access`, `secret`) **or** HTTP headers (
   - If email-matched account has a *different* itemname → itemname mismatch detected → auto-unlink + re-link to current IA account (logged as error)
 - If no OL account found at all → auto-create one:
   - Password: `secrets.token_urlsafe(32)` (IA credentials are primary; OL password not used)
-  - Linked immediately; `stats.increment("ol.account.xauth.ia-auto-created-ol")`
+  - Linked immediately; counted in `ol_accounts_created_on_ia_login_total` and as `ol_ia_account_link_changes_total{action="link", reason="auto_create"}` (`openlibrary/core/app_metrics.py`)
 
 **Step 4 — Get S3 keys:**
 - Current behavior: `authenticate` response includes `{"values": {"access": ..., "secret": ...}}` directly
@@ -68,7 +68,7 @@ After `audit_accounts()` returns, `_set_login_cookies(audit, ol_account, remembe
 
 | Cookie | Value | Notes |
 |--------|-------|-------|
-| `config.login_cookie_name` | OL auth token | Standard Infobase session |
+| `LOGIN_COOKIE_NAME` (`openlibrary.config`) | OL auth token | Standard Infobase session |
 | `pd` | `"1"` or `""` | Print Disability access flag |
 | `s3` | `encrypt_s3_keys(access, secret)` | `secure=True, httponly=True, samesite="Lax"` |
 | `sfw` | `"yes"` or `""` | Safe-for-work (SafeMode) preference |
@@ -139,7 +139,7 @@ Both endpoints read `service_ip` from `X-Forwarded-For`. Return JSON.
 - **Class**: `openlibrary/core/auth.py::TimedOneTimePassword` — generate, validate, rate-limit
 - **Routes**: `openlibrary/plugins/upstream/account.py::otp_service_issue` + `otp_service_redeem`
 - **Valid window**: `VALID_MINUTES = 10` (rolling 1-minute windows)
-- **Rate limiting**: Memcache-backed, applied per client and per email/ip
+- **Rate limiting**: Valkey-backed, applied per client and per email/ip
 - **`service_ip` must match** between issue and redeem requests
 
 ### Local testing
@@ -198,7 +198,7 @@ curl -s -X POST http://localhost:8080/account/otp/redeem \
 
 **Depends on:**
 - [[core-operations]] — web.py routing; Infobase session/auth token
-- [[infrastructure]] — Memcache for rate limiting; olsystem for production secrets (xauthn URL, service S3 keys)
+- [[infrastructure]] — Valkey for rate limiting; olsystem for production secrets (xauthn URL, service S3 keys)
 - [lending](../lending/README.md) — S3 keys from auth flow are consumed by the lending borrow flow; HMAC for BookReader login also uses IA credentials
 
 **Depended on by:**

@@ -1,16 +1,19 @@
 """Admin functionality."""
 
+import asyncio
 import calendar
+import json
 import random
 from datetime import UTC, date, datetime, timedelta
 
-import requests
+import httpx2
 
-from openlibrary.core import cache
-from openlibrary.core.async_db import fetch_val
+from openlibrary.core import async_cache, cache
+from openlibrary.core.async_db import fetch_all, fetch_val
 from openlibrary.core.env import get_ol_env
 from openlibrary.core.helpers import commify, format_date
-from openlibrary.utils.request_context import site as site_context
+from openlibrary.utils import server_timing
+from openlibrary.utils.async_utils import async_bridge, cache_per_event_loop
 
 
 class Stats:
@@ -97,22 +100,22 @@ class Stats:
         return sum(x[1] for x in self.get_counts(ndays))
 
 
-@cache.memoize(engine="memcache", key="admin._get_loan_counts_from_graphite", expires=5 * 60)
-def _get_loan_counts_from_graphite(ndays: int) -> list[list[int]]:
+get_graphite_client = cache_per_event_loop(lambda: server_timing.timed_async_client("graphite", timeout=5))
+
+
+@cache.memoize(key="admin._get_graphite_loans", expires=5 * 60)
+async def _get_graphite_loans(ndays: int) -> list[list[int | None]]:
+    """``[loans, timestamp]`` for each of the last ``ndays``, oldest first; the count is None for a day with no data yet, e.g. today."""
+    if get_ol_env().LOCAL_DEV:
+        return []
     try:
-        r = requests.get(
-            "http://graphite.us.archive.org/render",
-            params={
-                "target": 'hitcount(stats.ol.loans.bookreader, "1d")',
-                "from": "-%ddays" % ndays,
-                "tz": "UTC",
-                "format": "json",
-            },
-            timeout=5,
+        response = await get_graphite_client().get(
+            "http://graphite.us.archive.org/render/",
+            params={"target": 'hitcount(stats.ol.loans.bookreader, "1d")', "from": f"-{ndays}days", "tz": "UTC", "format": "json"},
         )
-        r.raise_for_status()
-        return r.json()[0]["datapoints"]
-    except requests.exceptions.RequestException, ValueError, AttributeError:
+        response.raise_for_status()
+        return response.json()[0]["datapoints"]
+    except httpx2.HTTPError, ValueError, LookupError:
         # Return [] rather than None: cache.memoize treats None as a cache miss,
         # so caching a failure would otherwise re-hit the 5s timeout on every
         # request while Graphite is down. Callers test truthiness.
@@ -120,61 +123,19 @@ def _get_loan_counts_from_graphite(ndays: int) -> list[list[int]]:
 
 
 class LoanStats(Stats):
-    """
-    Loan counts come from graphite; the daily counts docs don't track
-    loans, so the fallback (e.g. local dev) reports zero.
-    """
+    """Loans are counted in Graphite, not in the daily counts docs. Without any from there (e.g. in local dev), the docs'."""
+
+    def __init__(self, docs, key, total_key, datapoints: list[list[int | None]]):
+        super().__init__(docs, key, total_key)
+        self.datapoints = datapoints
 
     def has_counts(self, ndays=28) -> bool:
-        if get_ol_env().LOCAL_DEV or not _get_loan_counts_from_graphite(ndays):
-            return Stats.has_counts(self, ndays)
-        return True
+        return bool(self.datapoints) or super().has_counts(ndays)
 
     def get_counts(self, ndays=28, times=False):
-        # Let dev.openlibrary.org show the true state of things
-        if get_ol_env().LOCAL_DEV:
-            return Stats.get_counts(self, ndays, times)
-
-        if graphite_data := _get_loan_counts_from_graphite(ndays):
-            # Convert timestamp seconds to ms (as required by API); Graphite reports None for days with no data yet (e.g. today)
-            return [[timestamp * 1000, count or 0] for [count, timestamp] in graphite_data]
-        else:
-            return Stats.get_counts(self, ndays, times)
-
-
-@cache.memoize(engine="memcache", key="admin._get_visitor_counts_from_graphite", expires=5 * 60)
-def _get_visitor_counts_from_graphite(ndays: int = 28) -> list[list[int]]:
-    """
-    Read the unique visitors (IP addresses) per day for the last ndays from graphite.
-    :param ndays: number of days to read
-    :return: list containing [count, timestamp] for ndays
-    """
-    try:
-        response = requests.get(
-            "http://graphite.us.archive.org/render/",
-            params={
-                "target": "summarize(stats.uniqueips.openlibrary, '1d')",
-                "from": f"-{ndays}days",
-                "tz": "UTC",
-                "format": "json",
-            },
-            timeout=5,
-        )
-        response.raise_for_status()
-        visitors = response.json()[0]["datapoints"]
-    except requests.exceptions.RequestException:
-        visitors = []
-    return visitors
-
-
-class VisitorStats(Stats):
-    def has_counts(self, ndays: int = 28) -> bool:
-        return bool(_get_visitor_counts_from_graphite(ndays))
-
-    def get_counts(self, ndays: int = 28, times: bool = False) -> list[tuple[int, int]]:
-        visitors = _get_visitor_counts_from_graphite(ndays)
-        # Flip the order, convert timestamp to msec, and convert count==None to zero
-        return [(int(timestamp * 1000), int(count or 0)) for count, timestamp in visitors]
+        if not self.datapoints:
+            return super().get_counts(ndays, times)
+        return [[timestamp * 1000, count or 0] for count, timestamp in self.datapoints[-ndays:]]
 
 
 def read_count_docs(site, ndays: int) -> list[dict]:
@@ -184,6 +145,15 @@ def read_count_docs(site, ndays: int) -> list[dict]:
     dates = [today - timedelta(days=i) for i in reversed(range(ndays))]
     docs = [site.store.get(d.strftime("counts-%Y-%m-%d")) for d in dates]
     return [d for d in docs if d]
+
+
+async def read_count_docs_by_day(ndays: int) -> dict[str, dict]:
+    """Read the public daily count documents in one awaited store query."""
+    today = date.today()
+    keys = [f"counts-{today - timedelta(days=i):%Y-%m-%d}" for i in reversed(range(ndays))]
+    rows = await fetch_all("SELECT key, id, json FROM store WHERE key = ANY(%(keys)s) ORDER BY key", {"keys": keys})
+    # Infobase's store.get() adds these metadata fields to the stored JSON.
+    return {row["key"].removeprefix("counts-"): json.loads(row["json"]) | {"_key": row["key"], "_rev": str(row["id"])} for row in rows}
 
 
 # The flat keys a count doc held before the stats job counted every initiative, by the nested key that replaced each.
@@ -207,28 +177,31 @@ def initiative_counts(doc: dict) -> dict[str, dict[str, int]]:
     return {slug: {name: doc[key] for name, key in LEGACY_INITIATIVE_KEYS.items() if key in doc}}
 
 
-@cache.memoize(engine="memcache", key="admin._get_count_docs", expires=5 * 60)
-def get_count_docs(ndays: int) -> list[dict]:
-    """Returns the count docs from admin stats database.
+@cache.memoize(key="admin._get_count_docs", expires=5 * 60)
+async def get_count_docs_async(ndays: int) -> list[dict]:
+    """The daily count docs for the last `ndays`, oldest first.
 
     This function is memoized to avoid accessing the db for every request.
     """
-    return read_count_docs(site_context.get(), ndays)
+    return list((await read_count_docs_by_day(ndays)).values())
 
 
-def get_stats(ndays=30, use_mock_data=False):
+def get_count_docs(ndays: int) -> list[dict]:
+    return async_bridge.run(get_count_docs_async(ndays))
+
+
+async def get_stats_async(ndays: int = 30, use_mock_data: bool = False) -> dict[str, Stats]:
     """Returns the stats for the past `ndays`"""
     if use_mock_data:
         return mock_get_stats(ndays)
-    docs = get_count_docs(ndays)
+    docs, loans = await asyncio.gather(get_count_docs_async(ndays), _get_graphite_loans(ndays))
     return {
         "human_edits": Stats(docs, "human_edits", "human_edits"),
         "bot_edits": Stats(docs, "bot_edits", "bot_edits"),
         "catalog_edits": Stats(docs, "catalog_edits", "catalog_edits"),
         "lists": Stats(docs, "lists", "total_lists"),
         "list_edits": Stats(docs, "list_edits", "list_edits"),
-        "visitors": VisitorStats(docs, "visitors", "visitors"),
-        "loans": LoanStats(docs, "loans", "loans"),
+        "loans": LoanStats(docs, "loans", "loans", loans),
         "members": Stats(docs, "members", "total_members"),
         "works": Stats(docs, "works", "total_works"),
         "editions": Stats(docs, "editions", "total_editions"),
@@ -237,6 +210,10 @@ def get_stats(ndays=30, use_mock_data=False):
         "authors": Stats(docs, "authors", "total_authors"),
         "subjects": Stats(docs, "subjects", "total_subjects"),
     }
+
+
+def get_stats(ndays: int = 30, use_mock_data: bool = False) -> dict[str, Stats]:
+    return async_bridge.run(get_stats_async(ndays, use_mock_data))
 
 
 def rolling_counts(all_docs: list[dict], keys: list[str], lookback: int = 28) -> dict[str, dict | None]:
@@ -263,7 +240,7 @@ def get_rolling_counts(keys: list[str], ndays: int, lookback: int = 28) -> dict[
     return counts
 
 
-@cache.memoize(engine="memcache", key="logins_since", expires=12 * 60 * 60)
+@async_cache.cache(ttl=12 * 60 * 60)
 async def get_unique_logins_since(since_days=30):
     since_date = datetime.now() - timedelta(days=since_days)
     date_str = since_date.strftime("%Y-%m-%d")
@@ -288,7 +265,6 @@ def mock_get_stats(ndays=30):
         "catalog_edits": 3_000,
         "lists": 150,
         "list_edits": 1_200,
-        "visitors": 5_800_000,
         "loans": 10_000,
         "members": 7_000,
         "works": 3_000,

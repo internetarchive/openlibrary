@@ -19,7 +19,7 @@ import re
 import struct
 import sys
 import time
-from typing import Final
+from typing import Any, Final
 
 import requests
 
@@ -46,7 +46,7 @@ class HashIP:
         """Set the database."""
         # Catching file-locking errors makes testing easier.
         try:
-            self.real_ips = dbm.ndbm.open(  # noqa: SIM115
+            self.real_ips: Any = dbm.ndbm.open(  # noqa: SIM115
                 self.real_ip_prefix + str(self.yday), "c"
             )
             # the connection is handled manually to be able to resync. The context manager interfiere with this.
@@ -96,7 +96,7 @@ class HashIP:
             while line:
                 ips = re.findall(r"[^\d]?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})[^\d]?", line)
                 for ip in ips:
-                    if (hidden := self.hide(ip)) not in self.real_ips:  # type: ignore [operator]
+                    if (hidden := self.hide(ip)) not in self.real_ips:
                         count += 1
                         self.real_ips[hidden] = ip
                         # Every 10th IP, flush the DB to disk

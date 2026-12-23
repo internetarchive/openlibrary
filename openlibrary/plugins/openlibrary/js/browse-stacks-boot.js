@@ -1,7 +1,7 @@
 /**
  * Loaded by home/browse_stacks.html.jinja as a synchronous classic script at the end of the
- * section, so it runs before the rail's first paint. The home page is cached, so the tiles are
- * shuffled here; the open shelf's skeleton is drawn so nothing shifts when the bundle loads, and
+ * section, so it runs before the rail's first paint. The server sends the tiles in a fixed order
+ * and they are shuffled here; the open shelf's skeleton is drawn so nothing shifts when the bundle loads, and
  * its fetch starts early. browse-stacks.js picks that fetch up from `shelf.prefetch`.
  */
 import { shelfSkeleton } from './browse-stacks-skeleton.js';

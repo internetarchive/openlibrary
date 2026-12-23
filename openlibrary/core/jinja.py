@@ -3,7 +3,6 @@ from functools import cache as functools_cache
 from pathlib import Path
 from typing import Any
 
-import web
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, Template
 from markupsafe import Markup
 from markupsafe import escape as _markupsafe_escape
@@ -145,26 +144,19 @@ def get_jinja_env() -> Environment:
 
         ``Markup`` because a rendered template is HTML by construction and
         the env autoescapes — without it every call site would need
-        ``|safe`` (see ``icon`` below for the same rationale).
+        ``|safe``.
         """
         return Markup(str(render_template(name, *args, **kwargs)))
 
     env.globals["render_templetor_template"] = _render_templetor_template
 
-    def _icon(name: str, size: str = "md", label: str = "", extra_class: str = "", slot: str = "") -> Markup:
-        """Draw an icon from the icon sprite. See /developers/design/icons.
-
-        Jinja has no ``macros`` namespace, so without this global every template
-        wanting an icon must be handed the macro as a render kwarg. ``Markup``
-        because the macro emits trusted SVG and the env autoescapes.
-        """
-        macro = web.template.Template.globals["macros"]["icon"]
-        rendered = macro(name, size=size, label=label, extra_class=extra_class, slot=slot)
-        return Markup(str(rendered).strip())
-
     # An exception to the "10 or more templates" rule below: an icon is a design
-    # system primitive any template may need.
-    env.globals["icon"] = _icon
+    # system primitive any template may need. Set icon_sprite_url first:
+    # `.module` copies the globals the macro will see.
+    from openlibrary.plugins.upstream.utils import icon_sprite_url
+
+    env.globals["icon_sprite_url"] = icon_sprite_url
+    env.globals["icon"] = env.get_template("icon.html.jinja").module.icon
 
     # static_url is used by many templates (site shell, nav, macros) so it
     # is a true Jinja global, like icon. Import here to avoid circular
@@ -181,7 +173,7 @@ def get_jinja_env() -> Environment:
     # shared env's surface area small and makes template dependencies
     # explicit and easy to grep for at the render call. Pure value formatters
     # go in ``env.filters`` via ``register_jinja_helpers`` instead. The exceptions
-    # are ``icon``, ``static_url``, ``render_templetor_template`` and ``render_once``.
+    # are ``icon``, ``icon_sprite_url``, ``static_url``, ``render_templetor_template`` and ``render_once``.
     # ``render_once`` is one because a page-wide dialog must be claimed by the
     # template that draws it, or a caller can claim it and draw nothing.
     #

@@ -18,7 +18,7 @@ import time
 import urllib.parse
 from typing import ClassVar
 
-import httpx
+import httpx2
 import pytest
 import web
 
@@ -71,7 +71,7 @@ class FakeMemcache:
 @pytest.fixture
 def memcache(monkeypatch):
     fake = FakeMemcache()
-    monkeypatch.setattr(lenny.cache, "get_memcache", lambda: fake)
+    monkeypatch.setattr(lenny.cache, "shared_cache", lambda: fake)
     return fake
 
 
@@ -96,6 +96,8 @@ class TestPkce:
 class TestDiscovery:
     def _resp(self, payload):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -270,6 +272,8 @@ class TestTokenExchange:
         """A node is not obliged to issue one, and a borrow works without it."""
 
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -285,6 +289,8 @@ class TestTokenExchange:
 
     def test_a_response_without_a_token_raises(self, memcache, monkeypatch):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -522,6 +528,8 @@ class TestRefresher:
 
     def _post_resp(self, payload):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -572,6 +580,8 @@ class TestRefresher:
         until the node revoked the family."""
 
         class Resp:
+            status_code = 400
+
             def raise_for_status(self):
                 raise RuntimeError("400 invalid_grant")
 
@@ -1149,7 +1159,7 @@ class TestProviderLoansMerge:
         monkeypatch.setattr(
             lenny,
             "fetch_node_loans",
-            self._fetch({NODE["issuer"]: httpx.ConnectError("refused"), NODE_B["issuer"]: [{"edition_id": 2}]}),
+            self._fetch({NODE["issuer"]: httpx2.ConnectError("refused"), NODE_B["issuer"]: [{"edition_id": 2}]}),
         )
         result = lenny.provider_loans("patron")
         assert [loan["book"] for loan in result.loans] == ["/books/OL2M"]
@@ -1159,7 +1169,7 @@ class TestProviderLoansMerge:
         monkeypatch.setattr(
             lenny,
             "fetch_node_loans",
-            self._fetch({NODE["issuer"]: httpx.ReadTimeout("slow"), NODE_B["issuer"]: httpx.ConnectError("refused")}),
+            self._fetch({NODE["issuer"]: httpx2.ReadTimeout("slow"), NODE_B["issuer"]: httpx2.ConnectError("refused")}),
         )
         result = lenny.provider_loans("patron")
         assert result.loans == []
@@ -1189,9 +1199,9 @@ class TestProviderLoansMerge:
 
     @staticmethod
     def _status_error(code):
-        request = httpx.Request("GET", NODE["issuer"] + lenny.LOANS_PATH)
-        response = httpx.Response(code, request=request)
-        return httpx.HTTPStatusError(f"{code}", request=request, response=response)
+        request = httpx2.Request("GET", NODE["issuer"] + lenny.LOANS_PATH)
+        response = httpx2.Response(code, request=request)
+        return httpx2.HTTPStatusError(f"{code}", request=request, response=response)
 
     def test_a_node_rejecting_the_token_is_unauthorized_not_unreachable(self, two_nodes, monkeypatch):
         """A grant that is locally unexpired but rejected at the node stays
@@ -1237,7 +1247,7 @@ class TestProviderLoansMerge:
         monkeypatch.setattr(
             lenny,
             "fetch_node_loans",
-            self._fetch({NODE["issuer"]: httpx.ReadTimeout("slow"), NODE_B["issuer"]: []}),
+            self._fetch({NODE["issuer"]: httpx2.ReadTimeout("slow"), NODE_B["issuer"]: []}),
         )
         result = lenny.provider_loans("patron")
         assert result.unreachable == ["lenny"]

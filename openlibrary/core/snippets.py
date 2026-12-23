@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import logging
 
-import httpx
+import httpx2
 
 from infogami import config
+from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import cache_per_event_loop
 
 logger = logging.getLogger("openlibrary.snippets")
@@ -38,7 +39,7 @@ def _iannotate_url() -> str:
     return config.get("iannotate_url") or DEFAULT_IANNOTATE_URL
 
 
-get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=REQUEST_TIMEOUT))
+get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("iannotate", timeout=REQUEST_TIMEOUT))
 
 
 async def delete_snippet(snippet_id: int) -> bool:
@@ -55,13 +56,13 @@ async def delete_snippet(snippet_id: int) -> bool:
         response = await get_async_session().delete(url, params={"id": snippet_id})
         response.raise_for_status()
         body = response.json()
-    except httpx.HTTPStatusError as error:
+    except httpx2.HTTPStatusError as error:
         # 404 is a benign "already gone / unknown id"; anything else is a fault
         # worth a traceback.
         if error.response.status_code != 404:
             logger.exception("iannotate delete failed for snippet id %s", snippet_id)
         return False
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         logger.exception("iannotate unreachable deleting snippet id %s", snippet_id)
         return False
     except ValueError:
@@ -78,7 +79,7 @@ async def list_snippets() -> list[dict] | None:
         response = await get_async_session().get(url)
         response.raise_for_status()
         snippets = response.json()
-    except httpx.HTTPError, ValueError:
+    except httpx2.HTTPError, ValueError:
         logger.exception("iannotate list failed")
         return None
     return snippets if isinstance(snippets, list) else None

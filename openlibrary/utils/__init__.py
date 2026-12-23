@@ -10,6 +10,22 @@ from typing import Literal
 _SUBJECT_CHARS_TO_DROP = frozenset(""";/?:@&=+$,<>#%"{}|\\^[]`\n\r""")
 
 
+_DEV_HOST_RE = re.compile(r"^[a-zA-Z0-9-.]+$")
+
+
+def ia_host_for_dev(dev_host: str) -> str:
+    """The Internet Archive host for a ``?dev_host=`` value, or archive.org if it is not valid.
+
+    >>> ia_host_for_dev("www-user")
+    'www-user.archive.org'
+    >>> ia_host_for_dev("x/y")
+    'archive.org'
+    >>> ia_host_for_dev("")
+    'archive.org'
+    """
+    return f"{dev_host}.archive.org" if dev_host and _DEV_HOST_RE.match(dev_host) else "archive.org"
+
+
 def normalize_subject_name(name: str) -> str:
     """Normalize a subject/tag name to a URL-safe lowercase slug.
 
@@ -134,6 +150,10 @@ def find_olid_in_string(s: str, olid_suffix: str | None = None) -> str | None:
     return olid
 
 
+_OLID_KEY_PREFIXES = {"A": "authors", "W": "works", "M": "books", "L": "lists"}
+_olid_with_key_prefix_re = re.compile(r"OL\d+[AWML]")
+
+
 def olid_to_key(olid: str) -> str:
     """
     >>> olid_to_key('OL123W')
@@ -144,16 +164,13 @@ def olid_to_key(olid: str) -> str:
     '/books/OL123M'
     >>> olid_to_key("OL123L")
     '/lists/OL123L'
+    >>> olid_to_key(" ol123w ")
+    '/works/OL123W'
     """
-    typ = {
-        "A": "authors",
-        "W": "works",
-        "M": "books",
-        "L": "lists",
-    }[olid[-1]]
-    if not typ:
+    normalized = olid.strip().upper()
+    if not _olid_with_key_prefix_re.fullmatch(normalized):
         raise ValueError(f"Invalid olid: {olid}")
-    return f"/{typ}/{olid}"
+    return f"/{_OLID_KEY_PREFIXES[normalized[-1]]}/{normalized}"
 
 
 def extract_numeric_id_from_olid(olid):

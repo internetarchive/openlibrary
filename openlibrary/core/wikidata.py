@@ -10,15 +10,20 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-import requests
+import httpx2
 
 from openlibrary.core import db  # noqa: TID251
 from openlibrary.core.helpers import days_since
+from openlibrary.utils import server_timing
 
 logger = logging.getLogger("core.wikidata")
 
 WIKIDATA_API_URL = "https://www.wikidata.org/w/rest.php/wikibase/v1/entities/items/"
 WIKIDATA_CACHE_TTL_DAYS = 30
+WIKIDATA_TIMEOUT_SECONDS = 5
+# Wikimedia rate-limits clients whose User-Agent has no contact details to 10 requests a minute:
+# https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits
+WIKIDATA_USER_AGENT = f"OpenLibrary/1.0 (https://openlibrary.org/; openlibrary@archive.org) python-httpx2/{httpx2.__version__}"
 
 # TODO: Pull the icon, label, and base_url from wikidata itself
 SOCIAL_PROFILE_CONFIGS = [
@@ -194,21 +199,24 @@ def get_wikidata_entity(qid: str, bust_cache: bool = False, fetch_missing: bool 
 
 
 def _get_from_web(id: str) -> WikidataEntity | None:
-    headers = {"User-Agent": "OpenLibrary.org Wikidata Integration"}
+    headers = {"User-Agent": WIKIDATA_USER_AGENT}
     try:
-        response = requests.get(f"{WIKIDATA_API_URL}{id}", headers=headers)
+        with server_timing.timed("wikidata") as call:
+            # Merged items redirect to the item they were merged into.
+            response = httpx2.get(f"{WIKIDATA_API_URL}{id}", headers=headers, timeout=WIKIDATA_TIMEOUT_SECONDS, follow_redirects=True)
+            call.failed = response.status_code >= 500
         response.raise_for_status()
         if response.status_code == 200:
             entity = WikidataEntity.from_dict(response=response.json(), updated=datetime.now())
             _add_to_cache(entity)
             return entity
-    except requests.exceptions.HTTPError as err:
+    except (httpx2.HTTPError, ValueError) as err:
         from openlibrary.plugins.openlibrary.sentry import sentry
 
         if sentry and sentry.enabled:
             sentry.capture_exception(err)
 
-        logger.error(f"Wikidata Response: {err.response.status_code}, id: {id}")
+        logger.error(f"Wikidata request failed, id: {id}: {err}")
 
     return None
     # Responses documented here https://doc.wikimedia.org/Wikibase/master/js/rest-api/

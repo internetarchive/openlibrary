@@ -1,7 +1,7 @@
 import json
 import string
 
-from openlibrary.data.dump import pgdecode, print_dump
+from openlibrary.data.dump import pgdecode, print_dump, read_data_file
 
 
 class TestPrintDump:
@@ -59,3 +59,12 @@ class TestPgDecode:
     def test_pgdecode_ascii_printable(self):
 
         assert pgdecode(string.printable) == string.printable
+
+
+class TestReadDataFile:
+    def test_max_lines_limits_the_records(self, tmp_path):
+        data_file = tmp_path / "data.txt"
+        data_file.write_text("".join(f"{i}\t1\t{{}}\n" for i in range(5)))
+
+        assert len(list(read_data_file(str(data_file)))) == 5
+        assert len(list(read_data_file(str(data_file), max_lines=3))) == 3

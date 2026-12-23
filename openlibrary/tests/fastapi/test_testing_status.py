@@ -1,22 +1,32 @@
 """Tests for the testing-environment status API and its underlying helper."""
 
+from __future__ import annotations
+
 import asyncio
 import datetime as dt
 import json
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 from fastapi.sse import ServerSentEvent
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 import openlibrary.fastapi.status as fastapi_status
 import openlibrary.plugins.openlibrary.jenkins as jenkins_module
 import openlibrary.plugins.openlibrary.status as status_module
-from openlibrary.fastapi.status import _current_status, _stream_events
+from openlibrary.core import async_cache
+from openlibrary.fastapi.status import _stream_events
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 
 @pytest.fixture
-def mock_maintainer_user(monkeypatch):
+def mock_maintainer_user(monkeypatch: pytest.MonkeyPatch):
     """Patch get_current_user (used by require_maintainer) with a user of configurable role."""
 
     def create_user(is_maintainer: bool = False):
@@ -87,7 +97,7 @@ async def _gh_lookup(pr_number: int) -> status_module.GitHubPRInfo:
     return _gh_info(pr_number)
 
 
-def _post_add(client, state, pr_value="12914", gh=None):
+def _post_add(client: TestClient, state, pr_value="12914", gh=None):
     """POST /status/add with the state file and GitHub lookups stubbed out.
 
     ``gh`` is either a ``GitHubPRInfo`` (the lookup returns it for every number)
@@ -161,7 +171,7 @@ def test_build_testing_status_missing_drift_uses_unknown_defaults():
         ({"added_at": "2026-08-01T00:00:00+00:00"}, {"merged": True}, "2026-08-05T18:00:00+00:00", True),
     ],
 )
-def test_build_testing_status_has_pending(pr_kwargs, drift, last_deploy_at, expected):
+def test_build_testing_status_has_pending(pr_kwargs: dict[str, Any], drift: dict[str, Any], last_deploy_at: str, expected: bool):
     pr = _make_pr(**pr_kwargs)
     result = status_module.build_testing_status(_make_state(prs=[pr], last_deploy_at=last_deploy_at), {pr.pr: drift})
     assert result.has_pending is expected
@@ -228,7 +238,7 @@ async def test_get_drift_info_refreshes_metadata_in_place_without_writing_the_st
     the panel from those objects), but the state file is never written by the
     read path: the file's metadata is a seed, refreshed in-memory before every
     use, and its only writers are mutation paths. This also keeps the read
-    pure, the contract cache.singleflight_cache requires of its compute.
+    pure, the contract the cached snapshot in fastapi/status.py relies on.
     """
     state = _make_state(prs=[_make_pr(pr_number=13269)])
     state.prs[0].title = "A staler title"
@@ -327,6 +337,7 @@ def test_load_testing_status_wires_merge_conflicts():
     ):
         result = asyncio.run(status_module.load_testing_status())
 
+    assert result is not None
     assert result.prs[0].merge_conflict is True
 
 
@@ -346,6 +357,7 @@ async def test_load_testing_status_composes_state_and_drift():
     ):
         result = await status_module.load_testing_status()
 
+    assert result is not None
     assert result.prs[0].drift == 2
 
 
@@ -603,7 +615,7 @@ def test_payload_includes_dropped_prs_as_readonly_rows():
     ("age_seconds", "expected"),
     [(60, True), (status_module._DEPLOY_WINDOW + 60, False)],
 )
-def test_is_deploying_is_a_window_not_a_result(age_seconds, expected):
+def test_is_deploying_is_a_window_not_a_result(age_seconds, expected: bool):
     started = dt.datetime.now(dt.UTC) - dt.timedelta(seconds=age_seconds)
     state = _make_state()
     state.deploy_started_at = started.isoformat()
@@ -616,7 +628,7 @@ def test_is_deploying_false_without_a_triggered_build():
     assert status_module._is_deploying(_make_state()) is False
 
 
-def test_load_testing_state_accepts_legacy_bare_array(tmp_path, monkeypatch):
+def test_load_testing_state_accepts_legacy_bare_array(tmp_path, monkeypatch: pytest.MonkeyPatch):
     """State files predating the object format (a bare array) still load."""
     state_file = tmp_path / "_testing-prs.json"
     state_file.write_text(json.dumps([{"pr": 13269, "commit": "1d23364b8c652d6107e2dc685f918551fda5d327", "active": True, "title": "Test PR"}]))
@@ -631,7 +643,7 @@ def test_load_testing_state_accepts_legacy_bare_array(tmp_path, monkeypatch):
     assert state.prs[0].pull_latest_sha == ""
 
 
-def test_ensure_testing_state_file_does_not_overwrite_existing(tmp_path, monkeypatch):
+def test_ensure_testing_state_file_does_not_overwrite_existing(tmp_path, monkeypatch: pytest.MonkeyPatch):
     state_file = tmp_path / "_testing-prs.json"
     state_file.write_text(json.dumps({"last_deploy_at": "x", "prs": [{"pr": 13269}]}))
     monkeypatch.setattr(status_module, "TESTING_STATE_FILE", state_file)
@@ -641,13 +653,12 @@ def test_ensure_testing_state_file_does_not_overwrite_existing(tmp_path, monkeyp
     assert json.loads(state_file.read_text())["prs"][0]["pr"] == 13269
 
 
-def test_setup_ensures_testing_state_file_in_local_dev(monkeypatch):
+def test_setup_ensures_testing_state_file_in_local_dev(monkeypatch: pytest.MonkeyPatch):
     calls = []
     monkeypatch.setattr(status_module, "_ensure_testing_state_file", lambda: calls.append(True))
     env = MagicMock()
     env.LOCAL_DEV = True
     monkeypatch.setattr(status_module, "get_ol_env", lambda: env)
-    monkeypatch.setattr(status_module.stats, "increment", lambda *args, **kwargs: None)
     monkeypatch.setattr(status_module, "get_software_version", lambda: "test")
 
     status_module.setup()
@@ -655,13 +666,12 @@ def test_setup_ensures_testing_state_file_in_local_dev(monkeypatch):
     assert calls == [True]
 
 
-def test_setup_skips_state_file_creation_outside_local_dev(monkeypatch):
+def test_setup_skips_state_file_creation_outside_local_dev(monkeypatch: pytest.MonkeyPatch):
     calls = []
     monkeypatch.setattr(status_module, "_ensure_testing_state_file", lambda: calls.append(True))
     env = MagicMock()
     env.LOCAL_DEV = False
     monkeypatch.setattr(status_module, "get_ol_env", lambda: env)
-    monkeypatch.setattr(status_module.stats, "increment", lambda *args, **kwargs: None)
     monkeypatch.setattr(status_module, "get_software_version", lambda: "test")
 
     status_module.setup()
@@ -927,7 +937,7 @@ def test_build_testing_status_passes_deployed_by():
     assert result.deployed_by == "mecha-kraken"
 
 
-def test_add_appends_pr_and_credits_the_maintainer(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_appends_pr_and_credits_the_maintainer(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """A verified PR lands in the set, credited to the authenticated user."""
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
@@ -955,7 +965,9 @@ def test_add_appends_pr_and_credits_the_maintainer(fastapi_client, mock_authenti
         ([12914], [12914]),
     ],
 )
-def test_add_accepts_several_prs_at_once(pr_value, expected, fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_accepts_several_prs_at_once(
+    pr_value: list[Any], expected: list[Any], fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user
+):
     """Space-, comma-, and URL-separated input all add every PR they name."""
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
@@ -967,7 +979,7 @@ def test_add_accepts_several_prs_at_once(pr_value, expected, fastapi_client, moc
     assert [p.pr for p in state.prs] == expected
 
 
-def test_add_answers_ok_false_when_github_fails(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_answers_ok_false_when_github_fails(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """A GitHub failure (rate limit, outage) must not pretend the add landed."""
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
@@ -981,7 +993,7 @@ def test_add_answers_ok_false_when_github_fails(fastapi_client, mock_authenticat
     assert state.prs == []
 
 
-def test_add_reports_a_missing_pr_as_not_found(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_reports_a_missing_pr_as_not_found(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """A 404 is distinguishable from an outage, so the panel can say "no such PR"."""
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
@@ -993,7 +1005,7 @@ def test_add_reports_a_missing_pr_as_not_found(fastapi_client, mock_authenticate
     assert state.prs == []
 
 
-def test_add_reports_token_invalid(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_reports_token_invalid(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """A 401 from GitHub is its own error code so the panel can say the token is bad."""
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
@@ -1005,7 +1017,9 @@ def test_add_reports_token_invalid(fastapi_client, mock_authenticated_user, mock
     assert state.prs == []
 
 
-def test_add_keeps_the_prs_that_succeeded_and_names_the_one_that_failed(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_keeps_the_prs_that_succeeded_and_names_the_one_that_failed(
+    fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user
+):
     """Failures are per-PR: one bad number doesn't discard the good ones."""
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
@@ -1029,7 +1043,7 @@ def test_add_keeps_the_prs_that_succeeded_and_names_the_one_that_failed(fastapi_
 
 
 @pytest.mark.parametrize("prs", [[], [999]])
-def test_add_rejects_invalid_pr_numbers(prs, fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_rejects_invalid_pr_numbers(prs: list[Any], fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
 
@@ -1039,7 +1053,7 @@ def test_add_rejects_invalid_pr_numbers(prs, fastapi_client, mock_authenticated_
     assert state.prs == []
 
 
-def test_add_cancels_a_staged_removal(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_cancels_a_staged_removal(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """Re-adding a PR whose removal is staged is an undo, not a duplicate row."""
     mock_maintainer_user(is_maintainer=True)
     pr = _make_pr(pr_number=13269, added_at="2026-08-01T10:00:00+00:00")
@@ -1061,7 +1075,7 @@ def test_add_cancels_a_staged_removal(fastapi_client, mock_authenticated_user, m
     mock_info.assert_not_called()
 
 
-def test_add_persists_the_state(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_persists_the_state(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
     gh_info = _gh_info()
@@ -1077,13 +1091,13 @@ def test_add_persists_the_state(fastapi_client, mock_authenticated_user, mock_ma
     mock_save.assert_called_once_with(state)
 
 
-def test_add_requires_auth(fastapi_client):
+def test_add_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.post("/status/add", json={"prs": [12914]})
 
     assert response.status_code == 401
 
 
-def test_add_forbidden_for_non_maintainer(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_add_forbidden_for_non_maintainer(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=False)
     state = _empty_state()
 
@@ -1094,43 +1108,24 @@ def test_add_forbidden_for_non_maintainer(fastapi_client, mock_authenticated_use
     assert state.prs == []
 
 
-def _dict_memcache(store: dict) -> MagicMock:
-    """A memcache stub backed by ``store``, so get/set/add/delete round-trip like memcached.
-
-    ``add`` fails when the key exists, so exactly one concurrent acquirer
-    wins the singleflight lease; ``delete`` really clears the entry, so a
-    test using this stub fails if the code under test evicts a cache it
-    should have extended.
-    """
-    mc = MagicMock()
-    mc.get.side_effect = store.get
-    mc.set.side_effect = lambda key, value, expires=0: store.__setitem__(key, value)
-
-    def _add(key, value, expires=0):
-        if key in store:
-            return False
-        store[key] = value
-        return True
-
-    mc.add.side_effect = _add
-    mc.delete.side_effect = lambda key: store.pop(key, None)
-    return mc
+@pytest.fixture(autouse=True)
+def fresh_async_cache():
+    """An empty async cache per test: it is in-process and shared, so one test's snapshot would be served to the next."""
+    asyncio.run(async_cache.cache.clear())
 
 
 @pytest.fixture(autouse=True)
-def fresh_memcache():
-    """A fresh in-memory memcache per test.
-
-    Without configured servers the real client is an in-memory mock shared
-    across this whole session — one test's singleflight entry would be
-    served fresh to the next. Tests that patch ``get_memcache`` explicitly
-    override this within their own ``with`` block.
-    """
-    with patch("openlibrary.core.cache.get_memcache", return_value=_dict_memcache({})):
+def offline():
+    """Every mutation computes the snapshot; without this, endpoint tests would reach GitHub and Jenkins."""
+    unavailable = httpx2.AsyncClient(transport=httpx2.MockTransport(lambda request: httpx2.Response(503)))
+    with (
+        patch("openlibrary.plugins.openlibrary.github.get_github_client", return_value=unavailable),
+        patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, return_value=None),
+    ):
         yield
 
 
-def test_testing_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_testing_status_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     state = _make_state()
     result = status_module.build_testing_status(state, {13269: {"head_sha": "abc1234", "drift": 2, "merged": False}})
@@ -1182,7 +1177,7 @@ def test_testing_status_endpoint(fastapi_client, mock_authenticated_user, mock_m
     mock.assert_called_once_with()
 
 
-def test_testing_status_endpoint_matches_response_model(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_testing_status_endpoint_matches_response_model(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     result = status_module.build_testing_status(_make_state(last_deploy_at=""), {})
     with (
@@ -1195,7 +1190,7 @@ def test_testing_status_endpoint_matches_response_model(fastapi_client, mock_aut
     assert status_module.TestingStatus(**response.json()).model_dump() == response.json()
 
 
-def test_testing_status_endpoint_reports_jenkins_result(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_testing_status_endpoint_reports_jenkins_result(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """The latest Jenkins run replaces the time-window guess with real status."""
     mock_maintainer_user(is_maintainer=True)
     result = status_module.build_testing_status(_make_state(), {})
@@ -1223,7 +1218,7 @@ def test_testing_status_endpoint_reports_jenkins_result(fastapi_client, mock_aut
     assert body["deploy_stage"] == ""
 
 
-def test_testing_status_endpoint_reports_deploy_stage(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_testing_status_endpoint_reports_deploy_stage(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """A running deploy names the stage it is on."""
     mock_maintainer_user(is_maintainer=True)
     result = status_module.build_testing_status(_make_state(), {})
@@ -1260,16 +1255,17 @@ async def test_jenkins_deploy_status_parses_latest_run():
         },
         {"status": "IN_PROGRESS", "startTimeMillis": 1787085000000, "endTimeMillis": None, "stages": []},
     ]
-    mock_response = MagicMock(spec=httpx.Response)
+    mock_response = MagicMock(spec=httpx2.Response)
     mock_response.json.return_value = runs
     mock_client = AsyncMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
     mock_client.get = AsyncMock(return_value=mock_response)
 
-    with patch("openlibrary.plugins.openlibrary.jenkins.httpx.AsyncClient", return_value=mock_client):
+    with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         result = await jenkins_module.jenkins_deploy_status()
 
+    assert result is not None
     assert result["status"] == "SUCCESS"
     assert result["start_time"].startswith("2026-08-18T")
     assert result["end_time"].startswith("2026-08-18T")
@@ -1292,16 +1288,17 @@ async def test_jenkins_deploy_status_reports_current_stage():
             ],
         }
     ]
-    mock_response = MagicMock(spec=httpx.Response)
+    mock_response = MagicMock(spec=httpx2.Response)
     mock_response.json.return_value = runs
     mock_client = AsyncMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
     mock_client.get = AsyncMock(return_value=mock_response)
 
-    with patch("openlibrary.plugins.openlibrary.jenkins.httpx.AsyncClient", return_value=mock_client):
+    with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         result = await jenkins_module.jenkins_deploy_status()
 
+    assert result is not None
     assert result["status"] == "IN_PROGRESS"
     assert result["current_stage"] == "components"
 
@@ -1312,13 +1309,13 @@ async def test_jenkins_deploy_status_returns_none_on_error():
     mock_client = AsyncMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
-    mock_client.get = AsyncMock(side_effect=httpx.RequestError("down"))
+    mock_client.get = AsyncMock(side_effect=httpx2.RequestError("down"))
 
-    with patch("openlibrary.plugins.openlibrary.jenkins.httpx.AsyncClient", return_value=mock_client):
+    with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         assert await jenkins_module.jenkins_deploy_status() is None
 
 
-def test_testing_status_endpoint_404_when_no_state(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_testing_status_endpoint_404_when_no_state(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     with (
         patch("openlibrary.plugins.openlibrary.status.load_testing_status", AsyncMock(return_value=None)),
@@ -1329,7 +1326,7 @@ def test_testing_status_endpoint_404_when_no_state(fastapi_client, mock_authenti
     assert response.status_code == 404
 
 
-def test_testing_status_fetches_github_and_jenkins_concurrently(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_testing_status_fetches_github_and_jenkins_concurrently(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """The GitHub drift fetch and the Jenkins fetch start together, not in sequence."""
     mock_maintainer_user(is_maintainer=True)
     result = status_module.build_testing_status(_make_state(), {})
@@ -1361,13 +1358,13 @@ def test_testing_status_fetches_github_and_jenkins_concurrently(fastapi_client, 
     assert peak == 2  # sequential awaits would peak at 1
 
 
-def test_testing_status_endpoint_requires_auth(fastapi_client):
+def test_testing_status_endpoint_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.get("/status/testing.json")
 
     assert response.status_code == 401
 
 
-def test_testing_status_endpoint_forbidden_for_non_maintainer(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_testing_status_endpoint_forbidden_for_non_maintainer(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=False)
     with patch("openlibrary.plugins.openlibrary.status.load_testing_status", AsyncMock()) as mock:
         response = fastapi_client.get("/status/testing.json")
@@ -1377,12 +1374,12 @@ def test_testing_status_endpoint_forbidden_for_non_maintainer(fastapi_client, mo
     mock.assert_not_called()
 
 
-def test_remove_prs_endpoint_requires_auth(fastapi_client):
+def test_remove_prs_endpoint_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.post("/status/remove")
     assert response.status_code == 401
 
 
-def test_remove_prs_endpoint_forbidden_for_non_maintainer(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_remove_prs_endpoint_forbidden_for_non_maintainer(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=False)
     with patch("openlibrary.fastapi.status.remove_testing_prs") as mock:
         response = fastapi_client.post("/status/remove")
@@ -1392,7 +1389,7 @@ def test_remove_prs_endpoint_forbidden_for_non_maintainer(fastapi_client, mock_a
     mock.assert_not_called()
 
 
-def test_remove_prs_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_remove_prs_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     with patch("openlibrary.fastapi.status.remove_testing_prs") as mock:
         mock.return_value = {"ok": True, "staged_prs": [13269], "removed_prs": []}
@@ -1403,14 +1400,14 @@ def test_remove_prs_endpoint(fastapi_client, mock_authenticated_user, mock_maint
     mock.assert_called_once_with([13269])
 
 
-def test_set_prs_active_endpoint_requires_auth(fastapi_client):
+def test_set_prs_active_endpoint_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.patch("/status/testing/prs", json={"prs": [13269], "active": True})
 
     assert response.status_code == 401
 
 
 @pytest.mark.parametrize("active", [True, False])
-def test_set_prs_active_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user, active):
+def test_set_prs_active_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user, active: bool):
     mock_maintainer_user(is_maintainer=True)
     with patch("openlibrary.fastapi.status.set_prs_active", return_value={"ok": True}) as mock:
         response = fastapi_client.patch("/status/testing/prs", json={"prs": [13269], "active": active})
@@ -1420,30 +1417,33 @@ def test_set_prs_active_endpoint(fastapi_client, mock_authenticated_user, mock_m
     mock.assert_called_once_with([13269], active)
 
 
-def test_refresh_status_endpoint_requires_auth(fastapi_client):
+def test_refresh_status_endpoint_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.post("/status/refresh", json={})
 
     assert response.status_code == 401
 
 
-def test_refresh_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_refresh_status_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """Refresh = invalidate: the next read recomputes from GitHub."""
     mock_maintainer_user(is_maintainer=True)
-    with patch("openlibrary.fastapi.status._invalidate_cached_snapshot") as invalidate:
-        response = fastapi_client.post("/status/refresh", json={})
+    with patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, side_effect=[{"status": "old"}, {"status": "new"}]):
+        assert asyncio.run(status_module._recent_jenkins_status()) == {"status": "old"}
+        with patch("openlibrary.fastapi.status._publish_change", new_callable=AsyncMock) as publish:
+            response = fastapi_client.post("/status/refresh", json={})
+        assert asyncio.run(status_module._recent_jenkins_status()) == {"status": "new"}
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
-    invalidate.assert_called_once_with()
+    publish.assert_awaited_once_with()
 
 
-def test_deploy_status_endpoint_requires_auth(fastapi_client):
+def test_deploy_status_endpoint_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.post("/status/deploy", json={})
 
     assert response.status_code == 401
 
 
-def test_deploy_status_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_deploy_status_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     with patch("openlibrary.fastapi.status.deploy_testing_status", new_callable=AsyncMock, return_value={"ok": True}) as mock:
         response = fastapi_client.post("/status/deploy", json={})
@@ -1453,13 +1453,13 @@ def test_deploy_status_endpoint(fastapi_client, mock_authenticated_user, mock_ma
     mock.assert_called_once_with()
 
 
-def test_pull_latest_endpoint_requires_auth(fastapi_client):
+def test_pull_latest_endpoint_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.post("/status/pull-latest", json={"prs": [13269]})
 
     assert response.status_code == 401
 
 
-def test_pull_latest_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_pull_latest_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     with patch("openlibrary.fastapi.status.pull_latest_prs", return_value={"ok": True}) as mock:
         response = fastapi_client.post("/status/pull-latest", json={"prs": [13269]})
@@ -1469,13 +1469,13 @@ def test_pull_latest_endpoint(fastapi_client, mock_authenticated_user, mock_main
     mock.assert_called_once_with([13269])
 
 
-def test_restore_endpoint_requires_auth(fastapi_client):
+def test_restore_endpoint_requires_auth(fastapi_client: TestClient):
     response = fastapi_client.post("/status/restore", json={"prs": [13269]})
 
     assert response.status_code == 401
 
 
-def test_restore_endpoint(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_restore_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     with patch("openlibrary.fastapi.status.restore_prs", return_value={"ok": True}) as mock:
         response = fastapi_client.post("/status/restore", json={"prs": [13269]})
@@ -1485,7 +1485,7 @@ def test_restore_endpoint(fastapi_client, mock_authenticated_user, mock_maintain
     mock.assert_called_once_with([13269])
 
 
-def test_restore_endpoint_e2e_clears_a_staged_removal(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_restore_endpoint_e2e_clears_a_staged_removal(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """The real function through the real endpoint: unstages and echoes the
     staged rows. Guards the response contract — FastAPI 500s on a shape the
     annotation doesn't allow, after the write already landed."""
@@ -1506,7 +1506,7 @@ def test_restore_endpoint_e2e_clears_a_staged_removal(fastapi_client, mock_authe
     mock_save.assert_called_once_with(state)
 
 
-def test_remove_prs_endpoint_accepts_multiple_prs(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_remove_prs_endpoint_accepts_multiple_prs(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     with patch("openlibrary.fastapi.status.remove_testing_prs") as mock:
         mock.return_value = {"ok": True, "staged_prs": [13269, 13270], "removed_prs": []}
@@ -1517,7 +1517,7 @@ def test_remove_prs_endpoint_accepts_multiple_prs(fastapi_client, mock_authentic
     mock.assert_called_once_with([13269, 13270])
 
 
-def test_remove_prs_endpoint_e2e_stages_live_pr(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_remove_prs_endpoint_e2e_stages_live_pr(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     pr = _make_pr(added_at="2026-08-01T10:00:00+00:00")
     pr.pull_latest_sha = "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432"
@@ -1538,7 +1538,7 @@ def test_remove_prs_endpoint_e2e_stages_live_pr(fastapi_client, mock_authenticat
     mock_save.assert_called_once_with(state)
 
 
-def test_remove_prs_endpoint_e2e_stages_never_deployed_pr(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+def test_remove_prs_endpoint_e2e_stages_never_deployed_pr(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     pr = _make_pr()
     state = _make_state(prs=[pr])
@@ -1561,29 +1561,53 @@ def test_remove_prs_endpoint_e2e_stages_never_deployed_pr(fastapi_client, mock_a
 
 
 @pytest.mark.asyncio
-async def test_current_status_shares_one_fleet_wide_compute():
-    """The port onto cache.singleflight_cache: within the TTL every tab
-    on every worker shares one compute; a mutation invalidates it."""
-    payload = status_module.build_testing_status(_make_state(), {}).model_dump()
+async def test_github_and_jenkins_are_asked_once_per_refresh_window():
     with (
-        patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, return_value=payload) as compute,
-        patch("openlibrary.core.cache.get_memcache", return_value=_dict_memcache({})),
+        patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
+        patch("openlibrary.plugins.openlibrary.status._fetch_drift_infos", new_callable=AsyncMock, return_value={}) as github,
+        patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, return_value=None) as jenkins,
     ):
-        assert await _current_status() == payload
-        assert await _current_status() == payload
-        assert compute.await_count == 1  # fresh: the fleet-wide cache served both
+        first = await status_module.compute_testing_status()
+        assert await status_module.compute_testing_status() == first
+    assert (github.await_count, jenkins.await_count) == (1, 1)
 
-        fastapi_status._invalidate_cached_snapshot()  # a mutation landed, somewhere
-        assert await _current_status() == payload
-        assert compute.await_count == 2  # invalidated despite a fresh TTL
+
+async def _age_cached_drift():
+    """Make the cached drift due for a refresh, as if _REFRESH_SECONDS had passed."""
+    [key] = [key async for key in async_cache.cache.scan("*status.testing.drift")]
+    cached = await async_cache.cache.get(key)
+    assert cached is not None
+    _, value = cached
+    await async_cache.cache.set(key, (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1), value), expire=3600)
 
 
 @pytest.mark.asyncio
-async def test_status_stream_frames_only_changed_payloads(monkeypatch):
+async def test_stale_github_info_is_served_while_it_refreshes_in_the_background():
+    stale = {13269: {**status_module.unknown_pr_drift(), "head_sha": "old"}}
+    fresh = {13269: {**status_module.unknown_pr_drift(), "head_sha": "new"}}
+    with (
+        patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
+        patch("openlibrary.plugins.openlibrary.status._fetch_drift_infos", new_callable=AsyncMock, side_effect=[stale, fresh]),
+    ):
+
+        async def first_head_sha() -> str:
+            status = await status_module.load_testing_status()
+            assert status is not None
+            return status.prs[0].head_sha
+
+        assert await first_head_sha() == "old"
+        await _age_cached_drift()
+        assert await first_head_sha() == "old"
+        await asyncio.sleep(0.01)  # the background refresh
+        assert await first_head_sha() == "new"
+
+
+@pytest.mark.asyncio
+async def test_status_stream_frames_only_changed_payloads(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 0.01)
     first = {"deploying": False, "prs": []}
     changed = {"deploying": True, "prs": []}
-    with patch("openlibrary.fastapi.status._current_status", new_callable=AsyncMock, side_effect=[first, first, changed]):
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=[first, first, changed]):
         events = _stream_events()
         assert (await anext(events)).data == first
         # The second tick returned an identical payload — no frame for it, so
@@ -1592,7 +1616,87 @@ async def test_status_stream_frames_only_changed_payloads(monkeypatch):
         await events.aclose()
 
 
-def test_status_stream_endpoint_serves_the_route_as_event_stream(fastapi_client, mock_authenticated_user, mock_maintainer_user):
+class FakeValkey:
+    """Valkey pub/sub in memory: every subscriber gets every message published after it subscribed."""
+
+    def __init__(self, down=False):
+        self.down = down
+        self.queues: list[asyncio.Queue] = []
+
+    async def publish(self, channel, message):
+        if self.down:
+            raise RedisConnectionError("down")
+        for queue in self.queues:
+            queue.put_nowait(message)
+
+    def pubsub(self, **_):
+        valkey = self
+
+        class PubSub:
+            subscribed = False
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                pass
+
+            async def subscribe(self, channel):
+                if valkey.down:
+                    raise RedisConnectionError("down")
+                self.queue = asyncio.Queue()
+                valkey.queues.append(self.queue)
+                self.subscribed = True
+
+            async def get_message(self, timeout):  # noqa: ASYNC109 - redis-py's signature
+                try:
+                    async with asyncio.timeout(timeout):
+                        return await self.queue.get()
+                except TimeoutError:
+                    return None
+
+        return PubSub()
+
+
+@pytest.mark.asyncio
+async def test_status_stream_wakes_on_a_published_change(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 60)
+    valkey = FakeValkey()
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    first = {"deploying": False, "prs": []}
+    changed = {"deploying": False, "prs": [{"pr": 15092}]}
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=[first, changed]):
+        events = _stream_events()
+        assert (await anext(events)).data == first
+        next_event = asyncio.ensure_future(anext(events))
+        await asyncio.sleep(0.01)  # let the stream subscribe and start waiting
+        await fastapi_status._publish_change()
+        assert (await asyncio.wait_for(next_event, timeout=1)).data == changed
+        await events.aclose()
+
+
+@pytest.mark.asyncio
+async def test_status_stream_ticks_when_valkey_is_unreachable(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("openlibrary.fastapi.status._STREAM_TICK_SECONDS", 0.01)
+    valkey = FakeValkey(down=True)
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    first = {"deploying": False, "prs": []}
+    changed = {"deploying": True, "prs": []}
+    with patch("openlibrary.fastapi.status.compute_testing_status", new_callable=AsyncMock, side_effect=[first, changed]):
+        events = _stream_events()
+        assert (await anext(events)).data == first
+        assert (await asyncio.wait_for(anext(events), timeout=1)).data == changed
+        await events.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_publish_does_not_fail_the_mutation(monkeypatch: pytest.MonkeyPatch):
+    valkey = FakeValkey(down=True)
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
+    await fastapi_status._publish_change()
+
+
+def test_status_stream_endpoint_serves_the_route_as_event_stream(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     """The route wiring: registered, maintainer-gated, framed as SSE.
 
     The generator tests bound the stream body directly; this pins the part
@@ -1616,16 +1720,17 @@ def test_status_stream_endpoint_serves_the_route_as_event_stream(fastapi_client,
     assert json.loads(data_line[len("data:") :]) == payload
 
 
-def test_remove_endpoint_invalidates_the_cached_snapshot(fastapi_client, mock_authenticated_user, mock_maintainer_user):
-    """A mutation bumps the snapshot's version key, invalidating it fleet-wide."""
+def test_remove_endpoint_wakes_the_streams(
+    fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user, monkeypatch: pytest.MonkeyPatch
+):
     mock_maintainer_user(is_maintainer=True)
-    store: dict = {}
+    valkey = MagicMock(publish=AsyncMock())
+    monkeypatch.setattr("openlibrary.fastapi.status._valkey", lambda: valkey)
     with (
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
         patch("openlibrary.plugins.openlibrary.status._save_testing_state"),
-        patch("openlibrary.core.cache.get_memcache", return_value=_dict_memcache(store)),
     ):
         response = fastapi_client.post("/status/remove", json={"prs": [13269]})
 
     assert response.json()["ok"] is True
-    assert store[f"{fastapi_status._SNAPSHOT_KEY}.v"] == 1
+    valkey.publish.assert_awaited_once_with(fastapi_status._CHANGED_CHANNEL, "")

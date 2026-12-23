@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const load = createRequire(import.meta.url);
 const SCRIPTS = join(here, '..', '..', '..', '.github', 'scripts', 'code_review');
-const { markAwaiting, requestAfterQuiet } = load(join(SCRIPTS, 'awaiting.cjs'));
+const { markAwaiting, requestAfterQuiet, dispatchStackedReview } = load(join(SCRIPTS, 'awaiting.cjs'));
 const config = load(join(SCRIPTS, 'config.cjs'));
 
 const SHA = c => c.repeat(40);
@@ -126,10 +126,24 @@ test('push_trigger_ignore_merge_commits: a push that only merges the base branch
     assert.equal((await mark(mockGitHub({ ...baseMerge, cmpStatus: 'diverged' }))).minutes, '10');
     assert.equal((await mark(mockGitHub({ ...baseMerge, parents: [SHA('q'), SHA('m')] }))).minutes, '10');
 });
-test('never overwrites an existing code-review status, and skips drafts and closed PRs', async () => {
+test('never overwrites an existing code-review status, and skips unlabelled drafts and closed PRs', async () => {
     assert.equal((await mark(mockGitHub({ reviews: reviewed, statuses: [{ context: 'code-review', state: 'success' }] }))).posted.length, 0);
     assert.equal((await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, { draft: true }))).posted.length, 0);
     assert.equal((await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, { state: 'closed' }))).posted.length, 0);
+});
+test('a push to a reviewed draft is reviewed only with the fast review label', async () => {
+    const draft = { draft: true, labels: [{ name: 'Bot: Fast Review' }] };
+    assert.equal((await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, draft))).minutes, '0');
+    assert.equal((await mark(mockGitHub(), context('synchronize', undefined, draft))).posted.length, 0, 'never reviewed');
+
+    const gh = mockGitHub({ live: draft, statuses: waiting });
+    await requestAfterQuiet({ github: gh.github, context: context(), core: core(), minutes: 0, sleep: async () => {} });
+    assert.equal(gh.calls.requested.length, 1);
+});
+test('marked ready with unreviewed commits: the status does not only tell the author to ask', async () => {
+    const { posted } = await mark(mockGitHub({ reviews: reviewed }), context('ready_for_review'));
+    assert.match(posted[0].description, /^Not reviewed at this commit\./);
+    assert.ok(posted[0].description.length <= 140);
 });
 test('every status description fits GitHub limit of 140 characters', async () => {
     for (const [gh, s] of [
@@ -205,15 +219,21 @@ test('the Bot: Fast Review label does not start a first review', async () => {
     assert.equal(minutes, undefined);
 });
 
-test('a push to a PR stacked on another branch starts no review and says how to ask', async () => {
+test('a push to a reviewed PR stacked on another branch waits and re-requests like any other', async () => {
     const ctx = context();
     ctx.payload.repository = { default_branch: 'master' };
     ctx.payload.pull_request.base = { ref: 'feature' };
-    const { posted, minutes } = await mark(mockGitHub({ reviews: reviewed }), ctx);
-    assert.equal(minutes, undefined);
-    assert.equal(posted[0].description, 'Stacked on another branch. Comment @openlibrary-bot review to review it.');
-    ctx.payload.pull_request.base = { ref: 'master' };
-    assert.equal((await mark(mockGitHub({ reviews: reviewed }), ctx)).minutes, '10', 'a PR into master is reviewed as before');
+    assert.equal((await mark(mockGitHub({ reviews: reviewed }), ctx)).minutes, '10');
+});
+test('dispatchStackedReview: starts the review workflow on the default branch for this PR', async () => {
+    const calls = [];
+    const github = { rest: { actions: { createWorkflowDispatch: async a => calls.push(a) } } };
+    const ctx = {
+        repo: { owner: 'o', repo: 'r' },
+        payload: { repository: { default_branch: 'master' }, pull_request: { number: 7, base: { ref: 'feature' } } }
+    };
+    await dispatchStackedReview({ github, context: ctx, core: core() });
+    assert.deepEqual(calls, [{ owner: 'o', repo: 'r', workflow_id: 'code_review_action.yml', ref: 'master', inputs: { pr_number: '7' } }]);
 });
 
 test('the waiting status names the time the review starts, in UTC', async () => {
