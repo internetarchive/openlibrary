@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from infogami import config
-from openlibrary.asgi_app import _load_legacy_wsgi, _setup_legacy_plugins
+from openlibrary.asgi_app import _load_legacy_wsgi, _setup_models_and_infobase
 
 
 @pytest.fixture
@@ -11,7 +11,7 @@ def loaded_config_files(monkeypatch: pytest.MonkeyPatch):
     """Run _load_legacy_wsgi without loading any config or setting up the plugins, returning the config files it loads."""
     loaded = []
     monkeypatch.setattr("openlibrary.config.load_infogami_config", loaded.append)
-    monkeypatch.setattr("openlibrary.asgi_app._setup_legacy_plugins", lambda: None)
+    monkeypatch.setattr("openlibrary.asgi_app._setup_models_and_infobase", lambda: None)
     monkeypatch.setattr(config, "plugin_path", list(config.plugin_path))
     monkeypatch.setattr(config, "middleware", list(config.middleware))
     return loaded
@@ -33,9 +33,9 @@ def test_no_config_file_without_ol_config(monkeypatch: pytest.MonkeyPatch, loade
     assert loaded_config_files == [None]
 
 
-def test_setup_legacy_plugins_sets_up_infobase(monkeypatch: pytest.MonkeyPatch):
+def test_setup_models_and_infobase(monkeypatch: pytest.MonkeyPatch):
     """Without this, saves made through FastAPI wouldn't clear caches until something else connected to Infobase."""
     calls = []
-    monkeypatch.setattr("openlibrary.plugins.openlibrary.connection._update_infobase_config", lambda: calls.append("infobase"))
-    _setup_legacy_plugins()
+    monkeypatch.setattr("openlibrary.plugins.openlibrary.connection.update_infobase_config", lambda: calls.append("infobase"))
+    _setup_models_and_infobase()
     assert calls == ["infobase"]
