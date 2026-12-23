@@ -32,6 +32,9 @@ logger = logging.getLogger("openlibrary.home")
 # value while one caller refreshes it. The locked cache under it lets one caller fetch at a time, and remembers a
 # failure (None) for its ttl, which NOT_NONE keeps from replacing the good value.
 #
+# local_cache on top answers nearly every page view, failures included. Without it, while a source is down with no good
+# value left, every page view takes the shared lock just to read the remembered failure, and pods queue for it 200ms at a time.
+#
 # A cold cache holds up the page for as long as its slowest input, hence the timeouts.
 BLOG_FEED_URL = "https://blog.openlibrary.org/feed/"
 BLOG_POSTS_SHOWN = 3
@@ -39,6 +42,7 @@ BLOG_POSTS_SHOWN = 3
 get_blog_client = cache_per_event_loop(lambda: server_timing.timed_async_client("blog-feed", timeout=3, follow_redirects=True))
 
 
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
 @async_cache.cache(ttl="1h", lock=True, lock_check_interval=0.2)
 async def get_blog_posts() -> list[dict] | None:
@@ -134,6 +138,7 @@ def read_library_counts(stats: dict[str, admin.Stats]) -> dict[str, list[int]]:
     }
 
 
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="5m", condition=NOT_NONE)
 @async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
 async def get_library_counts() -> dict[str, list[int]] | None:
@@ -315,6 +320,7 @@ def get_cached_featured_subjects():
 GENRE_TILE_COVERS = 3
 
 
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
 @async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
 async def get_featured_tile_covers() -> list[int] | None:
