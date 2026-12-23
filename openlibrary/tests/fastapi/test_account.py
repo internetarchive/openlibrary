@@ -8,7 +8,6 @@ import hmac
 import threading
 import time
 from contextlib import nullcontext
-from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
 
@@ -94,7 +93,7 @@ def _anonymize_post(
         get_by_link_return = get_by_link_result
 
     if anonymize_side_effect is not None:
-        cast(MagicMock, mock_account).anonymize.side_effect = anonymize_side_effect
+        mock_account.anonymize.side_effect = anonymize_side_effect
 
     _site_token = site.set(MagicMock())
     _req_token = req_context.set(
@@ -110,9 +109,9 @@ def _anonymize_post(
         s3auth_kw = {"side_effect": s3auth_result} if isinstance(s3auth_result, Exception) else {"return_value": s3auth_result}
         get_by_link_kw = {"side_effect": get_by_link_side_effect} if get_by_link_side_effect else {"return_value": get_by_link_return}
         with (
-            patch("openlibrary.fastapi.account.HMACToken.verify", **hmac_kw) if not real_hmac else nullcontext(),  # ty: ignore[no-matching-overload]
-            patch("openlibrary.fastapi.account.InternetArchiveAccount.s3auth", **s3auth_kw),  # ty: ignore[no-matching-overload]
-            patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_link", **get_by_link_kw) as get_by_link,  # ty: ignore[no-matching-overload]
+            patch("openlibrary.fastapi.account.HMACToken.verify", **hmac_kw) if not real_hmac else nullcontext(),
+            patch("openlibrary.fastapi.account.InternetArchiveAccount.s3auth", **s3auth_kw),
+            patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_link", **get_by_link_kw) as get_by_link,
             patch("openlibrary.fastapi.account.RunAs"),
             patch("openlibrary.fastapi.account.logger"),
         ):

@@ -242,7 +242,7 @@ class TestResolveOcaidToOlid:
             def get(self, key):
                 return docs.get(key)
 
-        token = site.set(FakeSite())  # ty: ignore[invalid-argument-type]
+        token = site.set(FakeSite())
         yield docs
         site.reset(token)
 

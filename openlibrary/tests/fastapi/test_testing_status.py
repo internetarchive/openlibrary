@@ -328,7 +328,6 @@ def test_load_testing_status_wires_merge_conflicts():
         patch("openlibrary.plugins.openlibrary.status.get_dev_merged_status", return_value=dms),
     ):
         result = asyncio.run(status_module.load_testing_status())
-        assert result is not None
 
     assert result.prs[0].merge_conflict is True
 
@@ -348,7 +347,6 @@ async def test_load_testing_status_composes_state_and_drift():
         patch("openlibrary.plugins.openlibrary.status._fetch_drift_infos", new_callable=AsyncMock, return_value=infos),
     ):
         result = await status_module.load_testing_status()
-        assert result is not None
 
     assert result.prs[0].drift == 2
 
@@ -1252,7 +1250,6 @@ async def test_jenkins_deploy_status_parses_latest_run():
 
     with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         result = await jenkins_module.jenkins_deploy_status()
-        assert result is not None
 
     assert result["status"] == "SUCCESS"
     assert result["start_time"].startswith("2026-08-18T")
@@ -1285,7 +1282,6 @@ async def test_jenkins_deploy_status_reports_current_stage():
 
     with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         result = await jenkins_module.jenkins_deploy_status()
-        assert result is not None
 
     assert result["status"] == "IN_PROGRESS"
     assert result["current_stage"] == "components"
@@ -1563,7 +1559,7 @@ async def test_github_and_jenkins_are_asked_once_per_refresh_window():
 async def _age_cached_drift():
     """Make the cached drift due for a refresh, as if _REFRESH_SECONDS had passed."""
     [key] = [key async for key in async_cache.cache.scan("*status.testing.drift")]
-    _, value = await async_cache.cache.get(key)  # ty: ignore[not-iterable]
+    _, value = await async_cache.cache.get(key)
     await async_cache.cache.set(key, (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1), value), expire=3600)
 
 
@@ -1575,11 +1571,11 @@ async def test_stale_github_info_is_served_while_it_refreshes_in_the_background(
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
         patch("openlibrary.plugins.openlibrary.status._fetch_drift_infos", new_callable=AsyncMock, side_effect=[stale, fresh]),
     ):
-        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"  # ty: ignore[missing-union-attribute]
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"
         await _age_cached_drift()
-        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"  # ty: ignore[missing-union-attribute]
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"
         await asyncio.sleep(0.01)  # the background refresh
-        assert (await status_module.load_testing_status()).prs[0].head_sha == "new"  # ty: ignore[missing-union-attribute]
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "new"
 
 
 @pytest.mark.asyncio

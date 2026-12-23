@@ -147,9 +147,9 @@ def test_inside_page_shows_the_bare_total_when_filtered(client):
     assert '<input type="hidden" name="language" value="fre">' in html
     assert '<input type="hidden" name="readable" value="true">' in html
     fts.assert_awaited_once()
-    assert fts.await_args.kwargs["readable"] is True  # ty: ignore[missing-union-attribute]
+    assert fts.await_args.kwargs["readable"] is True
     # FTS takes the language name, not the MARC code
-    assert fts.await_args.kwargs["language"] == "French"  # ty: ignore[missing-union-attribute]
+    assert fts.await_args.kwargs["language"] == "French"
 
 
 @pytest.mark.parametrize(
@@ -170,7 +170,7 @@ def test_inside_page_renders_flag_values_that_are_not_true_or_false(client, flag
         response = client.get(f"/search/inside?q=dogs&{flag}={value}")
 
     assert response.status_code == 200
-    assert fts.await_args.kwargs[flag] is expected  # ty: ignore[missing-union-attribute]
+    assert fts.await_args.kwargs[flag] is expected
 
 
 def test_inside_page_respects_page_param(client):
@@ -180,7 +180,7 @@ def test_inside_page_respects_page_param(client):
 
     assert response.status_code == 200
     assert 'current-page="3"' in response.text
-    assert fts.await_args.kwargs["page"] == 3  # ty: ignore[missing-union-attribute]
+    assert fts.await_args.kwargs["page"] == 3
 
 
 def test_inside_page_clamps_page_below_one(client):
@@ -190,7 +190,7 @@ def test_inside_page_clamps_page_below_one(client):
 
     assert response.status_code == 200
     assert 'current-page="1"' in response.text
-    assert fts.await_args.kwargs["page"] == 1  # ty: ignore[missing-union-attribute]
+    assert fts.await_args.kwargs["page"] == 1
 
 
 def test_inside_page_rejects_a_non_numeric_page(client):
@@ -315,7 +315,7 @@ def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeyp
     build = MagicMock(return_value="built-row")
     monkeypatch.setattr(results, "build_search_result_row", build)
 
-    hits = results.build_fulltext_hits(rows, user=reader, reading_states=states, include_dropper=True)  # ty: ignore[invalid-argument-type]
+    hits = results.build_fulltext_hits(rows, user=reader, reading_states=states, include_dropper=True)
 
     assert build.call_args.args == (edition,)
     assert build.call_args.kwargs["include_dropper"] is True
@@ -324,4 +324,4 @@ def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeyp
     assert build.call_args.kwargs["seq_index"] == 0
     assert build.call_args.kwargs["show_title_year"] is True
     assert build.call_args.kwargs["user"] is reader
-    assert hits == [FulltextHit(rows[0], "built-row"), FulltextHit(rows[1], None)]  # ty: ignore[invalid-argument-type]
+    assert hits == [FulltextHit(rows[0], "built-row"), FulltextHit(rows[1], None)]

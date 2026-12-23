@@ -35,7 +35,7 @@ def client(site_page_app, stats_queries, monkeypatch):
     role = {"now": "librarian"}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
     test_client = TestClient(site_page_app(pages), headers={"x-user": "reader"}, follow_redirects=False)
-    test_client.as_role = lambda name: role.update(now=name)  # ty: ignore[missing-attribute]
+    test_client.as_role = lambda name: role.update(now=name)  # type: ignore[attr-defined]
     return test_client
 
 
@@ -91,13 +91,13 @@ def test_last_repeated_parameter_wins_and_unknown_is_ignored(client, stats_queri
     assert stats_queries[0].await_args.kwargs["page"] == 3
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select_one(".table-header a")
-    assert parse_qs(urlsplit(link["href"]).query) == {"group": ["reviewers"], "extra": ["kept"]}  # ty: ignore[no-matching-overload, not-subscriptable]
+    assert parse_qs(urlsplit(link["href"]).query) == {"group": ["reviewers"], "extra": ["kept"]}
 
 
 def test_links_sort_and_reset_page(client):
     response = client.get("/stats/merges?sort=merged&order=desc&page=3&range=year")
     html = BeautifulSoup(response.text, "html.parser")
-    links = {a.get_text(): parse_qs(urlsplit(a["href"]).query) for a in html.select("th a")}  # ty: ignore[no-matching-overload]
+    links = {a.get_text(): parse_qs(urlsplit(a["href"]).query) for a in html.select("th a")}
     assert links["Merged ▾"] == {"sort": ["merged"], "order": ["asc"], "range": ["year"]}
     assert links["Declined"] == {"sort": ["declined"], "order": ["desc"], "range": ["year"]}
     assert links["Merge rate"] == {"sort": ["rate"], "order": ["desc"], "range": ["year"]}
@@ -110,8 +110,8 @@ def test_username_is_escaped_and_url_encoded(client, stats_queries):
     assert username not in response.text
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select_one("tbody a")
-    assert link.get_text() == username  # ty: ignore[missing-union-attribute]
-    assert parse_qs(urlsplit(link["href"]).query) == {"mode": ["closed"], "reviewer": [username]}  # ty: ignore[no-matching-overload, not-subscriptable]
+    assert link.get_text() == username
+    assert parse_qs(urlsplit(link["href"]).query) == {"mode": ["closed"], "reviewer": [username]}
 
 
 def test_empty_table(client, stats_queries):
@@ -154,7 +154,7 @@ def test_nav_preserves_repeated_and_blank_parameters(client):
     response = client.get("/stats/merges?group=reviewers&group=submitters&extra=one&extra=two&empty=")
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select(".table-header a")[2]
-    assert parse_qs(urlsplit(link["href"]).query, keep_blank_values=True) == {  # ty: ignore[no-matching-overload]
+    assert parse_qs(urlsplit(link["href"]).query, keep_blank_values=True) == {
         "group": ["reviewers", "submitters"],
         "extra": ["one", "two"],
         "empty": [""],
@@ -173,5 +173,5 @@ def test_table_headers_expose_sort_state(client, sort, order):
     sorted_headers = html.select("th[aria-sort]")
     assert len(sorted_headers) == 1
     assert sorted_headers[0]["aria-sort"] == ("ascending" if order == "asc" else "descending")
-    query = parse_qs(urlsplit(sorted_headers[0].a["href"]).query)  # ty: ignore[no-matching-overload, not-subscriptable]
+    query = parse_qs(urlsplit(sorted_headers[0].a["href"]).query)
     assert query["sort"] == [sort]

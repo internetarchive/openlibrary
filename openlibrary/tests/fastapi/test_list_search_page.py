@@ -100,7 +100,7 @@ def test_lists_page_browses_a_type_without_query(client):
         response = client.get("/search/lists?type=series")
 
     assert response.status_code == 200
-    assert solr_mock.call_args.args[1] == {"q": "*:*", "type": "series"}  # ty: ignore[missing-attribute]
+    assert solr_mock.call_args.args[1] == {"q": "*:*", "type": "series"}
     html = response.text
     assert html.count('class="searchResultItem"') == 2
     assert html.count('class="sort-options"') == 2
@@ -211,8 +211,8 @@ def test_lists_page_menus_default_to_relevance_and_all_types(client):
         solr_mock = search.run_solr_query_async
         response = client.get("/search/lists?q=dogs")
 
-    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "all"}  # ty: ignore[missing-attribute]
-    assert solr_mock.call_args.kwargs["sort"] == ""  # ty: ignore[missing-attribute]
+    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "all"}
+    assert solr_mock.call_args.kwargs["sort"] == ""
     html = unescape(response.text)
     assert html.count('class="sort-options"') == 2
     assert 'label="Type"' in html
@@ -231,8 +231,8 @@ def test_lists_page_forwards_sort_and_type(client):
         response = client.get("/search/lists?q=dogs&sort=last_modified&type=series")
 
     assert response.status_code == 200
-    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "series"}  # ty: ignore[missing-attribute]
-    assert solr_mock.call_args.kwargs["sort"] == "last_modified"  # ty: ignore[missing-attribute]
+    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "series"}
+    assert solr_mock.call_args.kwargs["sort"] == "last_modified"
     html = unescape(response.text)
     assert 'value="series"' in html
     assert 'value="last_modified"' in html

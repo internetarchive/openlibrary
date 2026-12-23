@@ -118,7 +118,10 @@ exclude = ["vendor/"]
 [[tool.mypy.overrides]]
 module = [
   "infogami.*",
-  "openlibrary.plugins.worksearch.code"
+  "openlibrary.plugins.worksearch.code",
+  # Checked by ty instead, see [tool.ty.src]
+  "openlibrary.asgi_app",
+  "openlibrary.fastapi.*",
 ]
 ignore_errors = true
 
@@ -392,4 +395,4 @@ tab_space_size = 4
 
 # Only these paths are checked by ty. mypy covers the rest.
 [tool.ty.src]
-include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/", "openlibrary/tests/fastapi/"]
+include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/"]

@@ -195,7 +195,7 @@ def test_delete_button_skips_the_form_validation(request_context_fixture):
     request_context_fixture(lang="en")
     body = addtag.render_tag_form(name="Horror", tag_type="genre", is_editing=True, key="/tags/OL1T", can_delete=True)
 
-    delete_button = re.search(r'<button[^>]*name="_delete"[^>]*>', body).group()  # ty: ignore[missing-union-attribute]
-    save_button = re.search(r'<button[^>]*name="_save"[^>]*>', body).group()  # ty: ignore[missing-union-attribute]
+    delete_button = re.search(r'<button[^>]*name="_delete"[^>]*>', body).group()
+    save_button = re.search(r'<button[^>]*name="_save"[^>]*>', body).group()
     assert "formnovalidate" in delete_button
     assert "formnovalidate" not in save_button

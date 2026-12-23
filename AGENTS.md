@@ -60,7 +60,7 @@ npm run watch               # Dev mode with hot reload
 ### Code Style
 
 - **Python:** Ruff for linting and `ruff format` for formatting, line length 162, double quotes
-- **Type checking:** ty (`uv run ty check`, or `ty server` in your editor) covers `openlibrary/fastapi/`, its tests and `asgi_app.py`, and ignores there are `# ty: ignore[<rule>]`. mypy covers the rest.
+- **Type checking:** ty (`uv run ty check`, or `ty server` in your editor) covers `openlibrary/fastapi/` and `asgi_app.py`. mypy covers the rest, tests included.
 - **Lint suppressions:** scope them to one line with `# noqa: <CODE>`; never add a file, or a code, to `per-file-ignores` in `pyproject.toml`
 - **JS:** oxlint + oxfmt (ESLint for Vue files only), single quotes, no jQuery in new code
 - **CSS:** Stylelint — no hex/named colors, use variables
