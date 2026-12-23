@@ -73,6 +73,13 @@ scripts = [
   "nameparser==1.1.3",
   "wikitextparser==0.56.4",
 ]
+# All that docker/mockservices/Dockerfile installs. No versions: [project] above pins them.
+mockservices = [
+  "fastapi",
+  "httpx2",
+  "python-multipart",
+  "uvicorn[standard]",
+]
 
 [tool.uv]
 # An older uv can't parse `exclude-newer = false` below: it drops all of these settings with only a
