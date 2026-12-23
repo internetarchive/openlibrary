@@ -123,6 +123,10 @@ ENV PYTHONPATH=/openlibrary
 USER root
 # Security floor for the base image's own pip, which is outside the venv
 RUN uv pip install --python /usr/local/bin/python --no-cache --upgrade "pip>=26.2.2"
+
+# The Python image ships its standard library without bytecode, and openlibrary can't
+# write there, so each process would compile what it imports
+RUN python -m compileall -q -j 0 "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
 COPY --from=python-deps /opt/venv /opt/venv
 # The git dependencies, for images built on this one
 COPY --from=python-deps /root/.cache/uv /root/.cache/uv
