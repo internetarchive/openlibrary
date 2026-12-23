@@ -4,7 +4,7 @@ Usage: python oclc_to_marc.py oclc_1 oclc_2
 """
 
 import sys
-import urllib
+import urllib.parse
 
 import requests
 
