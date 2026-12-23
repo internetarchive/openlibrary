@@ -48,6 +48,12 @@ def test_restricted_item_has_no_links(fastapi_client, archive_org, response_item
     assert response.json() == {"restricted": True, "formats": {"pdf": None, "txt": None, "epub": None, "mobi": None}}
 
 
+def test_dark_item_has_no_links(fastapi_client, archive_org):
+    archive_org.return_value = httpx2.Response(200, json={"is_dark": True})
+    response = fastapi_client.get("/download_options/ia/foo.json")
+    assert response.json() == {"restricted": True, "formats": {"pdf": None, "txt": None, "epub": None, "mobi": None}}
+
+
 def test_missing_metadata_is_an_uncacheable_error_and_not_asked_again(fastapi_client, archive_org):
     archive_org.return_value = httpx2.Response(200, json={})
     for _ in range(2):
