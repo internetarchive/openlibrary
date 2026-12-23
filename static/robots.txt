@@ -23,9 +23,22 @@ Sitemap: https://openlibrary.org/static/sitemaps/siteindex.xml.gz
 User-agent: Baiduspider
 Crawl-delay: 10
 
+# Googlebot obeys only this group, not the * rules above. Keep /partials crawlable
+# here: subject and publisher pages load their books from it.
 User-agent: Googlebot
 Disallow: /*.rdf$
-Crawl-delay: 10
+Disallow: /account/login?
+Disallow: /search?
+Disallow: /search/*?
+Disallow: /advancedsearch?
+Disallow: /books/*/borrow$
+Disallow: /books/*/borrow?
+Disallow: /borrow/
+Disallow: /*?m=
+Disallow: /*&m=
+Disallow: /*/edit$
+Disallow: /*/edit?
+Disallow: /*/widget$
 
 User-agent: AhrefsBot
 Crawl-delay: 10

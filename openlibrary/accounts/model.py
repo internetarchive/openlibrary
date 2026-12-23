@@ -22,15 +22,17 @@ from validate_email import validate_email
 
 from infogami import config
 from infogami.infobase.client import ClientException
-from infogami.utils.view import public, render_template
+from infogami.utils.view import public
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import helpers, stats
+from openlibrary.core import app_metrics, helpers
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.edits import CommunityEditsQueue
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.pd import get_pd_org
 from openlibrary.settings import get_settings
 from openlibrary.utils import server_timing
@@ -790,7 +792,6 @@ class OpenLibraryAccount(Account):
         _ol_account["internetarchive_itemname"] = None
         site.get().store[self._key] = _ol_account
         self.internetarchive_itemname = None
-        stats.increment("ol.account.xauth.unlinked")
 
     def link(self, itemname) -> None:
         """Careful, this will save any other changes to the ol user object as
@@ -802,7 +803,6 @@ class OpenLibraryAccount(Account):
         _ol_account["internetarchive_itemname"] = itemname
         site.get().store[self._key] = _ol_account
         self.internetarchive_itemname = itemname
-        stats.increment("ol.account.xauth.linked")
 
     def save_s3_keys(self, s3_keys: dict) -> None:
         _ol_account = site.get().store.get(self._key)
@@ -841,13 +841,12 @@ class OpenLibraryAccount(Account):
         if org_id := self.pd_authority:
             if org_id == "unqualified":
                 org_id = "vtmas_disabilityresources"
-            displayname = web.safestr(self.displayname)
-            msg = render_template("email/account/pd_request", displayname=displayname, org=get_pd_org(org_id))
+            message = render_jinja_template("email/account/pd_request.html.jinja", displayname=self.displayname, org=get_pd_org(org_id))
             web.sendmail(
                 config.from_address,
                 self.email,
-                subject=msg.subject.strip(),
-                message=msg,
+                subject=_("Qualifying for Print Disability Special Access"),
+                message=message,
             )
             self.update_pd(rpd=PDRequestStatus.EMAILED.value)
 
@@ -1244,7 +1243,9 @@ def audit_accounts(  # noqa: PLR0912
                     },
                 )
                 ol_account.unlink()
+                app_metrics.ia_account_link_change("unlink", "relink")
                 ol_account.link(ia_account.itemname)
+                app_metrics.ia_account_link_change("link", "relink")
 
         # At this point, it must either be the case that
         # (a) `ol_account` already links to our IA account (in which case `link` has a
@@ -1271,7 +1272,8 @@ def audit_accounts(  # noqa: PLR0912
                 return {"error": "max_retries_exceeded"}
 
             ol_account.link(ia_account.itemname)
-            stats.increment("ol.account.xauth.ia-auto-created-ol")
+            app_metrics.ACCOUNTS_CREATED_ON_IA_LOGIN.inc()
+            app_metrics.ia_account_link_change("link", "auto_create")
 
         # So long as there's either a linked OL account, or an unlinked OL account with
         # the same email, set them as linked (and let the finalize logic link them, if
@@ -1279,7 +1281,7 @@ def audit_accounts(  # noqa: PLR0912
         else:
             if not ol_account.itemname:
                 ol_account.link(ia_account.itemname)
-                stats.increment("ol.account.xauth.auto-linked")
+                app_metrics.ia_account_link_change("link", "auto_link")
             if not ol_account.verified:
                 # The IA account is activated (verifying the integrity of their email),
                 # so we make a judgement call to safely activate them.

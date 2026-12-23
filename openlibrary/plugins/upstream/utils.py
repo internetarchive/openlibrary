@@ -7,7 +7,6 @@ import os
 import re
 import unicodedata
 import urllib
-import xml.etree.ElementTree as ET
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator, MutableMapping
 from html import unescape
@@ -28,7 +27,6 @@ from urllib.parse import (
 import babel
 import babel.core
 import babel.dates
-import requests
 import web
 import yaml
 from babel.lists import format_list
@@ -40,7 +38,7 @@ from infogami import config
 from infogami.infobase import client
 from infogami.infobase.client import Changeset, Nothing, Thing, storify
 from infogami.infobase.common import parse_query
-from infogami.utils import delegate, stats, view
+from infogami.utils import delegate, view
 from infogami.utils.context import InfogamiContext, context
 from infogami.utils.macro import macro
 from infogami.utils.view import (
@@ -48,10 +46,9 @@ from infogami.utils.view import (
     public,
     render,
 )
-from openlibrary.core import cache
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
-from openlibrary.utils import normalize_subject_name, request_context, server_timing
+from openlibrary.utils import ia_host_for_dev, normalize_subject_name, request_context
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import (
@@ -1258,50 +1255,6 @@ def websafe(text: str) -> str:
         return _websafe(text)
 
 
-def _get_blog_feeds():
-    url = "https://blog.openlibrary.org/feed/"
-    try:
-        stats.begin("get_blog_feeds", url=url)
-        with server_timing.timed("blog-feed") as call:
-            response = requests.get(url)
-            call.failed = response.status_code >= 500
-        tree = ET.fromstring(response.text)
-    except Exception:
-        # Handle error gracefully.
-        logging.getLogger("openlibrary").error("Failed to fetch blog feeds", exc_info=True)
-        return []
-    finally:
-        stats.end()
-
-    def parse_item(item):
-        pubdate = dt.datetime.strptime(item.find("pubDate").text, "%a, %d %b %Y %H:%M:%S +0000").isoformat()
-        return {
-            "title": item.find("title").text,
-            "link": item.find("link").text,
-            "pubdate": pubdate,
-        }
-
-    return [parse_item(item) for item in tree.findall(".//item")]
-
-
-_get_blog_feeds = cache.background_memoize(_get_blog_feeds, key_prefix="upstream.get_blog_feeds", timeout=60 * 60 * 24)
-
-
-@public
-def is_jsdef():
-    return False
-
-
-@public
-def jsdef_get(obj, key, default=None):
-    """
-    foo.get(KEY, default) isn't defined in js, so we can't use that construct
-    in our jsdef methods. This helper function provides a workaround, and works
-    in both environments.
-    """
-    return obj.get(key, default)
-
-
 @public
 def create_thing(data: dict) -> Thing:
     """
@@ -1317,8 +1270,7 @@ def get_ia_host(allow_dev: bool = False) -> str:
     if allow_dev:
         web_input = web.input()
         dev_host = web_input.pop("dev_host", "")  # e.g. `www-user`
-        if dev_host and re.match("^[a-zA-Z0-9-.]+$", dev_host):
-            return dev_host + ".archive.org"
+        return ia_host_for_dev(dev_host)
 
     return "archive.org"
 
@@ -1330,15 +1282,6 @@ def item_image(image_path: str | None, default: str | None = None) -> str | None
     if image_path.startswith("https:"):
         return image_path
     return "https:" + image_path
-
-
-def get_blog_feeds() -> list[Storage]:
-    def process(post):
-        post = Storage(post)
-        post.pubdate = parse_datetime(post.pubdate)
-        return post
-
-    return [process(post) for post in _get_blog_feeds()]
 
 
 class Request:

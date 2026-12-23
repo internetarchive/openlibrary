@@ -15,7 +15,7 @@ import web
 from bs4 import BeautifulSoup
 
 from infogami.utils import macro
-from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core.jinja import get_jinja_env, render_jinja_macro
 
 INJECTION_PAYLOAD = "x onmouseover=alert(document.cookie)//"
 
@@ -26,16 +26,17 @@ def _header_dropdown(props, track_prefix):
     return tpl.module.header_dropdown(props, track_prefix)
 
 
-def test_onboarding_card_blocks_attribute_injection(render_template, request_context_fixture):
+def test_onboarding_card_blocks_attribute_injection(request_context_fixture):
     request_context_fixture(lang="en")
     html = str(
-        render_template(
-            "home/onboarding_card",
-            "Title",
-            "Body",
-            "/img.png",
-            "/href",
-            ol_link_track=INJECTION_PAYLOAD,
+        render_jinja_macro(
+            "home/onboarding_card.html.jinja",
+            "onboarding_card",
+            title="Title",
+            body="Body",
+            img_src="/img.png",
+            href="/href",
+            track=INJECTION_PAYLOAD,
         )
     )
     a = BeautifulSoup(html, "lxml").find("a")

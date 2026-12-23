@@ -10,30 +10,30 @@ from infogami.utils import delegate, macro
 from openlibrary.core import db, lending
 from openlibrary.plugins.upstream import code as upstream_code
 from openlibrary.plugins.upstream import utils as upstream_utils
-from openlibrary.plugins.worksearch.code import get_solr_edition_keys_for_work
+from openlibrary.plugins.worksearch.code import get_solr_edition_access_for_work
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.utils.request_context import site as req_site
 
 
-class TestGetSolrEditionKeysForWork:
-    """Unit tests for get_solr_edition_keys_for_work."""
+class TestGetSolrEditionAccessForWork:
+    """Unit tests for get_solr_edition_access_for_work."""
 
     @patch("openlibrary.plugins.worksearch.code.run_solr_query")
     def test_query_params_and_key_extraction(self, mock_run_solr):
         mock_run_solr.return_value = MagicMock(
-            docs=[{"key": "/books/OL1M"}, {"key": "/books/OL2M"}, {"title": "No key"}],
+            docs=[{"key": "/books/OL1M", "ebook_access": "public"}, {"key": "/books/OL2M"}, {"title": "No key"}],
             num_found=2,
             error=None,
         )
 
-        keys = get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=False, limit=10)
+        keys = get_solr_edition_access_for_work("/works/OL82536W", ebooks_only=False, limit=10)
 
-        assert keys == ["/books/OL1M", "/books/OL2M"]
+        assert keys == {"/books/OL1M": "public", "/books/OL2M": None}
         args, kwargs = mock_run_solr.call_args
         assert isinstance(args[0], EditionSearchScheme)
         assert args[1] == {"q": "*:*"}
         assert kwargs["rows"] == 10
-        assert kwargs["fields"] == ["key"]
+        assert kwargs["fields"] == ["key", "ebook_access"]
         assert kwargs["sort"] == "ebook_access desc,new"
         assert kwargs["facet"] is False
         assert kwargs["request_label"] == "WORK_EDITIONS_TABLE"
@@ -43,7 +43,7 @@ class TestGetSolrEditionKeysForWork:
     def test_ebooks_only_adds_filter_query(self, mock_run_solr):
         mock_run_solr.return_value = MagicMock(docs=[], num_found=0, error=None)
 
-        get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=True, limit=10)
+        get_solr_edition_access_for_work("/works/OL82536W", ebooks_only=True, limit=10)
 
         _, kwargs = mock_run_solr.call_args
         fqs = kwargs["extra_params"]
@@ -54,7 +54,7 @@ class TestGetSolrEditionKeysForWork:
     def test_unbounded_limit_sets_high_rows_fixing_1000_cap(self, mock_run_solr):
         mock_run_solr.return_value = MagicMock(docs=[], num_found=0, error=None)
 
-        get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=False, limit=None)
+        get_solr_edition_access_for_work("/works/OL82536W", ebooks_only=False, limit=None)
 
         _, kwargs = mock_run_solr.call_args
         assert kwargs["rows"] == 10000
@@ -72,11 +72,11 @@ class TestGetSolrEditionKeysForWork:
         mock_run_solr.return_value = MagicMock(docs=[], num_found=num_found, error=error)
 
         with pytest.raises(RuntimeError):
-            get_solr_edition_keys_for_work("/works/OL82536W", ebooks_only=False, limit=10)
+            get_solr_edition_access_for_work("/works/OL82536W", ebooks_only=False, limit=10)
 
     @patch("openlibrary.plugins.worksearch.code.run_solr_query")
     def test_empty_work_key_short_circuits(self, mock_run_solr):
-        assert get_solr_edition_keys_for_work("", ebooks_only=False, limit=10) == []
+        assert get_solr_edition_access_for_work("", ebooks_only=False, limit=10) == {}
         mock_run_solr.assert_not_called()
 
 
@@ -115,9 +115,10 @@ class TestWorkGetSortedEditionsRewire:
             work._solr_data = {"key": work.key}
             work._get_sorted_edition_keys_db = MagicMock()
             monkeypatch.setattr(
-                "openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work",
-                lambda **kw: ["/books/OL2M", "/books/OL1M"],
+                "openlibrary.plugins.upstream.models.get_solr_edition_access_for_work",
+                lambda **kw: {"/books/OL2M": None, "/books/OL1M": None},
             )
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access", lambda keys: {})
             monkeypatch.setattr(
                 lending,
                 "get_availability",
@@ -144,7 +145,7 @@ class TestWorkGetSortedEditionsRewire:
         try:
             work._solr_data = {"key": work.key}
             work._get_sorted_edition_keys_db = MagicMock(return_value=["/books/OL1M"])
-            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", lambda **kw: [])
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access_for_work", lambda **kw: {})
             monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
 
             editions = work.get_sorted_editions(ebooks_only=True, limit=10)
@@ -164,7 +165,7 @@ class TestWorkGetSortedEditionsRewire:
             work._solr_data = None
             work._get_sorted_edition_keys_db = MagicMock(return_value=["/books/OL1M", "/books/OL2M"])
             mock_solr = MagicMock()
-            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", mock_solr)
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access_for_work", mock_solr)
             monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
 
             editions = work.get_sorted_editions(limit=10)
@@ -187,7 +188,7 @@ class TestWorkGetSortedEditionsRewire:
             def fail_solr(**kw):
                 raise RuntimeError("Solr connection error")
 
-            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", fail_solr)
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access_for_work", fail_solr)
             monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
 
             editions = work.get_sorted_editions(limit=10)
@@ -203,7 +204,7 @@ class TestWorkGetSortedEditionsRewire:
 
         token = req_site.set(mock_site)
         try:
-            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", MagicMock(side_effect=RuntimeError("Solr down")))
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access_for_work", MagicMock(side_effect=RuntimeError("Solr down")))
             monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr", MagicMock(side_effect=RuntimeError("Solr down")))
             monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
 
@@ -258,8 +259,29 @@ class TestWorkGetSortedEditionsRewire:
         monkeypatch.setattr(upstream_code.context, "user", None, raising=False)
         monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {i: {"status": "open", "identifier": i, "is_readable": True} for i in ids})
         monkeypatch.setattr(upstream_models.Work, "_solr_data", {"key": "/works/OL1W"})
-        monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_keys_for_work", lambda **kw: ["/books/OL1M"])
+        monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access_for_work", lambda **kw: {"/books/OL1M": "public"})
 
         html = str(upstream_code.view().GET("/works/OL1W"))
         assert "Solr Key Render Work" in html
         assert 'data-lending-state="open"' in html
+
+    def test_availability_comes_from_solr_without_asking_archive_org(self, mock_site, monkeypatch):
+        work = mock_site.quicksave("/works/OL82536W", "/type/work", title="Test Work", edition_count=2)
+        mock_site.quicksave("/books/OL1M", "/type/edition", title="Borrowable", works=[{"key": work.key}], ocaid="borrowable01")
+        mock_site.quicksave("/books/OL2M", "/type/edition", title="Requested", works=[{"key": work.key}], ocaid="public01")
+
+        token = req_site.set(mock_site)
+        try:
+            work._solr_data = {"key": work.key}
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access_for_work", lambda **kw: {"/books/OL1M": "borrowable"})
+            # The requested edition fell outside the work's limited result
+            monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access", lambda keys: dict.fromkeys(keys, "public"))
+            asked = []
+            monkeypatch.setattr(lending, "get_availability", lambda kind, ids: asked.extend(ids) or {})
+
+            editions = work.get_sorted_editions(limit=1, keys=["/books/OL2M"])
+        finally:
+            req_site.reset(token)
+
+        assert asked == []
+        assert {e.key: e.availability["status"] for e in editions} == {"/books/OL1M": "borrow_available", "/books/OL2M": "open"}

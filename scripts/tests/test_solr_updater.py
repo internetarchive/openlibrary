@@ -214,3 +214,42 @@ def test_a_list_losing_its_seeds_removes_no_keys():
     before = {"key": "/people/a/lists/OL1L", "type": {"key": "/type/list"}, "seeds": [{"key": "/works/OL1W"}, {"key": "/works/OL2W"}]}
 
     assert find_removed_keys(before, {"key": before["key"], "type": {"key": "/type/delete"}}) == set()
+
+
+def test_once_reads_every_waiting_batch_then_exits(tmp_path, monkeypatch):
+    transactions_offset_file = tmp_path / "solr.transactions-offset.json"
+    transactions_offset_file.write_text('{"transaction": 0, "force_update": 0}')
+    indexed = []
+
+    async def fetch_all(query, params):
+        ids = range(params["highest_seen_id"] + 1, 151)[: params["limit"]]
+        row = {"xmin": 1, "xmax": 1, "created": dt.datetime(2026, 12, 23), "current_data": None, "previous_data": None}
+        return [{**row, "id": tx_id, "changed_key": f"/works/OL{tx_id}W"} for tx_id in ids]
+
+    async def fake_update_keys(keys):
+        indexed.extend(keys)
+
+    async def fail_on_sleep(delay):
+        raise AssertionError("waited for more edits")
+
+    async def no_requests():
+        return []
+
+    async def created_at(offset):
+        return dt.datetime(2026, 12, 23)
+
+    async def latest_transaction_id():
+        return 150
+
+    monkeypatch.setattr(transaction_log.async_db, "fetch_all", fetch_all)
+    monkeypatch.setattr(transaction_log, "fetch_force_update_requests", no_requests)
+    monkeypatch.setattr(transaction_log, "get_transaction_created_at", created_at)
+    monkeypatch.setattr(solr_updater, "get_latest_transaction_id", latest_transaction_id)
+    monkeypatch.setattr(solr_updater, "update_keys", fake_update_keys)
+    monkeypatch.setattr(solr_updater, "get_solr_next", lambda: True)
+    monkeypatch.setattr(solr_updater.asyncio, "sleep", fail_on_sleep)
+
+    asyncio.run(solr_updater.run_from_transactions(transactions_offset_file, None, None, "http://openlibrary.org", None, once=True))
+
+    assert indexed == [f"/works/OL{tx_id}W" for tx_id in range(1, 151)]
+    assert TransactionsOffset.model_validate_json(transactions_offset_file.read_text()).transaction == 150

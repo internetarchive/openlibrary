@@ -65,7 +65,7 @@ async def fetch_docs(
 
 
 async def stream_bounds(
-    params: dict[str, str],
+    params: dict[str, str | int],
     solr_base: str,
     page_size=100,
 ) -> AsyncGenerator[tuple[str, str]]:
@@ -127,7 +127,7 @@ async def main(
     """
     id_filter = f"{id_field}:*"
     work_exclusions = "subject:textbook"
-    galloping_params = {
+    galloping_params: dict[str, str | int] = {
         # Find works that have at least one edition with an IA box id
         "q": f"""
             {id_filter}

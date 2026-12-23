@@ -15,11 +15,11 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
-from openlibrary.core import cache, stats
+from openlibrary.core import cache
 from openlibrary.core.env import get_ol_env
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import login_intent_attrs, urlencode
-from openlibrary.utils import dateutil, uniq
+from openlibrary.utils import dateutil, server_timing, uniq
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import (
     req_context,
@@ -241,6 +241,15 @@ async def s3_loan_api_async(s3_keys, ocaid=None, action="browse", **kwargs):
 s3_loan_api = async_bridge.wrap(s3_loan_api_async)
 
 
+def loan_api_confirmed(response: httpx2.Response) -> bool:
+    """Whether the loan API's answer says it did what was asked, e.g. ``{"success": true}`` for a new loan."""
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("success") is True
+
+
 async def get_available_async(
     limit=None,
     page=1,
@@ -444,7 +453,7 @@ async def get_availability_async(
 
         if not response["success"]:
             logger.warning(f"AvailabilityServiceError: {response['error']}")
-            stats.increment("ol.availability.service_error", rate=0.01)
+            server_timing.IA_AVAILABILITY_SERVICE_ERRORS.inc()
             return {}
 
         uncached_values = {
@@ -721,7 +730,7 @@ class Loan(dict):
         expiry = data.get("until")
 
         d = {
-            "_key": "loan-{}".format(data["identifier"]),
+            "_key": get_loan_key(data["identifier"]),
             "_rev": 1,
             "type": "/type/loan",
             "userid": data["userid"],
@@ -737,6 +746,11 @@ class Loan(dict):
             "loan_link": data["loan_link"],
         }
         return Loan(d)
+
+
+def get_loan_key(ocaid: str) -> str:
+    """The ``_key`` of a loan, which BookReader is given as its ``uuid``."""
+    return f"loan-{ocaid}"
 
 
 def resolve_identifier(identifier: str) -> str | None:
