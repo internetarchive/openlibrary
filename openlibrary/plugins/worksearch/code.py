@@ -504,7 +504,15 @@ def _process_solr_response_and_enrich(
         if non_solr_fields:
             scheme.add_non_solr_fields(non_solr_fields, solr_result)
 
-    return SearchResponse.from_solr_result(solr_result, sort, url, time=duration)
+    search_response = SearchResponse.from_solr_result(solr_result, sort, url, time=duration)
+    if response is not None and is_minisolr(response):
+        search_response.engine = "minisolr"
+    return search_response
+
+
+def is_minisolr(response: Response) -> bool:
+    """Whether minisolr, the lightweight Solr stand-in for local development, sent this response."""
+    return response.headers.get("Server", "").startswith("minisolr/")
 
 
 async def run_solr_query_async(
@@ -584,6 +592,8 @@ class SearchResponse:
     error: str | None = None
     time: float | None = None
     """Seconds to execute the query"""
+    engine: str = "solr"
+    """Name of the search server that answered, for display"""
 
     @staticmethod
     def from_solr_result(
