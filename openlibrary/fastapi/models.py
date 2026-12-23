@@ -12,7 +12,7 @@ from openlibrary.settings import get_settings
 JS_CALLBACK_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$.]*$")
 
 
-def parse_comma_separated_list(v: str | list[str]) -> list[str]:
+def parse_comma_separated_list(v: str | list[str] | None) -> list[str]:
     """
     Parse comma-separated string values into a list of strings.
 
