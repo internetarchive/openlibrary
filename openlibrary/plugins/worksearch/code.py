@@ -37,9 +37,9 @@ from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.plugins.worksearch.schemes.works import (
     WorkSearchScheme,
 )
-from openlibrary.plugins.worksearch.search import execute_solr_query_async
+from openlibrary.plugins.worksearch.search import execute_solr_query_async, execute_suggestion_query_async
 from openlibrary.plugins.worksearch.sort_menu import SortMenu
-from openlibrary.solr.query_utils import fully_escape_query
+from openlibrary.solr.query_utils import fully_escape_query, is_too_short_to_search
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
 from openlibrary.utils.request_context import get_request_lang, req_context, site
@@ -524,9 +524,12 @@ async def run_solr_query_async(
     extra_params: list[tuple[str, Any]] | None = None,
     request_label: SolrRequestLabel = "UNLABELLED",
     solr_internals_params: SolrInternalsParams | None = None,
+    suggest: bool = False,
 ) -> SearchResponse:
     """
     Builds and executes a synchronous Solr query.
+
+    :param suggest: allow an answer from a few minutes ago; only on the event loop that serves requests
     """
     params, fields = _prepare_solr_query_params(
         scheme,
@@ -547,7 +550,8 @@ async def run_solr_query_async(
 
     url = f"{solr_select_url}?{urlencode(params)}"
     start_time = time.time()
-    response = await execute_solr_query_async(solr_select_url, params)
+    execute = execute_suggestion_query_async if suggest else execute_solr_query_async
+    response = await execute(solr_select_url, params)
     end_time = time.time()
     duration = end_time - start_time
 
@@ -1218,6 +1222,7 @@ async def work_search_async(
     request_label: SolrRequestLabel = "UNLABELLED",
     lang: str | None = None,
     solr_internals_params: SolrInternalsParams | None = None,
+    suggest: bool = False,
 ) -> dict:
     prepared = await _prepare_work_search_query(query, page, offset, limit)
     scheme = WorkSearchScheme(lang=lang, solr_editions=req_context.get().solr_editions)
@@ -1233,14 +1238,15 @@ async def work_search_async(
         spellcheck_count=spellcheck_count,
         request_label=request_label,
         solr_internals_params=solr_internals_params,
+        suggest=suggest,
     )
 
     return await _process_solr_search_response(resp, fields)
 
 
 def validate_search_json_query(q: str | None) -> str | None:
-    if q and len(q) < 3:
-        return "Query too short, must be at least 3 characters"
+    if q and is_too_short_to_search(q):
+        return "Query too short, must be at least 3 characters, or include a Chinese, Japanese or Korean one"
 
     BLOCKED_QUERIES = {"the"}
     if q and q.lower() in BLOCKED_QUERIES:

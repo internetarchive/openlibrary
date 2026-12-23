@@ -1,5 +1,6 @@
 """Search utilities."""
 
+import hashlib
 import logging
 import os
 from typing import Any
@@ -8,6 +9,7 @@ from urllib.parse import urlencode
 import httpx2
 
 from infogami import config
+from openlibrary.core import async_cache
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.solr import DEFAULT_PASS_TIME_ALLOWED, DEFAULT_SOLR_TIMEOUT_SECONDS, Solr
 
@@ -48,3 +50,22 @@ async def execute_solr_query_async(
 
 
 execute_solr_query = async_bridge.wrap(execute_solr_query_async)
+
+SUGGESTION_CACHE_SECONDS = 10 * 60
+
+
+async def execute_suggestion_query_async(solr_path: str, params: list[tuple[str, Any]]) -> httpx2.Response | None:
+    """``execute_solr_query_async`` for searches made as people type: many type the same first letters,
+    so answers are shared for a few minutes. The key is the whole Solr query, which already includes
+    everything that differs between patrons (language, print-disabled access).
+    """
+    key = f"solr-suggestion:{hashlib.sha256(f'{solr_path}?{urlencode(params)}'.encode()).hexdigest()}"
+    if cached := await async_cache.cache.get(key):
+        return httpx2.Response(200, text=cached)
+    response = await execute_solr_query_async(solr_path, params)
+    if response is not None and response.is_success:
+        result = response.json()
+        # An empty answer is cheap to ask for again, and caching it would hide a book someone just added.
+        if result.get("response", {}).get("numFound") and not result.get("responseHeader", {}).get("partialResults"):
+            await async_cache.cache.set(key, response.text, expire=SUGGESTION_CACHE_SECONDS)
+    return response
