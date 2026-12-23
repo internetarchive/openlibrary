@@ -675,7 +675,7 @@ get_amazon_metadata = async_bridge.wrap(get_amazon_metadata_async)
 AFFILIATE_SERVER_TIMEOUT = 30
 
 
-def stage_bookworm_metadata(identifier: str | None, *, raise_on_error: bool = False) -> dict | None:
+async def stage_bookworm_metadata_async(identifier: str | None, *, raise_on_error: bool = False) -> dict | None:
     """
     `stage` metadata, if found. into `import_item` via BookWorm.
 
@@ -687,24 +687,28 @@ def stage_bookworm_metadata(identifier: str | None, *, raise_on_error: bool = Fa
     if not identifier or not (affiliate_server := get_settings().affiliate_server):
         return None
     try:
-        r = session.get(
+        r = await get_async_session().get(
             f"http://{affiliate_server}/isbn/{identifier}?high_priority=true&stage_import=true",
             timeout=AFFILIATE_SERVER_TIMEOUT,
+            extensions={"server_timing": "affiliate"},
         )
         r.raise_for_status()
         if data := r.json().get("hit"):
             return data
         else:
             return None
-    except requests.exceptions.ConnectionError, requests.exceptions.Timeout:
+    except httpx2.TransportError:
         logger.exception("Affiliate Server unreachable")
         if raise_on_error:
             raise
-    except requests.exceptions.HTTPError as e:
+    except httpx2.HTTPStatusError as e:
         logger.exception(f"Affiliate Server: id {identifier} not found")
         if raise_on_error and (e.response.status_code >= 500 or e.response.status_code == 429):
             raise
     return None
+
+
+stage_bookworm_metadata = async_bridge.wrap(stage_bookworm_metadata_async)
 
 
 def split_amazon_title(full_title: str) -> tuple[str, str | None]:

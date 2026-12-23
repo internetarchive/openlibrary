@@ -12,7 +12,7 @@ from openlibrary.settings import get_settings
 JS_CALLBACK_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$.]*$")
 
 
-def parse_comma_separated_list(v: str | list[str]) -> list[str]:
+def parse_comma_separated_list(v: str | list[str] | None) -> list[str]:
     """
     Parse comma-separated string values into a list of strings.
 
@@ -37,10 +37,9 @@ def parse_comma_separated_list(v: str | list[str]) -> list[str]:
     return [f.strip() for item in v for f in str(item).split(",") if f.strip()]
 
 
-class Pagination(BaseModel):
-    """Reusable pagination parameters for API endpoints."""
+class PageParams(BaseModel):
+    """Where a page of results starts. Each subclass of this or ``Pagination`` says how long it is."""
 
-    limit: int = Field(100, ge=0, description="Maximum number of results to return.")
     offset: int | None = Field(None, ge=0, description="Number of results to skip.", exclude=True)
     page: int | None = Field(None, ge=1, description="Page number (1-indexed).")
 
@@ -51,6 +50,12 @@ class Pagination(BaseModel):
         elif self.page is None:
             self.page = 1
         return self
+
+
+class Pagination(PageParams):
+    """Reusable pagination parameters for API endpoints."""
+
+    limit: int = Field(100, ge=0, description="Maximum number of results to return.")
 
 
 # This is a simple class to have a pagination with a limit of 20. Can be turned into a factory as needed.

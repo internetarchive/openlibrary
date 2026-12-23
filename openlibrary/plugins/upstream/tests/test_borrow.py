@@ -1,5 +1,6 @@
 """Tests for the shared /borrow logic and the remaining borrow status handlers."""
 
+import time
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,6 +20,11 @@ def _mock_edition(**attrs):
     for name, value in attrs.items():
         setattr(edition, name, value)
     return edition
+
+
+def _loan_api_response(**kwargs) -> httpx2.Response:
+    """A 200 from the loan API. Without a body that says ``success``, the handler looks the loan up to confirm it."""
+    return httpx2.Response(200, request=httpx2.Request("POST", "https://archive.org/services/loans/loan/"), **(kwargs or {"json": {}}))
 
 
 # The actions that change state (return a loan, join/leave a waiting list) and
@@ -205,7 +211,7 @@ class TestBorrowPostCore:
         assert result.flash[0] == "error"
 
     @pytest.mark.asyncio
-    async def test_successful_borrow_awaits_the_loan_lookup_and_redirects_to_the_reader(self):
+    async def test_an_unconfirmed_borrow_awaits_the_loan_lookup_and_redirects_to_the_reader(self):
         user = MagicMock(key="/people/reader")
         user.has_borrowed_async = AsyncMock(return_value=False)
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M")
@@ -223,7 +229,7 @@ class TestBorrowPostCore:
             patch("openlibrary.plugins.upstream.borrow.home_member"),
             patch("openlibrary.plugins.upstream.borrow.app_metrics") as app_metrics,
             patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"),
-            patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async"),
+            patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async", return_value=_loan_api_response()),
             patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user", side_effect=AssertionError("sync lookup used")),
             # No loan of this book before the borrow, and the new one after it.
             patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user_async", side_effect=[[], loans]) as get_loans,
@@ -238,13 +244,30 @@ class TestBorrowPostCore:
         app_metrics.loan_request.assert_called_once_with("borrow", "started")
 
 
+@pytest.mark.parametrize(
+    ("bookreader_url", "expected"),
+    [
+        (None, "https://archive.org/bookreader/BookReaderAuth.php"),
+        ("http://localhost:8025", "http://localhost:8025/bookreader/BookReaderAuth.php"),
+    ],
+)
+def test_bookreader_auth_link_goes_to_the_configured_reader(monkeypatch, bookreader_url, expected):
+    monkeypatch.setattr(borrow.config, "bookreader_url", bookreader_url, raising=False)
+    monkeypatch.setattr(borrow.config, "ia_access_secret", "secret", raising=False)
+    monkeypatch.setattr(borrow, "bookreader_host", "archive.org")
+
+    link = borrow.make_bookreader_auth_link("loan-ocaid123", "ocaid123", "/stream/ocaid123", ia_userid="@reader")
+
+    assert link.split("?")[0] == expected
+
+
 class TestArchiveOrgFailures:
-    """When archive.org's lending calls fail, a patron reading a book is sent on to
-    archive.org, and a patron changing a loan or waiting list gets a message."""
+    """How the handler takes archive.org's answers. When a lending call fails, a patron reading a book
+    is sent on to archive.org, and a patron changing a loan or waiting list gets a message."""
 
     ARCHIVE_URL = "https://archive.org/stream/ocaid123?ref=ol"
 
-    async def _handle(self, action, *, get_loans=None, s3_loan_api=None, has_borrowed=None):
+    async def _handle(self, action, *, get_loans=None, s3_loan_api=None, has_borrowed=None, cached_loans=None):
         user = MagicMock(key="/people/reader")
         user.has_borrowed_async = has_borrowed or AsyncMock(return_value=False)
         edition = _mock_edition(ocaid="ocaid123", key="/books/OL1M", title="Some Title")
@@ -259,13 +282,13 @@ class TestArchiveOrgFailures:
             p(patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=user))
             p(patch("openlibrary.plugins.upstream.borrow.OpenLibraryAccount.get_by_email", return_value=MagicMock(itemname="ia_item")))
             p(patch("openlibrary.plugins.upstream.borrow.parse_s3_cookie", return_value={"s3_key": "x"}))
-            p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user"))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_loans_of_user", cached_loans or MagicMock()))
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_cached_user_waiting_loans"))
             p(patch("openlibrary.plugins.upstream.borrow.home_member"))
             p(patch("openlibrary.plugins.upstream.borrow.app_metrics"))
             p(patch("openlibrary.plugins.upstream.borrow.user_can_borrow_edition_async", return_value="borrow"))
             p(patch("openlibrary.plugins.upstream.borrow.lending.get_loans_of_user_async", get_loans or AsyncMock(return_value=[])))
-            p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async", s3_loan_api or AsyncMock()))
+            p(patch("openlibrary.plugins.upstream.borrow.lending.s3_loan_api_async", s3_loan_api or AsyncMock(return_value=_loan_api_response())))
             p(patch("openlibrary.plugins.upstream.borrow.make_bookreader_auth_link", return_value="https://archive.org/reader"))
             return await borrow.handle_borrow_async("/books/OL1M", borrow.BorrowParams(action=action), s3_cookie="s3-token", is_post=True)
 
@@ -285,6 +308,36 @@ class TestArchiveOrgFailures:
         """The borrow went through, so archive.org has the loan and opens the book."""
         result = await self._handle("borrow", get_loans=AsyncMock(side_effect=[[], httpx2.ReadTimeout("timed out")]))
         assert result == borrow.BorrowRedirect(self.ARCHIVE_URL)
+
+    @pytest.mark.asyncio
+    async def test_a_confirmed_loan_opens_the_reader_without_looking_it_up_again(self):
+        get_loans = AsyncMock(return_value=[])
+        s3_loan_api = AsyncMock(return_value=_loan_api_response(json={"success": True}))
+        result = await self._handle("borrow", get_loans=get_loans, s3_loan_api=s3_loan_api)
+        assert result == borrow.BorrowRedirect("https://archive.org/reader")
+        get_loans.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("answer", [{"json": {}}, {"json": {"success": False}}, {"json": []}, {"text": "<html>"}])
+    async def test_an_unconfirmed_loan_that_is_not_found_goes_to_archive_org(self, answer):
+        get_loans = AsyncMock(return_value=[])
+        result = await self._handle("borrow", get_loans=get_loans, s3_loan_api=AsyncMock(return_value=_loan_api_response(**answer)))
+        assert result == borrow.BorrowRedirect(self.ARCHIVE_URL)
+        assert get_loans.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_the_loans_cached_before_a_confirmed_loan_are_dropped(self):
+        cached_loans = cache.background_memoize(lambda user_key: [], key_prefix="test.borrow_new_loan")
+
+        async def get_loans(user_key):
+            # As the real lookup does, before the loan is made.
+            cached_loans.cache_set((user_key,), {}, [], time.time())
+            return []
+
+        s3_loan_api = AsyncMock(return_value=_loan_api_response(json={"success": True}))
+        await self._handle("borrow", get_loans=get_loans, s3_loan_api=s3_loan_api, cached_loans=cached_loans)
+
+        assert cached_loans.cache_get(("/people/reader",), {}) is None
 
     @pytest.mark.asyncio
     async def test_a_patron_already_holding_the_loan_is_looked_up_once(self):
