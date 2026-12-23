@@ -1,10 +1,14 @@
 """Tests for openlibrary.plugins.worksearch.subjects."""
 
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
 import web
+from bs4 import BeautifulSoup
 
+from infogami.utils import macro
+from openlibrary.plugins.upstream import utils
 from openlibrary.plugins.worksearch.subjects import (
     MAX_NOTABLE_AUTHORS,
     SubjectEngine,
@@ -585,6 +589,27 @@ class TestNormalizeAuthorName:
     def test_non_latin_scripts_still_dedupe(self):
         assert normalize_author_name("Лев Толстой") == normalize_author_name("лев толстой")
         assert normalize_author_name("Лев Толстой") != normalize_author_name("Антон Чехов")
+
+
+class TestSubjectPage:
+    @pytest.fixture(autouse=True)
+    def language_catalog(self, monkeypatch, request_context_fixture):
+        request_context_fixture(lang="en")
+        monkeypatch.setattr(utils, "get_languages", lambda: {"eng": web.storage(code="eng", identifiers={"iso_639_1": ["en"]})})
+        utils.convert_iso_to_marc.cache_clear()
+        yield
+        utils.convert_iso_to_marc.cache_clear()
+
+    def test_carousel_reports_under_the_subject_carousel_key(self, render_template):
+        """lazy-carousel.js counts the row's impressions under its key."""
+        macro.load_macros("openlibrary", lazy=True)
+        web.ctx.env.update(QUERY_STRING="", REQUEST_METHOD="GET")
+        page = web.storage(key="/subjects/mystery", name="Mystery", subject_type="subject", solr_query='subject_key:"mystery"', work_count=10)
+
+        html = render_template("subjects", page=page)
+
+        config = json.loads(BeautifulSoup(html, "lxml").select_one(".lazy-carousel")["data-config"])
+        assert config["key"] == "subject-carousel"
 
 
 @pytest.fixture(autouse=True)

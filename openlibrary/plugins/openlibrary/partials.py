@@ -1346,7 +1346,7 @@ def build_nearby_books_placeholder_config(work_key: str, language: str | None = 
     The ``partial`` key tells lazy-carousel.js to fetch from /partials/NearbyBooks.json
     instead of the default LazyCarousel endpoint.
     """
-    config = {"partial": "NearbyBooks", "work_key": work_key, **({"language": language} if language else {})}
+    config = {"partial": "NearbyBooks", "key": "nearby-books", "work_key": work_key, **({"language": language} if language else {})}
     return CarouselPlaceholderData(
         lazy_config_json=json_encode(config),
         fallback=None,

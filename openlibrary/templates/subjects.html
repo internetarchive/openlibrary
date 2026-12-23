@@ -57,7 +57,7 @@ $ q = query_param('q')
       $:format(sanitize(page.tag.body))
     $else:
       $# Only show default carousel if subject doesn't have an associated Tag
-      $:macros.QueryCarousel(query=page.solr_query, sort='trending,trending_score_hourly_sum', user_lang_only=True, fallback=True)
+      $:macros.QueryCarousel(query=page.solr_query, sort='trending,trending_score_hourly_sum', key='subject-carousel', user_lang_only=True, fallback=True)
     $:macros.PublishingHistory(async_load=True, key=page.key)
 
     <div class="clearfix"></div>

@@ -724,6 +724,21 @@ class TestNearbyBooksPartial:
         assert docs[0]["availability"]["from_ebook_access"] is True
         assert result == {"partials": "<div/>"}
 
+    @pytest.mark.asyncio
+    async def test_clicks_are_reported_under_the_key_impressions_use(self):
+        """Card clicks take the row's key, and impressions the placeholder's, so the two must match."""
+        with (
+            patch("openlibrary.plugins.openlibrary.partials.gather_nearby_books_async", AsyncMock(return_value=[{"key": "/works/OL2W"}])),
+            patch("openlibrary.plugins.openlibrary.partials.add_availability_async", AsyncMock()),
+            patch("openlibrary.plugins.openlibrary.partials.get_book_carousel_data", return_value={}) as carousel_data,
+            patch("openlibrary.plugins.openlibrary.partials.get_current_user", return_value=None),
+            patch("openlibrary.plugins.openlibrary.partials.render_jinja_template", return_value="<div/>"),
+        ):
+            await NearbyBooksPartial.generate_async(Mock(work_key="/works/OL1W", language=None, limit=20))
+
+        placeholder = json.loads(build_nearby_books_placeholder_config("/works/OL1W")["lazy_config_json"])
+        assert carousel_data.call_args.kwargs["key"] == placeholder["key"]
+
 
 class TestCarouselCardPartialSearch:
     @pytest.mark.asyncio
@@ -758,7 +773,7 @@ class TestCarouselCardPartialSearch:
 
 def test_build_nearby_books_placeholder_config_targets_the_nearby_books_partial():
     config = build_nearby_books_placeholder_config("/works/OL1W", "eng")
-    assert json.loads(config["lazy_config_json"]) == {"partial": "NearbyBooks", "work_key": "/works/OL1W", "language": "eng"}
+    assert json.loads(config["lazy_config_json"]) == {"partial": "NearbyBooks", "key": "nearby-books", "work_key": "/works/OL1W", "language": "eng"}
     assert config["fallback"] is None
     # The skeleton stands in for NearbyBooksPartial's row and its unlinked heading.
     assert config["title_link"] is False
