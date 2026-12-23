@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 
 import requests
@@ -8,6 +9,8 @@ from openlibrary.core.pd import make_pd_request_query
 from openlibrary.i18n import gettext as _
 from openlibrary.utils import server_timing
 from openlibrary.utils.dateutil import DAY_SECS
+
+logger = logging.getLogger("openlibrary.pd")
 
 
 @dataclass
@@ -52,32 +55,31 @@ def get_pd_org(identifier: str) -> dict:
 
 
 def make_pd_org_query() -> list:
-    """Returns a list of items found in the "Qualifying Authorities for Print-Disabled Access" collection"""
+    """Returns a list of items found in the "Qualifying Authorities for Print-Disabled Access" collection
+
+    Raises rather than returning an empty list on failure, so a failed refresh keeps the cached list.
+    """
     base_url = config.get("bookreader_host", "")
     if not base_url:
         return []
     params = "q=collection:print_disability_access&fl[]=identifier,title&rows=1000&page=1&output=json"
     url = f"https://{base_url}/advancedsearch.php?{params}"
-    try:
-        with server_timing.timed("ia-search") as call:
-            response = requests.get(url)
-            call.failed = response.status_code >= 500
-        response.raise_for_status()
-    except requests.HTTPError:
-        return []
-    except requests.exceptions.JSONDecodeError:
-        return []
-
-    org_list = response.json().get("response", {}).get("docs", []) or []
+    with server_timing.timed("ia-pd-orgs") as call:
+        response = requests.get(url, timeout=5)
+        call.failed = response.status_code >= 500
+    response.raise_for_status()
+    if not (org_list := response.json().get("response", {}).get("docs")):
+        raise ValueError("archive.org returned no print disability organizations")
     return sorted(org_list, key=lambda org: org.get("title", "").lower())
 
 
 def cached_pd_org_query() -> list:
     mc = cache.background_memoize(make_pd_org_query, "pd-org-query", timeout=DAY_SECS)
-    if not (results := mc() or []):
-        mc.cache_delete_by_args()
-        mc()
-    return results
+    try:
+        return mc()
+    except requests.RequestException, ValueError:
+        logger.exception("Could not fetch the print disability organizations from archive.org.")
+        return []
 
 
 def get_pd_dashboard_data() -> dict:
