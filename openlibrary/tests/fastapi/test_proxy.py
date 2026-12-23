@@ -91,6 +91,16 @@ def test_request_body_is_streamed_not_buffered():
     assert fake_client.stream is True
 
 
+def test_no_body_is_sent_when_the_request_has_none():
+    """An empty stream would go out as a chunked body, which web.py doesn't read."""
+    fake_client = FakeClient(FakeResponse([b"ok"]))
+
+    with _proxy_client(fake_client) as client:
+        client.get("/books/OL1M")
+
+    assert fake_client.build_kwargs["content"] is None
+
+
 def test_response_body_is_streamed_and_closed_afterwards():
     """Chunks are yielded in order, and the upstream response is closed only after the body is consumed."""
     events = []

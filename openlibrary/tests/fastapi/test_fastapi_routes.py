@@ -147,5 +147,11 @@ def test_head_is_listed_where_the_route_answers_it():
     assert "GET /search.json" in groups["default"]
 
 
+def test_static_files_go_to_fastapi():
+    app = build_app()
+    assert "GET HEAD /static/{path:path}" in yaml.safe_load(render_routes_yaml(app))["fastapiRoutes"]["default"]
+    assert "^GET /static/.+$" in render_haproxy_patterns(app)[HAPROXY_REGEX].splitlines()
+
+
 def test_haproxy_patterns_skip_excluded_routes():
     assert "/metrics" not in render_haproxy_patterns(build_app())[HAPROXY_EXACT]

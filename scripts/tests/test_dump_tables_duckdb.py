@@ -291,6 +291,16 @@ def test_read_chunks_cuts_a_gzip_file_into_chunks_one_at_a_time(tmp_path):
     assert list(work.iterdir()) == []
 
 
+def test_read_chunks_reads_past_skipped_chunks_without_writing_them(tmp_path):
+    source = lines_gz(tmp_path / "in.gz", 7)
+    work = tmp_path / "work"
+    work.mkdir()
+    chunks = []
+    for chunk in read_chunks(str(source), 3, work, skip={0, 2}):
+        chunks.append(None if chunk is None else chunk.read_text().splitlines())
+    assert chunks == [None, ["3\tx", "4\tx", "5\tx"], None]
+
+
 def test_read_chunks_stops_at_max_lines(tmp_path):
     source = lines_gz(tmp_path / "in.gz", 7)
     work = tmp_path / "work"
