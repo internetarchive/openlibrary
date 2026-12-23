@@ -12,7 +12,7 @@ import pytest
 sys.modules["_init_path"] = MagicMock()
 
 from scripts.dump_tables import LocalGzipWriter, S3GzipWriter
-from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, show, write, write_empty_gzip
+from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, read_chunks, show, write, write_empty_gzip
 
 UPTO = date(2026, 12, 21)
 
@@ -230,3 +230,44 @@ def test_a_size_that_cant_be_read_doesnt_fail_the_upload(fake_s3, monkeypatch, c
     writer.finish()
     assert (fake_s3 / "bucket" / "runs" / "x" / "data.txt.gz").exists()
     assert (writer.rows, writer.size) == (1, 0)
+
+
+def lines_gz(path, count):
+    path.write_bytes(gzip.compress("".join(f"{i}\tx\n" for i in range(count)).encode()))
+    return path
+
+
+def test_read_chunks_cuts_a_gzip_file_into_chunks_one_at_a_time(tmp_path):
+    source = lines_gz(tmp_path / "in.gz", 7)
+    work = tmp_path / "work"
+    work.mkdir()
+    chunks = []
+    for chunk in read_chunks(str(source), 3, work):
+        chunks.append(chunk.read_text().splitlines())
+    assert chunks == [["0\tx", "1\tx", "2\tx"], ["3\tx", "4\tx", "5\tx"], ["6\tx"]]
+    assert list(work.iterdir()) == []
+
+
+def test_read_chunks_stops_at_max_lines(tmp_path):
+    source = lines_gz(tmp_path / "in.gz", 7)
+    work = tmp_path / "work"
+    work.mkdir()
+    sizes = [len(chunk.read_text().splitlines()) for chunk in read_chunks(str(source), 3, work, max_lines=4)]
+    assert sizes == [3, 1]
+
+
+def test_read_chunks_reads_from_s3(tmp_path, fake_s3):
+    (fake_s3 / "bucket").mkdir()
+    lines_gz(fake_s3 / "bucket" / "in.gz", 5)
+    work = tmp_path / "work"
+    work.mkdir()
+    assert [len(chunk.read_text().splitlines()) for chunk in read_chunks("s3://bucket/in.gz", 2, work)] == [2, 2, 1]
+
+
+def test_read_chunks_fails_on_a_truncated_file(tmp_path):
+    source = tmp_path / "in.gz"
+    source.write_bytes(gzip.compress(b"1\tx\n" * 1000)[:-20])
+    work = tmp_path / "work"
+    work.mkdir()
+    with pytest.raises(duckdb.Error):
+        list(read_chunks(str(source), 10, work))
