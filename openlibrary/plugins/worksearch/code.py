@@ -593,13 +593,20 @@ class SearchResponse:
         time: float,
     ) -> SearchResponse:
         if not solr_result or "error" in solr_result:
+            # Solr's error value is a mapping like {"msg": ..., "code": 400, "trace": ...}; keep only the
+            # message: the pages print it, so the trace (internal detail) must not reach a visitor.
+            raw_error = solr_result.get("error") if solr_result else None
+            if isinstance(raw_error, dict):
+                error_message = raw_error.get("msg") or "Solr query failed"
+            else:
+                error_message = raw_error
             return SearchResponse(
                 facet_counts=None,
                 sort=sort,
                 docs=[],
                 num_found=None,
                 solr_select=solr_select,
-                error=(solr_result.get("error") if solr_result else None),
+                error=str(error_message) if error_message is not None else None,
                 time=time,
             )
         else:

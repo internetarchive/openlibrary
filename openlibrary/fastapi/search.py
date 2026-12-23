@@ -53,6 +53,7 @@ from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortScheme
 from openlibrary.utils.request_context import req_context, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
@@ -383,6 +384,9 @@ async def search_subjects_json(
         request_label="SUBJECT_SEARCH_API",
     )
 
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
+
     # Backward compatibility
     raw_resp = response.raw_resp["response"]
     for doc in raw_resp["docs"]:
@@ -429,6 +433,9 @@ async def search_lists_json(
         request_label="LIST_SEARCH_API",
     )
 
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
+
     if params.api == "next":
         # Match search.json
         return {
@@ -471,6 +478,9 @@ async def search_authors_json(
         sort=params.sort,
         request_label="AUTHOR_SEARCH_API",
     )
+
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
 
     # SIGH the public API exposes the key like this :(
     raw_resp = response.raw_resp["response"]
