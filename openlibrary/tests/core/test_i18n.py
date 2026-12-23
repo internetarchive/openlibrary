@@ -175,11 +175,7 @@ def test_pull_translations(tmp_path, monkeypatch):
     _write_locale(repo / "locale", "de", 'msgid "a"\nmsgstr "pulled"\n')
     _write_locale(repo / "locale", "hr", 'msgid "by %(name)s"\nmsgstr "od %(author)s"\n')
     _write_locale(repo / "locale", "xx", 'msgid "a"\nmsgstr "new language"\n')
-    committed = [
-        _write_locale(dest, "de", 'msgid "a"\nmsgstr "committed"\n'),
-        _write_locale(dest, "hr", 'msgid "a"\nmsgstr "committed"\n'),
-    ]
-    before = [path.read_bytes() for path in committed]
+    dest.mkdir()
     for args in (
         ["init", "-q", "-b", "main"],
         ["add", "."],
@@ -200,15 +196,15 @@ def test_pull_translations(tmp_path, monkeypatch):
             return Translations(f).gettext(msgid)
 
     assert [locale for locale, errors in results.items() if errors] == ["hr"]
-    assert {lang: compiled(lang) for lang in ("de", "hr", "xx")} == {"de": "pulled", "hr": "committed", "xx": "new language"}
-    assert [path.read_bytes() for path in committed] == before
-    assert not (dest / "xx" / "messages.po").exists()
+    assert {lang: compiled(lang) for lang in ("de", "xx")} == {"de": "pulled", "xx": "new language"}
+    assert not (dest / "hr").exists()
+    assert not list(dest.glob("*/messages.po"))
 
 
 class Test_install_translations:
     """``install_translations`` is the gate olbase runs on ``.po`` files pulled from
     openlibrary-i18n. A file that would crash at render time or break ``make i18n``
-    must not replace the committed one.
+    must not be installed.
     """
 
     GOOD = 'msgid "by %(name)s"\nmsgstr "von %(name)s"\n'

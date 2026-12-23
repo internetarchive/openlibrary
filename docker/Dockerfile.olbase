@@ -137,8 +137,8 @@ COPY --from=assets --chown=openlibrary:openlibrary \
 # olbase.yaml always passes I18N_REF (resolved to one SHA for both architectures), so
 # to pin a release, use its i18n_ref input; changing this default does not affect it.
 # Locally, the default `main` lets Docker reuse a cached layer: pass a SHA to refresh.
-# A locale whose .po would break the build or crash a render keeps its committed file;
-# the resolved SHA and each locale's outcome are written to
+# A locale whose .po would break the build or crash a render is left out, so it shows
+# in English. The resolved SHA and each locale's outcome are written to
 # openlibrary/i18n/openlibrary-i18n.txt.
 ARG I18N_REF=main
 
