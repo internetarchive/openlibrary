@@ -8,7 +8,7 @@ import duckdb
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.cdump_duckdb import cdump_query
+from scripts.cdump_duckdb import cdump_query, main
 
 
 def doc(key, type_key="/type/work", revision=1, modified="2026-01-02 03:04:05.000001", **extra):
@@ -81,3 +81,19 @@ def test_the_row_id_is_left_out(tmp_path):
     assert bodies[:2] == [doc("/works/OL1W", modified=iso), doc("/works/OL2W", modified=iso)]
     assert bodies[2] == doc("/works/OL3W", modified=iso, notes="x")
     assert bodies[3] == nested
+
+
+def test_a_chunked_run_writes_the_same_lines_as_one_chunk(tmp_path, monkeypatch):
+    docs = [doc(f"/works/OL{i}W", revision=i) for i in range(1, 8)]
+    source = tmp_path / "data.txt.gz"
+    source.write_bytes(gzip.compress("".join(f"{i}\t1\t{escape(d)}\n" for i, d in enumerate(docs)).encode()))
+
+    def written(chunk_rows):
+        monkeypatch.setenv("OL_DUCKDB_CHUNK_ROWS", str(chunk_rows))
+        target = tmp_path / f"cdump_{chunk_rows}.txt.gz"
+        assert main("2026-06-15", str(source), str(target), None, 0, False) == 0
+        return sorted(gzip.decompress(target.read_bytes()).decode().splitlines())
+
+    one, several = written(100), written(2)
+    assert len(one) == 7
+    assert several == one

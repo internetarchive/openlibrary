@@ -99,6 +99,7 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                 Path(spill).mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=spill) as work:
                 parts = Path(work, "parts")
+                parts.mkdir()
                 chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
                 # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
                 for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines)):
