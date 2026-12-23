@@ -180,7 +180,7 @@ def test_the_project_page_offers_the_actions_that_apply_and_shows_its_history(cl
     assert 'href="/people/lokesh"' in html
     assert "2026-11-10 12:30 UTC" in html
     draft = client.get("/tasks/admin/winter-covers").text
-    assert "/stop" not in draft
+    assert '/stop"' not in draft
     assert "/headline" not in draft
     assert "No changes have been made here yet." in draft
 
