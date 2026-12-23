@@ -114,10 +114,18 @@ export function initSignupForm() {
         if (submitBtn.disabled) return;
         validatePDSelection();
         const formattingValid = !signupForm.reportValidity || signupForm.reportValidity();
-        if (!formattingValid || signupForm.querySelector('.invalid') || !window.grecaptcha) return;
+        if (!formattingValid || signupForm.querySelector('.invalid')) return;
+
+        // The widget is only rendered when reCAPTCHA keys are configured, which they aren't in local development.
+        const usesCaptcha = Boolean(signupForm.querySelector('.g-recaptcha'));
+        if (usesCaptcha && !window.grecaptcha) return;
 
         submitBtn.disabled = true;
         submitBtn.textContent = _('Loading...');
+        if (!usesCaptcha) {
+            signupForm.submit();
+            return;
+        }
         try {
             await window.grecaptcha.execute();
         } catch {
