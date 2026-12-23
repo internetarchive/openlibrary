@@ -152,7 +152,7 @@ async def download_options(
 
 
 class TrendingRequestParams(Pagination):
-    limit: int | None = Field(None, ge=0, le=1000, description="Maximum number of results per page.")  # ty: ignore[invalid-attribute-override]
+    limit: int | None = Field(None, ge=0, le=1000, description="Maximum number of results per page.")  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
     hours: int = Field(0, ge=0, description="Custom number of hours to look back.")
     days: int = Field(0, ge=0, description="Custom number of days to look back.")
     sort_by_count: bool = Field(True, description="Sort results by total log count (most-logged first).")

@@ -47,7 +47,7 @@ def client(site_page_app, monkeypatch):
     monkeypatch.setattr(initiatives, "definition_doc", lambda site, slug: {"_rev": "7", "log": LOG} if slug == MOST_READ.slug else {})
     role = {"now": ""}
     test_client = TestClient(site_page_app(tasks.pages), follow_redirects=False)
-    test_client.as_role = lambda name: role.update(now=name)  # type: ignore[attr-defined]
+    test_client.as_role = lambda name: role.update(now=name)  # ty: ignore[missing-attribute]
     return test_client
 
 
@@ -180,7 +180,7 @@ def test_stopping_ends_a_live_project_now_and_refuses_any_other(client, changes)
     client.post(f"/tasks/admin/{MOST_READ.slug}/stop", data={"rev": "7"})
     [(slug, action, change, _by, _rev)] = changes
     assert (slug, action) == (MOST_READ.slug, "stop")
-    assert initiatives.parse_time(change["ends_at"]) <= datetime.now(UTC)
+    assert initiatives.parse_time(change["ends_at"]) <= datetime.now(UTC)  # ty: ignore[unsupported-operator]
     response = client.post("/tasks/admin/winter-covers/stop", data={"rev": ""})
     assert "Only a live project can be stopped." in flash(response)
     assert len(changes) == 1

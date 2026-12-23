@@ -233,7 +233,7 @@ class SearchRequestParams(PublicQueryOptions, Pagination):
         except json.JSONDecodeError as e:
             raise ValueError(f"Invalid JSON in 'query' parameter: {e}")
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def selected_query(self) -> dict[str, Any]:
         if isinstance(self.query, dict):

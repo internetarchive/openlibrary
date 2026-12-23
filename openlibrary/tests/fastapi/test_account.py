@@ -111,8 +111,8 @@ def _anonymize_post(
         get_by_link_kw = {"side_effect": get_by_link_side_effect} if get_by_link_side_effect else {"return_value": get_by_link_return}
         with (
             patch("openlibrary.fastapi.account.HMACToken.verify", **hmac_kw) if not real_hmac else nullcontext(),  # ty: ignore[no-matching-overload]
-            patch("openlibrary.fastapi.account.InternetArchiveAccount.s3auth", **s3auth_kw),
-            patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_link", **get_by_link_kw) as get_by_link,
+            patch("openlibrary.fastapi.account.InternetArchiveAccount.s3auth", **s3auth_kw),  # ty: ignore[no-matching-overload]
+            patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_link", **get_by_link_kw) as get_by_link,  # ty: ignore[no-matching-overload]
             patch("openlibrary.fastapi.account.RunAs"),
             patch("openlibrary.fastapi.account.logger"),
         ):

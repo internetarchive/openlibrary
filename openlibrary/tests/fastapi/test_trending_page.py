@@ -32,7 +32,7 @@ def row_builder(monkeypatch):
 
     def build(work, **kwargs):
         calls.append((work, kwargs))
-        return real(work, **{**kwargs, "cta": False})
+        return real(work, **{**kwargs, "cta": False})  # ty: ignore[invalid-argument-type]
 
     monkeypatch.setattr(trending_module, "build_search_result_row", build)
     return calls

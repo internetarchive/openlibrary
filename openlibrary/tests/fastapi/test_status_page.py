@@ -195,7 +195,7 @@ def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client, m
     response = fastapi_client.post("/search/status.json", headers={"Authorization": "Bearer s3cret"}, json=_progress_payload())
 
     assert response.status_code == 204
-    key, saved = set_mock.await_args.args
+    key, saved = set_mock.await_args.args  # ty: ignore[missing-union-attribute]
     assert key == SOLR_UPDATER_STATUS_KEY
     assert saved["transaction"] == 1000
     assert saved["latest_transaction"] == 1250

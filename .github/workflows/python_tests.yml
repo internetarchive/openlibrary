@@ -62,7 +62,7 @@ jobs:
         run: uv sync --locked
       - run: make git
       - name: Run ty
-        run: uv run --with ty==0.0.89 --no-default-groups --group=typecheck ty check
+        run: ty check
       - name: Run tests
         env:
           OL_TEST_COVERSTORE_POSTGRES: host=localhost port=5432 user=postgres password=postgres dbname=postgres

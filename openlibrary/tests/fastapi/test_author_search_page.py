@@ -192,7 +192,7 @@ def test_authors_page_no_results(client):
 def test_authors_page_solr_error(client):
     with ExitStack() as stack:
         solr_error = _solr_response(error="first problem\nsecond problem")
-        solr_error.num_found = None  # as run_solr_query_async returns it on a Solr error
+        solr_error.num_found = None  # as run_solr_query_async returns it on a Solr error  # ty: ignore[invalid-assignment]
         patched_search(stack, solr_error)
         response = client.get("/search/authors?q=broken")
 

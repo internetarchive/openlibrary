@@ -50,7 +50,7 @@ def nonblocking[F: Callable[..., Any]](endpoint: F) -> F:
     It can go above or below the route decorator: it only tags the function, which the router keeps a reference to.
     """
     if not inspect.iscoroutinefunction(endpoint):
-        raise TypeError(f"@nonblocking needs an `async def` endpoint, not {endpoint.__qualname__}")
+        raise TypeError(f"@nonblocking needs an `async def` endpoint, not {endpoint.__qualname__}")  # ty: ignore[missing-attribute]
     setattr(endpoint, _ATTR, True)
     return endpoint
 

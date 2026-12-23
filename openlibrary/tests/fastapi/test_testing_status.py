@@ -1563,7 +1563,7 @@ async def test_github_and_jenkins_are_asked_once_per_refresh_window():
 async def _age_cached_drift():
     """Make the cached drift due for a refresh, as if _REFRESH_SECONDS had passed."""
     [key] = [key async for key in async_cache.cache.scan("*status.testing.drift")]
-    _, value = await async_cache.cache.get(key)
+    _, value = await async_cache.cache.get(key)  # ty: ignore[not-iterable]
     await async_cache.cache.set(key, (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1), value), expire=3600)
 
 
@@ -1575,11 +1575,11 @@ async def test_stale_github_info_is_served_while_it_refreshes_in_the_background(
         patch("openlibrary.plugins.openlibrary.status._load_testing_state", return_value=_make_state()),
         patch("openlibrary.plugins.openlibrary.status._fetch_drift_infos", new_callable=AsyncMock, side_effect=[stale, fresh]),
     ):
-        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"  # ty: ignore[missing-union-attribute]
         await _age_cached_drift()
-        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "old"  # ty: ignore[missing-union-attribute]
         await asyncio.sleep(0.01)  # the background refresh
-        assert (await status_module.load_testing_status()).prs[0].head_sha == "new"
+        assert (await status_module.load_testing_status()).prs[0].head_sha == "new"  # ty: ignore[missing-union-attribute]
 
 
 @pytest.mark.asyncio

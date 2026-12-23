@@ -54,8 +54,8 @@ def _response(*docs, num_found: int | None = None, facet_counts=None, sort: str 
         docs=list(docs),
         num_found=len(docs) if num_found is None else num_found,
         solr_select="http://solr/select",
-        error=error,
-        time=time,
+        error=error,  # ty: ignore[invalid-argument-type]
+        time=time,  # ty: ignore[invalid-argument-type]
         highlighting=highlighting,
     )
 
@@ -279,7 +279,7 @@ def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monk
 def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch, request_context_fixture):
     """Every row gets the reader the route loaded, so rendering never asks infobase for it."""
     request_context_fixture(lang="en")
-    site_context.set(SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up")))
+    site_context.set(SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up")))  # ty: ignore[invalid-argument-type]
     reader = object()
     doc = {"key": "/works/OL1W", "subject": ["content_warning:violence"]}
     calls = []
@@ -295,11 +295,11 @@ def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch,
         layout="grid",
         show_librarian_extras=False,
         reading_states={},
-        user=reader,
+        user=reader,  # ty: ignore[invalid-argument-type]
         debug=True,
     )
 
-    assert [row.key for row in rows] == ["/works/OL1W"]
+    assert [row.key for row in rows] == ["/works/OL1W"]  # ty: ignore[missing-attribute]
     (work, kwargs) = calls[0]
     assert work.key == "/works/OL1W"
     assert kwargs["blur"] is True
