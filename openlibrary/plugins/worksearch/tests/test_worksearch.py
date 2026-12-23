@@ -315,7 +315,7 @@ class TestWorksByAuthor:
         assert "availability" not in unscanned
 
 
-@pytest.mark.parametrize(("headers", "engine"), [({"Server": "minisolr/0.1.0"}, "minisolr"), ({}, "solr")])
+@pytest.mark.parametrize(("headers", "engine"), [({"Server": "minisolr/0.1.0"}, "minisolr/0.1.0"), ({}, "solr")])
 def test_search_response_names_the_engine_that_answered(headers, engine):
     response = httpx2.Response(200, headers=headers, json={"response": {"numFound": 0, "docs": []}})
     result = _process_solr_response_and_enrich(response, WorkSearchScheme(), [], None, "http://solr/select", 0.1)

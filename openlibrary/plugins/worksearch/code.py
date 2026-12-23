@@ -505,9 +505,9 @@ def _process_solr_response_and_enrich(
             scheme.add_non_solr_fields(non_solr_fields, solr_result)
 
     search_response = SearchResponse.from_solr_result(solr_result, sort, url, time=duration)
-    # minisolr is a lightweight Solr stand-in for local development. Solr itself sends no Server header.
-    if response is not None and response.headers.get("Server", "").startswith("minisolr/"):
-        search_response.engine = "minisolr"
+    # Solr sends no Server header; stand-ins such as minisolr name themselves in it.
+    if response is not None and (server := response.headers.get("Server")):
+        search_response.engine = server
     return search_response
 
 
@@ -589,7 +589,7 @@ class SearchResponse:
     time: float | None = None
     """Seconds to execute the query"""
     engine: str = "solr"
-    """Name of the search server that answered, for display"""
+    """Name of the search server that answered, with its version if it gives one. For display only."""
 
     @staticmethod
     def from_solr_result(
