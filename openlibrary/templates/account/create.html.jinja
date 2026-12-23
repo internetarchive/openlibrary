@@ -1,0 +1,135 @@
+{# djlint:off H021 #}
+{# Takes `form` (RegisterForm), `pd_options`, `user` (ShellUser or None), `displayname`, `third_party_login_url`, `icon_sprite`, and `recaptcha_public_key`. #}
+{% macro field(input, input_id, suffix='') %}
+    <div class="formElement ol-signup-form__input ol-signup-form__input--{{ input_id }}">
+        <div class="label">
+            <label for="{{ input_id }}">{{ input.description }}</label>
+            {% if input.help %}
+                <div class="ol-signup-form__note">{{ input.help }}</div>
+            {% endif %}
+        </div>
+        <div class="ol-signup-form__error" id="{{ input_id }}Message">{{ input.note or "" }}</div>
+        <div class="input">
+            {{ input.render() | safe }}
+            {% if input.name == 'password' %}
+                <a href="#" class="password-visibility-toggle ol-signup-form__icon-wrap">
+                    <svg class="ol-icon ol-icon--md"
+                         focusable="false"
+                         role="img"
+                         aria-label="{{ _('Toggle Password Visibility') }}">
+                        <use href="{{ icon_sprite }}#icon-eye-off"></use>
+                    </svg>
+                </a>
+            {% else %}
+                <div class="ol-signup-form__icon-wrap">
+                    <img src="{{ static_url('images/bubble-loader.svg') }}"
+                         class="ol-signup-form__icon ol-signup-form__icon--loading"
+                         title="{{ _('Loading...') }}"
+                         alt="{{ _('Loading...') }}"
+                         style="display:none" />
+                    {# Wrapped so signup.js can keep show()/hide()-ing a single element: #}
+                    <span class="ol-signup-form__icon ol-signup-form__icon--success"
+                          style="display:none">
+                        <svg class="ol-icon ol-icon--md"
+                             focusable="false"
+                             role="img"
+                             aria-label="{{ _('Success!') }}">
+                            <use href="{{ icon_sprite }}#icon-circle-check"></use>
+                        </svg>
+                    </span>
+                </div>
+            {% endif %}
+        </div>
+        <div class="ol-signup-form__suffix">{{ suffix }}</div>
+    </div>
+{% endmacro %}
+<div class="ol-page-signup">
+    <div id="contentHead" class="ol-signup-hero">
+        <h1 class="ol-signup-hero__title">{{ _("Sign Up") }}</h1>
+        <p class="ol-signup-hero__subtitle">{{ _("Get your free Open Library card and borrow digital books from the nonprofit Internet Archive") }}</p>
+    </div>
+    <div id="contentBody" class="ol-signup-form">
+        {% if not user %}
+            {% include "account/ia_thirdparty_logins.html.jinja" %}
+            <div class="ol-signup-form__big-or">{{ _("OR") }}</div>
+        {% endif %}
+        {% if user %}
+            {% set user_link %}<a href="{{ user.key }}">{{ displayname }}</a>{% endset %}
+            <p>{{ _("You are already logged into Open Library as %(user)s.", user=user_link) | safe }}</p>
+            <p>{{ _("If you'd like to create a new, different Open Library account, you'll need to <a href=\"javascript:;\" onclick=\"document.forms['hamburger-logout'].submit()\">log out</a> and start the signup process afresh.") | safe }}</p>
+        {% else %}
+            <form id="register"
+                  class="olform create create-form"
+                  name="signup"
+                  method="post"
+                  action="">
+                {% if form.note %}
+                    <div class="flash-messages">
+                        <div class="error ol-signup-form__info-box">
+                            <span>{{ form.note | safe }}</span>
+                        </div>
+                    </div>
+                {% endif %}
+                {% set screenname_url %}{{ _("Your URL") }}: https://openlibrary.org/people/<span id="userUrl">{{ form.username.value or _("screenname") }}</span>{% endset %}
+                {{ field(form.email, 'emailAddr') }}
+                {{ field(form.username, 'username', screenname_url) }}
+                {{ field(form.password, 'password') }}
+                <div class="ol-signup-form__checkbox">
+                    <input type="checkbox" id="ia_newsletter" name="ia_newsletter" />
+                    <label for="ia_newsletter">{{ _("I want to receive news, announcements, and resources from the <a href=\"https://archive.org/\">Internet Archive</a>, the non-profit that runs Open Library.") | safe }}</label>
+                </div>
+                <div id="rpd-checkbox" class="ol-signup-form__checkbox">
+                    <input type="checkbox"
+                           id="pd-request"
+                           name="pd_request"
+                           aria-expanded="false"
+                           aria-controls="pda-selector" />
+                    <label for="pd-request" id="pd-request-label">{{ _("I want to apply* for <a href=\"https://help.archive.org/help/program-overview/\" target=\"_blank\" rel=\"noopener noreferrer\">special print disability access</a> through a qualifying program.") | safe }}</label>
+                </div>
+                <div id="pda-selector"
+                     class="ol-signup-form__select hidden"
+                     role="region"
+                     aria-labelledby="pd-request-label"
+                     aria-hidden="true">
+                    <div class="ol-signup-form__error"
+                         id="pd_programMessage"
+                         role="alert"
+                         aria-live="polite"
+                         aria-atomic="true"></div>
+                    <select id="pd_program"
+                            name="pd_program"
+                            aria-label="{{ _('Select qualifying program') }}"
+                            aria-describedby="pd-program-advisory"
+                            aria-invalid="false"
+                            aria-required="false">
+                        <option value="" disabled selected>{{ _("Select qualifying program") }}</option>
+                        {% for option in pd_options %}
+                            <option value="{{ option.value }}" label="{{ option.label }}"></option>
+                        {% endfor %}
+                    </select>
+                    <span class="email-advisory" id="pd-program-advisory">{{ _("* Please use the email address associated with this qualifying program. You will receive an email after activation with next steps.") }}</span>
+                </div>
+                <input type="hidden" id="secret" value="" name="secret" />
+                <input type="hidden" id="access" value="" name="access" />
+                <div class="formElement bottom">
+                    <br />
+                    <button type="submit"
+                            name="signup"
+                            id="signup"
+                            class="cta-btn cta-btn--primary">{{ _("Sign Up with Email") }}</button>
+                    <small class="ol-signup-form__tos">{{ _("By signing up, you agree to the Internet Archive's <a class=\"ol-signup-form__link\" href=\"//archive.org/about/terms.php\" target=\"_blank\" rel=\"noopener noreferrer\">Terms of Service</a>.") | safe }}</small>
+                    <p class="ol-signup-form__login-hint">{{ _("Already have an account? <a href=\"/account/login\">Log in</a>") | safe }}</p>
+                    {% if recaptcha_public_key %}
+                        <script src="https://www.recaptcha.net/recaptcha/api.js" async defer></script>
+                        <div class="g-recaptcha"
+                             data-sitekey="{{ recaptcha_public_key }}"
+                             data-size="invisible"
+                             data-callback="submitCreateAccountForm"
+                             data-error-callback="handleSignupCaptchaFailure"
+                             data-expired-callback="handleSignupCaptchaFailure"></div>
+                    {% endif %}
+                </div>
+            </form>
+        {% endif %}
+    </div>
+</div>

@@ -1,10 +1,18 @@
 """Tests for the ReadingGoalProgress partial endpoint."""
 
+from __future__ import annotations
+
 from datetime import datetime
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
-def test_reading_goal_progress_partial_uses_authenticated_user(fastapi_client, mock_authenticated_user):
+    from openlibrary.fastapi.auth import AuthenticatedUser
+
+
+def test_reading_goal_progress_partial_uses_authenticated_user(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     with patch(
         "openlibrary.fastapi.partials.ReadingGoalProgressPartial.generate_async",
         new_callable=AsyncMock,
@@ -17,7 +25,7 @@ def test_reading_goal_progress_partial_uses_authenticated_user(fastapi_client, m
     mock_generate.assert_awaited_once_with(username="testuser", year=datetime.now().year)
 
 
-def test_reading_goal_progress_partial_passes_year(fastapi_client, mock_authenticated_user):
+def test_reading_goal_progress_partial_passes_year(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     with patch(
         "openlibrary.fastapi.partials.ReadingGoalProgressPartial.generate_async",
         new_callable=AsyncMock,

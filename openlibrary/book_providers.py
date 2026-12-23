@@ -371,24 +371,17 @@ class InternetArchiveProvider(AbstractBookProvider[IALiteMetadata]):
         return True
 
     def render_download_options(self, edition: Edition, extra_args: list | None = None) -> TemplateResult | str:
-        if edition.is_access_restricted():
-            return ""
+        """PDF and text links guessed from the identifier, so the page doesn't wait on archive.org.
 
-        formats = {
-            "pdf": edition.get_ia_download_link(".pdf"),
-            "epub": edition.get_ia_download_link(".epub"),
-            "mobi": edition.get_ia_download_link(".mobi"),
-            "txt": edition.get_ia_download_link("_djvu.txt"),
-        }
-
-        if any(formats.values()):
-            return render_template(
-                self.get_template_path("download_options"),
-                formats,
-                edition.url("/daisy"),
-            )
-        else:
+        download-options.js corrects them from the item's files. Only call this for a publicly readable book.
+        """
+        if not edition.ocaid:
             return ""
+        return render_template(
+            self.get_template_path("download_options"),
+            edition.ocaid,
+            edition.url("/daisy"),
+        )
 
     def get_access(self, edition: dict, metadata: IALiteMetadata | None = None) -> EbookAccess:
         if not metadata:

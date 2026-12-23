@@ -58,6 +58,8 @@ services:
       - ${OL_MOUNT_DIR:-.}:/openlibrary
     environment:
       - LOCAL_DEV=true
+      # 1 starts debugpy, for "OL: Attach to FastAPI Container" in VS Code
+      - OL_DEBUGPY=${OL_DEBUGPY:-}
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
     depends_on:
       valkey:
@@ -210,8 +212,6 @@ services:
       # mailpit web UI — browse captured email at http://localhost:8025
       - ${MOCKSERVICES_PORT:-8025}:8025
     healthcheck:
-      # wget is purged from the image after installing mailpit (see Dockerfile);
-      # use python, which is always present in the python:3.14-slim base, instead.
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=2)"]
       interval: 10s
       # Probe every 500ms while starting so `web` (depends_on: service_healthy)

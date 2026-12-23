@@ -9,7 +9,6 @@ from bs4 import BeautifulSoup
 from openlibrary.core import admin
 from openlibrary.core.admin import Stats
 from openlibrary.core.carousels import format_book_data
-from openlibrary.core.jinja import get_jinja_env
 from openlibrary.mocks.mock_infobase import MockSite
 from openlibrary.plugins.openlibrary import home
 
@@ -127,8 +126,6 @@ class TestHomeTemplates:
         macros = web.template.Template.globals.setdefault("macros", web.storage())
         macros.BookPreviewFloater = lambda *args, **kwargs: '<div id="bookPreview"></div>'
         macros.LoadingIndicator = lambda *args, **kwargs: '<div class="loadingIndicator"></div>'
-        # The Jinja row draws its button arrow through the icon global, which reads the sprite macro.
-        monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: '<svg class="ol-icon"></svg>')
         html = str(render_template("home/index", test=True, library_stats=home.get_library_stats(stats)))
 
         assert "bookPreview" in html
@@ -143,8 +140,6 @@ class TestHomeTemplates:
         macros = web.template.Template.globals.setdefault("macros", web.storage())
         macros.BookPreviewFloater = lambda *args, **kwargs: '<div id="bookPreview"></div>'
         macros.LoadingIndicator = lambda *args, **kwargs: '<div class="loadingIndicator"></div>'
-        # The Jinja row draws its button arrow through the icon global, which reads the sprite macro.
-        monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: '<svg class="ol-icon"></svg>')
         html = str(render_template("home/index", test=True))
         assert "A library made by the people who use it." in html
         assert "Around the Library" not in html

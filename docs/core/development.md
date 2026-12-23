@@ -45,6 +45,8 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - **`WEB_PORT` is dead in dev.** It survives only in `compose.production.yaml` /
   `compose.staging.yaml`. Setting it locally silently does nothing. Use `FAST_WEB_PORT` to move the
   dev port (`WEB_DEBUG_PORT`/`FAST_WEB_DEBUG_PORT` still control the two debugger ports).
+- **`fast_web`'s debugger is off by default.** Start it with `OL_DEBUGPY=1 docker compose up -d
+  fast_web`, then attach with "OL: Attach to FastAPI Container" in VS Code.
 - **`fast_web` must be in your `up` list.** `docker compose up -d web db home
   covers` — the recipe most docs and older agent skills still carry — brings up a fully healthy stack
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
@@ -153,10 +155,9 @@ genuinely adds or removes translatable strings (e.g. a rebase where both sides r
 
 **Integration tests** (not run in CI — require Chrome, non-headless):
 ```bash
-cd /tmp && virtualenv venv && source venv/bin/activate
+cd /tmp
 git clone git@github.com:internetarchive/openlibrary.git
-cd openlibrary && pip install -r requirements.txt
-cd tests/integration && pytest
+cd openlibrary/tests/integration && uv run pytest
 ```
 
 **Bundle size errors** (`FAIL static/build/css/page-plain.css: 28.01KB > maxSize 28KB`): Move styles to a JS-loaded stylesheet (`<name>--js.css`, imported from the JS module that needs it, or add them to `static/css/js-all.css`) — these are off the critical path and have a higher threshold. Or adjust the thresholds in `bundlesize.config.json` if justified.
