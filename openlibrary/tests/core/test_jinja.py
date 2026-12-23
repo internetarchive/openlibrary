@@ -13,11 +13,11 @@ import jinja2.exceptions
 import pytest
 import web
 from bs4 import BeautifulSoup
+from infogami.utils import macro
 from lxml import html as lxml_html
 from lxml.etree import ParseError as LxmlParseError
 from markupsafe import Markup
 
-from infogami.utils import macro
 from openlibrary import i18n as i18n_module
 from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core import jinja as jinja_module
@@ -134,6 +134,16 @@ def assert_valid_html(html_string: str) -> None:
     """
     if "<" not in html_string or ">" not in html_string:
         return  # plain text, nothing to validate
+
+    content = html_string.lstrip()
+    if content.startswith("<?xml"):
+        from lxml import etree as lxml_etree
+
+        try:
+            lxml_etree.fromstring(html_string.encode())
+        except lxml_etree.XMLSyntaxError as e:
+            pytest.fail(f"Rendered XML contains malformed markup: {e}")
+        return
 
     parser = lxml_html.HTMLParser(recover=False)
     try:
