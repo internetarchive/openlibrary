@@ -177,11 +177,3 @@ class PubSub:
     @classmethod
     def summary_sync(cls) -> dict:
         return async_bridge.run(cls.summary())
-
-    @classmethod
-    async def is_following(cls, username: str) -> bool:
-        return await fetch_val(f"SELECT EXISTS(SELECT 1 FROM {cls.TABLENAME} WHERE subscriber = %(subscriber)s)", {"subscriber": username})
-
-    @classmethod
-    def is_following_sync(cls, username: str) -> bool:
-        return async_bridge.run(cls.is_following(username))

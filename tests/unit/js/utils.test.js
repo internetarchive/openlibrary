@@ -1,5 +1,15 @@
 import { childlessElem, multiChildElem, elemWithDescendants } from './sample-html/utils-test-data';
-import { initPendingActionBanner, removeChildren, queueAction } from '../../../openlibrary/plugins/openlibrary/js/utils';
+import { escapeHtml, initPendingActionBanner, removeChildren, queueAction } from '../../../openlibrary/plugins/openlibrary/js/utils';
+
+describe('`escapeHtml()` tests', () => {
+    it('escapes markup and both quotes', () => {
+        expect(escapeHtml(`<a href="x">'R&D'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;R&amp;D&#39;&lt;/a&gt;');
+    });
+
+    it('takes numbers, and gives an empty string for null and undefined', () => {
+        expect([0, 5, null, undefined].map(escapeHtml)).toEqual(['0', '5', '', '']);
+    });
+});
 
 describe('`removeChildren()` tests', () => {
     it('changes nothing if element has no children', () => {

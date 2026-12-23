@@ -6,7 +6,7 @@ from http.cookiejar import CookieJar
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
-import httpx
+import httpx2
 from fastapi.responses import StreamingResponse
 
 from openlibrary.utils import server_timing
@@ -20,7 +20,7 @@ WEBPY_NETLOC = "web:8080"
 
 
 class StatelessCookieJar(CookieJar):
-    """Prevent httpx from storing upstream Set-Cookie headers in the shared client."""
+    """Prevent httpx2 from storing upstream Set-Cookie headers in the shared client."""
 
     def extract_cookies(self, response, request):
         pass
@@ -29,13 +29,13 @@ class StatelessCookieJar(CookieJar):
         pass
 
 
-def _new_async_session(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
+def _new_async_session(transport: httpx2.AsyncBaseTransport | None = None) -> httpx2.AsyncClient:
     """Build the client used to proxy to web.py; tests inject a transport.
 
     No timeout: that would set a global OpenLibrary timeout for all requests,
     which this code shouldn't handle.
     """
-    return httpx.AsyncClient(
+    return httpx2.AsyncClient(
         follow_redirects=False,
         timeout=None,
         cookies=StatelessCookieJar(),
@@ -61,7 +61,7 @@ def _rebase_redirect(location: str, client_scheme: str, client_netloc: str) -> s
 
 
 def _get_set_cookies(headers) -> list[str]:
-    """Return all Set-Cookie values from httpx headers or plain-dict test doubles."""
+    """Return all Set-Cookie values from httpx2 headers or plain-dict test doubles."""
     get_list = getattr(headers, "get_list", None)
     if callable(get_list):
         return get_list("set-cookie")
@@ -80,6 +80,10 @@ async def proxy_to_webpy(request: Request) -> Response:
     headers = dict(request.headers)
     headers.pop("host", None)
 
+    # An empty stream is still sent as a chunked body. web.py leaves that unread, so the kernel
+    # resets the connection when web.py closes it, which can cut off the end of the page.
+    has_body = "content-length" in headers or "transfer-encoding" in headers
+
     client = get_async_session()
     # Time until web.py's response headers arrive; the body streams afterwards.
     with server_timing.timed("webpy-proxy") as call:
@@ -88,7 +92,7 @@ async def proxy_to_webpy(request: Request) -> Response:
                 method=request.method,
                 url=url,
                 headers=headers,
-                content=request.stream(),
+                content=request.stream() if has_body else None,
             ),
             stream=True,
         )

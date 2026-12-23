@@ -24,7 +24,7 @@ test.describe('Login page @smoke', () => {
         // A failed form login is a 303 back to /account/login with the error in
         // the flash cookie (openlibrary/fastapi/account.py, _login_error_response).
         // The dev mock IA auth accepts any non-empty password except the
-        // sentinel "bad_password" (docker/mockservices/main.py), so this is
+        // sentinel "bad_password" (docker/mockservices/accounts.go), so this is
         // the only wrong password that fails in both dev and production.
         await page.goto('/account/login');
         await page.fill('input[name="username"]', 'nobody@example.com');

@@ -64,7 +64,7 @@ class TestModels:
         # assert work.revision is None  # Fails!
         # assert not work.revision('data')  # Fails!
 
-    def test_work_with_data(self):
+    def test_work_with_data(self, monkeypatch):
         work = models.Work(site_context.get(), "/works/OL42679M", web.Storage())
         assert repr(work) == str(work) == "<Work: '/works/OL42679M'>"
         assert isinstance(work, client.Thing)
@@ -92,6 +92,7 @@ class TestModels:
         assert repr(work.data) == "<Nothing>"
         assert str(work.data) == ""
 
+        monkeypatch.setattr(models.Work, "_solr_data", None)
         assert callable(work.get_sorted_editions)  # Issue #3633
         assert work.get_sorted_editions() == []
 
@@ -312,6 +313,7 @@ class TestSiteContextMigration:
         current.quicksave("/books/OL2M", "/type/edition", title="Newer", works=[{"key": work.key}], publish_date="2020", covers=[1])
         work._solr_data = {"cover_edition_key": "OL1M"}
         monkeypatch.setattr(models.lending, "get_availability", lambda *args: {})
+        monkeypatch.setattr(models, "get_solr_edition_access_for_work", lambda **kw: {"/books/OL2M": None, "/books/OL1M": None})
         assert [cover.id for cover in work.get_covers_from_solr()] == [2]
         assert [ed.key for ed in work.get_sorted_editions()] == ["/books/OL2M", "/books/OL1M"]
         assert [(ed.key, cover.id) for ed, cover in work.get_edition_covers()] == [("/books/OL1M", 2)]

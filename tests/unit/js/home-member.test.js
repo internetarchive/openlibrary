@@ -15,7 +15,7 @@ const LOANS = `
         <ol-button class="elsewhere" href="/account/loans">See all</ol-button>
     </div>`;
 
-/** The skeleton home/index.html leaves, filled by initHomeMember with the loans half only. */
+/** The skeleton home/index.html.jinja leaves, filled by initHomeMember with the loans half only. */
 async function mount() {
     document.body.dataset.userKey = '/people/reader';
     document.body.innerHTML = `

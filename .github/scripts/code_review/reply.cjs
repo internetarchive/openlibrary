@@ -29,11 +29,9 @@ const declineText = ({ login, settings }) => {
 
 // reason: the `skip_reason` output of range.cjs.
 const skippedText = ({ reason, sha, settings }) => {
-    if (reason === 'draft')
-        return `This PR is a draft, so I won't review it yet. Mark it ready for review, then ask again if a review doesn't start. ${SEE_DOC}`;
     if (reason === 'closed') return `This PR is closed, so I won't review it. ${SEE_DOC}`;
-    if (reason === 'reviewed') {
-        const again = pushRule(settings);
+    if (reason === 'reviewed' || reason === 'reviewed_draft') {
+        const again = reason === 'reviewed' && pushRule(settings);
         const next = again ? `Push new commits and I'll review them ${again}.` : 'Push new commits, then ask again.';
         return `I've already reviewed this commit (\`${String(sha).slice(0, 7)}\`) and its \`code-review\` check is up to date, so there's nothing new to review. ${next} ${SEE_DOC}`;
     }

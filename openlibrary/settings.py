@@ -50,23 +50,26 @@ class Settings(YamlFileSettings):
     model_config = SettingsConfigDict(env_prefix="OL_")
 
     from_address: str = "Open Library <noreply@archive.org>"
-    # Seconds to wait on archive.org's loan and search APIs
+    # Seconds to wait on archive.org's loan, search and account APIs
     http_request_timeout: int = 30
 
     bookreader_host: str = "archive.org"
+    # Where patrons go to read a book they've borrowed, if not https://<bookreader_host>
+    bookreader_url: str | None = None
     # Dev and tests point these at the mock services.
     ia_xauth_api_url: str = "https://archive.org/services/xauthn/"
     ia_s3_auth_url: str = "https://s3.us.archive.org?check_auth=1"
     ia_loan_api_url: str = "https://archive.org/services/openlibrary.php"
     ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
     recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
+    recaptcha_script_url: str = "https://www.recaptcha.net/recaptcha/api.js"
 
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
-    # Read Infobase's document cache (each document's JSON by key) from async_cache_url's Valkey instead of memcached.
-    # Writes still update memcached, so turning it off is safe at any time. See openlibrary/core/infobase_cache.py.
-    infobase_cache_to_valkey: bool = False
+    # Cache Infobase documents when async_cache_url is Valkey. Turn off where some writers can't invalidate
+    # that Valkey.
+    infobase_cache_to_valkey: bool = True
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False
@@ -87,19 +90,17 @@ class Settings(YamlFileSettings):
     infobase__user_root: str = "/people/"
     infobase__verify_user_email: bool = True
     infobase__plugins: list[str] = ["openlibrary.olbase"]
-    infobase__cache__type: str = "memcache"
+    infobase__cache__type: str = "valkey"
     infobase__use_transaction_details_table: bool = True
 
     # Different in each environment: where each service is, and whether this is production. No
-    # defaults, so a host that sets none of these env vars keeps its YAML values. A list is set as
-    # JSON, e.g. OL_MEMCACHE_SERVERS='["ol-mem0:11211", "ol-mem1:11211"]'.
+    # defaults, so a host that sets none of these env vars keeps its YAML values.
     servername: str | None = None
     smtp_server: str | None = None
     coverstore_url: str | None = None
     coverstore_public_url: str | None = None
     affiliate_server: str | None = None
     job_metrics_url: str | None = None
-    memcache_servers: list[str] | None = None
     no_proxy_addresses: list[str] | None = None
     lenny_redirect_uri: str | None = None
     graphite_base_url: str | None = None
@@ -116,7 +117,6 @@ class Settings(YamlFileSettings):
     # Production's database differs from the schema in Infobase, which these default to.
     infobase__use_bot_column: bool | None = None
     infobase__use_machine_comment: bool | None = None
-    infobase__cache__servers: list[str] | None = None
     sentry__enabled: bool | None = None
     sentry__environment: str | None = None
     sentry__traces_sample_rate: float | None = None

@@ -14,8 +14,7 @@ on:
         description: "Full 40-character openlibrary commit SHA to build; empty builds the head of the branch above"
         default: ""
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: olbase-${{ github.ref }}
@@ -80,6 +79,8 @@ jobs:
     needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       digest: ${{ steps.build.outputs.digest }}
 
@@ -117,11 +118,17 @@ jobs:
             ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
+          # The weekly scheduled build skips the cache so apt picks up Debian security updates.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=olbase-amd64
+          cache-to: type=gha,scope=olbase-amd64,mode=max
 
   docker-arm64:
     needs: [commit, i18n-ref]
     if: github.repository_owner == 'internetarchive'
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -150,6 +157,10 @@ jobs:
             ${{ needs.commit.outputs.branch_tag && format('openlibrary/olbase:{0}-arm64', needs.commit.outputs.branch_tag) || '' }}
           build-args: I18N_REF=${{ needs.i18n-ref.outputs.sha }}
           push: true
+          # The weekly scheduled build skips the cache so apt picks up Debian security updates.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=olbase-arm64
+          cache-to: type=gha,scope=olbase-arm64,mode=max
 
   combine-manifests:
     needs: [commit, docker, docker-arm64]
@@ -180,7 +191,7 @@ jobs:
             docker manifest push openlibrary/olbase:${TAG}
           done
 
-  # Report which locales the image kept at their committed .po because the
+  # Report which locales the image left out because the
   # openlibrary-i18n file was rejected. Reads the manifest from the pushed amd64
   # image (both arches run the same script on the same SHA). Informational only:
   # it cannot fail the build.
@@ -196,7 +207,7 @@ jobs:
         run: |
           manifest=$(docker run --rm --entrypoint cat "$IMAGE" /openlibrary/openlibrary/i18n/openlibrary-i18n.txt)
           { echo '### openlibrary-i18n translations baked into olbase'; echo '```'; echo "$manifest"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          kept=$(echo "$manifest" | awk -F'\t' '$2 == "kept committed" {print $1}' | xargs)
-          if [ -n "$kept" ]; then
-            echo "::warning title=Translations kept at committed .po::$kept (openlibrary-i18n file rejected; see build log for why)"
+          rejected=$(echo "$manifest" | awk -F'\t' '$2 == "rejected" {print $1}' | xargs)
+          if [ -n "$rejected" ]; then
+            echo "::warning title=Translations rejected::$rejected will show in English (openlibrary-i18n file rejected; see build log for why)"
           fi

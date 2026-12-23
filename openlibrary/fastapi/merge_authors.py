@@ -5,11 +5,11 @@ Migrated from openlibrary.plugins.upstream.merge_authors.merge_authors_json.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 from infogami.infobase.client import ClientException
 from openlibrary.fastapi.auth import SuperLibrarianOrHigherDep  # noqa: TC001
@@ -24,12 +24,22 @@ from openlibrary.utils.request_context import web_ctx_ip
 router = APIRouter(tags=["merge-authors"])
 
 
+AuthorKey = Annotated[str, Field(pattern=r"^/authors/OL\d+A$")]
+
+
 class MergeAuthorsBody(BaseModel):
-    master: str
-    duplicates: list[str]
+    master: AuthorKey
+    # Each duplicate is saved as a redirect, so a bad key (e.g. "/authors/") would create a junk redirect doc.
+    duplicates: Annotated[list[AuthorKey], Field(min_length=1)]
     mrid: int | None = None
     comment: str | None = None
     olids: str = ""
+
+    @model_validator(mode="after")
+    def master_not_in_duplicates(self) -> MergeAuthorsBody:
+        if self.master in self.duplicates:
+            raise ValueError("master must not be one of the duplicates")
+        return self
 
 
 def _merge(master: str, duplicates: list[str], client_ip: str) -> Any:

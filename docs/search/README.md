@@ -25,7 +25,7 @@ openlibrary/solr/update.py → update_keys()
     │           accumulate adds/deletes
     ▼
 openlibrary/solr/utils.py → solr_update()
-    │  httpx POST to Solr /update?commit=true with JSON body
+    │  httpx2 POST to Solr /update?commit=true with JSON body
     ▼
 Solr (ol-solr0 / ol-solr2 via HAProxy port 8984)
 ```
@@ -207,7 +207,7 @@ curl "http://localhost:8983/solr/openlibrary/select?q=frankenstein&rows=3&wt=jso
 
 ### solr-updater daemon
 
-`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the `transaction` table (`scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts both this daemon and `trending_updater.py` in parallel.
+`scripts/solr_updater/solr_updater.py` — long-running daemon. Reads edits from the `transaction` table (`scripts/solr_updater/transaction_log.py`), calls `update_keys()`, persists its offset. The `docker/ol-solr-updater-start.sh` entrypoint starts it.
 
 **OSP data**: `osp_totals.db` (Open Syllabus Project citation counts) is used by `WorkSolrBuilder` to populate `osp_count`. It is opt-in: when `OSP_DUMP=1` is set (production does), the solr-updater and `make reindex-solr` download it from IA to `/solr-updater-data/osp_totals.db`. Local dev leaves it unset, so `osp_count` stays empty and startup skips the download. To work on OSP sorting or notable authors locally, run `docker compose run --rm -e OSP_DUMP=1 home make reindex-solr`.
 
@@ -289,10 +289,9 @@ Editions are nested Solr documents within their parent work. To access them:
 
 ### Trending fields
 
-Written by `trending_updater.py` (parallel daemon):
-- `trending_score_hourly_0` through `_23` — pageviews per hour (rolling 24h)
-- `trending_score_daily_0` through `_6` — daily scores (rolling 7 days)
-- `trending_z_score` — Z-score for trend detection
+Written hourly by `trending_updater.py`, from user views in the page view store:
+- `trending_score_hourly_sum` — views in the last 24 hours
+- `trending_z_score` — how far that is above the work's usual day over the last 7 days
 - `weekly_demand` — demand weight per edition, computed by Trending code for [core-vitals](../analytics/core-vitals.md) CVS
 - `weighted_usefulness` — demand × usefulness, used in CVS numerator
 - `trending_score_weekly_sum` — summed to produce `total_demand` for CVS denominator
@@ -330,7 +329,7 @@ All are `indexed=false, stored=false` — not searchable or retrievable, used on
 | `scripts/solr_updater/solr_updater.py` | solr-updater daemon — reads the `transaction` table |
 | `scripts/solr_updater/trending_updater.py` | Writes trending scores into Solr |
 | `scripts/solr_builder/` | Full reindex pipeline (Jenkins + Docker) |
-| `docker/ol-solr-updater-start.sh` | Entrypoint for `solr-updater` container; starts both daemons |
+| `docker/ol-solr-updater-start.sh` | Entrypoint for `solr-updater` container; starts `solr_updater.py` |
 
 ---
 
@@ -405,7 +404,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 ## Related Processes
 
 - **solr-updater** — long-running daemon; see [[infrastructure]] for deployment and supervision
-- **trending_updater** — parallel daemon writing trending scores; also managed by [[infrastructure]]
+- **trending_updater** — hourly job writing trending scores from the page view store
 - **Full reindex** — Jenkins job using `scripts/solr_builder/`; production uses ReplicationHandler leader/follower (followers poll leader every 60s post-commit)
 - **Imports** — newly created/updated editions from [imports](../imports/README.md) must propagate through the solr-updater to appear in search
 - **Lending** — `ebook_access` enum values come from [lending](../lending/README.md) availability data embedded at index time
@@ -454,7 +453,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 
 - **`search.json` has no facets** — facets are disabled in `search.json` for performance. They only appear on the HTML `/search` page. If you need facet counts, use the HTML endpoint or add `facet=true` in a direct Solr query.
 
-- **`num_found=None` is a Solr-error sentinel, and it can carry a `None` `.error` too**: `SearchResponse.from_solr_result()` in `worksearch/code.py` sets `num_found=None` + `error=<msg>` whenever the *response* Solr returns contains an `"error"` key — but a total connection failure or timeout never reaches that branch with a message at all. `execute_solr_query_async()` catches `httpx.HTTPError` (this includes `httpx.TimeoutException` and `httpx.ConnectError`) and returns `None` for the raw response *before* any `"error"` key can exist, so `from_solr_result(None, ...)` sets `error=None` alongside `num_found=None`. Downstream code that only checks `.error` truthiness (rather than `num_found is None` / `work_count is None`) will silently miss the "Solr is unreachable or timed out" case — which is exactly the intermittent "first load after a while" trigger reported in [#13192](https://github.com/internetarchive/openlibrary/issues/13192). Always key off the `None`-ness of the count/value itself, not the presence of an error message.
+- **`num_found=None` is a Solr-error sentinel, and it can carry a `None` `.error` too**: `SearchResponse.from_solr_result()` in `worksearch/code.py` sets `num_found=None` + `error=<msg>` whenever the *response* Solr returns contains an `"error"` key — but a total connection failure or timeout never reaches that branch with a message at all. `execute_solr_query_async()` catches `httpx2.HTTPError` (this includes `httpx2.TimeoutException` and `httpx2.ConnectError`) and returns `None` for the raw response *before* any `"error"` key can exist, so `from_solr_result(None, ...)` sets `error=None` alongside `num_found=None`. Downstream code that only checks `.error` truthiness (rather than `num_found is None` / `work_count is None`) will silently miss the "Solr is unreachable or timed out" case — which is exactly the intermittent "first load after a while" trigger reported in [#13192](https://github.com/internetarchive/openlibrary/issues/13192). Always key off the `None`-ness of the count/value itself, not the presence of an error message.
 
 - **`AVAILABILITY_TO_PARAMS` and `constants.js` must stay in sync** — both encode the mapping from UI filter names to Solr `fq` clauses. Editing one without the other causes availability filters to silently mismatch between front-end and back-end.
 
@@ -504,7 +503,7 @@ docker compose run --rm home python -m pytest openlibrary/tests/integration/test
 - [lending](../lending/README.md) — `ebook_access` enum values reflect availability data from the lending system
 - [imports](../imports/README.md) — new editions created by imports must be indexed by solr-updater to appear in search
 - [[tags]] — Work subjects → Solr `subject_facet`, `person_facet`, etc.
-- [[infrastructure]] — solr-updater and trending_updater are supervised processes; production Solr cluster is IA-managed
+- [[infrastructure]] — solr-updater is a supervised process; production Solr cluster is IA-managed
 
 **Depended on by:**
 - All search pages (HTML and JSON API)
