@@ -1,6 +1,7 @@
 """`/trending/{period}`: the page body, and the web.py handler that renders it."""
 
 import datetime as dt
+from typing import Any
 
 import pytest
 import web
@@ -30,9 +31,10 @@ def row_builder(monkeypatch):
     calls = []
     real = trending_module.build_search_result_row
 
-    def build(work, **kwargs):
+    def build(work: Any, **kwargs: Any):
         calls.append((work, kwargs))
-        return real(work, **{**kwargs, "cta": False})
+        merged: dict[str, Any] = {**kwargs, "cta": False}
+        return real(work, **merged)
 
     monkeypatch.setattr(trending_module, "build_search_result_row", build)
     return calls

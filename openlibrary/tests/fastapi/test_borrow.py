@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 from urllib.parse import unquote
 
@@ -9,6 +10,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
+from infogami.infobase.client import Site
 from openlibrary.fastapi.borrow import _resolve_ocaid_to_olid, pages, router
 from openlibrary.plugins.upstream.borrow import BorrowNotFound, BorrowRedirect
 from openlibrary.utils.request_context import site
@@ -242,7 +244,8 @@ class TestResolveOcaidToOlid:
             def get(self, key):
                 return docs.get(key)
 
-        token = site.set(FakeSite())
+        # FakeSite implements only the get() the resolver uses.
+        token = site.set(cast(Site, FakeSite()))
         yield docs
         site.reset(token)
 

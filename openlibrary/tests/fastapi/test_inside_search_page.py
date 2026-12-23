@@ -7,12 +7,16 @@ around the page is tested in `test_site_page.py` and the JSON API in
 
 import re
 from contextlib import ExitStack
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.core.fulltext import FulltextRow, Snippet
+
+if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
 from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch import results
 from openlibrary.plugins.worksearch.results import FulltextHit
@@ -147,9 +151,11 @@ def test_inside_page_shows_the_bare_total_when_filtered(client):
     assert '<input type="hidden" name="language" value="fre">' in html
     assert '<input type="hidden" name="readable" value="true">' in html
     fts.assert_awaited_once()
-    assert fts.await_args.kwargs["readable"] is True
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs["readable"] is True
     # FTS takes the language name, not the MARC code
-    assert fts.await_args.kwargs["language"] == "French"
+    assert await_args.kwargs["language"] == "French"
 
 
 @pytest.mark.parametrize(
@@ -170,7 +176,9 @@ def test_inside_page_renders_flag_values_that_are_not_true_or_false(client, flag
         response = client.get(f"/search/inside?q=dogs&{flag}={value}")
 
     assert response.status_code == 200
-    assert fts.await_args.kwargs[flag] is expected
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs[flag] is expected
 
 
 def test_inside_page_respects_page_param(client):
@@ -180,7 +188,9 @@ def test_inside_page_respects_page_param(client):
 
     assert response.status_code == 200
     assert 'current-page="3"' in response.text
-    assert fts.await_args.kwargs["page"] == 3
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs["page"] == 3
 
 
 def test_inside_page_clamps_page_below_one(client):
@@ -190,7 +200,9 @@ def test_inside_page_clamps_page_below_one(client):
 
     assert response.status_code == 200
     assert 'current-page="1"' in response.text
-    assert fts.await_args.kwargs["page"] == 1
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs["page"] == 1
 
 
 def test_inside_page_rejects_a_non_numeric_page(client):
@@ -305,14 +317,16 @@ def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeyp
     """
     request_context_fixture(lang="en")
     monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("building looked the reader up"))
-    reader = object()
+    # Sentinel only: building passes the reader through to the row builder and never reads it.
+    reader = cast("User", object())
     edition = {"key": "/books/OL1M"}
     rows = [
         FulltextRow(ocaid="a", snippets=[Snippet([("passage", True)])], edition=edition, availability={"status": "borrowable"}),
         FulltextRow(ocaid="b", snippets=[], title="No OL record"),
     ]
     states = {"/works/OL1W": {"shelf": "want_to_read"}}
-    build = MagicMock(return_value="built-row")
+    built_row = results.build_search_result_row(edition, user=None)
+    build = MagicMock(return_value=built_row)
     monkeypatch.setattr(results, "build_search_result_row", build)
 
     hits = results.build_fulltext_hits(rows, user=reader, reading_states=states, include_dropper=True)
@@ -324,4 +338,4 @@ def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeyp
     assert build.call_args.kwargs["seq_index"] == 0
     assert build.call_args.kwargs["show_title_year"] is True
     assert build.call_args.kwargs["user"] is reader
-    assert hits == [FulltextHit(rows[0], "built-row"), FulltextHit(rows[1], None)]
+    assert hits == [FulltextHit(rows[0], built_row), FulltextHit(rows[1], None)]

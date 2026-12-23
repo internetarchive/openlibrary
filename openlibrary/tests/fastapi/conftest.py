@@ -6,6 +6,7 @@ import asyncio
 import datetime as dt
 from collections.abc import Callable
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 
 import httpx2
@@ -14,6 +15,7 @@ import web
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.testclient import TestClient
 
+from infogami.infobase.client import Site
 from infogami.utils import context as infogami_context_module
 from openlibrary.core.jinja import get_jinja_env
 from openlibrary.fastapi.auth import (
@@ -307,7 +309,8 @@ def site_page_app(monkeypatch) -> Callable[..., FastAPI]:
 
         @app.middleware("http")
         async def set_context(request: Request, call_next):
-            site.set(FakeSite(request.headers.get("x-user")))  # type: ignore[arg-type]
+            # FakeSite implements only the subset of Site the pages use.
+            site.set(cast(Site, FakeSite(request.headers.get("x-user"))))
             rendered_keys.set(set())
             req_context.set(RequestContextVars(None, "test", "en", True, False, is_recognized_bot=request.headers.get("x-recognized-bot") == "1"))
             await asyncio.sleep(0)  # let concurrent requests interleave between here and the page

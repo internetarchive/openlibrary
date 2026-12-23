@@ -34,7 +34,9 @@ def test_fastapi_counts_a_librarian_marked_by_the_route(monkeypatch):
     # A sync route runs in a worker thread, like most is_librarian_or_higher() calls; the metric must still see the mark
     @app.get("/librarian-page")
     def librarian_page():
-        visitor.get().is_librarian = True
+        current_visitor = visitor.get()
+        assert current_visitor is not None
+        current_visitor.is_librarian = True
         return {}
 
     with TestClient(app) as client:

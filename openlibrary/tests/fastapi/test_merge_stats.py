@@ -1,6 +1,10 @@
 """The stats page's access, inputs, links and per-request isolation."""
 
+from __future__ import annotations
+
 import datetime as dt
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,7 +16,22 @@ from openlibrary.core.edits import CommunityEditsQueue
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.merge_stats import pages
 
+if TYPE_CHECKING:
+    from bs4.element import Tag
+
 ROWS = [{"username": "alice", "total": 4, "merged": 3, "declined": 1, "merge_rate": 75.0, "author_requests": 1, "work_requests": 3}]
+
+
+class RoleTestClient(TestClient):
+    """A client whose shell-user role a test can switch mid-test (see the client fixture)."""
+
+    as_role: Callable[[str], None]
+
+
+def href_query(tag: Tag, *, keep_blank_values: bool = False) -> dict[str, list[str]]:
+    href = tag.get("href")
+    assert isinstance(href, str)
+    return parse_qs(urlsplit(href).query, keep_blank_values=keep_blank_values)
 
 
 @pytest.fixture
@@ -34,8 +53,8 @@ def client(site_page_app, stats_queries, monkeypatch):
     roles = {"visitor": None, "member": shell_user(False), "librarian": shell_user(True)}
     role = {"now": "librarian"}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
-    test_client = TestClient(site_page_app(pages), headers={"x-user": "reader"}, follow_redirects=False)
-    test_client.as_role = lambda name: role.update(now=name)  # type: ignore[attr-defined]
+    test_client = RoleTestClient(site_page_app(pages), headers={"x-user": "reader"}, follow_redirects=False)
+    test_client.as_role = lambda name: role.update(now=name)
     return test_client
 
 
@@ -91,13 +110,14 @@ def test_last_repeated_parameter_wins_and_unknown_is_ignored(client, stats_queri
     assert stats_queries[0].await_args.kwargs["page"] == 3
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select_one(".table-header a")
-    assert parse_qs(urlsplit(link["href"]).query) == {"group": ["reviewers"], "extra": ["kept"]}
+    assert link is not None
+    assert href_query(link) == {"group": ["reviewers"], "extra": ["kept"]}
 
 
 def test_links_sort_and_reset_page(client):
     response = client.get("/stats/merges?sort=merged&order=desc&page=3&range=year")
     html = BeautifulSoup(response.text, "html.parser")
-    links = {a.get_text(): parse_qs(urlsplit(a["href"]).query) for a in html.select("th a")}
+    links = {a.get_text(): href_query(a) for a in html.select("th a")}
     assert links["Merged ▾"] == {"sort": ["merged"], "order": ["asc"], "range": ["year"]}
     assert links["Declined"] == {"sort": ["declined"], "order": ["desc"], "range": ["year"]}
     assert links["Merge rate"] == {"sort": ["rate"], "order": ["desc"], "range": ["year"]}
@@ -110,8 +130,9 @@ def test_username_is_escaped_and_url_encoded(client, stats_queries):
     assert username not in response.text
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select_one("tbody a")
+    assert link is not None
     assert link.get_text() == username
-    assert parse_qs(urlsplit(link["href"]).query) == {"mode": ["closed"], "reviewer": [username]}
+    assert href_query(link) == {"mode": ["closed"], "reviewer": [username]}
 
 
 def test_empty_table(client, stats_queries):
@@ -154,7 +175,7 @@ def test_nav_preserves_repeated_and_blank_parameters(client):
     response = client.get("/stats/merges?group=reviewers&group=submitters&extra=one&extra=two&empty=")
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select(".table-header a")[2]
-    assert parse_qs(urlsplit(link["href"]).query, keep_blank_values=True) == {
+    assert href_query(link, keep_blank_values=True) == {
         "group": ["reviewers", "submitters"],
         "extra": ["one", "two"],
         "empty": [""],
@@ -173,5 +194,7 @@ def test_table_headers_expose_sort_state(client, sort, order):
     sorted_headers = html.select("th[aria-sort]")
     assert len(sorted_headers) == 1
     assert sorted_headers[0]["aria-sort"] == ("ascending" if order == "asc" else "descending")
-    query = parse_qs(urlsplit(sorted_headers[0].a["href"]).query)
+    anchor = sorted_headers[0].a
+    assert anchor is not None
+    query = href_query(anchor)
     assert query["sort"] == [sort]

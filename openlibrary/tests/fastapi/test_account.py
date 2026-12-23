@@ -8,6 +8,7 @@ import hmac
 import threading
 import time
 from contextlib import nullcontext
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
 
@@ -63,7 +64,7 @@ def _anonymize_post(
     if headers is None:
         headers = {"Authorization": _DEFAULT_HEADER}
 
-    hmac_kw = {}
+    hmac_kw: dict[str, Any] = {}
     if hmac_side_effect is not None:
         hmac_kw["side_effect"] = hmac_side_effect
     else:
@@ -92,7 +93,7 @@ def _anonymize_post(
         mock_account = get_by_link_result
         get_by_link_return = get_by_link_result
 
-    if anonymize_side_effect is not None:
+    if anonymize_side_effect is not None and isinstance(mock_account, MagicMock):
         mock_account.anonymize.side_effect = anonymize_side_effect
 
     _site_token = site.set(MagicMock())
@@ -106,8 +107,8 @@ def _anonymize_post(
         )
     )
     try:
-        s3auth_kw = {"side_effect": s3auth_result} if isinstance(s3auth_result, Exception) else {"return_value": s3auth_result}
-        get_by_link_kw = {"side_effect": get_by_link_side_effect} if get_by_link_side_effect else {"return_value": get_by_link_return}
+        s3auth_kw: dict[str, Any] = {"side_effect": s3auth_result} if isinstance(s3auth_result, Exception) else {"return_value": s3auth_result}
+        get_by_link_kw: dict[str, Any] = {"side_effect": get_by_link_side_effect} if get_by_link_side_effect else {"return_value": get_by_link_return}
         with (
             patch("openlibrary.fastapi.account.HMACToken.verify", **hmac_kw) if not real_hmac else nullcontext(),
             patch("openlibrary.fastapi.account.InternetArchiveAccount.s3auth", **s3auth_kw),

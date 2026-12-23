@@ -7,12 +7,14 @@ these test the page's own body, its inputs and its redirects.
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
 from fastapi.testclient import TestClient
 
+from infogami.infobase.client import Site
 from infogami.utils import macro
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.shared.site_page import get_shell_user
@@ -22,6 +24,9 @@ from openlibrary.plugins.worksearch import code as worksearch_code
 from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.utils.request_context import site as site_context
+
+if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
 
 
 @pytest.fixture
@@ -280,14 +285,16 @@ def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monk
 def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch, request_context_fixture):
     """Every row gets the reader the route loaded, so rendering never asks infobase for it."""
     request_context_fixture(lang="en")
-    site_context.set(SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up")))
-    reader = object()
+    # The fake site implements only get_user(), which rendering must not call.
+    site_context.set(cast(Site, SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up"))))
+    # Sentinel only: building passes the reader through to the row builder and never reads it.
+    reader = cast("User", object())
     doc = {"key": "/works/OL1W", "subject": ["content_warning:violence"]}
     calls = []
 
     def build(work, **kwargs):
         calls.append((work, kwargs))
-        return work
+        return _row(work.key)
 
     monkeypatch.setattr(worksearch_code, "build_search_result_row", build)
     rows = worksearch_code.build_search_rows(
@@ -300,7 +307,7 @@ def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch,
         debug=True,
     )
 
-    assert [row.key for row in rows] == ["/works/OL1W"]
+    assert [row.work_edition_url for row in rows] == ["/works/OL1W/ROW"]
     (work, kwargs) = calls[0]
     assert work.key == "/works/OL1W"
     assert kwargs["blur"] is True

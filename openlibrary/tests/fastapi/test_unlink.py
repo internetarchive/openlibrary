@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from infogami.infobase.client import ClientException
@@ -37,7 +38,7 @@ def _unlink_post(
     if data is None:
         data = {"digest": "d", "msg": "ocaid123|9999999999"}
 
-    hmac_kw = {}
+    hmac_kw: dict[str, Any] = {}
     if hmac_side_effect is not None:
         hmac_kw["side_effect"] = hmac_side_effect
     else:

@@ -1,5 +1,6 @@
 """/tasks/admin on FastAPI: who gets in, and what the list and a project's page show."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from urllib.parse import unquote
@@ -30,6 +31,12 @@ LOG = [
 DRAFT = {"slug": "winter-covers", "title": "Winter <Covers>", "description": "Covers.", "fields": ["covers"], "size": 40}
 
 
+class RoleTestClient(TestClient):
+    """A client whose shell-user role a test can switch mid-test (see the client fixture)."""
+
+    as_role: Callable[[str], None]
+
+
 def shell_user(is_super_librarian: bool) -> ShellUser:
     return ShellUser(key="/people/u", displayname="u", created=None, ia_id=None, is_librarian=True, is_super_librarian=is_super_librarian, open_merges_count=0)
 
@@ -46,8 +53,8 @@ def client(site_page_app, monkeypatch):
     monkeypatch.setattr(initiatives, "read_definitions", lambda site: [DRAFT])
     monkeypatch.setattr(initiatives, "definition_doc", lambda site, slug: {"_rev": "7", "log": LOG} if slug == MOST_READ.slug else {})
     role = {"now": ""}
-    test_client = TestClient(site_page_app(tasks.pages), follow_redirects=False)
-    test_client.as_role = lambda name: role.update(now=name)  # type: ignore[attr-defined]
+    test_client = RoleTestClient(site_page_app(tasks.pages), follow_redirects=False)
+    test_client.as_role = lambda name: role.update(now=name)
     return test_client
 
 
@@ -180,7 +187,9 @@ def test_stopping_ends_a_live_project_now_and_refuses_any_other(client, changes)
     client.post(f"/tasks/admin/{MOST_READ.slug}/stop", data={"rev": "7"})
     [(slug, action, change, _by, _rev)] = changes
     assert (slug, action) == (MOST_READ.slug, "stop")
-    assert initiatives.parse_time(change["ends_at"]) <= datetime.now(UTC)
+    ends_at = initiatives.parse_time(change["ends_at"])
+    assert ends_at is not None
+    assert ends_at <= datetime.now(UTC)
     response = client.post("/tasks/admin/winter-covers/stop", data={"rev": ""})
     assert "Only a live project can be stopped." in flash(response)
     assert len(changes) == 1
