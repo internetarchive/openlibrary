@@ -196,14 +196,14 @@ def test_lists_page_solr_error(client):
     assert "listResults" not in html
 
 
-def test_lists_page_solr_timeout_does_not_crash(client):
-    """No response and no message: num_found is None, which used to be a TypeError."""
+def test_lists_page_is_unavailable_when_solr_times_out(client):
+    """A timeout has no error message, so the page must not report an empty result."""
     with ExitStack() as stack:
         patched_search(stack, SearchResponse.from_solr_result(None, "", "", 0.0))
         response = client.get("/search/lists?q=broken")
 
-    assert response.status_code == 200
-    assert "listResults" not in response.text
+    assert response.status_code == 503
+    assert "directly matched your search" not in response.text
 
 
 def test_lists_page_escapes_query(client):

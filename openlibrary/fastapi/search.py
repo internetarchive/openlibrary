@@ -928,6 +928,9 @@ async def search_lists(
         sort=sort,
         request_label="LIST_SEARCH",
     )
+    # With no message to print, the template would report that no lists matched.
+    if response.num_found is None and not response.error:
+        raise SolrUnavailableError("Solr query failed", solr_select=response.solr_select)
     lists = site.get().get_many([doc["key"] for doc in response.docs])
 
     body = render_jinja_template(

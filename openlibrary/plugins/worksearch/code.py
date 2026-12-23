@@ -180,7 +180,7 @@ def get_availability_label(value: str) -> str:
     }.get(value, value)
 
 
-async def _get_readable_count_async(param: dict) -> int:
+async def _get_readable_count_async(param: dict) -> int | None:
     """Count of the current search's results that are readable in-browser, for
     the "Readable Only" toggle sublabel on work_search.html. Mirrors the
     'readable' availability filter (has_fulltext=true) with a rows=0 query.
@@ -200,7 +200,7 @@ async def _get_readable_count_async(param: dict) -> int:
         facet=False,
         request_label="BOOK_SEARCH_READABLE_COUNT",
     )
-    return resp.num_found or 0
+    return resp.num_found
 
 
 async def _run_work_search_async(

@@ -223,7 +223,7 @@ class TestRunWorkSearch:
     the main search, and the count matches what the old sequential code gave."""
 
     @staticmethod
-    def _fake_solr(num_found: int, readable_num_found: int, calls: list):
+    def _fake_solr(num_found: int, readable_num_found: int | None, calls: list):
         both_started = asyncio.Event()
 
         async def fake_run_solr_query_async(scheme, param, **kwargs):
@@ -274,6 +274,11 @@ class TestRunWorkSearch:
     @pytest.mark.asyncio
     async def test_no_readable_count_when_no_results(self):
         _, _, readable_count = await self._run({"q": "zzzz"}, self._fake_solr(0, 0, []))
+        assert readable_count is None
+
+    @pytest.mark.asyncio
+    async def test_no_readable_count_when_count_query_fails(self):
+        _, _, readable_count = await self._run({"q": "harry potter"}, self._fake_solr(100, None, []))
         assert readable_count is None
 
 
