@@ -51,7 +51,7 @@ OBSOLETE = r"^(/b/|/scan|/old/)"
 def read_data(path: str) -> str:
     """Returns SQL for the data table dump's documents, with their text unescaped."""
     columns = "{'thing_id': 'VARCHAR', 'revision': 'VARCHAR', 'doc': 'VARCHAR'}"
-    source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=268435456, columns={columns})"
+    source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
     return f"SELECT {UNESCAPE} AS doc FROM ({source})"
 
 
@@ -114,9 +114,9 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                 done = finished_chunks(saved) if saved else set()
                 # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
                 chunks = 0
-                for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines)):
+                for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines, skip=done)):
                     chunks = number + 1
-                    if number in done:
+                    if chunk is None:
                         continue
                     con.sql(cdump_query(str(chunk), upto)).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
                     if saved:

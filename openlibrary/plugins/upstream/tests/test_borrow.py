@@ -244,6 +244,23 @@ class TestBorrowPostCore:
         app_metrics.loan_request.assert_called_once_with("borrow", "started")
 
 
+@pytest.mark.parametrize(
+    ("bookreader_url", "expected"),
+    [
+        (None, "https://archive.org/bookreader/BookReaderAuth.php"),
+        ("http://localhost:8025", "http://localhost:8025/bookreader/BookReaderAuth.php"),
+    ],
+)
+def test_bookreader_auth_link_goes_to_the_configured_reader(monkeypatch, bookreader_url, expected):
+    monkeypatch.setattr(borrow.config, "bookreader_url", bookreader_url, raising=False)
+    monkeypatch.setattr(borrow.config, "ia_access_secret", "secret", raising=False)
+    monkeypatch.setattr(borrow, "bookreader_host", "archive.org")
+
+    link = borrow.make_bookreader_auth_link("loan-ocaid123", "ocaid123", "/stream/ocaid123", ia_userid="@reader")
+
+    assert link.split("?")[0] == expected
+
+
 class TestArchiveOrgFailures:
     """How the handler takes archive.org's answers. When a lending call fails, a patron reading a book
     is sent on to archive.org, and a patron changing a loan or waiting list gets a message."""

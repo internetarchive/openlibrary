@@ -124,7 +124,7 @@ class TestOn:
         assert not in_valkey(path)
 
     def test_middleware_serves_from_valkey(self, monkeypatch):
-        monkeypatch.setattr(connection, "_update_infobase_config", lambda: None)
+        monkeypatch.setattr(connection, "update_infobase_config", lambda: None)
         monkeypatch.setattr(connection.client, "connect", lambda **kwargs: object())
 
         conn = connection.OLConnection()
