@@ -13,6 +13,7 @@ import pytest
 from openlibrary.book_providers import Acquisition
 from openlibrary.fastapi.search import HYDRATION_MAX_LIMIT, FacetField, PublicQueryOptions, _availability_matches
 from openlibrary.plugins.worksearch.code import SearchResponse, WorkSearchScheme
+from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
 from openlibrary.utils.request_context import create_context_for_script, req_context
 
 
@@ -386,6 +387,14 @@ class TestOpenAPIDocumentation:
 
         assert "paths" in openapi
         assert "/search.json" in openapi["paths"]
+
+    def test_sort_parameters_document_their_options(self, client):
+        """Each *SortOption exists to validate `sort` and document its options as an enum."""
+        openapi = client.get("/openapi.json").json()
+
+        params = {p["name"]: p for p in openapi["paths"]["/search/lists.json"]["get"]["parameters"]}
+
+        assert params["sort"]["schema"]["enum"] == [*ListSearchScheme.sorts, ""]
 
     def test_openapi_parameters_have_descriptions(self, client):
         """Test that query parameters in the OpenAPI spec have descriptions.
