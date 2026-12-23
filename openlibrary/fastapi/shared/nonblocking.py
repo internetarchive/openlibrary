@@ -28,7 +28,7 @@ def nonblocking[F: Callable[..., Any]](endpoint: F) -> F:
     Being ``async def`` isn't enough. Everything the route calls, at any depth, must be one of:
 
     - awaited async I/O: ``openlibrary.core.async_db`` (``fetch_one``, ``fetch_all``, ``fetch_val``, ``execute``),
-      ``httpx.AsyncClient``, Solr through ``run_solr_query_async``
+      ``httpx2.AsyncClient``, Solr through ``run_solr_query_async``
     - quick pure-CPU work (parsing, building a response)
 
     and none of these, which block:

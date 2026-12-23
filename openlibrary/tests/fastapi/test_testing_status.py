@@ -5,7 +5,7 @@ import datetime as dt
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 from fastapi.sse import ServerSentEvent
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -649,7 +649,6 @@ def test_setup_ensures_testing_state_file_in_local_dev(monkeypatch):
     env = MagicMock()
     env.LOCAL_DEV = True
     monkeypatch.setattr(status_module, "get_ol_env", lambda: env)
-    monkeypatch.setattr(status_module.stats, "increment", lambda *args, **kwargs: None)
     monkeypatch.setattr(status_module, "get_software_version", lambda: "test")
 
     status_module.setup()
@@ -663,7 +662,6 @@ def test_setup_skips_state_file_creation_outside_local_dev(monkeypatch):
     env = MagicMock()
     env.LOCAL_DEV = False
     monkeypatch.setattr(status_module, "get_ol_env", lambda: env)
-    monkeypatch.setattr(status_module.stats, "increment", lambda *args, **kwargs: None)
     monkeypatch.setattr(status_module, "get_software_version", lambda: "test")
 
     status_module.setup()
@@ -1105,7 +1103,7 @@ def fresh_async_cache():
 @pytest.fixture(autouse=True)
 def offline():
     """Every mutation computes the snapshot; without this, endpoint tests would reach GitHub and Jenkins."""
-    unavailable = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(503)))
+    unavailable = httpx2.AsyncClient(transport=httpx2.MockTransport(lambda request: httpx2.Response(503)))
     with (
         patch("openlibrary.plugins.openlibrary.github.get_github_client", return_value=unavailable),
         patch("openlibrary.plugins.openlibrary.status.jenkins_deploy_status", new_callable=AsyncMock, return_value=None),
@@ -1243,14 +1241,14 @@ async def test_jenkins_deploy_status_parses_latest_run():
         },
         {"status": "IN_PROGRESS", "startTimeMillis": 1787085000000, "endTimeMillis": None, "stages": []},
     ]
-    mock_response = MagicMock(spec=httpx.Response)
+    mock_response = MagicMock(spec=httpx2.Response)
     mock_response.json.return_value = runs
     mock_client = AsyncMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
     mock_client.get = AsyncMock(return_value=mock_response)
 
-    with patch("openlibrary.plugins.openlibrary.jenkins.httpx.AsyncClient", return_value=mock_client):
+    with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         result = await jenkins_module.jenkins_deploy_status()
 
     assert result["status"] == "SUCCESS"
@@ -1275,14 +1273,14 @@ async def test_jenkins_deploy_status_reports_current_stage():
             ],
         }
     ]
-    mock_response = MagicMock(spec=httpx.Response)
+    mock_response = MagicMock(spec=httpx2.Response)
     mock_response.json.return_value = runs
     mock_client = AsyncMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
     mock_client.get = AsyncMock(return_value=mock_response)
 
-    with patch("openlibrary.plugins.openlibrary.jenkins.httpx.AsyncClient", return_value=mock_client):
+    with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         result = await jenkins_module.jenkins_deploy_status()
 
     assert result["status"] == "IN_PROGRESS"
@@ -1295,9 +1293,9 @@ async def test_jenkins_deploy_status_returns_none_on_error():
     mock_client = AsyncMock()
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
-    mock_client.get = AsyncMock(side_effect=httpx.RequestError("down"))
+    mock_client.get = AsyncMock(side_effect=httpx2.RequestError("down"))
 
-    with patch("openlibrary.plugins.openlibrary.jenkins.httpx.AsyncClient", return_value=mock_client):
+    with patch("openlibrary.plugins.openlibrary.jenkins.httpx2.AsyncClient", return_value=mock_client):
         assert await jenkins_module.jenkins_deploy_status() is None
 
 

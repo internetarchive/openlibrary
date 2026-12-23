@@ -1,9 +1,11 @@
 import asyncio
+import contextlib
 import pathlib
+import random
 import re
 
-import httpcore
-import httpx
+import httpcore2
+import httpx2
 import pytest
 import requests
 import web
@@ -59,39 +61,39 @@ async def test_solr_5xx_counts_as_failed(timings, httpx_mock):
     assert timings.snapshot()["solr"][::2] == (1, 1)
 
 
-class SlowBody(httpx.AsyncByteStream):
+class SlowBody(httpx2.AsyncByteStream):
     async def __aiter__(self):
         await asyncio.sleep(0.05)
         yield b"body"
 
 
-class SyncBody(httpx.SyncByteStream):
+class SyncBody(httpx2.SyncByteStream):
     def __iter__(self):
         yield b"body"
 
 
-def timed_client(handler) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=server_timing.TimedTransport("svc", httpx.MockTransport(handler)))
+def timed_client(handler) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(transport=server_timing.TimedTransport("svc", httpx2.MockTransport(handler)))
 
 
 @pytest.mark.asyncio
 async def test_timed_transport_counts_5xx_and_errors_as_failed(timings):
     def handler(request):
         if request.url.path == "/down":
-            raise httpx.ConnectError("refused")
-        return httpx.Response(503 if request.url.path == "/5xx" else 200)
+            raise httpx2.ConnectError("refused")
+        return httpx2.Response(503 if request.url.path == "/5xx" else 200)
 
     async with timed_client(handler) as client:
         await client.get("http://svc/ok")
         await client.get("http://svc/5xx")
-        with pytest.raises(httpx.ConnectError):
+        with pytest.raises(httpx2.ConnectError):
             await client.get("http://svc/down")
     assert timings.snapshot()["svc"][::2] == (3, 2)
 
 
 @pytest.mark.asyncio
 async def test_timed_transport_includes_body_download(timings):
-    async with timed_client(lambda request: httpx.Response(200, stream=SlowBody())) as client:
+    async with timed_client(lambda request: httpx2.Response(200, stream=SlowBody())) as client:
         await client.get("http://svc/")
     count, seconds, _ = timings.snapshot()["svc"]
     assert count == 1
@@ -100,9 +102,9 @@ async def test_timed_transport_includes_body_download(timings):
 
 def test_timed_sync_transport_with_per_call_names(timings):
     def handler(request):
-        return httpx.Response(503 if request.url.path == "/5xx" else 200, stream=SyncBody())
+        return httpx2.Response(503 if request.url.path == "/5xx" else 200, stream=SyncBody())
 
-    with httpx.Client(transport=server_timing.TimedSyncTransport("svc", httpx.MockTransport(handler))) as client:
+    with httpx2.Client(transport=server_timing.TimedSyncTransport("svc", httpx2.MockTransport(handler))) as client:
         with client.stream("GET", "http://svc/ok") as response:
             assert timings.snapshot() == {}  # still timing until the body is closed
             response.read()
@@ -219,28 +221,72 @@ def call_count(call: str, outcome: str) -> float:
 def test_each_http_call_is_observed_by_outcome(timings):
     def handler(request):
         if request.url.path == "/slow":
-            raise httpx.ReadTimeout("timed out", request=request)
-        return httpx.Response(503 if request.url.path == "/5xx" else 200)
+            raise httpx2.ReadTimeout("timed out", request=request)
+        return httpx2.Response(503 if request.url.path == "/5xx" else 200)
 
     before = {outcome: call_count("svc-calls", outcome) for outcome in ("ok", "error", "timeout")}
-    with httpx.Client(transport=server_timing.TimedSyncTransport("svc-calls", httpx.MockTransport(handler))) as client:
+    with httpx2.Client(transport=server_timing.TimedSyncTransport("svc-calls", httpx2.MockTransport(handler))) as client:
         client.get("http://svc/ok")
         client.get("http://svc/5xx")
-        with pytest.raises(httpx.ReadTimeout):
+        with pytest.raises(httpx2.ReadTimeout):
             client.get("http://svc/slow")
     assert {outcome: call_count("svc-calls", outcome) - n for outcome, n in before.items()} == {"ok": 1, "error": 1, "timeout": 1}
 
 
+def test_pool_timeouts_are_told_apart_from_backend_timeouts(timings):
+    def handler(request):
+        raise httpx2.PoolTimeout("no free connection", request=request)
+
+    before = {outcome: call_count("svc-pool", outcome) for outcome in ("timeout", "pool_timeout")}
+    with httpx2.Client(transport=server_timing.TimedSyncTransport("svc-pool", httpx2.MockTransport(handler))) as client, pytest.raises(httpx2.PoolTimeout):
+        client.get("http://svc/")
+    with pytest.raises(httpx2.PoolTimeout), server_timing.timed("svc-pool"):
+        raise httpx2.PoolTimeout("no free connection")
+    assert {outcome: call_count("svc-pool", outcome) - n for outcome, n in before.items()} == {"timeout": 0, "pool_timeout": 2}
+
+
+@pytest.mark.asyncio
+async def test_pool_stats_counts_connections_by_state():
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def serve(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        started.set()
+        await release.wait()
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        await writer.drain()
+        await reader.read()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+    transport = server_timing.TimedTransport("svc-pool-stats")
+    async with httpx2.AsyncClient(transport=transport) as client:
+        request = asyncio.create_task(client.get(url))
+        await started.wait()
+        # A connection still being opened.
+        transport._transport._pool._connections.append(httpcore2.AsyncHTTPConnection(origin=httpcore2.Origin(b"http", b"svc", 80)))
+        assert server_timing.pool_stats()["svc-pool-stats"] == {"connecting": 1, "active": 1, "idle": 0, "waiting": 0}
+        release.set()
+        await request
+        assert server_timing.pool_stats()["svc-pool-stats"] == {"connecting": 0, "active": 0, "idle": 1, "waiting": 0}
+    server.close()
+
+
+def test_pool_stats_skips_transports_without_a_pool():
+    server_timing.TimedTransport("svc-mock", httpx2.MockTransport(lambda request: httpx2.Response(200)))
+    assert "svc-mock" not in server_timing.pool_stats()
+
+
 def test_calls_outside_a_request_are_observed():
     before = call_count("svc-background", "ok")
-    with httpx.Client(transport=server_timing.TimedSyncTransport("svc-background", httpx.MockTransport(lambda request: httpx.Response(200)))) as client:
+    with httpx2.Client(transport=server_timing.TimedSyncTransport("svc-background", httpx2.MockTransport(lambda request: httpx2.Response(200)))) as client:
         client.get("http://svc/")
     with server_timing.timed("svc-background"):
         pass
     assert call_count("svc-background", "ok") - before == 2
 
 
-@pytest.mark.parametrize("error", [TimeoutError(), httpx.ReadTimeout("timed out"), requests.ReadTimeout()])
+@pytest.mark.parametrize("error", [TimeoutError(), httpx2.ReadTimeout("timed out"), requests.ReadTimeout()])
 def test_timed_block_that_times_out(timings, error):
     before = call_count("svc-timed", "timeout")
     with pytest.raises(type(error)), server_timing.timed("svc-timed"):
@@ -270,9 +316,38 @@ def test_timed_async_client_keeps_the_environment_proxy(monkeypatch):
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:3128")
     monkeypatch.setenv("NO_PROXY", "internal.example")
     client = server_timing.timed_async_client("svc")
-    external = client._transport_for_url(httpx.URL("https://bwb.example/"))
-    internal = client._transport_for_url(httpx.URL("https://internal.example/"))
+    external = client._transport_for_url(httpx2.URL("https://bwb.example/"))
+    internal = client._transport_for_url(httpx2.URL("https://internal.example/"))
     assert isinstance(external, server_timing.TimedTransport)
-    assert isinstance(external._transport._pool, httpcore.AsyncHTTPProxy)
+    assert isinstance(external._transport._pool, httpcore2.AsyncHTTPProxy)
     assert isinstance(internal, server_timing.TimedTransport)
-    assert not isinstance(internal._transport._pool, httpcore.AsyncHTTPProxy)
+    assert not isinstance(internal._transport._pool, httpcore2.AsyncHTTPProxy)
+
+
+@pytest.mark.asyncio
+async def test_pool_frees_connections_whose_request_gave_up_while_connecting():
+    # httpcore 1.x leaves such connections in the pool for good, each holding a slot, until every call fails with PoolTimeout.
+    rng = random.Random(3)
+
+    async def serve(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        await asyncio.sleep(rng.uniform(0, 0.2))
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/"
+    async with httpx2.AsyncClient(limits=httpx2.Limits(max_connections=5), timeout=httpx2.Timeout(5, pool=0.05)) as client:
+
+        async def get():
+            with contextlib.suppress(httpx2.PoolTimeout):
+                await client.get(url)
+
+        tasks = []
+        for _ in range(300):
+            tasks.append(asyncio.create_task(get()))
+            await asyncio.sleep(0.001)
+        await asyncio.gather(*tasks)
+        assert [c.info() for c in client._transport._pool.connections if c.info() == "CONNECTING"] == []
+    server.close()
