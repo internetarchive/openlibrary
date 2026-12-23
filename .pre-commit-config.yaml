@@ -27,7 +27,6 @@ repos:
       - id: mixed-line-ending
         args:
           - --fix=lf
-      - id: requirements-txt-fixer
       - id: trailing-whitespace
         args:
           - --markdown-linebreak-ext=md
