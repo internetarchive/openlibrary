@@ -20,11 +20,11 @@ This page explains how the server gets translations into Jinja and Templetor at 
 | Jinja `.jinja` templates | `{{ _('string') }}`, `{{ ngettext(s1, s2, n) }}`, `{% trans %}...{% endtrans %}` |
 | Browser JavaScript, Lit, Vue | `_()` / `ngettext()` from `i18n.js` (see [i18n.md](i18n.md)) |
 
-All of these read the `.po` files under `openlibrary/i18n/<lang>/`. Those files are populated at image-build time from the `openlibrary-i18n` repo (see [i18n-pipeline](i18n-pipeline.md)).
+All of these read the `.po` files under `openlibrary/i18n/<lang>/`. None are committed: they come from the `openlibrary-i18n` repo at image-build time (see [i18n-pipeline](i18n-pipeline.md)).
 
 ### Compiled outputs
 
-The language directories under `openlibrary/i18n/` hold `messages.po`. `make i18n` (which runs `python ./scripts/i18n-messages compile`) produces two outputs per language:
+`make i18n` (which runs `python ./scripts/i18n-messages compile`) compiles each `openlibrary/i18n/<lang>/messages.po` into the outputs below. The image build pulls those files first; locally, `./scripts/i18n-messages pull` writes the same outputs:
 
 | Output | Reader |
 |--------|--------|

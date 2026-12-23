@@ -390,7 +390,7 @@ def install_translations(source: str, dest: str = root) -> dict[str, list[str]]:
 
 
 def pull_translations() -> dict[str, list[str]]:
-    """Compile openlibrary-i18n's translations, leaving the committed ``.po`` files alone.
+    """Compile openlibrary-i18n's translations, without writing ``.po`` files here.
 
     The ``I18N_REPO`` environment variable overrides the repository URL.
     Returns each locale's problems, as ``install_translations`` does.
@@ -399,10 +399,9 @@ def pull_translations() -> dict[str, list[str]]:
     with tempfile.TemporaryDirectory() as tmp:
         clone = os.path.join(tmp, "openlibrary-i18n")
         subprocess.run(["git", "clone", "-q", "--depth=1", "--branch=main", repo, clone], check=True)
-        # Install over a copy, so a rejected locale still compiles from its committed file
-        merged = shutil.copytree(root, os.path.join(tmp, "merged"))
-        results = install_translations(os.path.join(clone, "locale"), merged)
-        compile_translations(list(results), merged)
+        checked = os.path.join(tmp, "checked")
+        results = install_translations(os.path.join(clone, "locale"), checked)
+        compile_translations(list(results), checked)
     return results
 
 
