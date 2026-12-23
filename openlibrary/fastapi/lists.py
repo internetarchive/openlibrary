@@ -546,7 +546,16 @@ def lists_add_form(request: Request, username: str, user: CurrentUserDep) -> Sit
     user_key = f"/people/{username}"
     if not site.get().can_write(user_key):
         return _permission_denied(request, user, f"Permission denied to edit {user_key}.")
-    return _render_list_edit(ListRecord.from_mapping({}), new=True, user=user)
+    if request.query_params:
+        params: dict[str, str | list[str]] = {}
+        for key in request.query_params:
+            values = request.query_params.getlist(key)
+            params[key] = values if len(values) > 1 else values[0]
+        data = utils.unflatten(params)
+        record = ListRecord.from_mapping(data if isinstance(data, dict) else {})
+    else:
+        record = ListRecord.from_mapping({})
+    return _render_list_edit(record, new=True, user=user)
 
 
 @pages.get("/people/{username}/lists/{list_id}/edit")

@@ -63,6 +63,15 @@ def test_the_add_form_renders(list_page):
     assert "Create new list" in html
 
 
+def test_the_add_form_prefills_seeds_from_query(list_page):
+    response = list_page.client.get("/people/testuser/lists/add?seeds=OL1W,OL2W")
+
+    assert response.status_code == 200
+    html = response.text
+    assert 'data-key="/works/OL1W"' in html
+    assert 'data-key="/works/OL2W"' in html
+
+
 def test_the_edit_form_renders_the_list_and_its_seeds(list_page):
     response = list_page.client.get("/people/testuser/lists/OL1L/edit")
 
