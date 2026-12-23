@@ -13,6 +13,7 @@ DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py des
 import argparse
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -22,7 +23,7 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
-from scripts.dump_tables import parse_date
+from scripts.dump_tables import parse_date, rclone_command, remote
 from scripts.dump_tables_duckdb import DIALECTS, compare, finished_chunks, judge, limit_resources, publish, publish_saved, read_chunks, save_chunk, show
 
 # Postgres's text format escapes backslash, newline, carriage return and tab; the backslash is
@@ -102,6 +103,11 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                 parts = Path(work, "parts")
                 parts.mkdir()
                 chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
+                if data.startswith("s3://"):
+                    # Streaming it from the bucket takes hours at the pace DuckDB reads, and the connection is cut at about 17 minutes
+                    command, env = rclone_command("copyto", remote(data), str(Path(work, "data.txt.gz")))
+                    subprocess.run(command, env=env, check=True)
+                    data = str(Path(work, "data.txt.gz"))
                 # An s3:// target keeps each chunk's output under <target>.parts-<chunk rows> as it goes, so a run that fails is picked up again from
                 # its last chunk; chunks of another size are other rows
                 saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None

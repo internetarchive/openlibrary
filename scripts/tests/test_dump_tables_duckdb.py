@@ -166,6 +166,7 @@ path=$r/${{1#:s3:}}
 case $cmd in
   lsf) cd "$path" && find . -type f | sed 's|^./||' ;;
   cat) cat "$path" ;;
+  copyto) cp "$path" "$2" ;;
   rcat) mkdir -p "$(dirname "$path")" && cat > "$path" ;;
   purge) rm -r "$path" ;;
   deletefile) rm -f "$path" ;;
