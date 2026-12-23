@@ -245,7 +245,7 @@ def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: 
     rows = {}
     for name, path in (("old", reference), ("new", target)):
         # allow_quoted_nulls=false keeps "" (an empty string) apart from an empty field (NULL)
-        con.register(f"{name}_source", con.read_csv(path, **options, na_values=null, all_varchar=True, allow_quoted_nulls=False))
+        con.register(f"{name}_source", con.read_csv(path, **options, na_values=null, all_varchar=True, allow_quoted_nulls=False, max_line_size=33554432))
         con.execute(f"CREATE OR REPLACE TEMP TABLE {name}_hashes AS SELECT hash(t) AS h FROM {name}_source t")
         rows[name] = con.execute(f"SELECT count(*) FROM {name}_hashes").fetchall()[0][0]
     missing = lambda a, b: f"SELECT h FROM {a}_hashes EXCEPT ALL SELECT h FROM {b}_hashes"  # noqa: E731
