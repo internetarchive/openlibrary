@@ -31,6 +31,22 @@ Password: admin123
 
 **Admin interface:** `http://localhost:8080/admin`
 
+**Be a brand-new patron:** sign up at `http://localhost:8080/account/create` with any made-up address
+(`me@example.com` is fine), open the test inbox at `http://localhost:8025`, and follow the link in
+the verification email. You are then logged in as that new patron, and can log back in later with the
+same email and password or with the emailed login code (always `123456` locally).
+
+- No email leaves your machine. [Mailpit](https://mailpit.axllent.org/) in the `mockservices`
+  container captures everything the app sends, and `docker/mockservices/accounts.go` adds stand-ins for
+  the emails IA sends itself (verify your account, welcome, login code). Their wording is ours, not IA's.
+- To see the print-disability email, tick that option on the signup form. It arrives after you verify.
+- Logging in with an email nobody signed up with still makes you the `openlibrary` admin.
+- You can borrow, return and join waitlists. Each scan is always the same kind of book (open, borrowable,
+  checked out...; see `docker/mockservices/availability.go`). Loans use up its copies until they're returned or
+  the mock restarts, though the site caches availability for 5 minutes.
+- Accounts and captured email live in the `ol-mockservices` volume, so they survive restarts.
+- After editing the mock, run `docker compose up -d mockservices`, which rebuilds it. You don't need Go installed.
+
 **Test as a non-admin user:** In admin → People → select `AccountBot` → "Login as this user." To make AccountBot a librarian: edit `http://localhost:8080/usergroup/librarians?m=edit` and add `/people/AccountBot`.
 
 ### `fast_web` is the host-facing port, not `web` (changed 2026-08-26)
