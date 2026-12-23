@@ -18,7 +18,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 import infogami
 from openlibrary.core import async_cache
 from openlibrary.core.env import get_deployment_name, get_ol_env
-from openlibrary.fastapi import proxy
+from openlibrary.fastapi import proxy, webpy_in_process
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
@@ -68,7 +68,10 @@ def _load_legacy_wsgi():
 
     config.middleware.append(_https_middleware)
 
-    _setup_models_and_infobase()
+    if get_ol_env().WEBPY_IN_PROCESS:
+        infogami._setup()
+    else:
+        _setup_models_and_infobase()
 
 
 def _setup_models_and_infobase() -> None:
@@ -395,6 +398,8 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=404)
             if request.headers.get("X-Proxied-By") == "FastAPI":
                 raise HTTPException(status_code=404)
+            if get_ol_env().WEBPY_IN_PROCESS:
+                return await webpy_in_process.serve_webpy(request)
             return await proxy.proxy_to_webpy(request)
 
     return app

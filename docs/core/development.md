@@ -70,6 +70,11 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
   at: http://0.0.0.0:8080` while `curl` returns `000`, because nothing is mapped. Check `docker ps`
   for a `->8080/tcp` row before debugging the app itself.
+- **There is no `web` container by default.** `fast_web` also runs web.py
+  (`openlibrary/fastapi/webpy_in_process.py`), which saves about 170 MB per stack. Where the docs say
+  `docker compose exec web` or `logs web`, use `fast_web`. In this mode, FastAPI code that depends on
+  web.py's templates or setup works locally but fails in production. To run the two separately:
+  `OL_WEBPY_IN_PROCESS=false docker compose --profile webpy up`. The next point describes that setup.
 - **One port now serves both route families.** FastAPI routes are handled by `fast_web` directly;
   anything else is forwarded by `openlibrary/fastapi/proxy.py`'s `proxy_to_webpy()` to
   `http://web:8080`. So there is no longer a reason to publish two ports. A dev traceback for a

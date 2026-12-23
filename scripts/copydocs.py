@@ -324,7 +324,7 @@ def create_stub_account(username: str, config: str) -> None:
 def main(
     keys: list[str],
     src: str = "http://openlibrary.org/",
-    dest: str = "http://web:8080",
+    dest: str = "http://fast_web:8080",
     comment: str = "",
     recursive: bool = True,
     editions: bool = True,
