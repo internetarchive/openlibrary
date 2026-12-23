@@ -932,7 +932,7 @@ msgstr ""
 
 #: work_search.html.jinja
 #, python-format
-msgid "Searching solr took %(count)s seconds"
+msgid "Searching %(engine)s took %(count)s seconds"
 msgstr ""
 
 #: about/index.html.jinja openlibrary/fastapi/about.py

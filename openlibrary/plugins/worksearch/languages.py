@@ -4,21 +4,25 @@ import asyncio
 import functools
 import logging
 from dataclasses import dataclass
-from typing import Any, Literal, override
+from typing import TYPE_CHECKING, Any, Literal, override
 
 import web
-from icu import Collator, Locale
 
 from openlibrary.core import async_cache
 from openlibrary.core.infobase_async import latest_data_of_type
 
 from . import search, subjects
 
+if TYPE_CHECKING:
+    from icu import Collator
+
 logger = logging.getLogger("openlibrary.worksearch")
 
 
 @functools.cache
 def _get_collator(lang: str) -> Collator:
+    from icu import Collator, Locale
+
     collator = Collator.createInstance(Locale(lang))
     collator.setStrength(Collator.PRIMARY)
     return collator

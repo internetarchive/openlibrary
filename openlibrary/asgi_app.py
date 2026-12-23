@@ -18,7 +18,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 import infogami
 from openlibrary.core import async_cache
 from openlibrary.core.env import get_deployment_name, get_ol_env
-from openlibrary.fastapi import proxy
+from openlibrary.fastapi import proxy, webpy_in_process
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
@@ -51,11 +51,10 @@ def _https_middleware(app):
 
 
 def _load_legacy_wsgi():
-    """Initialize legacy configuration and side-effects as in scripts/openlibrary-server.
+    """Initialize the parts of the legacy app that FastAPI uses.
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    import infogami
     from infogami import config
 
     # match scripts/openlibrary-server behavior
@@ -69,8 +68,35 @@ def _load_legacy_wsgi():
 
     config.middleware.append(_https_middleware)
 
-    # Finish infogami setup and build WSGI app with middleware + static handler
-    infogami._setup()
+    if get_ol_env().WEBPY_IN_PROCESS:
+        infogami._setup()
+    else:
+        _setup_models_and_infobase()
+
+
+def _setup_models_and_infobase() -> None:
+    """What FastAPI needs from infogami._setup(), which also loads the Templetor templates.
+
+    FastAPI renders with Jinja only: a Templetor template rendered in this process fails.
+    """
+    from openlibrary.core.lists import model as list_models
+    from openlibrary.plugins.upstream import models
+
+    # Registers the model and changeset classes that Infobase returns objects as
+    models.setup()
+    list_models.register_models()
+
+    from openlibrary.plugins.openlibrary.connection import update_infobase_config
+
+    # Loads the database settings and sets up Infobase now, so the startup pool has them.
+    # Otherwise the first request would do it. This also configures logging.
+    update_infobase_config()
+
+    from infogami.utils import delegate
+
+    # Code on this thread, where async routes run, still reads web.ctx: without a fake web.py request,
+    # register_exception() raises. It also turns off Infobase permission checks on this thread.
+    delegate.fakeload()
 
 
 # ---- FastAPI app -----------------------------------------------------------
@@ -372,6 +398,8 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=404)
             if request.headers.get("X-Proxied-By") == "FastAPI":
                 raise HTTPException(status_code=404)
+            if get_ol_env().WEBPY_IN_PROCESS:
+                return await webpy_in_process.serve_webpy(request)
             return await proxy.proxy_to_webpy(request)
 
     return app

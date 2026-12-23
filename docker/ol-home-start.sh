@@ -33,14 +33,14 @@ latest_language_timestamp() {
 }
 
 seed_languages() {
-    echo "Waiting for web container..."
+    echo "Waiting for fast_web container..."
     local wait_timeout=60
-    if ! wait_for_url http://web:8080/ "$wait_timeout"; then
-        echo "Warning: web container not reachable after ${wait_timeout}s - skipping /languages/* seed."
+    if ! wait_for_url http://fast_web:8080/ "$wait_timeout"; then
+        echo "Warning: fast_web container not reachable after ${wait_timeout}s - skipping /languages/* seed."
         return
     fi
 
-    local_ts=$(latest_language_timestamp http://web:8080)
+    local_ts=$(latest_language_timestamp http://fast_web:8080)
     remote_ts=$(latest_language_timestamp https://openlibrary.org)
 
     if [ -n "$local_ts" ] && [ -n "$remote_ts" ] && [[ ! "$local_ts" < "$remote_ts" ]]; then
@@ -49,7 +49,7 @@ seed_languages() {
     fi
 
     echo "Seeding /languages/* records from openlibrary.org..."
-    python scripts/copydocs.py "/languages/*" --dest http://web:8080 \
+    python scripts/copydocs.py "/languages/*" --dest http://fast_web:8080 \
         || echo "Warning: failed to seed /languages/* from openlibrary.org (offline?) - continuing."
 }
 

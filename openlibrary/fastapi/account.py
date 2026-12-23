@@ -1360,7 +1360,7 @@ def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser |
         displayname=user.displayname if user else "",
         third_party_login_url=third_party_login_url,
         icon_sprite=icon_sprite_url(),
-        recaptcha_public_key=recap.public_key if recap else None,
+        recaptcha=recap,
     )
     return SitePage(body, page=PageMeta(title=_("Sign Up to Open Library"), cssfile="signup"))
 

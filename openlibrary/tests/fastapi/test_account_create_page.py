@@ -217,13 +217,13 @@ def test_recaptcha_is_required_when_configured(client: TestClient, create, monke
 
 
 def test_recaptcha_shows_its_widget_when_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    recap = MagicMock(public_key="site-key")
+    recap = MagicMock(public_key="site-key", script_url="https://captcha.example/api.js")
     monkeypatch.setattr(fastapi_account, "_recaptcha", lambda: recap)
 
     response = client.get(URL)
 
     html = response.text
-    assert "https://www.recaptcha.net/recaptcha/api.js" in html
+    assert "https://captcha.example/api.js" in html
     assert 'data-sitekey="site-key"' in html
 
 
