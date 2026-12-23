@@ -11,8 +11,10 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
+import httpx2
 import pytest
 import web
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.tags import pages
@@ -75,7 +77,7 @@ def stop_site_patches():
     patch.stopall()
 
 
-def test_tags_index_lists_tags_and_their_subject_pages(client):
+def test_tags_index_lists_tags_and_their_subject_pages(client: TestClient):
     current_site = mock_site(things=["/tags/OL1T"], get_many=[tag_doc()])
 
     response = client.get("/tags?type=genre&page=2")
@@ -90,7 +92,7 @@ def test_tags_index_lists_tags_and_their_subject_pages(client):
     current_site.things.assert_called_once_with({"type": "/type/tag", "limit": 21, "offset": 20, "tag_type": "genre"})
 
 
-def test_tags_index_ignores_an_unknown_type_and_a_non_numeric_page(client):
+def test_tags_index_ignores_an_unknown_type_and_a_non_numeric_page(client: TestClient):
     current_site = mock_site(things=[], get_many=[])
 
     response = client.get("/tags?type=nope&page=abc")
@@ -100,7 +102,7 @@ def test_tags_index_ignores_an_unknown_type_and_a_non_numeric_page(client):
     current_site.things.assert_called_once_with({"type": "/type/tag", "limit": 21, "offset": 0})
 
 
-def test_tags_index_offers_the_next_page(client):
+def test_tags_index_offers_the_next_page(client: TestClient):
     mock_site(things=[f"/tags/OL{i}T" for i in range(21)], get_many=[tag_doc(key=f"/tags/OL{i}T") for i in range(20)])
 
     response = client.get("/tags")
@@ -142,7 +144,7 @@ def test_concurrent_add_tag_requests_each_get_only_their_own_page(
         assert not any(f'value="name-{j}"' in html for j in range(n) if j != i)
 
 
-def test_add_tag_sends_a_visitor_to_login(client, monkeypatch: pytest.MonkeyPatch):
+def test_add_tag_sends_a_visitor_to_login(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.tags.get_current_user", MagicMock(side_effect=AssertionError("no account lookup for a visitor")))
 
     response = client.get("/tag/add", follow_redirects=False)
@@ -151,7 +153,7 @@ def test_add_tag_sends_a_visitor_to_login(client, monkeypatch: pytest.MonkeyPatc
     assert response.headers["location"] == "/account/login?redirect=/tag/add"
 
 
-def test_add_tag_page_requires_a_curator(client, monkeypatch: pytest.MonkeyPatch):
+def test_add_tag_page_requires_a_curator(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.tags.get_current_user", lambda: SimpleNamespace(is_admin=lambda: False, is_curator=lambda: False))
 
     response = client.get("/tag/add", headers={"x-user": "patron"})
@@ -159,7 +161,7 @@ def test_add_tag_page_requires_a_curator(client, monkeypatch: pytest.MonkeyPatch
     assert response.status_code == 401
 
 
-def test_add_tag_page_prefills_the_name(client, monkeypatch: pytest.MonkeyPatch):
+def test_add_tag_page_prefills_the_name(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.tags.get_current_user", lambda: SimpleNamespace(is_admin=lambda: False, is_curator=lambda: True))
 
     response = client.get("/tag/add?name=Cooking", headers={"x-user": "curator"})

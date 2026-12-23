@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import account as fastapi_account
@@ -77,7 +78,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def test_the_form_asks_for_an_open_library_email_and_password(client):
+def test_the_form_asks_for_an_open_library_email_and_password(client: TestClient):
     response = client.get(URL)
 
     assert response.status_code == 200
@@ -91,7 +92,7 @@ def test_the_form_asks_for_an_open_library_email_and_password(client):
 
 
 @pytest.mark.parametrize(("form", "shown", "err"), LOOKUPS)
-def test_the_lookup_post_shows_the_email_or_the_error(client, accounts, form, shown, err):
+def test_the_lookup_post_shows_the_email_or_the_error(client: TestClient, accounts, form, shown, err):
     response = client.post(URL, data=form)
 
     assert response.status_code == 200
@@ -105,21 +106,21 @@ def test_the_lookup_post_shows_the_email_or_the_error(client, accounts, form, sh
         assert 'action="/account/email/forgot-ia"' in html
 
 
-def test_the_linked_email_is_escaped(client, accounts):
+def test_the_linked_email_is_escaped(client: TestClient, accounts):
     response = client.post(URL, data={"email": "escaped@example.org", "password": "right"})
 
     assert "<strong>ia&lt;script&gt;@archive.org</strong>" in response.text
     assert "ia<script>@archive.org" not in response.text
 
 
-def test_the_query_string_is_ignored(client, accounts):
+def test_the_query_string_is_ignored(client: TestClient, accounts):
     response = client.post(URL, params={"email": "linked@example.org", "password": "right"})
 
     assert "ia@archive.org" not in response.text
     assert '<div class="note">Please enter a valid Open Library email</div>' in response.text
 
 
-def test_the_lookup_does_not_read_webpy_ctx(client, accounts, webpy_leftovers: str):
+def test_the_lookup_does_not_read_webpy_ctx(client: TestClient, accounts, webpy_leftovers: str):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
     response = client.post(URL, data={"email": "linked@example.org", "password": "right"})
 

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, ClassVar
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.shell.user import ShellUser
@@ -54,7 +55,7 @@ def shell_user(is_librarian: bool) -> ShellUser:
 
 
 @pytest.fixture
-def client_as(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch):
+def client_as(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch) -> Callable[[ShellUser | None], TestClient]:
     docs = {doc["_key"].removeprefix("counts-"): doc for doc in list_docs()}
     monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     monkeypatch.setattr(list_stats, "site", SimpleNamespace(get=FakeSite))
@@ -67,7 +68,7 @@ def client_as(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyP
 
 
 @pytest.fixture
-def client(client_as):
+def client(client_as: Callable[[ShellUser | None], TestClient]) -> TestClient:
     return client_as(None)
 
 
@@ -97,18 +98,18 @@ def test_the_page_renders_when_names_cant_be_read(client_as, monkeypatch: pytest
     assert "279,128" in response.text
 
 
-def test_pages_are_kept_out_of_search_engines(client):
+def test_pages_are_kept_out_of_search_engines(client: TestClient):
     for path in ("/stats/lists", "/stats/series"):
         assert "noindex" in client.get(path).text
 
 
-def test_list_numbers(client):
+def test_list_numbers(client: TestClient):
     text = client.get("/stats/lists").text
     for figure in ("280", "2,800", "140", "500", "90.0%", "55.0%", "279,128"):
         assert figure in text
 
 
-def test_series_page_shows_dashes_until_counts_exist(client):
+def test_series_page_shows_dashes_until_counts_exist(client: TestClient):
     response = client.get("/stats/series")
     assert response.status_code == 200
     assert "\u2014" in response.text

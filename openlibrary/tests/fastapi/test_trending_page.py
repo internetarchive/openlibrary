@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import web
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import trending as trending_module
@@ -144,7 +145,7 @@ def test_webpy_handler_answers_an_unknown_period_with_a_404(webpy_context):
 
 
 @pytest.fixture
-def client(site_page_app: Callable[..., FastAPI]):
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages), follow_redirects=False)
 
 
@@ -152,7 +153,7 @@ def client(site_page_app: Callable[..., FastAPI]):
     ("period", "label"),
     [("now", "Now"), ("daily", "Today"), ("weekly", "This Week"), ("monthly", "This Month"), ("yearly", "This Year"), ("forever", "All Time")],
 )
-def test_each_period_is_served(client, row_builder, trending_data, period, label):
+def test_each_period_is_served(client: TestClient, row_builder, trending_data, period, label):
     response = client.get(f"/trending/{period}")
 
     assert response.status_code == 200
@@ -162,7 +163,7 @@ def test_each_period_is_served(client, row_builder, trending_data, period, label
     assert f'<a href="/trending/{period}">{label}</a>' in response.text
 
 
-def test_bare_path_redirects_to_now(client):
+def test_bare_path_redirects_to_now(client: TestClient):
     response = client.get("/trending")
 
     assert response.status_code == 303
@@ -170,15 +171,15 @@ def test_bare_path_redirects_to_now(client):
 
 
 @pytest.mark.parametrize(("query", "status_code"), [("?page=2", 200), ("?page=abc", 422), ("?page=0", 422)])
-def test_page_must_be_a_positive_number(client, row_builder, trending_data, query, status_code):
+def test_page_must_be_a_positive_number(client: TestClient, row_builder, trending_data, query, status_code):
     assert client.get("/trending/daily" + query).status_code == status_code
 
 
-def test_unknown_period_is_not_a_page(client):
+def test_unknown_period_is_not_a_page(client: TestClient):
     assert client.get("/trending/sometimes").status_code == 404
 
 
-def test_page_reads_nothing_from_webpy(client, row_builder, trending_data, webpy_leftovers: str):
+def test_page_reads_nothing_from_webpy(client: TestClient, row_builder, trending_data, webpy_leftovers: str):
     response = client.get("/trending/daily")
 
     assert response.status_code == 200

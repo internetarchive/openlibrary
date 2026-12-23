@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

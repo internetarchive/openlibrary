@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock
 
+import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infogami import config
@@ -20,7 +22,6 @@ from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
     import httpx2
-    from fastapi import FastAPI
 
 DEV_MERGED_OUTPUT = """\
 Updating to master
@@ -53,7 +54,7 @@ def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatc
     return TestClient(site_page_app(pages))
 
 
-def test_maintainers_see_build_result_and_panel(client):
+def test_maintainers_see_build_result_and_panel(client: TestClient):
     html = client.get("/status", headers={"x-user": "maintainer"}).text
 
     assert "<title>Open Library server status | Open Library</title>" in html
@@ -65,14 +66,14 @@ def test_maintainers_see_build_result_and_panel(client):
 
 
 @pytest.mark.parametrize("headers", [{}, {"x-user": "visitor"}])
-def test_others_see_a_notice_instead_of_the_panel(client, headers):
+def test_others_see_a_notice_instead_of_the_panel(client: TestClient, headers):
     html = client.get("/status", headers=headers).text
 
     assert "only visible to maintainers" in html
     assert "<ol-testing-environment" not in html
 
 
-def test_production_shows_only_system_info(client, monkeypatch: pytest.MonkeyPatch):
+def test_production_shows_only_system_info(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(status_module, "get_dev_merged_status", lambda: None)
     monkeypatch.setattr(status_module, "_load_testing_state", lambda: None)
     html = client.get("/status", headers={"x-user": "maintainer"}).text
@@ -82,7 +83,7 @@ def test_production_shows_only_system_info(client, monkeypatch: pytest.MonkeyPat
     assert "<dt>Host</dt>" in html
 
 
-def test_status_page_says_how_far_behind_search_is(client, monkeypatch: pytest.MonkeyPatch):
+def test_status_page_says_how_far_behind_search_is(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     _saved_progress(monkeypatch, behind=timedelta(hours=3), last_seen=timedelta(seconds=30))
 
     html = client.get("/status").text
@@ -93,7 +94,7 @@ def test_status_page_says_how_far_behind_search_is(client, monkeypatch: pytest.M
 
 
 @pytest.mark.parametrize("local_dev", [True, False])
-def test_only_local_dev_shows_search_when_nothing_saved_progress(client, monkeypatch: pytest.MonkeyPatch, local_dev):
+def test_only_local_dev_shows_search_when_nothing_saved_progress(client: TestClient, monkeypatch: pytest.MonkeyPatch, local_dev):
     monkeypatch.setattr("openlibrary.fastapi.status.get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=local_dev))
 
     html = client.get("/status").text
@@ -102,10 +103,11 @@ def test_only_local_dev_shows_search_when_nothing_saved_progress(client, monkeyp
 
 
 def test_status_page_does_not_read_webpy_ctx(
-    client, webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+    client: TestClient, webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
 ):
     users = ["maintainer", "visitor"] * 4
-    responses = fetch_concurrently(client.app, [("/status", {"x-user": user}) for user in users])
+    # TestClient.app is typed as a bare ASGI app.
+    responses = fetch_concurrently(cast(FastAPI, client.app), [("/status", {"x-user": user}) for user in users])
     for user, response in zip(users, responses):
         assert webpy_leftovers not in response.text
         # The component's script is on every maintainer's page, not only the first one a thread renders.

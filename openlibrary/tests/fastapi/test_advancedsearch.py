@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
+import httpx2
 import pytest
 import web
 from fastapi import FastAPI, Request
@@ -42,7 +43,7 @@ def test_concurrent_requests_each_get_only_their_own_page(
         assert not any(f'query-{j}"' in html for j in range(n) if j != i)
 
 
-def test_advancedsearch_renders_form_and_escapes_input(client):
+def test_advancedsearch_renders_form_and_escapes_input(client: TestClient):
     payload = '"><script>alert(1)</script>'
     response = client.get(f"/advancedsearch?title={quote(payload)}&subject_facet=Fiction&subject=")
     assert response.status_code == 200
@@ -76,7 +77,7 @@ def test_search_nav_matches_templetor_on_both_servers(monkeypatch: pytest.Monkey
     assert SearchNav.from_query("/search", web.input(_method="get")).advanced_href == expected
 
 
-def test_advancedsearch_query_params(client):
+def test_advancedsearch_query_params(client: TestClient):
     response = client.get("/advancedsearch?title=first&title=last&mode=everything&subject=Own&subject_facet=Fallback")
     assert response.status_code == 200
     html = response.text

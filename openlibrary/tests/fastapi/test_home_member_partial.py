@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import web
+from fastapi.testclient import TestClient
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

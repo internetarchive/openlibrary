@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.shell.user import ShellUser
@@ -89,7 +90,7 @@ def test_concurrent_requests_each_get_only_their_own_page(
         assert not any(f"amazon:asin-{j:02d}" in html for j in range(n) if j != i)
 
 
-def test_marc_record_page(client):
+def test_marc_record_page(client: TestClient):
     response = client.get(MARC_URL)
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
@@ -104,7 +105,7 @@ def test_marc_record_page(client):
     assert 'class="adminOnly right"' not in html
 
 
-def test_marc_raw_format_returns_the_record(client):
+def test_marc_raw_format_returns_the_record(client: TestClient):
     response = client.get(MARC_URL + "?format=raw")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/marc"
@@ -134,7 +135,7 @@ def test_ia_invalid_record_shows_the_error_page(site_page_app: Callable[..., Fas
     assert "Invalid MARC record." in response.text
 
 
-def test_marc_page_escapes_the_filename(client):
+def test_marc_page_escapes_the_filename(client: TestClient):
     response = client.get(f"/show-records/marc_{quote('<script>alert(1)</script>')}.mrc:0:{LENGTH}")
     assert response.status_code == 200
     assert "<script>alert(1)</script>" not in response.text
@@ -155,7 +156,7 @@ def test_marc_error_page_escapes_the_filename(site_page_app: Callable[..., FastA
     assert "ERROR reading MARC for &lt;img src=x&gt;.mrc" in response.text
 
 
-def test_marc_length_mismatch_redirects_to_the_real_length(client):
+def test_marc_length_mismatch_redirects_to_the_real_length(client: TestClient):
     response = client.get("/show-records/marc_test/records.mrc:0:100", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == MARC_URL
@@ -168,13 +169,13 @@ def test_marc_offset_not_at_a_record_shows_the_error_page(site_page_app: Callabl
     assert "ERROR reading MARC for marc_test/records.mrc" in response.text
 
 
-def test_marc_bad_meta_mrc_redirects_to_the_item(client):
+def test_marc_bad_meta_mrc_redirects_to_the_item(client: TestClient):
     response = client.get("/show-records/isbn_9781555531799_meta.mrc:0:5", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/show-records/ia:isbn_9781555531799"
 
 
-def test_show_marc_redirects_to_show_records(client):
+def test_show_marc_redirects_to_show_records(client: TestClient):
     response = client.get("/show-marc/marc_test/records.mrc:0:100", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/show-records/marc_test/records.mrc:0:100"
@@ -203,7 +204,7 @@ def test_marc_http_error_shows_the_archive_org_error(site_page_app: Callable[...
     assert "ERROR:503 Server Error: Service Unavailable for url: https://archive.org/download/x/y" in response.text
 
 
-def test_ia_record_page(client):
+def test_ia_record_page(client: TestClient):
     response = client.get("/show-records/ia:isbn_9781555531799")
     assert response.status_code == 200
     html = response.text
@@ -249,28 +250,28 @@ def test_ia_missing_item_shows_the_archive_org_error(site_page_app: Callable[...
         ("google_books:0803226616", "https://www.googleapis.com/books/v1/volumes?q=isbn:0803226616"),
     ],
 )
-def test_other_sources_page(client, record_id, url):
+def test_other_sources_page(client: TestClient, record_id, url):
     response = client.get(f"/show-records/{record_id}")
     assert response.status_code == 200
     assert f"<h1>Record details of {record_id}</h1>" in response.text
     assert f'This record came from <a href="{url}">{url}</a>.' in response.text
 
 
-def test_fetch_reads_only_the_record(client, fetch):
+def test_fetch_reads_only_the_record(client: TestClient, fetch):
     client.get(MARC_URL)
     assert fetch.calls == [
         ("https://archive.org/download/marc_test/records.mrc", {"Range": f"bytes=0-{LENGTH + 4}"}),
     ]
 
 
-def test_fetch_reads_at_least_the_leader(client, fetch):
+def test_fetch_reads_at_least_the_leader(client: TestClient, fetch):
     client.get("/show-records/marc_test/records.mrc:0:0", follow_redirects=False)
     assert fetch.calls == [
         ("https://archive.org/download/marc_test/records.mrc", {"Range": "bytes=0-9"}),
     ]
 
 
-def test_fetch_reads_at_most_100kb(client, fetch):
+def test_fetch_reads_at_most_100kb(client: TestClient, fetch):
     """A length taken from the URL is capped, so a bad URL can't ask for the whole file."""
     response = client.get("/show-records/marc_test/records.mrc:0:500000", follow_redirects=False)
     assert fetch.calls == [

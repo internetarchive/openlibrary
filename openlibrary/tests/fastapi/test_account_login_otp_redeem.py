@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.fastapi import account as fastapi_account

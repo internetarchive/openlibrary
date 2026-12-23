@@ -7,8 +7,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from openlibrary.core.booknotes import Booknote
+from openlibrary.fastapi.auth import AuthenticatedUser
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

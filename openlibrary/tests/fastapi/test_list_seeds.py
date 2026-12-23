@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from infogami.infobase.client import ClientException
+from openlibrary.fastapi.auth import AuthenticatedUser
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

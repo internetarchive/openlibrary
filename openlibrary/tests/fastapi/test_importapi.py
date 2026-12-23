@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
+from fastapi.testclient import TestClient
 
+from openlibrary.fastapi.auth import AuthenticatedUser
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 if TYPE_CHECKING:

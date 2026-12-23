@@ -10,8 +10,10 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx2
 import pytest
 import web
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.search import pages
@@ -39,7 +41,7 @@ def mock_solr(result: web.storage) -> MagicMock:
     return solr
 
 
-def test_page_without_query(client, monkeypatch: pytest.MonkeyPatch):
+def test_page_without_query(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers")
@@ -66,7 +68,7 @@ def test_page_without_query(client, monkeypatch: pytest.MonkeyPatch):
     )
 
 
-def test_page_title_leads_with_the_query(client, monkeypatch: pytest.MonkeyPatch):
+def test_page_title_leads_with_the_query(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=penguin+%3Cstuff%3E")
@@ -75,7 +77,7 @@ def test_page_title_leads_with_the_query(client, monkeypatch: pytest.MonkeyPatch
     assert "<title>penguin &lt;stuff&gt; - Publisher search | Open Library</title>" in response.text
 
 
-def test_page_results(client, monkeypatch: pytest.MonkeyPatch):
+def test_page_results(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result(("Penguin Books", 3), ("Solo Press", 1)))
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=penguin")
@@ -99,7 +101,7 @@ def test_page_results(client, monkeypatch: pytest.MonkeyPatch):
     )
 
 
-def test_page_escapes_the_query_but_queries_solr_raw(client, monkeypatch: pytest.MonkeyPatch):
+def test_page_escapes_the_query_but_queries_solr_raw(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=%22%3E%3Cscript%3E")

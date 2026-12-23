@@ -10,7 +10,9 @@ from collections.abc import Callable
 from html import unescape
 from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.languages import pages
@@ -40,7 +42,7 @@ def language_data(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(languages_code, "get_language_summary", get_summary)
 
 
-def test_page_lists_languages_by_work_count(client, language_data):
+def test_page_lists_languages_by_work_count(client: TestClient, language_data):
     response = client.get("/languages")
 
     assert response.status_code == 200
@@ -59,7 +61,7 @@ def test_page_lists_languages_by_work_count(client, language_data):
     assert 'href="/search?q=language:spa+ebook_access:[borrowable TO *]">1 ebook edition</a>' in html
 
 
-def test_page_sorts_by_name_in_the_request_language(client, language_data):
+def test_page_sorts_by_name_in_the_request_language(client: TestClient, language_data):
     response = client.get("/languages?sort=name")
 
     assert response.status_code == 200
@@ -69,7 +71,7 @@ def test_page_sorts_by_name_in_the_request_language(client, language_data):
 
 
 @pytest.mark.parametrize("sort", ["bogus", ""])
-def test_page_unknown_sort_falls_back_to_the_default(client, language_data, sort):
+def test_page_unknown_sort_falls_back_to_the_default(client: TestClient, language_data, sort):
     response = client.get(f"/languages?sort={sort}")
 
     assert response.status_code == 200
@@ -78,7 +80,7 @@ def test_page_unknown_sort_falls_back_to_the_default(client, language_data, sort
     assert 'value="count"' in html
 
 
-def test_page_repeated_sort_keeps_the_last_value(client, language_data):
+def test_page_repeated_sort_keeps_the_last_value(client: TestClient, language_data):
     response = client.get("/languages?sort=name&sort=count")
 
     assert response.status_code == 200

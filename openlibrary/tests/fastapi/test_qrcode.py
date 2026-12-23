@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 
 if TYPE_CHECKING:

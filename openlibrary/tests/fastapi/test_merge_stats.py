@@ -8,8 +8,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
+import httpx2
 import pytest
 from bs4 import BeautifulSoup
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.edits import CommunityEditsQueue
@@ -50,7 +52,7 @@ def shell_user(is_librarian: bool) -> ShellUser:
 
 
 @pytest.fixture
-def client(site_page_app: Callable[..., FastAPI], stats_queries, monkeypatch: pytest.MonkeyPatch):
+def client(site_page_app: Callable[..., FastAPI], stats_queries, monkeypatch: pytest.MonkeyPatch) -> RoleTestClient:
     """The page as a librarian sees it, unless the test calls ``as_role`` with another role."""
     roles = {"visitor": None, "member": shell_user(False), "librarian": shell_user(True)}
     role = {"now": "librarian"}
@@ -60,7 +62,7 @@ def client(site_page_app: Callable[..., FastAPI], stats_queries, monkeypatch: py
     return test_client
 
 
-def test_only_librarians_and_above_get_in(client, stats_queries):
+def test_only_librarians_and_above_get_in(client: RoleTestClient, stats_queries):
     client.as_role("member")
     assert client.get("/stats/merges").status_code == 403
     client.as_role("librarian")
@@ -68,7 +70,7 @@ def test_only_librarians_and_above_get_in(client, stats_queries):
     stats_queries[0].assert_awaited_once()
 
 
-def test_stats_page_renders_rows_and_pagination(client, stats_queries):
+def test_stats_page_renders_rows_and_pagination(client: RoleTestClient, stats_queries):
     response = client.get("/stats/merges")
     assert response.status_code == 200
     assert "Community Edit Request Statistics | Open Library" in response.text
@@ -82,7 +84,7 @@ def test_stats_page_renders_rows_and_pagination(client, stats_queries):
 
 
 @pytest.mark.parametrize(("date_range", "days"), [("year", 365), ("month", 30)])
-def test_filters_reach_the_queries(client, stats_queries, date_range, days):
+def test_filters_reach_the_queries(client: RoleTestClient, stats_queries, date_range, days):
     response = client.get(f"/stats/merges?group=submitters&range={date_range}&sort=rate&order=asc&page=2")
     assert response.status_code == 200
     since = dt.date.today() - dt.timedelta(days=days)
@@ -92,7 +94,7 @@ def test_filters_reach_the_queries(client, stats_queries, date_range, days):
 
 
 @pytest.mark.parametrize("query", ["group=other", "range=week", "sort=evil", "order=sideways", "page=abc", "page=1.5"])
-def test_invalid_inputs_are_400_without_reading_database(client, stats_queries, query):
+def test_invalid_inputs_are_400_without_reading_database(client: RoleTestClient, stats_queries, query):
     response = client.get("/stats/merges?" + query)
     assert response.status_code == 400
     for query_mock in stats_queries:
@@ -100,12 +102,12 @@ def test_invalid_inputs_are_400_without_reading_database(client, stats_queries, 
 
 
 @pytest.mark.parametrize("page", ["0", "-3"])
-def test_nonpositive_page_is_clamped(client, stats_queries, page):
+def test_nonpositive_page_is_clamped(client: RoleTestClient, stats_queries, page):
     assert client.get(f"/stats/merges?page={page}").status_code == 200
     assert stats_queries[0].await_args.kwargs["page"] == 1
 
 
-def test_last_repeated_parameter_wins_and_unknown_is_ignored(client, stats_queries):
+def test_last_repeated_parameter_wins_and_unknown_is_ignored(client: RoleTestClient, stats_queries):
     response = client.get("/stats/merges?group=reviewers&group=submitters&extra=kept&page=2&page=3")
     assert response.status_code == 200
     assert stats_queries[0].await_args.args == ("submitter",)
@@ -116,7 +118,7 @@ def test_last_repeated_parameter_wins_and_unknown_is_ignored(client, stats_queri
     assert href_query(link) == {"group": ["reviewers"], "extra": ["kept"]}
 
 
-def test_links_sort_and_reset_page(client):
+def test_links_sort_and_reset_page(client: RoleTestClient):
     response = client.get("/stats/merges?sort=merged&order=desc&page=3&range=year")
     html = BeautifulSoup(response.text, "html.parser")
     links = {a.get_text(): href_query(a) for a in html.select("th a")}
@@ -125,7 +127,7 @@ def test_links_sort_and_reset_page(client):
     assert links["Merge rate"] == {"sort": ["rate"], "order": ["desc"], "range": ["year"]}
 
 
-def test_username_is_escaped_and_url_encoded(client, stats_queries):
+def test_username_is_escaped_and_url_encoded(client: RoleTestClient, stats_queries):
     username = "<script>&a=b#c"
     stats_queries[0].return_value = [{**ROWS[0], "username": username}]
     response = client.get("/stats/merges")
@@ -137,7 +139,7 @@ def test_username_is_escaped_and_url_encoded(client, stats_queries):
     assert href_query(link) == {"mode": ["closed"], "reviewer": [username]}
 
 
-def test_empty_table(client, stats_queries):
+def test_empty_table(client: RoleTestClient, stats_queries):
     stats_queries[0].return_value = []
     stats_queries[1].return_value = 0
     response = client.get("/stats/merges")
@@ -145,7 +147,7 @@ def test_empty_table(client, stats_queries):
     assert "<ol-pagination" not in response.text
 
 
-def test_visitor_is_sent_to_login_with_full_return_path(client, stats_queries):
+def test_visitor_is_sent_to_login_with_full_return_path(client: RoleTestClient, stats_queries):
     client.as_role("visitor")
     response = client.get("/stats/merges?range=month&page=2")
     assert response.status_code == 303
@@ -156,7 +158,7 @@ def test_visitor_is_sent_to_login_with_full_return_path(client, stats_queries):
         query_mock.assert_not_awaited()
 
 
-def test_head_is_supported(client):
+def test_head_is_supported(client: RoleTestClient):
     response = client.head("/stats/merges")
     assert response.status_code == 200
     assert response.content == b""
@@ -179,7 +181,7 @@ def test_concurrent_requests_do_not_read_webpy_leftovers(
         assert not any(f"extra=request-{j}&" in response.text for j in range(12) if i != j)
 
 
-def test_nav_preserves_repeated_and_blank_parameters(client):
+def test_nav_preserves_repeated_and_blank_parameters(client: RoleTestClient):
     response = client.get("/stats/merges?group=reviewers&group=submitters&extra=one&extra=two&empty=")
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select(".table-header a")[2]
@@ -193,7 +195,7 @@ def test_nav_preserves_repeated_and_blank_parameters(client):
 
 @pytest.mark.parametrize("sort", ["total", "merged", "declined", "rate"])
 @pytest.mark.parametrize("order", ["asc", "desc"])
-def test_table_headers_expose_sort_state(client, sort, order):
+def test_table_headers_expose_sort_state(client: RoleTestClient, sort, order):
     response = client.get(f"/stats/merges?sort={sort}&order={order}")
     html = BeautifulSoup(response.text, "html.parser")
     headers = html.select(".mr-stats-table th")

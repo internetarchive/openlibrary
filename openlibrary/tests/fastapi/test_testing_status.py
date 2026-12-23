@@ -11,12 +11,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx2
 import pytest
 from fastapi.sse import ServerSentEvent
+from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 import openlibrary.fastapi.status as fastapi_status
 import openlibrary.plugins.openlibrary.jenkins as jenkins_module
 import openlibrary.plugins.openlibrary.status as status_module
 from openlibrary.core import async_cache
+from openlibrary.fastapi.auth import AuthenticatedUser
 from openlibrary.fastapi.status import _stream_events
 
 if TYPE_CHECKING:
@@ -97,7 +99,7 @@ async def _gh_lookup(pr_number: int) -> status_module.GitHubPRInfo:
     return _gh_info(pr_number)
 
 
-def _post_add(client, state, pr_value="12914", gh=None):
+def _post_add(client: TestClient, state, pr_value="12914", gh=None):
     """POST /status/add with the state file and GitHub lookups stubbed out.
 
     ``gh`` is either a ``GitHubPRInfo`` (the lookup returns it for every number)

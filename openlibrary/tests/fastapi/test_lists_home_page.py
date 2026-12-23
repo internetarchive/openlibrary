@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.lists import pages
@@ -45,7 +46,7 @@ def sections(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(lists_landing, "get_showcase_cards", lambda: [card("/lists/OL2L")])
 
 
-def test_lists_page_renders_the_sections(client, sections):
+def test_lists_page_renders_the_sections(client: TestClient, sections):
     response = client.get("/lists")
 
     assert response.status_code == 200
@@ -59,7 +60,7 @@ def test_lists_page_renders_the_sections(client, sections):
     assert html.count('action="/search/lists"') == 2
 
 
-def test_lists_page_offers_a_members_lists(client, sections, monkeypatch: pytest.MonkeyPatch):
+def test_lists_page_offers_a_members_lists(client: TestClient, sections, monkeypatch: pytest.MonkeyPatch):
     shown = [{"key": "/people/ada/lists/OL9L", "name": "Gardens", "item_count": 12}]
     monkeypatch.setattr(lists_landing, "_your_lists", lambda user: (shown, 7))
 
@@ -70,7 +71,7 @@ def test_lists_page_offers_a_members_lists(client, sections, monkeypatch: pytest
     assert "See all 7" in html
 
 
-def test_lists_page_tells_a_member_without_lists_how_to_start(client, sections, monkeypatch: pytest.MonkeyPatch):
+def test_lists_page_tells_a_member_without_lists_how_to_start(client: TestClient, sections, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(lists_landing, "_your_lists", lambda user: ([], 0))
 
     html = client.get("/lists", headers={"x-user": "ada"}).text
@@ -79,7 +80,7 @@ def test_lists_page_tells_a_member_without_lists_how_to_start(client, sections, 
     assert '<a class="ol-section__link" href="/people/ada/lists">' not in html
 
 
-def test_lists_page_does_not_read_webpy_ctx(client, sections, webpy_leftovers: str):
+def test_lists_page_does_not_read_webpy_ctx(client: TestClient, sections, webpy_leftovers: str):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
     response = client.get("/lists")
 

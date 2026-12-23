@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import web
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infogami import config
@@ -28,7 +29,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages, router))
 
 
-def test_renders_with_same_origin_next(client, webpy_leftovers: str):
+def test_renders_with_same_origin_next(client: TestClient, webpy_leftovers: str):
     """Isolation: the page shows only its own request's ``next``, never web.py leftovers."""
     response = client.get("/verify_human", params={"next": "/search?q=x"})
     assert response.status_code == 200
@@ -36,13 +37,13 @@ def test_renders_with_same_origin_next(client, webpy_leftovers: str):
     assert webpy_leftovers not in response.text
 
 
-def test_next_outside_site_falls_back_to_home(client):
+def test_next_outside_site_falls_back_to_home(client: TestClient):
     response = client.get("/verify_human", params={"next": "/\\evil.example"})
     assert 'data-next="/"' in response.text
 
 
 @pytest.mark.parametrize("cookie", [None, "vf=garbage"])
-def test_post_sets_signed_vf_cookie(client, monkeypatch: pytest.MonkeyPatch, cookie):
+def test_post_sets_signed_vf_cookie(client: TestClient, monkeypatch: pytest.MonkeyPatch, cookie):
     """The cookie verifies, and a forged ``vf`` gets a fresh one instead of a 403."""
     # site_page_app has no infobase; get_secret_key() reads this.
     monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)

@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.shell.user import ShellUser
@@ -37,7 +38,7 @@ def super_librarian(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: user)
 
 
-def test_snippets_page_renders_the_empty_grid(client):
+def test_snippets_page_renders_the_empty_grid(client: TestClient):
     response = client.get("/snippets")
 
     assert response.status_code == 200
@@ -52,16 +53,16 @@ def test_snippets_page_renders_the_empty_grid(client):
 
 
 @pytest.mark.parametrize("user", [None, "reader"])
-def test_only_super_librarians_get_the_delete_control(client, user):
+def test_only_super_librarians_get_the_delete_control(client: TestClient, user):
     headers = {"x-user": user} if user else {}
     assert 'data-can-delete="false"' in client.get("/snippets", headers=headers).text
 
 
-def test_super_librarians_get_the_delete_control(client, super_librarian):
+def test_super_librarians_get_the_delete_control(client: TestClient, super_librarian):
     assert 'data-can-delete="true"' in client.get("/snippets").text
 
 
-def test_snippets_page_does_not_read_webpy_ctx(client, webpy_leftovers: str):
+def test_snippets_page_does_not_read_webpy_ctx(client: TestClient, webpy_leftovers: str):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
     response = client.get("/snippets", headers={"x-user": "reader"})
 

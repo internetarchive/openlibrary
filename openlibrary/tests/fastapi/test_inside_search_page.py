@@ -13,7 +13,9 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.fulltext import FulltextRow, Snippet
@@ -62,7 +64,7 @@ def patched_search(stack: ExitStack, data: dict[str, Any], titles: tuple[str, ..
     return fts, hits
 
 
-def test_inside_page_without_query(client):
+def test_inside_page_without_query(client: TestClient):
     with ExitStack() as stack:
         fts, rows = patched_search(stack, _fts_response())
         response = client.get("/search/inside")
@@ -80,7 +82,7 @@ def test_inside_page_without_query(client):
     rows.assert_not_called()
 
 
-def test_inside_page_title_and_searchbox_escape_the_query(client):
+def test_inside_page_title_and_searchbox_escape_the_query(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response())
         response = client.get("/search/inside?q=pokemon+%3Cstuff%3E")
@@ -91,7 +93,7 @@ def test_inside_page_title_and_searchbox_escape_the_query(client):
     assert 'value="pokemon &lt;stuff&gt;"' in html
 
 
-def test_inside_page_results(client):
+def test_inside_page_results(client: TestClient):
     with ExitStack() as stack:
         fts, rows = patched_search(
             stack,
@@ -116,7 +118,7 @@ def test_inside_page_results(client):
     assert rows.call_args.kwargs["reading_states"] == {}
 
 
-def test_inside_page_awaits_the_reading_state_lookup(client):
+def test_inside_page_awaits_the_reading_state_lookup(client: TestClient):
     """The rows' shelf state comes from the async lookup, never the sync bridge.
 
     `get_reading_states()` waits on `async_bridge`'s loop thread from inside this
@@ -135,7 +137,7 @@ def test_inside_page_awaits_the_reading_state_lookup(client):
     assert rows.call_args.kwargs["reading_states"] == states
 
 
-def test_inside_page_single_hit_uses_the_singular_form(client):
+def test_inside_page_single_hit_uses_the_singular_form(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=1))
         response = client.get("/search/inside?q=dogs")
@@ -143,7 +145,7 @@ def test_inside_page_single_hit_uses_the_singular_form(client):
     assert "1 - 1 of about 1 result" in response.text
 
 
-def test_inside_page_shows_the_bare_total_when_filtered(client):
+def test_inside_page_shows_the_bare_total_when_filtered(client: TestClient):
     with ExitStack() as stack:
         stack.enter_context(patch("openlibrary.fastapi.search.resolve_language", return_value=("fre", "French")))
         fts, _ = patched_search(stack, _fts_response("a", total=45))
@@ -175,7 +177,7 @@ def test_inside_page_shows_the_bare_total_when_filtered(client):
         ("phrase", "no", True),
     ],
 )
-def test_inside_page_renders_flag_values_that_are_not_true_or_false(client, flag, value, expected):
+def test_inside_page_renders_flag_values_that_are_not_true_or_false(client: TestClient, flag, value, expected):
     """A legacy value for `readable` or `phrase` renders with the page's reading of it."""
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=3))
@@ -187,7 +189,7 @@ def test_inside_page_renders_flag_values_that_are_not_true_or_false(client, flag
     assert await_args.kwargs[flag] is expected
 
 
-def test_inside_page_respects_page_param(client):
+def test_inside_page_respects_page_param(client: TestClient):
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=45))
         response = client.get("/search/inside?q=dogs&page=3")
@@ -199,7 +201,7 @@ def test_inside_page_respects_page_param(client):
     assert await_args.kwargs["page"] == 3
 
 
-def test_inside_page_clamps_page_below_one(client):
+def test_inside_page_clamps_page_below_one(client: TestClient):
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=45))
         response = client.get("/search/inside?q=dogs&page=-3")
@@ -211,14 +213,14 @@ def test_inside_page_clamps_page_below_one(client):
     assert await_args.kwargs["page"] == 1
 
 
-def test_inside_page_rejects_a_non_numeric_page(client):
+def test_inside_page_rejects_a_non_numeric_page(client: TestClient):
     # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/inside?q=dogs&page=abc")
 
     assert response.status_code == 422
 
 
-def test_inside_page_no_results(client):
+def test_inside_page_no_results(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response())
         response = client.get("/search/inside?q=zzzzz")
@@ -228,7 +230,7 @@ def test_inside_page_no_results(client):
     assert "searchResults" not in response.text
 
 
-def test_inside_page_filtered_out(client):
+def test_inside_page_filtered_out(client: TestClient):
     with ExitStack() as stack:
         stack.enter_context(patch("openlibrary.fastapi.search.resolve_language", return_value=("fre", "French")))
         patched_search(stack, _fts_response(total=45))
@@ -237,7 +239,7 @@ def test_inside_page_filtered_out(client):
     assert "None of the matches on this page can be shown with these filters." in response.text
 
 
-def test_inside_page_past_end(client):
+def test_inside_page_past_end(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response(total=45))
         response = client.get("/search/inside?q=dogs&page=9")
@@ -245,7 +247,7 @@ def test_inside_page_past_end(client):
     assert "No more results. Try an earlier page." in response.text
 
 
-def test_inside_page_solr_error(client):
+def test_inside_page_solr_error(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response(error="first problem\nsecond problem"))
         response = client.get("/search/inside?q=broken")
@@ -256,7 +258,7 @@ def test_inside_page_solr_error(client):
     assert 'id="searchResults"' not in response.text
 
 
-def test_inside_page_phrase_link_keeps_the_filters(client):
+def test_inside_page_phrase_link_keeps_the_filters(client: TestClient):
     with ExitStack() as stack:
         stack.enter_context(patch("openlibrary.fastapi.search.resolve_language", return_value=("spa", "Spanish")))
         patched_search(stack, _fts_response("a", total=3))
@@ -267,7 +269,7 @@ def test_inside_page_phrase_link_keeps_the_filters(client):
     assert 'href="/search/inside?q=argentina+brazil&amp;language=spa&amp;phrase=false"' in html
 
 
-def test_inside_page_opted_out_links_back_to_the_phrase(client):
+def test_inside_page_opted_out_links_back_to_the_phrase(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=3))
         html = client.get("/search/inside?q=argentina+brazil&phrase=false").text
@@ -276,7 +278,7 @@ def test_inside_page_opted_out_links_back_to_the_phrase(client):
     assert 'href="/search/inside?q=argentina+brazil"' in html
 
 
-def test_inside_page_fallback_note(client):
+def test_inside_page_fallback_note(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=3, all_words_fallback=True))
         html = client.get("/search/inside?q=argentina+brazil").text
@@ -288,7 +290,7 @@ def test_inside_page_fallback_note(client):
     assert "Showing books containing all of these words." in notes[0]
 
 
-def test_inside_page_escapes_the_query_in_the_note(client):
+def test_inside_page_escapes_the_query_in_the_note(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=3, all_words_fallback=True))
         html = client.get("/search/inside?q=%22%3E%3Cscript%3E+words").text

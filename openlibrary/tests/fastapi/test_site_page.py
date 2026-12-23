@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
+import httpx2
 import pytest
 import web
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response
@@ -112,7 +113,7 @@ def loads(monkeypatch: pytest.MonkeyPatch) -> list[threading.Thread]:
     return threads
 
 
-def test_wraps_the_body_in_the_shell(client):
+def test_wraps_the_body_in_the_shell(client: TestClient):
     response = client.get("/plain")
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
@@ -123,7 +124,7 @@ def test_wraps_the_body_in_the_shell(client):
     assert "set-cookie" not in response.headers
 
 
-def test_keeps_the_page_meta_status_and_headers(client):
+def test_keeps_the_page_meta_status_and_headers(client: TestClient):
     response = client.get("/custom")
     assert response.status_code == 404
     assert response.headers["x-extra"] == "1"
@@ -142,14 +143,14 @@ def test_loads_the_user_once_in_a_worker_thread(site_page_app: Callable[..., Fas
     assert loads[0] is not loop_threads[0]  # not on the event loop
 
 
-def test_answers_head_like_get(client):
+def test_answers_head_like_get(client: TestClient):
     get, head = client.get("/plain"), client.head("/plain")
     assert head.status_code == 200
     assert head.content == b""
     assert head.headers["content-length"] == get.headers["content-length"]
 
 
-def test_title_falls_back_to_the_escaped_path(client):
+def test_title_falls_back_to_the_escaped_path(client: TestClient):
     """Also when a PageMeta sets other values but no title, as web.py does."""
     response = client.get("/things/%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E")
     assert response.status_code == 200
@@ -158,19 +159,19 @@ def test_title_falls_back_to_the_escaped_path(client):
     assert "page-work.css" in response.text
 
 
-def test_other_responses_pass_through(client):
+def test_other_responses_pass_through(client: TestClient):
     response = client.get("/redirect", follow_redirects=False)
     assert response.status_code == 307
     assert response.headers["location"] == "/plain"
 
 
-def test_expires_the_flash_cookie_once_shown(client):
+def test_expires_the_flash_cookie_once_shown(client: TestClient):
     response = client.get("/plain", headers={"cookie": _flash_cookie("saved-it")})
     assert "saved-it" in response.text
     assert response.headers["set-cookie"].startswith('flash=""')
 
 
-def test_page_routes_are_not_in_the_api_schema(client):
+def test_page_routes_are_not_in_the_api_schema(client: TestClient):
     assert client.get("/openapi.json").json()["paths"] == {}
 
 
@@ -208,7 +209,7 @@ def secret_key(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)
 
 
-def test_genuine_cookies_get_the_page(client, secret_key):
+def test_genuine_cookies_get_the_page(client: TestClient, secret_key):
     vf = accounts_model.create_verification_cookie_value()
     session = accounts_model.generate_login_code_for_user("bob")
     # Encoded as web.setcookie() writes them.
@@ -217,7 +218,7 @@ def test_genuine_cookies_get_the_page(client, secret_key):
 
 
 @pytest.mark.parametrize("name", ["vf", "session"])
-def test_forged_cookies_are_cleared_and_rechallenged(client, secret_key, name):
+def test_forged_cookies_are_cleared_and_rechallenged(client: TestClient, secret_key, name):
     """nginx lets requests with cookies skip its challenge, so a forged one must not get the page.
 
     It fails open to the challenge (not a hard 403): the bad cookie is cleared
@@ -236,7 +237,7 @@ def test_forged_cookies_are_cleared_and_rechallenged(client, secret_key, name):
     assert "plain body" not in response.text
 
 
-def test_stale_vf_with_valid_session_gets_the_page(client, secret_key):
+def test_stale_vf_with_valid_session_gets_the_page(client: TestClient, secret_key):
     """A valid session overrides a stale/unverifiable vf: the logged-in patron is not re-challenged."""
     session = accounts_model.generate_login_code_for_user("bob")
     response = client.get(
@@ -248,12 +249,12 @@ def test_stale_vf_with_valid_session_gets_the_page(client, secret_key):
     assert "plain body" in response.text
 
 
-def test_recognized_crawlers_skip_the_cookie_check(client, secret_key):
+def test_recognized_crawlers_skip_the_cookie_check(client: TestClient, secret_key):
     response = client.get("/plain", headers={"cookie": "vf=junk", "x-recognized-bot": "1"})
     assert response.status_code == 200
 
 
-def test_requests_nginx_flags_are_sent_to_the_challenge(client, secret_key):
+def test_requests_nginx_flags_are_sent_to_the_challenge(client: TestClient, secret_key):
     response = client.get("/plain?a=1", headers={"x-ol-verify-human": "1"}, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/verify_human?next=/plain%3Fa%3D1"
@@ -272,14 +273,14 @@ def test_requests_nginx_flags_are_sent_to_the_challenge(client, secret_key):
     ],
     ids=["flagged", "forged-vf", "forged-vf-and-flagged"],
 )
-def test_the_challenge_page_skips_the_cookie_check(client, secret_key, method, headers):
+def test_the_challenge_page_skips_the_cookie_check(client: TestClient, secret_key, method, headers):
     """As on web.py: else a flagged visitor loops back to it, and a stale ``vf`` can't be replaced."""
     response = client.request(method, "/verify_human", headers=headers, follow_redirects=False)
     assert response.status_code == 200
     assert "x-abuse" not in response.headers
 
 
-def test_loads_the_user_only_when_rendering_the_shell(client, loads):
+def test_loads_the_user_only_when_rendering_the_shell(client: TestClient, loads):
     """A redirect or an error renders no shell, so it pays for no user lookup."""
     assert client.get("/redirect", follow_redirects=False).status_code == 307
     assert client.get("/missing").status_code == 404
@@ -288,21 +289,21 @@ def test_loads_the_user_only_when_rendering_the_shell(client, loads):
     assert len(loads) == 1
 
 
-def test_visitors_skip_the_user_lookup(client, loads):
+def test_visitors_skip_the_user_lookup(client: TestClient, loads):
     """Without a session there is no user to find, so the shell needs no worker thread."""
     response = client.get("/plain")
     assert 'data-user-key="/people/bob"' not in response.text
     assert loads == []
 
 
-def test_current_user_dep_is_shared_with_the_shell(client, loads):
+def test_current_user_dep_is_shared_with_the_shell(client: TestClient, loads):
     response = client.get("/whoami")
     assert "you are /people/bob" in response.text
     assert 'data-user-key="/people/bob"' in response.text
     assert len(loads) == 1  # one lookup for the route and the shell
 
 
-def test_page_values_are_escaped_unless_markup(client):
+def test_page_values_are_escaped_unless_markup(client: TestClient):
     html = client.get("/titled").text
     assert "<title>&lt;b&gt;Tom&lt;/b&gt; &amp; Jerry | Open Library</title>" in html
     assert "&lt;meta name=&#34;x&#34;&gt;" in html
@@ -310,7 +311,7 @@ def test_page_values_are_escaped_unless_markup(client):
     assert "<title><b>Tom</b> &amp; Jerry | Open Library</title>" in client.get("/titled?markup=true").text
 
 
-def test_headers_set_on_the_injected_response_apply(client):
+def test_headers_set_on_the_injected_response_apply(client: TestClient):
     """FastAPI drops them when a route returns a Response itself; the route class keeps them."""
     response = client.get("/with-headers")
     assert "with headers" in response.text
@@ -327,7 +328,7 @@ def test_headers_set_on_the_injected_response_apply(client):
     assert redirect.cookies["from-dependency"] == "1"
 
 
-def test_cookie_check_responses_are_plain(client, secret_key):
+def test_cookie_check_responses_are_plain(client: TestClient, secret_key):
     """Not FastAPI's JSON error bodies: an unverifiable cookie and a flagged visitor both get a plain redirect."""
     spoofed = client.get("/plain", headers={"cookie": "vf=junk"}, follow_redirects=False)
     assert spoofed.status_code == 303

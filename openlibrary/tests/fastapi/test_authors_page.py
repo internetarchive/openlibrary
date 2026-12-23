@@ -11,7 +11,9 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
+import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import authors as authors_page
@@ -85,7 +87,7 @@ def test_concurrent_requests_each_get_only_their_own_page(
         assert not any(f'value="query-{j}"' in html for j in range(n) if j != i)
 
 
-def test_authors_page_lists_authors_and_escapes_the_query(client, solr):
+def test_authors_page_lists_authors_and_escapes_the_query(client: TestClient, solr):
     payload = '"><script>alert(1)</script>'
     response = client.get(f"/authors?q={quote(payload)}")
 
@@ -105,7 +107,7 @@ def test_authors_page_lists_authors_and_escapes_the_query(client, solr):
     assert "including <i>&lt;img src=x onerror=alert(1)&gt;</i>" in html
 
 
-def test_repeated_query_param_keeps_the_last_value(client, solr):
+def test_repeated_query_param_keeps_the_last_value(client: TestClient, solr):
     html = client.get("/authors?q=first&q=last&unknown=1").text
 
     assert 'value="last"' in html

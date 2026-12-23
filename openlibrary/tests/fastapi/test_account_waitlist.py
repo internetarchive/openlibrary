@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.account import pages
@@ -20,7 +21,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
 
 
 @pytest.mark.parametrize("user", [None, "testuser"])
-def test_waitlist_redirects_to_loans(client, user):
+def test_waitlist_redirects_to_loans(client: TestClient, user):
     headers = {"x-user": user} if user else {}
     response = client.get("/account/waitlist", headers=headers)
     assert response.status_code == 303

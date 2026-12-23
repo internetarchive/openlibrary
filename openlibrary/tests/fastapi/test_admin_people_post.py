@@ -36,7 +36,7 @@ def _email_is_available(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture
-def client(site_page_app: Callable[..., FastAPI]):
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     app = site_page_app(router)
     app.dependency_overrides[require_admin] = lambda: None
     return TestClient(app)
@@ -50,7 +50,7 @@ def _flash(response):
     return None
 
 
-def test_update_email(client, account):
+def test_update_email(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "update_email", "email": "new@example.org"})
 
     assert response.status_code == 303
@@ -59,7 +59,7 @@ def test_update_email(client, account):
     assert _flash(response) == [{"type": "info", "message": "Email updated successfully!"}]
 
 
-def test_an_invalid_email_returns_to_the_page_with_its_message(client, account):
+def test_an_invalid_email_returns_to_the_page_with_its_message(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "update_email", "email": "not-an-email"})
 
     assert response.status_code == 303
@@ -67,7 +67,7 @@ def test_an_invalid_email_returns_to_the_page_with_its_message(client, account):
     account.update_email.assert_not_called()
 
 
-def test_an_email_already_used_returns_to_the_page_with_its_message(client, account, monkeypatch: pytest.MonkeyPatch):
+def test_an_email_already_used_returns_to_the_page_with_its_message(client: TestClient, account, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_admin.email_not_already_used, "valid", lambda email: False)
 
     response = client.post(URL, follow_redirects=False, data={"action": "update_email", "email": "used@example.org"})
@@ -77,7 +77,7 @@ def test_an_email_already_used_returns_to_the_page_with_its_message(client, acco
     account.update_email.assert_not_called()
 
 
-def test_update_password(client, account):
+def test_update_password(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "update_password", "password": "new-password"})
 
     assert response.status_code == 303
@@ -85,7 +85,7 @@ def test_update_password(client, account):
     assert _flash(response) == [{"type": "info", "message": "Password updated successfully!"}]
 
 
-def test_an_invalid_password_returns_to_the_page_with_its_message(client, account):
+def test_an_invalid_password_returns_to_the_page_with_its_message(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "update_password", "password": "x"})
 
     assert response.status_code == 303
@@ -93,21 +93,21 @@ def test_an_invalid_password_returns_to_the_page_with_its_message(client, accoun
     account.update_password.assert_not_called()
 
 
-def test_activate_account(client, account):
+def test_activate_account(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "activate_account"})
 
     assert response.status_code == 303
     account.activate.assert_called_once()
 
 
-def test_block_account(client, account):
+def test_block_account(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "block_account"})
 
     assert response.status_code == 303
     account.block.assert_called_once()
 
 
-def test_block_account_and_revert(client, account, monkeypatch: pytest.MonkeyPatch):
+def test_block_account_and_revert(client: TestClient, account, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_admin, "revert_all_user_edits", lambda account: (3, 2))
 
     response = client.post(URL, follow_redirects=False, data={"action": "block_account_and_revert"})
@@ -117,7 +117,7 @@ def test_block_account_and_revert(client, account, monkeypatch: pytest.MonkeyPat
     assert _flash(response) == [{"type": "info", "message": "Blocked the account and reverted all 3 edits. 2 records deleted."}]
 
 
-def test_unblock_account(client, account):
+def test_unblock_account(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "unblock_account"})
 
     assert response.status_code == 303
@@ -125,7 +125,7 @@ def test_unblock_account(client, account):
 
 
 @pytest.mark.parametrize(("action", "method"), [("add_tag", "add_tag"), ("remove_tag", "remove_tag")])
-def test_tags_answer_json(client, account, action, method):
+def test_tags_answer_json(client: TestClient, account, action, method):
     response = client.post(URL, follow_redirects=False, data={"action": action, "tag": "spammer"})
 
     assert response.status_code == 200
@@ -134,19 +134,19 @@ def test_tags_answer_json(client, account, action, method):
 
 
 @pytest.mark.parametrize(("bot", "expected"), [("true", True), ("false", False), ("", False)])
-def test_set_bot_flag(client, account, bot, expected):
+def test_set_bot_flag(client: TestClient, account, bot, expected):
     client.post(URL, follow_redirects=False, data={"action": "set_bot_flag", "bot": bot})
 
     account.set_bot_flag.assert_called_once_with(expected)
 
 
-def test_su_is_forbidden(client, account):
+def test_su_is_forbidden(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "su"})
 
     assert response.status_code == 403
 
 
-def test_anonymize_account(client, account):
+def test_anonymize_account(client: TestClient, account):
     account.anonymize_sync.return_value = {
         "new_username": "anonymous-123",
         "booknotes_count": 1,
@@ -171,7 +171,7 @@ def test_anonymize_account(client, account):
     ]
 
 
-def test_a_dry_run_is_passed_to_anonymize(client, account):
+def test_a_dry_run_is_passed_to_anonymize(client: TestClient, account):
     account.anonymize_sync.return_value = dict.fromkeys(
         ("new_username", "booknotes_count", "ratings_count", "observations_count", "bookshelves_count", "merge_request_count"),
         0,
@@ -182,7 +182,7 @@ def test_a_dry_run_is_passed_to_anonymize(client, account):
     account.anonymize_sync.assert_called_once_with(test=True)
 
 
-def test_an_unknown_action_redirects_to_the_page(client, account):
+def test_an_unknown_action_redirects_to_the_page(client: TestClient, account):
     response = client.post(URL, follow_redirects=False, data={"action": "something_else"})
 
     assert response.status_code == 303
@@ -190,7 +190,7 @@ def test_an_unknown_action_redirects_to_the_page(client, account):
     assert _flash(response) is None
 
 
-def test_an_unknown_account_is_404(client, monkeypatch: pytest.MonkeyPatch):
+def test_an_unknown_account_is_404(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_admin.accounts, "find", lambda **kwargs: None)
 
     response = client.post(URL, follow_redirects=False, data={"action": "block_account"})

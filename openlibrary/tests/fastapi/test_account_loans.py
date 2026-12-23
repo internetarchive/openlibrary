@@ -9,8 +9,10 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 import web
+from fastapi.testclient import TestClient
 
 from openlibrary.core.lending import get_loan_history_data
+from openlibrary.fastapi.auth import AuthenticatedUser
 from openlibrary.plugins.upstream import account as legacy_account
 
 if TYPE_CHECKING:

@@ -12,7 +12,9 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
+import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.search import pages
@@ -46,7 +48,7 @@ def patched_search(stack: ExitStack, response: SearchResponse) -> MagicMock:
     return solr_mock
 
 
-def test_subjects_page_without_query(client):
+def test_subjects_page_without_query(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response())
         response = client.get("/search/subjects")
@@ -64,7 +66,7 @@ def test_subjects_page_without_query(client):
     assert "ol-pagination-wrapper" not in html
 
 
-def test_subjects_page_title_leads_with_the_query(client):
+def test_subjects_page_title_leads_with_the_query(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/subjects?q=pokemon+%3Cstuff%3E")
@@ -73,7 +75,7 @@ def test_subjects_page_title_leads_with_the_query(client):
     assert "<title>pokemon &lt;stuff&gt; - Subject search | Open Library</title>" in response.text
 
 
-def test_subjects_page_results(client):
+def test_subjects_page_results(client: TestClient):
     with ExitStack() as stack:
         patched_search(
             stack,
@@ -106,7 +108,7 @@ def test_subjects_page_results(client):
     assert 'current-page="1"' in html
 
 
-def test_subjects_page_respects_page_param(client):
+def test_subjects_page_respects_page_param(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(num_found=250))
         response = client.get("/search/subjects?q=dogs&page=3")
@@ -117,7 +119,7 @@ def test_subjects_page_respects_page_param(client):
     assert solr_mock.call_args.kwargs["rows"] == 100
 
 
-def test_subjects_page_clamps_page_below_one(client):
+def test_subjects_page_clamps_page_below_one(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response(num_found=250))
         response = client.get("/search/subjects?q=dogs&page=-3")
@@ -126,14 +128,14 @@ def test_subjects_page_clamps_page_below_one(client):
     assert 'current-page="1"' in response.text
 
 
-def test_subjects_page_rejects_a_non_numeric_page(client):
+def test_subjects_page_rejects_a_non_numeric_page(client: TestClient):
     # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/subjects?q=dogs&page=abc")
 
     assert response.status_code == 422
 
 
-def test_subjects_page_no_results(client):
+def test_subjects_page_no_results(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/subjects?q=zzzzz")
@@ -146,7 +148,7 @@ def test_subjects_page_no_results(client):
     assert "subjectList" not in html
 
 
-def test_subjects_page_solr_error(client):
+def test_subjects_page_solr_error(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response(error="first problem\nsecond problem"))
         response = client.get("/search/subjects?q=broken")
@@ -158,7 +160,7 @@ def test_subjects_page_solr_error(client):
     assert "subjectList" not in html
 
 
-def test_subjects_page_escapes_query(client):
+def test_subjects_page_escapes_query(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/subjects?q=%22%3E%3Cscript%3E")

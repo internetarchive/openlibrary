@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Generator
 from unittest.mock import patch
 
 import httpx2
@@ -58,12 +59,12 @@ def app():
 
 
 @pytest.fixture(scope="module")
-def client(app):
+def client(app) -> Generator[TestClient]:
     with TestClient(app) as client:
         yield client
 
 
-def test_async_and_threadpool_endpoints(client):
+def test_async_and_threadpool_endpoints(client: TestClient):
     metrics = parse(client.get("/async").headers["Server-Timing"])
     assert float(metrics["solr"]["dur"]) >= 10
     assert float(metrics["total"]["dur"]) >= float(metrics["solr"]["dur"])
@@ -79,21 +80,21 @@ async def test_concurrent_requests_do_not_mix(app):
     assert set(parse(b.headers["Server-Timing"])) == {"total", "beta"}
 
 
-def test_keeps_existing_header_and_streams(client):
+def test_keeps_existing_header_and_streams(client: TestClient):
     assert client.get("/existing").headers.get_list("Server-Timing")[0] == "cdn;dur=1"
     resp = client.get("/stream")
     assert resp.content == b"ab"
     assert "total" in parse(resp.headers["Server-Timing"])
 
 
-def test_header_failure_does_not_break_response(client):
+def test_header_failure_does_not_break_response(client: TestClient):
     with patch.object(server_timing, "format_header", side_effect=ValueError):
         resp = client.get("/async")
     assert resp.status_code == 200
     assert "Server-Timing" not in resp.headers
 
 
-def test_records_backend_times_in_prometheus(client):
+def test_records_backend_times_in_prometheus(client: TestClient):
     with patch("openlibrary.utils.prometheus.record_backend_times") as record:
         client.get("/sync")
         client.get("/static/x.css")  # not an app endpoint; skipped

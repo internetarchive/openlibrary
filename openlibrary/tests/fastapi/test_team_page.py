@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.about import pages
@@ -23,7 +24,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def test_team_page_renders_the_team_filters(client):
+def test_team_page_renders_the_team_filters(client: TestClient):
     response = client.get("/about/team")
 
     assert response.status_code == 200
@@ -37,7 +38,7 @@ def test_team_page_renders_the_team_filters(client):
     assert '<option value="All" selected>All</option>' in html
 
 
-def test_team_page_does_not_read_webpy_ctx(client, webpy_leftovers: str):
+def test_team_page_does_not_read_webpy_ctx(client: TestClient, webpy_leftovers: str):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
     response = client.get("/about/team")
 

@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from infogami.infobase import client as infobase_client
+from openlibrary.fastapi.auth import AuthenticatedUser
 from openlibrary.plugins.openlibrary.lists import SpamListError
 
 if TYPE_CHECKING:

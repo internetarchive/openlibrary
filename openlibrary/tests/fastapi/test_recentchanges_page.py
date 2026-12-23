@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import web
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import recentchanges as recentchanges_module
@@ -49,14 +50,14 @@ def changes(mock_site):
 
 
 @pytest.fixture
-def client(site_page_app: Callable[..., FastAPI], mock_site, monkeypatch: pytest.MonkeyPatch):
+def client(site_page_app: Callable[..., FastAPI], mock_site, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(recentchanges_module, "site", FixedSite(mock_site))
     # The shell's fake site is a visitor, which is who sees a change's IP.
     monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: None)
     return TestClient(site_page_app(pages), follow_redirects=False)
 
 
-def test_listing_renders_the_change_log(client, changes):
+def test_listing_renders_the_change_log(client: TestClient, changes):
     response = client.get("/recentchanges")
 
     assert response.status_code == 200
@@ -69,35 +70,35 @@ def test_listing_renders_the_change_log(client, changes):
     assert [f'<div id="{anchor}">' in html for anchor in ("humans", "bots", "all")] == [True, True, True]
 
 
-def test_listing_reads_nothing_from_webpy(client, changes, webpy_leftovers: str):
+def test_listing_reads_nothing_from_webpy(client: TestClient, changes, webpy_leftovers: str):
     response = client.get("/recentchanges")
 
     assert response.status_code == 200
     assert webpy_leftovers not in response.text
 
 
-def test_ip_query_shows_a_single_table(client, changes):
+def test_ip_query_shows_a_single_table(client: TestClient, changes):
     response = client.get("/recentchanges", params={"ip": "127.0.0.1"})
 
     assert response.status_code == 200
     assert "<ol-tabs" not in response.text
 
 
-def test_page_two_links_back_to_the_newer_page(client, changes):
+def test_page_two_links_back_to_the_newer_page(client: TestClient, changes):
     response = client.get("/recentchanges", params={"page": "2"})
 
     assert response.status_code == 200
     assert 'href="/recentchanges?page=1#humans"' in response.text
 
 
-def test_a_change_without_a_comment_shows_no_comment(client, mock_site):
+def test_a_change_without_a_comment_shows_no_comment(client: TestClient, mock_site):
     mock_site.changesets.clear()
     mock_site.save_many([{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "A Book"}], action="edit-book")
 
     assert "None" not in client.get("/recentchanges").text
 
 
-def test_ip_query_links_admins_to_the_ip_page(client, changes, monkeypatch: pytest.MonkeyPatch):
+def test_ip_query_links_admins_to_the_ip_page(client: TestClient, changes, monkeypatch: pytest.MonkeyPatch):
     params = {"ip": "127.0.0.1"}
     assert "Admin view" not in client.get("/recentchanges", params=params).text
 

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from openlibrary.plugins.worksearch.code import SearchResponse, get_facet_map
 from openlibrary.utils.request_context import RequestContextVars, req_context
@@ -42,7 +43,7 @@ def mock_solr():
         yield mock
 
 
-def get_facets(client, data):
+def get_facets(client: TestClient, data):
     return client.get(URL, params={"data": json.dumps(data)})
 
 

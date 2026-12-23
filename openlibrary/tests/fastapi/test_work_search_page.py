@@ -13,8 +13,10 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx2
 import pytest
 import web
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infogami.infobase.client import Site
@@ -117,14 +119,14 @@ def patched_search(
         ("/search?q=OL12345A", "/authors/OL12345A"),
     ],
 )
-def test_search_redirects(client, url, location):
+def test_search_redirects(client: TestClient, url, location):
     response = client.get(url, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == location
 
 
 @pytest.mark.parametrize("url", ["/search?isbn=9780262033848", "/search?wisbn=9780262033848", "/search?q=isbn:9780262033848"])
-def test_isbn_redirects_to_the_edition(client, url):
+def test_isbn_redirects_to_the_edition(client: TestClient, url):
     with patch.object(worksearch_code, "Edition") as edition:
         edition.from_isbn.return_value = web.storage(key="/books/OL1M")
         response = client.get(url, follow_redirects=False)
@@ -132,7 +134,7 @@ def test_isbn_redirects_to_the_edition(client, url):
     assert response.headers["location"] == "/books/OL1M"
 
 
-def test_empty_search_renders_the_form(client):
+def test_empty_search_renders_the_form(client: TestClient):
     response = client.get("/search")
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
@@ -143,7 +145,7 @@ def test_empty_search_renders_the_form(client):
     assert 'class="search-page' in html  # bodyclass
 
 
-def test_query_reaches_solr(client):
+def test_query_reaches_solr(client: TestClient):
     with ExitStack() as stack:
         solr, _ = patched_search(stack, _response(_work(), num_found=1))
         client.get("/search?q=tolkien&page=2&sort=old&subject_facet=fantasy&foo=bar")
@@ -153,7 +155,7 @@ def test_query_reaches_solr(client):
     assert solr.call_args.kwargs == {"rows": 20, "page": 2, "sort": "old", "solr_internals_params": None}
 
 
-def test_only_has_fulltext_clears_the_query(client):
+def test_only_has_fulltext_clears_the_query(client: TestClient):
     with ExitStack() as stack:
         solr, _ = patched_search(stack, _response())
         response = client.get("/search?has_fulltext=true")
@@ -162,7 +164,7 @@ def test_only_has_fulltext_clears_the_query(client):
     solr.assert_not_called()
 
 
-def test_results_page(client):
+def test_results_page(client: TestClient):
     facets = {"language": [("eng", "English", 3)], "subject_facet": [("fantasy", "Fantasy", 2)]}
     with ExitStack() as stack:
         _, rows = patched_search(
@@ -185,14 +187,14 @@ def test_results_page(client):
     assert "selected-search-facets" in html
 
 
-def test_grid_layout(client):
+def test_grid_layout(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _response(_work(), num_found=1))
         html = client.get("/search?q=tolkien&layout=grid").text
     assert 'class="list-books list-books--grid"' in html
 
 
-def test_layout_cookie_is_remembered(client):
+def test_layout_cookie_is_remembered(client: TestClient):
     client.cookies.set("LBL", "grid")
     with ExitStack() as stack:
         patched_search(stack, _response(_work(), num_found=1))
@@ -200,7 +202,7 @@ def test_layout_cookie_is_remembered(client):
     assert 'class="list-books list-books--grid"' in html
 
 
-def test_chip_links_keep_the_filters_and_drop_the_page(client):
+def test_chip_links_keep_the_filters_and_drop_the_page(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _response(_work(), num_found=5, facet_counts={"subject_facet": [("fantasy", "Fantasy", 5)]}))
         html = client.get("/search?q=tolkien&subject_facet=fantasy&page=2").text
@@ -251,7 +253,7 @@ def test_admin_debug_blocks(site_page_app: Callable[..., FastAPI]):
     assert "Unable to connect to search engine." in error_html
 
 
-def test_page_number_falls_back_to_the_first_page(client):
+def test_page_number_falls_back_to_the_first_page(client: TestClient):
     with ExitStack() as stack:
         solr, _ = patched_search(stack, _response(_work(), num_found=1))
         response = client.get("/search?q=tolkien&page=abc")
@@ -282,7 +284,7 @@ def test_search_q_list_fielded_terms():
 
 
 @pytest.mark.usefixtures("render_template", "webpy_leftovers")
-def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch: pytest.MonkeyPatch):
+def test_results_page_renders_real_work_row_without_reading_web_ctx(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     macro.load_macros("openlibrary", lazy=True)
     monkeypatch.setattr("openlibrary.plugins.worksearch.results.get_language_name", lambda key, lang: f"{key}:{lang}")
     work = web.storage(key="/works/OL1W", title="The Hobbit", ia=["hobbit00"], subject=[], editions=[], languages=["eng"])

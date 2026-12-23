@@ -8,7 +8,9 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
+import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.contribute import booklist, initiatives, manage
@@ -49,7 +51,7 @@ def shell_user(is_super_librarian: bool) -> ShellUser:
 
 
 @pytest.fixture
-def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch):
+def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch) -> RoleTestClient:
     """The pages as a super-librarian sees them, unless the request names another role in ``x-role``."""
     roles = {"visitor": None, "librarian": shell_user(False), "": shell_user(True)}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
@@ -66,7 +68,7 @@ def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.parametrize("path", ["/tasks/admin", f"/tasks/admin/{MOST_READ.slug}"])
-def test_only_super_librarians_and_admins_get_in(client, path):
+def test_only_super_librarians_and_admins_get_in(client: RoleTestClient, path):
     client.as_role("visitor")
     response = client.get(path)
     assert (response.status_code, response.headers["location"]) == (303, f"/account/login?redirect={path}")
@@ -76,7 +78,7 @@ def test_only_super_librarians_and_admins_get_in(client, path):
     assert client.get(path).status_code == 200
 
 
-def test_the_list_shows_every_project_whatever_its_status(client):
+def test_the_list_shows_every_project_whatever_its_status(client: RoleTestClient):
     html = client.get("/tasks/admin").text
     assert "<title>Community projects | Open Library</title>" in html
     for slug in (MOST_READ.slug, TAGS.slug, "winter-covers"):
@@ -88,7 +90,7 @@ def test_the_list_shows_every_project_whatever_its_status(client):
     assert "Getting the list ready" in html  # the one whose gaps aren't built
 
 
-def test_summary_figures_come_from_the_gaps_and_the_latest_count(client):
+def test_summary_figures_come_from_the_gaps_and_the_latest_count(client: RoleTestClient):
     summary = manage.build_summary(MOST_READ, DOCS)
     assert (summary["status"], summary["featured"], summary["building"]) == ("live", True, False)
     assert (summary["books"], summary["tasks_left"], summary["people"]) == ("2", "1", "6")
@@ -98,7 +100,7 @@ def test_summary_figures_come_from_the_gaps_and_the_latest_count(client):
     assert (draft["status"], draft["books"], draft["progress"], draft["building"]) == ("draft", "40", None, True)
 
 
-def test_a_project_page_breaks_progress_down_by_detail(client, request_context_fixture: Callable[..., None]):
+def test_a_project_page_breaks_progress_down_by_detail(client: RoleTestClient, request_context_fixture: Callable[..., None]):
     # The plural "out of" strings read the request's language.
     request_context_fixture(lang="en")
     # Two covers and the publisher open at the start: one cover filled since, and nobody could find the publisher.
@@ -114,13 +116,13 @@ def test_a_project_page_breaks_progress_down_by_detail(client, request_context_f
     assert "From 9 to 5 over 2 days" in html
 
 
-def test_a_draft_has_no_progress(client):
+def test_a_draft_has_no_progress(client: RoleTestClient):
     html = client.get("/tasks/admin/winter-covers").text
     assert "Getting the list ready" in html  # counted before it starts, so its books can be checked
     assert "No saves counted yet." in html
 
 
-def test_an_unknown_project_is_a_404(client):
+def test_an_unknown_project_is_a_404(client: RoleTestClient):
     assert client.get("/tasks/admin/nope").status_code == 404
 
 
@@ -132,7 +134,7 @@ def test_a_trend_needs_two_counts_and_skips_days_without_one():
 
 def test_concurrent_requests_each_get_only_their_own_project(
     site_page_app: Callable[..., FastAPI],
-    client,
+    client: RoleTestClient,
     webpy_leftovers: str,
     fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
 ):
@@ -159,7 +161,7 @@ def flash(response) -> str:
 
 
 @pytest.mark.parametrize("action", ["hide", "unhide", "stop", "headline", "edit"])
-def test_only_super_librarians_and_admins_can_change_a_project(client, changes, action):
+def test_only_super_librarians_and_admins_can_change_a_project(client: RoleTestClient, changes, action):
     path = f"/tasks/admin/{MOST_READ.slug}/{action}"
     client.as_role("visitor")
     assert client.post(path, data={"rev": "7"}).status_code == 303
@@ -168,7 +170,7 @@ def test_only_super_librarians_and_admins_can_change_a_project(client, changes, 
     assert changes == []
 
 
-def test_the_project_page_offers_the_actions_that_apply_and_shows_its_history(client):
+def test_the_project_page_offers_the_actions_that_apply_and_shows_its_history(client: RoleTestClient):
     html = client.get(f"/tasks/admin/{MOST_READ.slug}").text
     assert f'action="/tasks/admin/{MOST_READ.slug}/hide"' in html
     assert f'action="/tasks/admin/{MOST_READ.slug}/stop"' in html
@@ -185,7 +187,7 @@ def test_the_project_page_offers_the_actions_that_apply_and_shows_its_history(cl
     assert "No changes have been made here yet." in draft
 
 
-def test_hide_and_unhide_write_the_flag_against_the_revision_the_page_showed(client, changes):
+def test_hide_and_unhide_write_the_flag_against_the_revision_the_page_showed(client: RoleTestClient, changes):
     response = client.post(f"/tasks/admin/{MOST_READ.slug}/hide", data={"rev": "7"})
     assert (response.status_code, response.headers["location"]) == (303, f"/tasks/admin/{MOST_READ.slug}")
     client.post(f"/tasks/admin/{MOST_READ.slug}/unhide", data={"rev": "8"})
@@ -195,7 +197,7 @@ def test_hide_and_unhide_write_the_flag_against_the_revision_the_page_showed(cli
     ]
 
 
-def test_stopping_ends_a_live_project_now_and_refuses_any_other(client, changes):
+def test_stopping_ends_a_live_project_now_and_refuses_any_other(client: RoleTestClient, changes):
     client.post(f"/tasks/admin/{MOST_READ.slug}/stop", data={"rev": "7"})
     [(slug, action, change, _by, _rev)] = changes
     assert (slug, action) == (MOST_READ.slug, "stop")
@@ -207,14 +209,14 @@ def test_stopping_ends_a_live_project_now_and_refuses_any_other(client, changes)
     assert len(changes) == 1
 
 
-def test_only_a_live_visible_project_can_become_the_headline(client, changes):
+def test_only_a_live_visible_project_can_become_the_headline(client: RoleTestClient, changes):
     client.post(f"/tasks/admin/{TAGS.slug}/headline", data={"rev": ""})
     assert changes == [(TAGS.slug, "headline", {}, "/people/u", "")]
     assert "isn't hidden" in flash(client.post("/tasks/admin/winter-covers/headline", data={"rev": ""}))
     assert len(changes) == 1
 
 
-def test_a_change_against_a_stale_page_is_refused_with_a_message(client, monkeypatch: pytest.MonkeyPatch):
+def test_a_change_against_a_stale_page_is_refused_with_a_message(client: RoleTestClient, monkeypatch: pytest.MonkeyPatch):
     def conflict(*args):
         raise initiatives.Conflict
 
@@ -224,12 +226,12 @@ def test_a_change_against_a_stale_page_is_refused_with_a_message(client, monkeyp
     assert "Someone else changed this project" in flash(response)
 
 
-def test_an_unknown_project_cannot_be_changed(client, changes):
+def test_an_unknown_project_cannot_be_changed(client: RoleTestClient, changes):
     assert client.post("/tasks/admin/nope/hide", data={"rev": ""}).status_code == 404
     assert changes == []
 
 
-def test_editing_saves_only_what_differs(client, changes):
+def test_editing_saves_only_what_differs(client: RoleTestClient, changes):
     form = {"rev": "", "title": " Winter <Covers> ", "description": "Covers.", "starts": "2026-12-01", "ends": "2026-12-31"}
     client.post("/tasks/admin/winter-covers/edit", data=form)
     # The title and description are as they were; the end date is stored as the midnight after its last day.
@@ -250,7 +252,7 @@ def test_editing_saves_only_what_differs(client, changes):
         ({"title": "T", "goal": "120"}, "The goal is a percent from 1 to 100."),
     ],
 )
-def test_a_bad_edit_is_refused_with_its_reason(client, changes, form, error):
+def test_a_bad_edit_is_refused_with_its_reason(client: RoleTestClient, changes, form, error):
     assert error in flash(client.post("/tasks/admin/winter-covers/edit", data=form))
     assert changes == []
 
@@ -269,7 +271,7 @@ def test_the_goal_is_saved_only_when_it_changes_and_a_blank_keeps_it():
     assert manage.describe_change({"action": "edit", "changes": {"goal": 75}}) == "Edited: goal"
 
 
-def test_creating_takes_the_goal_typed_or_the_default(client, created):
+def test_creating_takes_the_goal_typed_or_the_default(client: RoleTestClient, created):
     client.post("/tasks/admin/new", data=NEW | {"goal": "75"})
     client.post("/tasks/admin/new", data=NEW)
     assert [definition["goal"] for definition, _editions, _by in created] == [75, initiatives.DEFAULT_GOAL]
@@ -284,7 +286,7 @@ def test_the_suggested_goal_is_lower_for_details_many_books_lack(fields, goal):
     assert manage.suggested_goal(fields) == goal
 
 
-def test_a_blank_goal_on_create_takes_the_suggestion_for_its_details(client, created):
+def test_a_blank_goal_on_create_takes_the_suggestion_for_its_details(client: RoleTestClient, created):
     client.post("/tasks/admin/new", data=NEW | {"fields": ["lccn"], "goal": ""})
     assert created[0][0]["goal"] == 50
     assert "data-goal-rule" in client.get("/tasks/admin/new").text
@@ -320,7 +322,7 @@ def created(monkeypatch: pytest.MonkeyPatch):
 NEW = {"title": "Winter Covers", "description": "Covers.", "fields": ["covers", "bogus"], "source": "pasted", "books": "OL1M, OL2M\nnonsense"}
 
 
-def test_the_create_form_is_gated_and_offers_every_field(client):
+def test_the_create_form_is_gated_and_offers_every_field(client: RoleTestClient):
     client.as_role("librarian")
     assert client.get("/tasks/admin/new").status_code == 403
     assert client.post("/tasks/admin/new", data=NEW).status_code == 403
@@ -337,7 +339,7 @@ def test_the_create_form_is_gated_and_offers_every_field(client):
     assert 'href="/tasks/admin/new"' in client.get("/tasks/admin").text
 
 
-def test_creating_freezes_the_books_named_and_keeps_what_was_left_out(client, created):
+def test_creating_freezes_the_books_named_and_keeps_what_was_left_out(client: RoleTestClient, created):
     response = client.post("/tasks/admin/new", data=NEW | {"starts": "2026-12-01"})
     assert (response.status_code, response.headers["location"]) == (303, "/tasks/admin/made-2026-11")
     [(definition, editions, by)] = created
@@ -357,7 +359,7 @@ def test_creating_freezes_the_books_named_and_keeps_what_was_left_out(client, cr
     }
 
 
-def test_edition_and_work_details_can_be_asked_together(client, created, monkeypatch: pytest.MonkeyPatch):
+def test_edition_and_work_details_can_be_asked_together(client: RoleTestClient, created, monkeypatch: pytest.MonkeyPatch):
     seen = []
     resolve = booklist.resolve
     monkeypatch.setattr(booklist, "resolve", lambda site, entries, one_per_work=False: seen.append(one_per_work) or resolve(site, entries, one_per_work))
@@ -368,7 +370,7 @@ def test_edition_and_work_details_can_be_asked_together(client, created, monkeyp
     assert seen == [False, True]
 
 
-def test_a_picker_project_names_no_books_and_is_picked_later(client, created):
+def test_a_picker_project_names_no_books_and_is_picked_later(client: RoleTestClient, created):
     client.post("/tasks/admin/new", data=NEW | {"source": "most-shelved-missing", "size": "300"})
     [(definition, editions, _by)] = created
     assert editions is None
@@ -392,7 +394,7 @@ def test_a_picker_project_names_no_books_and_is_picked_later(client, created):
         ({"goal": "ninety"}, "The goal is a percent from 1 to 100."),
     ],
 )
-def test_a_bad_create_comes_back_on_the_form_with_what_was_typed(client, created, change, error):
+def test_a_bad_create_comes_back_on_the_form_with_what_was_typed(client: RoleTestClient, created, change, error):
     response = client.post("/tasks/admin/new", data=NEW | change)
     assert response.status_code == 400
     assert error in response.text
@@ -404,7 +406,7 @@ def test_a_bad_create_comes_back_on_the_form_with_what_was_typed(client, created
         assert 'value="covers"\n' in response.text.replace("  ", "") or 'value="covers" checked' in " ".join(response.text.split())
 
 
-def test_only_a_project_made_here_that_has_not_started_can_be_deleted(client, monkeypatch: pytest.MonkeyPatch):
+def test_only_a_project_made_here_that_has_not_started_can_be_deleted(client: RoleTestClient, monkeypatch: pytest.MonkeyPatch):
     deleted = []
     monkeypatch.setattr(initiatives, "delete", lambda site, initiative: deleted.append(initiative.slug))
     assert "Only a project that hasn" in flash(client.post(f"/tasks/admin/{MOST_READ.slug}/delete"))
@@ -415,7 +417,7 @@ def test_only_a_project_made_here_that_has_not_started_can_be_deleted(client, mo
     assert "/delete" not in client.get(f"/tasks/admin/{MOST_READ.slug}").text
 
 
-def test_a_project_with_no_books_cannot_be_given_a_start_date(client, changes, monkeypatch: pytest.MonkeyPatch):
+def test_a_project_with_no_books_cannot_be_given_a_start_date(client: RoleTestClient, changes, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(initiatives, "load_frozen", lambda initiative, site: None)
     form = {"title": "Winter <Covers>", "description": "Covers.", "starts": "2026-12-01"}
     assert "needs books before it can start" in flash(client.post("/tasks/admin/winter-covers/edit", data=form))

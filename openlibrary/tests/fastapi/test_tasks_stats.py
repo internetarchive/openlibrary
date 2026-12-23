@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
+
 from openlibrary.core import async_cache
 from openlibrary.fastapi.stats import MAX_DAYS
 

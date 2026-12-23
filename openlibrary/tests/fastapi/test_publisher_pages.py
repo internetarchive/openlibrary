@@ -9,8 +9,10 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
+import httpx2
 import pytest
 import web
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 # The web.py plugin setup, which loads plugins.openlibrary.partials before
@@ -54,7 +56,7 @@ def mock_subject(monkeypatch: pytest.MonkeyPatch, subject) -> AsyncMock:
     return get_subject
 
 
-def test_index_page(client):
+def test_index_page(client: TestClient):
     response = client.get("/publishers")
 
     assert response.status_code == 200
@@ -66,7 +68,7 @@ def test_index_page(client):
     assert 'name="q"' in html
 
 
-def test_publisher_page(client, monkeypatch: pytest.MonkeyPatch):
+def test_publisher_page(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     get_subject = mock_subject(monkeypatch, publisher_subject())
     response = client.get("/publishers/Penguin_Books")
 
@@ -87,14 +89,14 @@ def test_publisher_page(client, monkeypatch: pytest.MonkeyPatch):
     assert "publisher_facet" in html
 
 
-def test_underscores_become_spaces_in_the_key(client, monkeypatch: pytest.MonkeyPatch):
+def test_underscores_become_spaces_in_the_key(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     get_subject = mock_subject(monkeypatch, publisher_subject())
     client.get("/publishers/Dover_Publications")
 
     assert get_subject.call_args.args == ("/publishers/Dover Publications",)
 
 
-def test_publisher_without_works_is_404(client, monkeypatch: pytest.MonkeyPatch):
+def test_publisher_without_works_is_404(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     mock_subject(monkeypatch, publisher_subject(work_count=0))
     response = client.get("/publishers/Penguin_Books")
 
