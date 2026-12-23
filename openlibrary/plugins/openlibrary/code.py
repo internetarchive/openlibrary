@@ -1223,6 +1223,7 @@ def setup_template_globals():
         get_cover_url,
     )
     from openlibrary.core.source_records import get_source_html, get_source_record
+    from openlibrary.plugins.upstream.edition_row import EditionRow
     from openlibrary.plugins.upstream.loan_status import LoanStatus
     from openlibrary.plugins.worksearch.results import build_search_result_row
 
@@ -1242,6 +1243,7 @@ def setup_template_globals():
             "get_best_edition": get_best_edition,
             "get_book_provider": get_book_provider,
             "get_book_provider_by_name": get_book_provider_by_name,
+            "EditionRow": EditionRow,
             "LoanStatus": LoanStatus,
             "build_search_result_row": build_search_result_row,
             "get_cover_url": get_cover_url,

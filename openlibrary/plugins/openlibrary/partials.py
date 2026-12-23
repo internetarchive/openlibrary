@@ -39,12 +39,15 @@ from openlibrary.plugins.openlibrary.lists import (
     get_user_lists,
 )
 from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
+from openlibrary.plugins.upstream.edition_row import build_edition_rows
 from openlibrary.plugins.upstream.loan_status import LoanStatus
+from openlibrary.plugins.upstream.models import hydrate_editions
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
     get_populated_languages,
     get_user_object,
+    is_safe_redirect,
     json_encode,
     urlencode,
 )
@@ -52,6 +55,7 @@ from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals_
 from openlibrary.plugins.worksearch.code import (
     compute_work_search_html_fields,
     get_solr_works,
+    query_solr_editions_for_work,
     run_solr_query_async,
     work_search_async,
 )
@@ -136,6 +140,53 @@ class WorkEditionsPartial:
     def generate(cls, work_olid: str) -> dict[str, list[str]]:
         doc = get_solr_works({f"/works/{work_olid}"}, fields={"key", "edition_key"}, request_label="WORK_EDITION_KEYS").get(f"/works/{work_olid}")
         return {"editions": list(doc.get("edition_key") or []) if doc else []}
+
+
+class WorkEditionsTablePartial:
+    """Paginated, searchable, and sortable HTML rows for the work page editions table."""
+
+    @classmethod
+    def generate(
+        cls,
+        work_id: str,
+        *,
+        q: str = "",
+        offset: int = 0,
+        limit: int = 10,
+        ebooks_only: bool = False,
+        sort: str = "ebook_access desc,new",
+        selected_edition: str | None = None,
+        redirect_to: str = "",
+        auth_user: AuthenticatedUser | None = None,
+    ) -> dict[str, Any]:
+        user = get_user_object(auth_user.username) if auth_user else None
+        work_key = f"/works/{work_id}"
+        safe_redirect = redirect_to if is_safe_redirect(redirect_to) else work_key
+        selected_key = f"/books/{selected_edition}" if selected_edition else None
+
+        result = query_solr_editions_for_work(
+            work_key,
+            q=q,
+            ebooks_only=ebooks_only,
+            offset=offset,
+            limit=limit,
+            sort=sort,
+        )
+        if not result.keys:
+            return {"rows": "", "num_found": result.num_found}
+
+        editions = hydrate_editions(result.keys, preserve_order=True)
+        rows = build_edition_rows(
+            editions,
+            offset=offset,
+            total_count=result.num_found,
+            selected_edition_key=selected_key,
+            user=user,
+            user_lang=get_request_lang() or "en",
+            redirect_to=safe_redirect,
+        )
+        html = render_jinja_template("books/edition_sort_rows.html.jinja", rows=rows)
+        return {"rows": html, "num_found": result.num_found}
 
 
 class ReadingStatePartial:

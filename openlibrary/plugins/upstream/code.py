@@ -247,6 +247,9 @@ class BookPageContext:
     # The empty fields this page offers the reader to fill in, each with its "Add" button's name. See contribute/book_page.py.
     fill_slots: dict[str, str]
     fill_url: str = book_page.URL
+    editions_total: int | None = None
+    editions_mode: str | None = None
+    editions_ebooks_only: bool = False
 
 
 def _resolve_work(page):
@@ -282,18 +285,22 @@ def _resolve_edition_request(page, query_params):
     return None, None, None
 
 
+SSR_EDITIONS_LIMIT = 10
+
+
 def _fetch_editions(work, requested, provider, selected_id, mode):
     """Fetch a work's editions, applying the ebooks-only / edition-limit rules.
 
     Book availability of the fetched editions is injected by the bulk
     get_availability API inside get_sorted_editions().
     """
+    normalized_mode = mode.lower() if isinstance(mode, str) else None
     edition_count = work.edition_count if work and work.edition_count else 1
-    ebooks_only = (mode == "ebooks") or (mode != "all" and edition_count > 10)
+    ebooks_only = (normalized_mode == "ebooks") or (normalized_mode != "all" and edition_count > 10)
 
     # For performance reasons, limit to 10 ebooks.
     # Tradeoff: limits our ability to select best edition.
-    editions_limit = None if mode in ("all", "ebooks") else 10
+    editions_limit = None if normalized_mode in ("all", "ebooks") else SSR_EDITIONS_LIMIT
     # keys ensures the current edition we're on or requested edition are fetched by get_sorted_editions
     if requested:
         keys = [requested.key]
@@ -304,12 +311,24 @@ def _fetch_editions(work, requested, provider, selected_id, mode):
     else:
         keys = None
 
+    editions_total: int | None = None
+    used_ebooks_only = ebooks_only
     editions = []
-    if ebooks_only:
-        editions = work.get_sorted_editions(ebooks_only=ebooks_only, limit=editions_limit, keys=keys)
-    if not editions:
-        editions = work.get_sorted_editions(limit=editions_limit, keys=keys)
-    return editions, editions_limit
+
+    if get_page := getattr(work, "get_sorted_editions_page", None):
+        if ebooks_only:
+            editions, editions_total = get_page(ebooks_only=True, solr_limit=SSR_EDITIONS_LIMIT, db_limit=editions_limit, keys=keys)
+        if not editions:
+            used_ebooks_only = False
+            editions, editions_total = get_page(ebooks_only=False, solr_limit=SSR_EDITIONS_LIMIT, db_limit=editions_limit, keys=keys)
+    else:
+        if ebooks_only:
+            editions = work.get_sorted_editions(ebooks_only=ebooks_only, limit=editions_limit, keys=keys)
+        if not editions:
+            used_ebooks_only = False
+            editions = work.get_sorted_editions(limit=editions_limit, keys=keys)
+
+    return editions, editions_limit, editions_total, used_ebooks_only, normalized_mode
 
 
 def _select_edition(editions, requested, provider, selected_id, page):
@@ -369,7 +388,9 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
         work["title"] = "↪ " + redir.key
 
     requested, provider, selected_id = _resolve_edition_request(page, query_params)
-    editions, editions_limit = _fetch_editions(work, requested, provider, selected_id, query_params.get("mode"))
+    editions, editions_limit, editions_total, used_ebooks_only, normalized_mode = _fetch_editions(
+        work, requested, provider, selected_id, query_params.get("mode")
+    )
     availabilities = {e.availability.get("identifier"): e.availability for e in editions}
 
     previews = [e for e in editions if e.get("ocaid")]
@@ -392,6 +413,9 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
         show_observations=show_observations,
         lending_state=lending_state,
         fill_slots=_fill_slots(page, edition, query_params, user),
+        editions_total=editions_total,
+        editions_mode=normalized_mode,
+        editions_ebooks_only=used_ebooks_only,
     )
 
 

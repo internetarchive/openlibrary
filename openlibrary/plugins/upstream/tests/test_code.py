@@ -670,3 +670,46 @@ class TestEditRedirectParameter:
         with pytest.raises(web.badrequest):
             self._post(monkeypatch, redirect)
         core_post.assert_not_called()
+
+
+class TestFetchEditionsLazySsr:
+    def test_mode_all_caps_initial_ssr_page_size_when_solr_paged(self):
+        ed1 = make_edition("/books/OL1M", ocaid="ia1", availability={"status": "open"})
+        work = make_work("/works/OL1W", [ed1], edition_count=250)
+        work.get_sorted_editions_page = Mock(return_value=([ed1], 250))
+
+        editions, editions_limit, editions_total, used_ebooks_only, normalized_mode = code._fetch_editions(
+            work, requested=None, provider=None, selected_id=None, mode="all"
+        )
+
+        assert editions == [ed1]
+        assert editions_limit is None
+        assert editions_total == 250
+        assert used_ebooks_only is False
+        assert normalized_mode == "all"
+        work.get_sorted_editions_page.assert_called_once_with(
+            ebooks_only=False,
+            solr_limit=code.SSR_EDITIONS_LIMIT,
+            db_limit=None,
+            keys=None,
+        )
+
+    def test_mode_ebooks_is_case_insensitive_and_tracks_ebooks_flag(self):
+        ed1 = make_edition("/books/OL1M", ocaid="ia1", availability={"status": "open"})
+        work = make_work("/works/OL1W", [ed1], edition_count=250)
+        work.get_sorted_editions_page = Mock(return_value=([ed1], 69))
+
+        _, editions_limit, editions_total, used_ebooks_only, normalized_mode = code._fetch_editions(
+            work, requested=None, provider=None, selected_id=None, mode="eBooks"
+        )
+
+        assert editions_limit is None
+        assert editions_total == 69
+        assert used_ebooks_only is True
+        assert normalized_mode == "ebooks"
+        work.get_sorted_editions_page.assert_called_once_with(
+            ebooks_only=True,
+            solr_limit=code.SSR_EDITIONS_LIMIT,
+            db_limit=None,
+            keys=None,
+        )

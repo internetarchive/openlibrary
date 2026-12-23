@@ -19,7 +19,7 @@ from markupsafe import Markup
 from infogami import config
 from infogami.infobase.client import storify
 from infogami.utils.view import public
-from openlibrary.core.fulltext import is_passage_query
+from openlibrary.core.fulltext import is_passage_query, language_name_maps
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async, add_ebook_access_availability
 from openlibrary.core.models import Edition, ThingKey
@@ -1242,28 +1242,72 @@ def validate_search_json_query(q: str | None) -> str | None:
     return None
 
 
-def get_solr_edition_keys_for_work(
+_ISBN_HYPHEN_RE = re.compile(r"\d[\d-]{8,}[\dXx]")
+_CANONICAL_ISBN_RE = re.compile(r"\d{9}[\dXx]|\d{12}[\dXx]")
+_QUERY_TOKEN_RE = re.compile(r'"[^"]*"|\S+')
+
+
+@dataclass(frozen=True)
+class SolrWorkEditionsResult:
+    """Paginated edition key lookup result from Solr for a single work."""
+
+    keys: list[ThingKey]
+    num_found: int
+
+
+def _normalize_edition_table_query(q: str) -> str:
+    """Normalize table search input for Solr edition queries.
+
+    Strips hyphens from ISBN-shaped tokens (so dashed ISBNs match the string
+    `isbn` field) and expands plain language names like "Spanish" to also
+    match the 3-letter MARC `language` field.
+    """
+    stripped = q.strip()
+    if not stripped:
+        return "*:*"
+
+    _, name_to_code = language_name_maps()
+    tokens: list[str] = []
+    for match in _QUERY_TOKEN_RE.finditer(stripped):
+        token = match.group(0)
+        if token.startswith('"') or ":" in token or "*" in token or token in ("AND", "OR", "NOT"):
+            tokens.append(token)
+            continue
+        if "-" in token and _ISBN_HYPHEN_RE.fullmatch(token):
+            normalized = normalize_isbn(token)
+            if normalized and _CANONICAL_ISBN_RE.fullmatch(normalized):
+                tokens.append(normalized)
+                continue
+        if lang_code := name_to_code.get(token.casefold()):
+            tokens.append(f"({token} OR language:{lang_code})")
+            continue
+        tokens.append(token)
+    return " ".join(tokens) or "*:*"
+
+
+def query_solr_editions_for_work(
     work_key: ThingKey,
+    *,
+    q: str = "",
     ebooks_only: bool = False,
-    limit: int | None = None,
+    offset: int = 0,
+    limit: int | None = 10,
     # Readable copies first, so a limited result is a good pool for picking the main edition
     sort: str = "ebook_access desc,new",
-) -> list[ThingKey]:
-    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+) -> SolrWorkEditionsResult:
+    """Query paginated edition keys and total hit count from Solr for a work."""
     if not work_key:
-        return []
+        return SolrWorkEditionsResult(keys=[], num_found=0)
 
     work_olid = work_key.removeprefix("/works/")
     extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
     if ebooks_only:
         extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
-
     rows = limit if limit is not None else 10000
-
     response = run_solr_query(
         EditionSearchScheme(),
-        {"q": "*:*"},
-        offset=0,
+        {"q": _normalize_edition_table_query(q)},
+        offset=offset,
         rows=rows,
         fields=["key"],
         sort=sort,
@@ -1273,7 +1317,24 @@ def get_solr_edition_keys_for_work(
     )
     if response.error or response.num_found is None:
         raise RuntimeError(response.error or "Solr edition key query failed")
-    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+    keys = [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+    return SolrWorkEditionsResult(keys=keys, num_found=int(response.num_found))
+
+
+def get_solr_edition_keys_for_work(
+    work_key: ThingKey,
+    ebooks_only: bool = False,
+    limit: int | None = None,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> list[ThingKey]:
+    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+    return query_solr_editions_for_work(
+        work_key,
+        ebooks_only=ebooks_only,
+        limit=limit,
+        sort=sort,
+    ).keys
 
 
 def setup():

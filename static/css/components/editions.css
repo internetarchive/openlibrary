@@ -363,6 +363,11 @@ tbody {
   font-size: 0.9em;
 }
 
+.editions-table__body--loading {
+  opacity: 0.6;
+  transition: opacity 150ms ease;
+}
+
 .edition-adder {
   text-align: right;
 }
