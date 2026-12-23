@@ -1,0 +1,53 @@
+{# Takes `observations`, `user`, `num_found`, `page`, `results_per_page`, and `modals` (work_id -> modal HTML). #}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+<div class="my-observations">
+    <div class="list-container">
+        {% if observations %}
+            <ul>
+                {% for entry in observations %}
+                    {% set work_id = entry.work_id %}
+                    <li class="main-list-item">
+                        <div class="work-section">
+                            <span class="imageLg">
+                                <a href="{{ entry.work_key }}">
+                                    <img src="{{ entry.work_details['cover_url'] }}"
+                                         alt="{{ _('Cover of: %(title)s', title=entry.work_details['title']) }}" />
+                                </a>
+                            </span>
+                            <span>
+                                <h3 itemprop="name" class="booktitle">
+                                    <a itemprop="url" href="{{ entry.work_key }}" class="results">{{ entry.work_details['title'] }}</a>
+                                </h3>
+                                {% if entry.work_details['authors'] %}
+                                    {{ _("By:") }} {{ entry.work_details['authors'] | join(", ") }}
+                                {% else %}
+                                    {{ _("Unknown author") }}
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="observation-view" id="{{ work_id }}-observations">
+                            {% set list_id = work_id ~ '-observations-list' %}
+                            <h3 class="observations-header">{{ _("Reviews") }}</h3>
+                            <ul class="observations-list" id="{{ list_id }}">
+                                {% for k, values in entry.observations | dictsort %}
+                                    <li>
+                                        <span class="observation-category">{{ k | capitalize }}:</span> {{ values | join(", ") | capitalize }}
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                            <div class="observation-buttons">
+                                <button class="delete-observations-button cta-btn"
+                                        id="{{ work_id }}-observation-delete">{{ _("Delete") }}</button>
+                                {{ modals.get(work_id, '') | safe }}
+                            </div>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            {{ _("No observations found.") }}
+            <br>
+        {% endif %}
+    </div>
+    {{ ol_pagination(page, ((num_found / results_per_page) | round(0, 'ceil')) | int) }}
+</div>
