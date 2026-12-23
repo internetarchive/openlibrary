@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from collections.abc import Set as AbstractSet
 
 import web
+from fastapi.concurrency import run_in_threadpool
 
 from infogami.utils import stats
 from infogami.utils.delegate import register_exception
@@ -223,6 +224,7 @@ class ReadProcessor:
         return result
 
     async def process(self, req: str):
+        # Calls that read through the sync `site` run in a worker thread, so they don't block the event loop.
         requests = req.split("|")
         bib_keys = [item for r in requests for item in r.split(";")]
 
@@ -231,11 +233,11 @@ class ReadProcessor:
 
         self.docs = await dynlinks.add_availability(await dynlinks.query_docs(bib_keys))
         if not self.options.get("no_details"):
-            self.detailss = dynlinks.process_result_for_details(self.docs, self.base_url)
+            self.detailss = await run_in_threadpool(dynlinks.process_result_for_details, self.docs, self.base_url)
         else:
             self.detailss = {}
         dp = dynlinks.DataProcessor(await dynlinks.get_checked_out_ocaids(self.docs.values()), self.base_url)
-        self.datas = dp.process(self.docs)
+        self.datas = await run_in_threadpool(dp.process, self.docs)
         self.works = dp.works
 
         # XXX control costs below with iaid_limit - note that this may result
@@ -262,10 +264,10 @@ class ReadProcessor:
             result = site.get().things(query)
             return result
 
-        ekeys = lookup_iaids(iaids)
+        ekeys = await run_in_threadpool(lookup_iaids, iaids)
 
         # If returned order were reliable, I could skip the below.
-        eds = dynlinks.ol_get_many_as_dict(ekeys)
+        eds = await run_in_threadpool(dynlinks.ol_get_many_as_dict, ekeys)
         self.iaid_to_ed = {
             ocaid: ed
             for ed in eds.values()

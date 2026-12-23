@@ -8,6 +8,7 @@ from copy import deepcopy
 from typing import Any, Literal, Required, TypedDict, cast
 
 import web
+from fastapi.concurrency import run_in_threadpool
 
 from infogami.utils.delegate import register_exception
 from openlibrary.core import helpers as h
@@ -177,7 +178,7 @@ async def query_keys(bib_keys: Iterable[str]) -> dict[str, str]:
 async def query_docs(bib_keys: Iterable[str]) -> dict[str, OpenLibraryEdition]:
     """Given a list of bib_keys, returns a mapping from bibkey to OL doc."""
     mapping = await query_keys(bib_keys)
-    thingdict = ol_get_many_as_dict(uniq(mapping.values()))
+    thingdict = await run_in_threadpool(ol_get_many_as_dict, uniq(mapping.values()))
     return {bib_key: thingdict[key] for bib_key, key in mapping.items() if key in thingdict}
 
 

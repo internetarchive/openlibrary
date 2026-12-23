@@ -1,4 +1,5 @@
 import asyncio
+import threading
 
 import pytest
 
@@ -114,3 +115,58 @@ async def test_get_ia_metadata_concurrently_overlaps_calls_up_to_the_cap(monkeyp
     assert result == {iaid: {"identifier": iaid} for iaid in iaids}
     assert peak == 3
     assert sorted(calls) == sorted(iaids)
+
+
+@pytest.mark.asyncio
+async def test_process_reads_the_site_off_the_event_loop(monkeypatch, mock_site):
+    mock_site.quicksave("/authors/OL1A", "/type/author", name="Mark Twain")
+    mock_site.quicksave("/works/OL1W", "/type/work", title="Tom Sawyer", authors=[{"author": {"key": "/authors/OL1A"}}])
+    mock_site.quicksave(
+        "/books/OL1M",
+        "/type/edition",
+        title="Tom Sawyer",
+        ocaid="ia1",
+        works=[{"key": "/works/OL1W"}],
+        authors=[{"key": "/authors/OL1A"}],
+    )
+
+    loop_thread = threading.get_ident()
+    reads = []
+
+    def record_thread(name):
+        read = getattr(mock_site, name)
+
+        def recorded(*args, **kwargs):
+            reads.append((name, threading.get_ident()))
+            return read(*args, **kwargs)
+
+        monkeypatch.setattr(mock_site, name, recorded)
+
+    for name in ("get", "get_many", "things"):
+        record_thread(name)
+
+    async def same_docs(docs):
+        return docs
+
+    async def nothing_checked_out(ocaids):
+        return set()
+
+    async def get_solr_fields_for_works(field, wkeys, clip_limit=None):
+        return {"/works/OL1W": ["ia1"]}
+
+    async def get_metadata_async(iaid):
+        return {"identifier": iaid, "collection": ["inlibrary"]}
+
+    monkeypatch.setattr(readlinks.dynlinks, "add_availability", same_docs)
+    monkeypatch.setattr(readlinks.lending, "get_checked_out_async", nothing_checked_out)
+    monkeypatch.setattr(readlinks, "get_solr_fields_for_works", get_solr_fields_for_works)
+    monkeypatch.setattr(readlinks.ia, "get_metadata_async", get_metadata_async)
+
+    result = await readlinks.ReadProcessor({}, "http://example.com").process("olid:OL1M")
+
+    record = result["olid:OL1M"]
+    assert record["records"]["/books/OL1M"]["data"]["authors"] == [{"url": "http://example.com/authors/OL1A/Mark_Twain", "name": "Mark Twain"}]
+    assert record["records"]["/books/OL1M"]["details"]["details"]["authors"] == [{"key": "/authors/OL1A", "name": "Mark Twain"}]
+    assert [item["itemURL"] for item in record["items"]] == ["http://openlibrary.org/books/OL1M/Tom_Sawyer/borrow"]
+    assert {name for name, _ in reads} >= {"get_many", "things"}
+    assert [name for name, thread in reads if thread == loop_thread] == []
