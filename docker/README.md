@@ -88,11 +88,13 @@ Occasionally, there will be cases when changes we pull or make to our codebase w
 
 | Change                                                          | Fix                                                                                                                                                                                                         |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Python dependencies** (`pyproject.toml`, `uv.lock`)           | rebuild just the `home` image with: `docker compose build home`                                                                                                                                             |
+| **Python dependencies** (`pyproject.toml`, `uv.lock`)           | restart the containers with `docker compose restart`, which installs what's new. `docker compose run` needs `docker compose build home` instead                                                             |
 | **`npm` packages**                                              | run `docker compose run --rm home npm install --no-audit` (see [#2032](https://github.com/internetarchive/openlibrary/issues/2032) for why)                                                                 |
 | **`js`, `vue`, `css`** and other static front-end assets        | perform a complete rebuild of assets using `docker compose run --rm home npm run build-assets`, or follow the [Frontend Guide](https://docs.openlibrary.org/developers/frontend/frontend-guide.html) to rebuild only certain asset types. |
 
 To add or upgrade a Python dependency, run `uv add "<package>==<version>"` (with `--dev` or `--group scripts` for those groups) and commit both `pyproject.toml` and `uv.lock`: CI fails if they disagree.
+
+In the containers the dependencies are in a virtualenv at `/opt/venv`, which is already on `PATH`. To install something by hand there, use `uv pip install`, not `pip`, which installs where the app doesn't look.
 
 > [!WARNING]
 > In the off-chance you find yourself needing to edit core dependencies like `apt-get` or networking, you will most likely need to do a [full rebuild](#fully-resetting-your-environment). If you are making this sort of change, you will know exactly what you are doing. See [Developing the Dockerfile](#developing-the-dockerfile).
