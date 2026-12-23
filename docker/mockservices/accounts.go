@@ -128,7 +128,7 @@ func hashPassword(password string, salt []byte) []byte {
 // and reads "success", not "status", from the response.
 func xauthn(w http.ResponseWriter, r *http.Request) {
 	if !r.URL.Query().Has("op") {
-		missingParam(w, "op")
+		respond(w, 422, object{"detail": "missing query parameter: op"})
 		return
 	}
 	op := queryParam(r, "op")

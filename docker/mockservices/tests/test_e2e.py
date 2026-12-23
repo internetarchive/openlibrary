@@ -208,6 +208,9 @@ class TestXauthn:
         assert body["s3"]["access"]
         assert body["s3"]["secret"]
 
+    def test_missing_op_returns_422(self):
+        assert _post("/services/xauthn/", json={}).status_code == 422
+
     def test_unknown_op_returns_400(self):
         resp = _post("/services/xauthn/", params={"op": "bogus"}, json={})
         assert resp.status_code == 400
@@ -380,6 +383,8 @@ class TestLoansChangeAvailability:
         _loan_action("browse_book", book, "@again")
         _loan_action("browse_book", book, "@again")
         assert _groundtruth(book)["available_lendable_copies"] == 1
+        events = [row["event_type"] for row in _changes(after_uid=1).json()["rows"] if row["identifier"] == book]
+        assert events == ["browse", "return_browse", "browse"]
 
     def test_groundtruth_knows_the_patron(self):
         book = _new_book(BROWSE_OR_BORROW)

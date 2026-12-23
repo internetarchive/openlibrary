@@ -216,6 +216,8 @@ func borrow(identifier, userID string, browse bool) loan {
 	}
 	active := store.active[userID]
 	if i := slices.IndexFunc(active, func(l loan) bool { return l.Identifier == identifier }); i >= 0 {
+		// Otherwise the feed would show two copies out
+		addLoanEvent(active[i], true, now)
 		active[i] = newLoan
 	} else {
 		store.active[userID] = append(active, newLoan)
