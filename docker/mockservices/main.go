@@ -2,7 +2,7 @@
 //
 // Stands in for the external services the dev site would otherwise call:
 // archive.org accounts, loans, waitlists and availability, reCAPTCHA, full-text
-// search, Amazon PA-API and Matomo. conf/openlibrary.yml points the site at it.
+// search and Matomo. conf/openlibrary.yml points the site at it.
 //
 // /fts/v1/search is implemented but NOT wired as the default: be-api.us.archive.org
 // works fine for local dev. Point (plugin_inside) search_endpoint at
@@ -82,9 +82,7 @@ func newMux() *http.ServeMux {
 	mux.HandleFunc("GET /services/loans/loan/{$}", loans)
 	mux.HandleFunc("GET /services/availability/{$}", availabilityAPI)
 	mux.HandleFunc("POST /services/availability/{$}", availabilityAPI)
-	mux.HandleFunc("GET /services/borrow/{identifier}", borrowStatus)
 	mux.HandleFunc("POST /matomo/index.php", matomo)
-	mux.HandleFunc("POST /paapi5/getItems", amazonGetItems)
 	mux.HandleFunc("GET /recaptcha/api.js", recaptchaJS)
 	mux.HandleFunc("/recaptcha/api/siteverify", siteverify)
 	mux.HandleFunc("GET /bookreader/BookReaderAuth.php", reader)
@@ -95,16 +93,6 @@ func newMux() *http.ServeMux {
 		respond(w, 200, object{"status": "ok", "service": "ol-mockservices"})
 	})
 	return mux
-}
-
-func amazonGetItems(w http.ResponseWriter, r *http.Request) {
-	items := []object{}
-	asins, _ := jsonBody(r)["ItemIds"].([]any)
-	for _, asin := range asins {
-		title := object{"DisplayValue": fmt.Sprintf("Mock Book (%v)", asin), "Label": "Title"}
-		items = append(items, object{"ASIN": asin, "ItemInfo": object{"Title": title}})
-	}
-	respond(w, 200, object{"ItemsResult": object{"Items": items}})
 }
 
 func respond(w http.ResponseWriter, status int, body any) {

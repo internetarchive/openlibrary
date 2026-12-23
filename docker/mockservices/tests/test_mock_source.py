@@ -17,3 +17,7 @@ def test_code_is_formatted():
 
 def test_vet_finds_no_problems():
     subprocess.run(["go", "vet", "./..."], cwd=SOURCE, check=True)
+
+
+def test_go_tests_pass():
+    subprocess.run(["go", "test", "./..."], cwd=SOURCE, check=True)

@@ -80,8 +80,12 @@ func saveAccounts() {
 		return
 	}
 	data, err := json.MarshalIndent(signups.accounts, "", "  ")
+	// Written elsewhere first: a half-written file would stop the mock from starting
 	if err == nil {
-		err = os.WriteFile(signups.path, data, 0o600)
+		err = os.WriteFile(signups.path+".new", data, 0o600)
+	}
+	if err == nil {
+		err = os.Rename(signups.path+".new", signups.path)
 	}
 	if err != nil {
 		log.Printf("accounts: could not save: %v", err)
@@ -105,11 +109,22 @@ func findByScreenname(name string) *account {
 	return findAccount(func(a *account) bool { return strings.EqualFold(a.Screenname, name) })
 }
 
-// accountByKeys returns the signed-up account that has these S3 keys, if any.
 func accountByKeys(access, secret string) (account, bool) {
+	if access == admin.S3Access && secret == admin.S3Secret {
+		return admin, true
+	}
 	signups.mu.Lock()
 	defer signups.mu.Unlock()
 	if a := findAccount(func(a *account) bool { return a.S3Access == access && a.S3Secret == secret }); a != nil {
+		return *a, true
+	}
+	return account{}, false
+}
+
+func accountByItemname(itemname string) (account, bool) {
+	signups.mu.Lock()
+	defer signups.mu.Unlock()
+	if a := findByScreenname(strings.TrimPrefix(itemname, "@")); a != nil {
 		return *a, true
 	}
 	return account{}, false
@@ -151,6 +166,9 @@ func xauthn(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, redeemOTP(email, password))
 	case "issue_key":
 		a := accountOrAdmin(email)
+		if named, ok := accountByItemname(textOr(body, "itemname", "")); ok && email == "" {
+			a = named
+		}
 		s3 := object{"access": a.S3Access, "secret": a.S3Secret}
 		respond(w, 200, object{"success": true, "version": 1, "s3": s3, "ttl": 3600})
 	case "create":
@@ -181,11 +199,10 @@ func accountValues(a account) object {
 	}
 }
 
+// loginValues leaves out the S3 keys, which the site has to ask for with issue_key.
 func loginValues(a account) object {
 	values := accountValues(a)
 	values["token"] = a.Token
-	values["access"] = a.S3Access
-	values["secret"] = a.S3Secret
 	return values
 }
 
@@ -251,9 +268,7 @@ func accountInfo(email, itemname string) object {
 		}
 		a = &admin
 	}
-	values := loginValues(*a)
-	delete(values, "token")
-	return xauthnSuccess(values)
+	return xauthnSuccess(accountValues(*a))
 }
 
 func createAccount(email, screenname, password string) object {
@@ -322,18 +337,15 @@ func useActivationToken(token string) (account, bool) {
 	return *a, true
 }
 
-// s3auth accepts any "Authorization: LOW access:secret" header. Keys that no signed-up
-// account has are the admin's.
+// s3auth checks an "Authorization: LOW access:secret" header. Like archive.org, it answers
+// 200 even when it refuses the keys.
 func s3auth(w http.ResponseWriter, r *http.Request) {
 	credentials, isLow := strings.CutPrefix(r.Header.Get("Authorization"), "LOW ")
-	access, secret, hasSecret := strings.Cut(credentials, ":")
-	if !isLow || !hasSecret {
-		respond(w, 401, object{"authorized": false})
-		return
-	}
+	access, secret, _ := strings.Cut(credentials, ":")
 	a, ok := accountByKeys(access, secret)
-	if !ok {
-		a = admin
+	if !isLow || !ok {
+		respond(w, 200, object{"authorized": false, "accesskey": access, "error": "The AWS Access Key Id you provided does not exist in our records."})
+		return
 	}
 	respond(w, 200, object{
 		"authorized": true,

@@ -222,10 +222,11 @@ class TestS3Auth:
         resp = _get("/services/s3auth/", headers={"Authorization": "LOW foo:foo"})
         assert resp.json()["authorized"] is True
 
-    def test_unauthorized_missing_header(self):
-        resp = _get("/services/s3auth/")
-        assert resp.status_code == 401
-        assert resp.json()["authorized"] is False
+    def test_unauthorized(self):
+        for headers in ({}, {"Authorization": "LOW wrong:keys"}):
+            resp = _get("/services/s3auth/", headers=headers)
+            assert resp.status_code == 200
+            assert resp.json()["authorized"] is False
 
 
 class TestLoansLifecycle:
@@ -245,7 +246,8 @@ class TestLoansLifecycle:
         )
         assert borrow_resp.status_code == 200
         borrow_data = borrow_resp.json()
-        assert borrow_data.get("status") == "ok"
+        # lending.loan_api_confirmed() looks for this
+        assert borrow_data["success"] is True
         assert borrow_data["result"]["loan"]["identifier"] == book_id
         assert borrow_data["result"]["loan"]["userid"] == user
 
@@ -257,6 +259,10 @@ class TestLoansLifecycle:
         assert query_resp.status_code == 200
         active_loans = query_resp.json().get("result", [])
         assert any(loan["identifier"] == book_id for loan in active_loans)
+
+        # Asked without a patron, who has the book
+        holders = _post("/services/loans/loan/", json={"method": "loan.query", "identifier": book_id}).json()["result"]
+        assert [(loan["userid"], loan["fulfilled"]) for loan in holders] == [(user, True)]
 
         # 3. Return book
         return_resp = _post(
@@ -299,6 +305,12 @@ class TestLoansLifecycle:
 
         assert periods["browse_book"] == timedelta(hours=1)
         assert periods["borrow_book"] == timedelta(days=14)
+
+    def test_wrong_keys_are_refused(self):
+        keys = {"access": "wrong", "secret": "keys"}
+        resp = _post(LOANS, params={"action": "borrow_book", "identifier": "wrongkeysbook"}, data=keys)
+        assert resp.status_code == 401
+        assert _post(LOANS, json={"method": "loan.query", "identifier": "wrongkeysbook"}).json()["result"] == []
 
 
 class TestAvailability:
@@ -400,13 +412,8 @@ class TestLoansChangeAvailability:
         _loan_action("join_waitlist", book, "@waiting")
         assert _bulk(book)["num_waitlist"] == str(before + 1)
         assert _groundtruth(book, data={"userid": "@waiting"})["user_on_waitlist"] is True
-
-
-def test_borrow_status():
-    resp = _get("/services/borrow/someocaid")
-    body = resp.json()
-    assert resp.status_code == 200
-    assert body["identifier"] == "someocaid"
+        entry = _post(LOANS, json={"method": "waitinglist.query", "identifier": book, "userid": "@waiting"}).json()["result"][0]
+        assert (entry["position"], entry["wl_size"]) == (before + 1, before + 1)
 
 
 class TestLoanChangesFeed:

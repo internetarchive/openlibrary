@@ -258,10 +258,6 @@ func requestedIdentifiers(params object) []string {
 	return nil
 }
 
-func borrowStatus(w http.ResponseWriter, r *http.Request) {
-	respond(w, 200, object{"status": "borrow_available", "identifier": r.PathValue("identifier")})
-}
-
 // activeLoansOf needs store.mu to be locked.
 func activeLoansOf(identifier string) []loan {
 	dropExpiredLoans()

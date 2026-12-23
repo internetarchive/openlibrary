@@ -81,14 +81,17 @@ def test_verified_account_logs_in_as_itself(patron):
     values = patron.log_in(email=patron.email.upper())["values"]
     assert values["itemname"] == f"@{patron.name}"
     assert patron.xauth("info", itemname=values["itemname"])["values"]["email"] == patron.email
-    assert patron.xauth("issue_key", email=patron.email)["s3"] == {"access": values["access"], "secret": values["secret"]}
+    assert not {"access", "secret"} & set(values)
 
-    owner = patron.s3auth(values)
+    keys = patron.xauth("issue_key", email=patron.email)["s3"]
+    assert patron.xauth("issue_key", itemname=values["itemname"])["s3"] == keys
+    owner = patron.s3auth(keys)
     assert (owner["username"], owner["itemname"]) == (patron.email, f"@{patron.name}")
 
 
 def test_login_code_is_emailed_and_logs_in_as_the_account(patron):
     patron.sign_up()
+    assert patron.xauth("redeem_otp", email=patron.email, password="123456")["values"] == {"reason": "account_not_verified"}
     patron.verify()
     patron.xauth("issue_otp", email=patron.email)
     code = re.search(r"\d{6}", patron.inbox(patron.email)[-1][1])[0]
@@ -109,7 +112,7 @@ def test_unknown_email_logs_in_as_admin_without_reserving_the_email(patron):
     assert patron.sign_up()["success"] is True
 
 
-def test_unknown_keys_belong_to_the_admin(patron):
+def test_admin_keys(patron):
     assert patron.s3auth({"access": "foo", "secret": "foo"})["itemname"] == "@openlibrary"
 
 

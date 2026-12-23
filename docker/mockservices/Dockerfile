@@ -5,7 +5,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /mockservices .
 
 FROM scratch
-COPY --from=axllent/mailpit:v1.21.6 /mailpit /
+COPY --from=axllent/mailpit:v1.34.1 /mailpit /
 COPY --from=build /mockservices /
 # Creates /tmp, where mailpit keeps its database
 WORKDIR /tmp

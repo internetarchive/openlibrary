@@ -75,10 +75,13 @@ func loanUUID(uid int) string {
 func loans(w http.ResponseWriter, r *http.Request) {
 	params := requestParams(r)
 	// s3_loan_api() identifies the patron by their S3 keys, not a userid
-	if textOr(params, "userid", "") == "" {
-		if a, ok := accountByKeys(textOr(params, "access", ""), textOr(params, "secret", "")); ok {
-			params["userid"] = a.itemname()
+	if access := textOr(params, "access", ""); access != "" && textOr(params, "userid", "") == "" {
+		a, ok := accountByKeys(access, textOr(params, "secret", ""))
+		if !ok {
+			respond(w, 401, object{"error": "These S3 keys belong to nobody."})
+			return
 		}
+		params["userid"] = a.itemname()
 	}
 	status, body := loansResponse(params)
 	respond(w, status, body)
@@ -114,6 +117,10 @@ func loansResponse(params object) (status int, body object) {
 		return 200, object{"status": "OK", "userid": userID, "lending_status": a.groundTruth(identifier, userID)}
 
 	case method == "loan.query":
+		// Without a userid, the site is asking who has the book
+		if !hasUserID {
+			return 200, object{"result": activeLoansOf(identifier)}
+		}
 		result := []loan{}
 		for _, l := range store.active[userID] {
 			if identifier == "" || l.Identifier == identifier {
@@ -133,7 +140,8 @@ func loansResponse(params object) (status int, body object) {
 				// Exact match: normalizing would make the account page's separate
 				// @username and ol:username queries return duplicates.
 				if !hasUserID || entry.UserID == rawUserID {
-					entry.Position, entry.Size = i+1, len(store.waiting[book])
+					ahead := bookFor(book).waiting
+					entry.Position, entry.Size = ahead+i+1, ahead+len(store.waiting[book])
 					result = append(result, entry)
 				}
 			}
