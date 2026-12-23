@@ -30,7 +30,7 @@ function renderSeedField(i, seed) {
         </div>
         <div class="mia__main">
             <input class="ac-input__value" name="seeds--${i}--thing--key" type="hidden" value="${esc(key)}" />
-            <input class="ac-input__visible" value="${esc(key.split('/')[-1])}" placeholder="${_('Search for a book')}" ${key ? 'type="hidden"' : ''} />
+            <input class="ac-input__visible" value="${esc(key.split('/').pop())}" placeholder="${_('Search for a book')}" ${key ? 'type="hidden"' : ''} />
             <div class="ac-input__preview">${seedPreview(key)}</div>
             <div class="floating-label le__position">
                 <span class="floating-label__text">${_('Position (optional), e.g. 1, 2, 1-7')}</span>

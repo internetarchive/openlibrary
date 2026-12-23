@@ -231,7 +231,11 @@ class LocalPostgresDataProvider(DataProvider):
         """
         self.query_all(q, json_cache=self.cached_work_ratings)
         for row in self.cached_work_ratings.values():
-            row.update(Ratings.work_ratings_summary_from_counts([row[f"ratings_count_{i}"] for i in range(1, 6)]))
+            row.update(
+                Ratings.work_ratings_summary_from_counts(
+                    [row["ratings_count_1"], row["ratings_count_2"], row["ratings_count_3"], row["ratings_count_4"], row["ratings_count_5"]]
+                )
+            )
 
     def cache_work_reading_logs(self, lo_key: str, hi_key: str):
         per_shelf_fields = ", ".join(
@@ -472,7 +476,7 @@ async def main(  # noqa: PLR0917 - CLI entrypoint with many optional flags
             :param str or None filename:
             """
             self.filename = filename
-            self.last_entry = None
+            self.last_entry: PLogEntry  # set by the first log()
 
         def log(self, entry):
             """
@@ -480,7 +484,7 @@ async def main(  # noqa: PLR0917 - CLI entrypoint with many optional flags
             """
             self.last_entry = entry
             if self.filename:
-                with open(progress, "a") as f:
+                with open(self.filename, "a") as f:
                     f.write("\t".join(self.fmt(k, val) for k, val in entry._asdict().items()))
                     f.write("\n")
 

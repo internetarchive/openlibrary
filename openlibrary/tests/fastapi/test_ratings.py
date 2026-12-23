@@ -1,8 +1,16 @@
 """Tests for the FastAPI ratings endpoints."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 
 @pytest.fixture
@@ -16,7 +24,7 @@ def mock_ratings_model():
 
 
 class TestRatingsEndpoints:
-    def test_get_ratings_returns_summary(self, fastapi_client):
+    def test_get_ratings_returns_summary(self, fastapi_client: TestClient):
         expected = {
             "summary": {
                 "average": 4.5,
@@ -52,7 +60,7 @@ class TestRatingsEndpoints:
         assert response.json() == expected
         mock_summary.assert_awaited_once_with(123)
 
-    def test_get_ratings_does_not_inject_sortable_for_empty_summary(self, fastapi_client):
+    def test_get_ratings_does_not_inject_sortable_for_empty_summary(self, fastapi_client: TestClient):
         expected = {
             "summary": {
                 "average": None,
@@ -73,7 +81,7 @@ class TestRatingsEndpoints:
         assert response.status_code == 200
         assert response.json() == expected
 
-    def test_post_ratings_adds_rating(self, fastapi_client, mock_authenticated_user, mock_ratings_model):
+    def test_post_ratings_adds_rating(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_ratings_model):
         add_mock, remove_mock = mock_ratings_model
         response = fastapi_client.post(
             "/works/OL123W/ratings.json",
@@ -90,7 +98,7 @@ class TestRatingsEndpoints:
         )
         remove_mock.assert_not_awaited()
 
-    def test_post_ratings_removes_rating_when_rating_is_missing(self, fastapi_client, mock_authenticated_user, mock_ratings_model):
+    def test_post_ratings_removes_rating_when_rating_is_missing(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_ratings_model):
         add_mock, remove_mock = mock_ratings_model
         response = fastapi_client.post("/works/OL123W/ratings.json", data={})
 
@@ -99,13 +107,13 @@ class TestRatingsEndpoints:
         remove_mock.assert_awaited_once_with("testuser", 123)
         add_mock.assert_not_awaited()
 
-    def test_post_ratings_requires_authentication(self, fastapi_client):
+    def test_post_ratings_requires_authentication(self, fastapi_client: TestClient):
         response = fastapi_client.post("/works/OL123W/ratings.json", data={"rating": "4"})
 
         assert response.status_code == 401
 
     @pytest.mark.parametrize("invalid_rating", [0, 6, 10, -1, "abc"])
-    def test_post_ratings_invalid_rating_returns_422(self, fastapi_client, mock_authenticated_user, invalid_rating):
+    def test_post_ratings_invalid_rating_returns_422(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, invalid_rating):
         response = fastapi_client.post("/works/OL123W/ratings.json", data={"rating": invalid_rating})
 
         assert response.status_code == 422

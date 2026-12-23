@@ -80,7 +80,7 @@ $ filter_isbns = ' '.join(isbn for isbn in list(book.get('isbn_10') or []) + lis
     </td>
 
     $ availability_class = ('aaaa' if render_first
-    $ else 'zzzz' if (not availability or availability.get('status') == 'error')
+    $ else 'zzzz' if (not availability or (availability.get('status') == 'error' and not availability.get('is_previewable')))
     $ else 'bbbb' if (availability.get('status') == 'open')
     $ else 'cccc' if (availability.get('status') == 'borrow_available')
     $ else 'dddd' if (availability.get('status') == 'borrow_unavailable')
