@@ -20,7 +20,7 @@ $ versions = h.recent + h.initial
         $if page.url:
             $ url = page.url(m='history')
         $else:
-            $ url = changequery(m='history')
+            $ url = changequery(_path=page.key, m='history')
 
         $ latest = versions[0]
         <li class="link inline"><a rel="nofollow" href="$url">$ungettext('%(count)d revision', '%(count)d revisions', latest.revision, count=latest.revision)</a></li>
