@@ -1,11 +1,13 @@
 import os
 import sys
+from datetime import datetime
 from unittest import mock
 
 import pytest
 import web
 
 from openlibrary.accounts.model import create_link_doc
+from openlibrary.core.lists.model import register_models
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 from .. import account
@@ -291,3 +293,31 @@ def test_account_create_counts_signup(error, outcome):
         account.account_create().POST()
 
     app_metrics.signup.assert_called_once_with(outcome)
+
+
+def test_book_note_export_leaves_edition_blank_for_work_level_notes():
+    notes = [
+        web.storage(work_id=1, edition_id=edition_id, notes="A note", created=datetime(2026, 1, 1)) for edition_id in (2, account.Booknotes.NULL_EDITION_VALUE)
+    ]
+    with (
+        mock.patch.object(account.accounts, "get_current_user", return_value=mock.Mock(key="/people/tester")),
+        mock.patch.object(account.Booknotes, "select_all_by_username", return_value=notes),
+    ):
+        rows = account.BookNoteExport().get_data()
+
+    assert [row["Edition ID"] for row in rows] == ["OL2M", ""]
+
+
+def test_list_export_includes_entries_with_notes(mock_site):
+    register_models()
+    seeds = [{"key": "/works/OL1W"}, {"thing": {"key": "/works/OL2W"}, "notes": "Read this first"}, "subject:cheese"]
+    for key in ("/works/OL1W", "/works/OL2W"):
+        mock_site.save({"key": key, "type": {"key": "/type/work"}, "title": "A work"})
+    mock_site.save({"key": "/people/tester/lists/OL1L", "type": {"key": "/type/list"}, "name": "A list", "seeds": seeds})
+    user = mock.Mock(key="/people/tester")
+    user.get_lists.return_value = [mock_site.get("/people/tester/lists/OL1L")]
+
+    with mock.patch.object(account.accounts, "get_current_user", return_value=user):
+        rows = account.ListExport().get_data()
+
+    assert [row["Entry"] for row in rows] == ["/works/OL1W", "/works/OL2W", "subject:cheese"]

@@ -643,7 +643,7 @@ class BookNoteExport(PatronExport):
             result.append(
                 {
                     "Work ID": f"OL{note['work_id']}W",
-                    "Edition ID": f"OL{note['edition_id']}M",
+                    "Edition ID": "" if note["edition_id"] == Booknotes.NULL_EDITION_VALUE else f"OL{note['edition_id']}M",
                     "Note": note["notes"],
                     "Created On": note["created"].strftime(self.date_format),
                 }
@@ -706,13 +706,13 @@ class ListExport(PatronExport):
                 last_updated = li.last_modified or ""
                 if isinstance(last_updated, datetime):
                     last_updated = last_updated.strftime(self.date_format)
-                for seed in li.seeds:
+                for seed in li.get_seeds():
                     result.append(
                         {
                             "List ID": li.key.split("/")[-1],
                             "List Name": li.name or "",
                             "List Description": li.description or "",
-                            "Entry": seed if isinstance(seed, str) else seed.key,
+                            "Entry": seed.key,
                             "Created On": li.created.strftime(self.date_format),
                             "Last Updated": last_updated,
                         }
