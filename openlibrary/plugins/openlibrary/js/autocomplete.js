@@ -113,10 +113,22 @@ async function showUnpickedMessage(input, message) {
 
 function setupAutocomplete(
     input,
-    { endpoint, formatItem, max, addNew, newName, recentStore, searchTerm = value => value.trim(), filterResults = results => results, select }
+    {
+        endpoint,
+        formatItem,
+        max,
+        addNew,
+        newName,
+        recentStore,
+        searchOnArrowDown,
+        searchTerm = value => value.trim(),
+        filterResults = results => results,
+        select
+    }
 ) {
     return initCatalogCombobox(input, {
         searchOnFocus: Boolean(recentStore),
+        searchOnArrowDown,
         async query(value, signal) {
             const term = searchTerm(value);
             if (recentStore && !term) {
@@ -140,7 +152,13 @@ function setupAutocomplete(
     });
 }
 
-export function initMultiInputAutocomplete(container, renderInput, options) {
+/**
+ * Enhance a list of autocomplete rows: suggestions, adding, removing and reordering.
+ * @param {HTMLElement} container - the .multi-input-autocomplete element. To add rows it
+ *     needs a `.mia__template` <template> holding a blank row, after the `.mia__add` link.
+ * @param {object} options
+ */
+export function initMultiInputAutocomplete(container, options) {
     const rows = () => [...container.querySelectorAll('.mia__input')];
     const closeMenus = new WeakMap();
     const form = container.closest('form');
@@ -203,17 +221,16 @@ export function initMultiInputAutocomplete(container, renderInput, options) {
             addChangedRowsToRecentValues(container, recentStore);
         });
     }
-    if (sortable) initEditorRowReorder(container, rows, updateIndices);
+    if (sortable) initEditorRowReorder(container, rows, updateIndices, options.rowDropPlaceholder);
 
     container.addEventListener('click', event => {
         const action = event.target.closest('.mia__add, .mia__remove, .mia__move');
         if (!action) return;
         event.preventDefault();
         if (action.classList.contains('mia__add')) {
-            const template = document.createElement('template');
-            template.innerHTML = renderInput(rows().length, { key: '', name: '' });
-            const row = template.content.firstElementChild;
+            const row = container.querySelector('.mia__template').content.firstElementChild.cloneNode(true);
             action.before(row);
+            updateIndices();
             bindInput(row.querySelector('.ac-input__visible'));
             updateRemoveButtons();
             return;

@@ -1,23 +1,28 @@
-"""`/search/publishers` HTML page on FastAPI, and its web.py handler while that still exists.
+"""`/search/publishers` HTML page on FastAPI.
 
-It renders `search/publishers.html.jinja`; the web.py handler renders the same
-template until ops routes /search/publishers to FastAPI in production. The
-shell around the page is tested in `test_site_page.py`.
+It renders `search/publishers.html.jinja`. The shell around the page is tested
+in `test_site_page.py`.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import web
 from fastapi.testclient import TestClient
 
-from openlibrary.core.jinja import render_jinja_template
-from openlibrary.fastapi.search import pages, publisher_results
-from openlibrary.plugins.worksearch import publishers as publishers_code
+from openlibrary.fastapi.search import pages
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -31,11 +36,10 @@ def solr_result(*facets: tuple[str, int]) -> web.storage:
 def mock_solr(result: web.storage) -> MagicMock:
     solr = MagicMock()
     solr.select_async = AsyncMock(return_value=result)
-    solr.select = MagicMock(return_value=result)
     return solr
 
 
-def test_page_without_query(client, monkeypatch):
+def test_page_without_query(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers")
@@ -62,7 +66,7 @@ def test_page_without_query(client, monkeypatch):
     )
 
 
-def test_page_title_leads_with_the_query(client, monkeypatch):
+def test_page_title_leads_with_the_query(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=penguin+%3Cstuff%3E")
@@ -71,7 +75,7 @@ def test_page_title_leads_with_the_query(client, monkeypatch):
     assert "<title>penguin &lt;stuff&gt; - Publisher search | Open Library</title>" in response.text
 
 
-def test_page_results(client, monkeypatch):
+def test_page_results(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result(("Penguin Books", 3), ("Solo Press", 1)))
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=penguin")
@@ -95,7 +99,7 @@ def test_page_results(client, monkeypatch):
     )
 
 
-def test_page_escapes_the_query_but_queries_solr_raw(client, monkeypatch):
+def test_page_escapes_the_query_but_queries_solr_raw(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=%22%3E%3Cscript%3E")
@@ -105,25 +109,12 @@ def test_page_escapes_the_query_but_queries_solr_raw(client, monkeypatch):
     assert solr.select_async.call_args.kwargs["facet_contains"] == '"><script>'
 
 
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    result = solr_result(("Penguin Books", 3))
-    monkeypatch.setattr("openlibrary.plugins.worksearch.publishers.search.get_solr", lambda: mock_solr(result))
-    for key, value in {"path": "/search/publishers", "env": {"QUERY_STRING": "q=penguin", "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-    webpy_result = publishers_code.publisher_search().GET()
-    webpy_body = str(webpy_result)
-    assert str(webpy_result.title) == "penguin - Publisher search"
-
-    expected = render_jinja_template("search/publishers.html.jinja", q="penguin", publishers=publisher_results(result.facets["publisher_facet"]))
-    assert webpy_body == expected
-    assert 'href="/publishers/Penguin_Books">Penguin Books</a>' in webpy_body
-    assert "3 books" in webpy_body
-
-
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    monkeypatch: pytest.MonkeyPatch,
+):
     """The query comes from this request: never another request's, or web.py's leftovers."""
 
     async def select_async(**kwargs):

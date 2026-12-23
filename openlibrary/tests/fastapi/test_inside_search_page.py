@@ -1,32 +1,39 @@
 """`/search/inside` HTML page on FastAPI.
 
-It renders `search/inside.html.jinja`; the web.py handler still serves the path
-in production and renders the same body through `render_inside_body`. The shell
+It renders `search/inside.html.jinja` through `render_inside_body`. The shell
 around the page is tested in `test_site_page.py` and the JSON API in
 `test_search.py`; these test the page's own body and inputs.
 """
 
+from __future__ import annotations
+
 import re
+from collections.abc import Callable
 from contextlib import ExitStack
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
 from openlibrary.core.fulltext import FulltextRow, Snippet
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
+    from openlibrary.accounts.model import User
 from openlibrary.fastapi.search import pages
-from openlibrary.plugins.inside import code as inside_code
 from openlibrary.plugins.worksearch import results
 from openlibrary.plugins.worksearch.results import FulltextHit
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def _fts_response(*ocaids: str, total: int | None = None, error: str = "", all_words_fallback: bool = False) -> dict:
+def _fts_response(*ocaids: str, total: int | None = None, error: str = "", all_words_fallback: bool = False) -> dict[str, Any]:
     """An FTS response envelope: `fulltext_page` keeps `hits.hits[].fields.identifier`."""
     if error:
         return {"error": error}
@@ -46,7 +53,7 @@ def _hits(*titles: str) -> list[FulltextHit]:
     return [FulltextHit(FulltextRow(ocaid=f"scan{i}", snippets=[], title=title), None) for i, title in enumerate(titles)]
 
 
-def patched_search(stack: ExitStack, data: dict, titles: tuple[str, ...] = ("ROW",)) -> tuple[AsyncMock, MagicMock]:
+def patched_search(stack: ExitStack, data: dict[str, Any], titles: tuple[str, ...] = ("ROW",)) -> tuple[AsyncMock, MagicMock]:
     """Patch the FTS call and the hit builder; the builder has its own test."""
     fts = stack.enter_context(patch("openlibrary.fastapi.search.fulltext_search_async", new_callable=AsyncMock))
     fts.return_value = data
@@ -55,7 +62,7 @@ def patched_search(stack: ExitStack, data: dict, titles: tuple[str, ...] = ("ROW
     return fts, hits
 
 
-def test_inside_page_without_query(client):
+def test_inside_page_without_query(client: TestClient):
     with ExitStack() as stack:
         fts, rows = patched_search(stack, _fts_response())
         response = client.get("/search/inside")
@@ -73,7 +80,7 @@ def test_inside_page_without_query(client):
     rows.assert_not_called()
 
 
-def test_inside_page_title_and_searchbox_escape_the_query(client):
+def test_inside_page_title_and_searchbox_escape_the_query(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response())
         response = client.get("/search/inside?q=pokemon+%3Cstuff%3E")
@@ -84,7 +91,7 @@ def test_inside_page_title_and_searchbox_escape_the_query(client):
     assert 'value="pokemon &lt;stuff&gt;"' in html
 
 
-def test_inside_page_results(client):
+def test_inside_page_results(client: TestClient):
     with ExitStack() as stack:
         fts, rows = patched_search(
             stack,
@@ -109,7 +116,7 @@ def test_inside_page_results(client):
     assert rows.call_args.kwargs["reading_states"] == {}
 
 
-def test_inside_page_awaits_the_reading_state_lookup(client):
+def test_inside_page_awaits_the_reading_state_lookup(client: TestClient):
     """The rows' shelf state comes from the async lookup, never the sync bridge.
 
     `get_reading_states()` waits on `async_bridge`'s loop thread from inside this
@@ -119,20 +126,16 @@ def test_inside_page_awaits_the_reading_state_lookup(client):
     with ExitStack() as stack:
         async_states = stack.enter_context(patch("openlibrary.fastapi.search.get_reading_states_async", new_callable=AsyncMock))
         async_states.return_value = states
-        blocking = stack.enter_context(
-            patch("openlibrary.plugins.inside.code.get_reading_states", side_effect=AssertionError("blocking reading-state lookup on the async path"))
-        )
         fts, rows = patched_search(stack, _fts_response("a", total=1))
         response = client.get("/search/inside?q=dogs")
 
     assert response.status_code == 200
     fts.assert_awaited_once()
     async_states.assert_awaited_once()
-    blocking.assert_not_called()
     assert rows.call_args.kwargs["reading_states"] == states
 
 
-def test_inside_page_single_hit_uses_the_singular_form(client):
+def test_inside_page_single_hit_uses_the_singular_form(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=1))
         response = client.get("/search/inside?q=dogs")
@@ -140,7 +143,7 @@ def test_inside_page_single_hit_uses_the_singular_form(client):
     assert "1 - 1 of about 1 result" in response.text
 
 
-def test_inside_page_shows_the_bare_total_when_filtered(client):
+def test_inside_page_shows_the_bare_total_when_filtered(client: TestClient):
     with ExitStack() as stack:
         stack.enter_context(patch("openlibrary.fastapi.search.resolve_language", return_value=("fre", "French")))
         fts, _ = patched_search(stack, _fts_response("a", total=45))
@@ -154,60 +157,68 @@ def test_inside_page_shows_the_bare_total_when_filtered(client):
     assert '<input type="hidden" name="language" value="fre">' in html
     assert '<input type="hidden" name="readable" value="true">' in html
     fts.assert_awaited_once()
-    assert fts.await_args.kwargs["readable"] is True
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs["readable"] is True
     # FTS takes the language name, not the MARC code
-    assert fts.await_args.kwargs["language"] == "French"
+    assert await_args.kwargs["language"] == "French"
 
 
 @pytest.mark.parametrize(
     ("flag", "value", "expected"),
     [
         # Both fields are plain strings, not Literal["true", "false"], for these: a
-        # bookmark carrying readable=yes must render as false, not 422, as on web.py.
+        # bookmark carrying readable=yes must render as false, not 422.
         ("readable", "yes", False),
         ("readable", "1", False),
         ("phrase", "yes", True),  # only phrase=false opts out of the phrase search
         ("phrase", "no", True),
     ],
 )
-def test_inside_page_renders_flag_values_that_are_not_true_or_false(client, flag, value, expected):
-    """A legacy value for `readable` or `phrase` renders with web.py's reading of it."""
+def test_inside_page_renders_flag_values_that_are_not_true_or_false(client: TestClient, flag: str, value: str, expected: bool):
+    """A legacy value for `readable` or `phrase` renders with the page's reading of it."""
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=3))
         response = client.get(f"/search/inside?q=dogs&{flag}={value}")
 
     assert response.status_code == 200
-    assert fts.await_args.kwargs[flag] is expected
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs[flag] is expected
 
 
-def test_inside_page_respects_page_param(client):
+def test_inside_page_respects_page_param(client: TestClient):
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=45))
         response = client.get("/search/inside?q=dogs&page=3")
 
     assert response.status_code == 200
     assert 'current-page="3"' in response.text
-    assert fts.await_args.kwargs["page"] == 3
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs["page"] == 3
 
 
-def test_inside_page_clamps_page_below_one(client):
+def test_inside_page_clamps_page_below_one(client: TestClient):
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=45))
         response = client.get("/search/inside?q=dogs&page=-3")
 
     assert response.status_code == 200
     assert 'current-page="1"' in response.text
-    assert fts.await_args.kwargs["page"] == 1
+    await_args = fts.await_args
+    assert await_args is not None
+    assert await_args.kwargs["page"] == 1
 
 
-def test_inside_page_rejects_a_non_numeric_page(client):
-    # Unlike web.py, which read it as page 1, FastAPI validates it: a clean 422, not a 500.
+def test_inside_page_rejects_a_non_numeric_page(client: TestClient):
+    # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/inside?q=dogs&page=abc")
 
     assert response.status_code == 422
 
 
-def test_inside_page_no_results(client):
+def test_inside_page_no_results(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response())
         response = client.get("/search/inside?q=zzzzz")
@@ -217,7 +228,7 @@ def test_inside_page_no_results(client):
     assert "searchResults" not in response.text
 
 
-def test_inside_page_filtered_out(client):
+def test_inside_page_filtered_out(client: TestClient):
     with ExitStack() as stack:
         stack.enter_context(patch("openlibrary.fastapi.search.resolve_language", return_value=("fre", "French")))
         patched_search(stack, _fts_response(total=45))
@@ -226,7 +237,7 @@ def test_inside_page_filtered_out(client):
     assert "None of the matches on this page can be shown with these filters." in response.text
 
 
-def test_inside_page_past_end(client):
+def test_inside_page_past_end(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response(total=45))
         response = client.get("/search/inside?q=dogs&page=9")
@@ -234,7 +245,7 @@ def test_inside_page_past_end(client):
     assert "No more results. Try an earlier page." in response.text
 
 
-def test_inside_page_solr_error(client):
+def test_inside_page_solr_error(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response(error="first problem\nsecond problem"))
         response = client.get("/search/inside?q=broken")
@@ -245,7 +256,7 @@ def test_inside_page_solr_error(client):
     assert 'id="searchResults"' not in response.text
 
 
-def test_inside_page_phrase_link_keeps_the_filters(client):
+def test_inside_page_phrase_link_keeps_the_filters(client: TestClient):
     with ExitStack() as stack:
         stack.enter_context(patch("openlibrary.fastapi.search.resolve_language", return_value=("spa", "Spanish")))
         patched_search(stack, _fts_response("a", total=3))
@@ -256,7 +267,7 @@ def test_inside_page_phrase_link_keeps_the_filters(client):
     assert 'href="/search/inside?q=argentina+brazil&amp;language=spa&amp;phrase=false"' in html
 
 
-def test_inside_page_opted_out_links_back_to_the_phrase(client):
+def test_inside_page_opted_out_links_back_to_the_phrase(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=3))
         html = client.get("/search/inside?q=argentina+brazil&phrase=false").text
@@ -265,7 +276,7 @@ def test_inside_page_opted_out_links_back_to_the_phrase(client):
     assert 'href="/search/inside?q=argentina+brazil"' in html
 
 
-def test_inside_page_fallback_note(client):
+def test_inside_page_fallback_note(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=3, all_words_fallback=True))
         html = client.get("/search/inside?q=argentina+brazil").text
@@ -277,7 +288,7 @@ def test_inside_page_fallback_note(client):
     assert "Showing books containing all of these words." in notes[0]
 
 
-def test_inside_page_escapes_the_query_in_the_note(client):
+def test_inside_page_escapes_the_query_in_the_note(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _fts_response("a", total=3, all_words_fallback=True))
         html = client.get("/search/inside?q=%22%3E%3Cscript%3E+words").text
@@ -287,7 +298,9 @@ def test_inside_page_escapes_the_query_in_the_note(client):
     assert "&#34;&gt;&lt;script&gt; words" in html
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """The query, the tabs and the results come from this request: never another request's."""
     n = 12
     with ExitStack() as stack:
@@ -306,20 +319,22 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert not any(f">query-{j}-ocaid</a>" in html for j in range(n) if j != i)
 
 
-def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch, request_context_fixture):
+def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch: pytest.MonkeyPatch, request_context_fixture: Callable[..., None]):
     """Building takes the page's reading states and looks nothing up itself, so the
     route can call it on the event loop.
     """
     request_context_fixture(lang="en")
     monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("building looked the reader up"))
-    reader = object()
+    # Sentinel only: building passes the reader through to the row builder and never reads it.
+    reader = cast("User", object())
     edition = {"key": "/books/OL1M"}
     rows = [
         FulltextRow(ocaid="a", snippets=[Snippet([("passage", True)])], edition=edition, availability={"status": "borrowable"}),
         FulltextRow(ocaid="b", snippets=[], title="No OL record"),
     ]
     states = {"/works/OL1W": {"shelf": "want_to_read"}}
-    build = MagicMock(return_value="built-row")
+    built_row = results.build_search_result_row(edition, user=None)
+    build = MagicMock(return_value=built_row)
     monkeypatch.setattr(results, "build_search_result_row", build)
 
     hits = results.build_fulltext_hits(rows, user=reader, reading_states=states, include_dropper=True)
@@ -331,36 +346,4 @@ def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeyp
     assert build.call_args.kwargs["seq_index"] == 0
     assert build.call_args.kwargs["show_title_year"] is True
     assert build.call_args.kwargs["user"] is reader
-    assert hits == [FulltextHit(rows[0], "built-row"), FulltextHit(rows[1], None)]
-
-
-def _webpy_get(monkeypatch, path: str, query: str) -> None:
-    for key, value in {"path": path, "query": "?" + query, "env": {"QUERY_STRING": query, "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture, client):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    query = "q=rabbit&page=2&readable=true"
-    _webpy_get(monkeypatch, "/search/inside", query)
-    # No site in this test, so neither handler has a reader to look up.
-    monkeypatch.setattr(inside_code, "get_current_user", lambda: None)
-    with ExitStack() as stack:
-        fts = stack.enter_context(patch("openlibrary.plugins.inside.code.fulltext_search_async", new_callable=AsyncMock))
-        fts.return_value = _fts_response("a", total=45)
-        stack.enter_context(patch("openlibrary.plugins.inside.code.build_fulltext_hits", autospec=True, return_value=_hits("row")))
-        result = inside_code.search_inside().GET()
-
-    assert result.title == "rabbit - Full-text search"  # web.py's layout reads the title from here
-    webpy_body = str(result)
-    # readable is a filter, so the total is shown bare rather than as a range
-    assert "About 45 results" in webpy_body
-    assert 'value="rabbit"' in webpy_body
-
-    with ExitStack() as stack:
-        patched_search(stack, _fts_response("a", total=45), titles=("row",))
-        response = client.get("/search/inside?" + query)
-
-    assert response.status_code == 200
-    assert webpy_body in response.text
+    assert hits == [FulltextHit(rows[0], built_row), FulltextHit(rows[1], None)]

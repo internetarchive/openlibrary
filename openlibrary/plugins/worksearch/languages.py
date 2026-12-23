@@ -4,21 +4,25 @@ import asyncio
 import functools
 import logging
 from dataclasses import dataclass
-from typing import Any, Literal, override
+from typing import TYPE_CHECKING, Any, Literal, override
 
 import web
-from icu import Collator, Locale
 
 from openlibrary.core import async_cache
 from openlibrary.core.infobase_async import latest_data_of_type
 
 from . import search, subjects
 
+if TYPE_CHECKING:
+    from icu import Collator
+
 logger = logging.getLogger("openlibrary.worksearch")
 
 
 @functools.cache
 def _get_collator(lang: str) -> Collator:
+    from icu import Collator, Locale
+
     collator = Collator.createInstance(Locale(lang))
     collator.setStrength(Collator.PRIMARY)
     return collator
@@ -57,7 +61,7 @@ async def get_top_languages(
 # so the Solr queries never run for every request at once (#14427).
 @async_cache.local_cache.early(ttl="2h", early_ttl="1h")
 async def get_language_summary() -> dict[str, Any]:
-    """The language counts, and each language's ``(name, {ui_lang: translated_name})``, read without memcache or infobase."""
+    """The language counts, and each language's ``(name, {ui_lang: translated_name})``, read without Valkey or infobase."""
     work_counts, ebook_counts, languages = await asyncio.gather(
         get_all_language_counts("work"),
         get_all_language_counts("edition", ebook_access="borrowable"),

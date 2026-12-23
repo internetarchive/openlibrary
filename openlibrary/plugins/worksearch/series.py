@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-import httpx
+import httpx2
 
 from openlibrary.core.helpers import urlsafe
 from openlibrary.plugins.worksearch.search import get_solr
@@ -100,7 +100,7 @@ async def get_series_positions_async(olids: Iterable[str]) -> dict[str, list[str
             rows=min(len(olids) * MAX_BOOKS_PER_SERIES, MAX_BOOKS_PER_QUERY),
             request_label="SERIES_BOOKS",
         )
-    except httpx.HTTPError, KeyError, ValueError:
+    except httpx2.HTTPError, KeyError, ValueError:
         logger.warning("Series books lookup failed for %s", olids, exc_info=True)
         return {}
     wanted = set(olids)

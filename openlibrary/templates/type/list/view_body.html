@@ -29,7 +29,7 @@ $add_metatag(property="og:image", content=request.canonical_url + "/preview.png"
 
 $set_share_links(url=request.canonical_url, title=title, view_context=ctx)
 
-$jsdef render_seed_count(seed_count):
+$def render_seed_count(seed_count):
     $ungettext("%(count)d item", "%(count)d items", seed_count, count=seed_count)
 
 $def list_count():
@@ -55,8 +55,19 @@ $def remove_item_link():
 
 $def seed_meta_line(seed):
     <span class="meta">
-        <!-- FIXME: I18N using internal seed.type directly for display is not internationalizable -->
-        <span class="type small">$seed.type</span>
+        <span class="type small">
+            $if seed.type == "work":
+                $code: pass  # NOTE: Label under a list item saying it is a work, meaning a book or other creative work (not one edition of it). Not "job" or "labour".
+                $_("Work")
+            $elif seed.type == "edition":
+                $_("Edition")
+            $elif seed.type == "author":
+                $_("Author")
+            $elif seed.type == "subject":
+                $_("Subject")
+            $else:
+                $seed.type
+        </span>
     </span>
 
     $if sort == 'last_modified' and seed.last_update:

@@ -1,8 +1,8 @@
 import signal
 from unittest.mock import patch
 
+import httpx2
 import pytest
-import requests
 
 from openlibrary.settings import Settings
 from openlibrary.utils.job_metrics import JobMetrics
@@ -40,21 +40,22 @@ def test_render_and_escape():
 @pytest.mark.parametrize("settings", [Settings(), None], ids=["url_unset", "settings_not_loaded"])
 def test_no_push_without_url(monkeypatch, settings):
     monkeypatch.setattr("openlibrary.settings._settings", settings)
-    with patch("requests.post") as post, make() as m:
+    with patch("httpx2.post") as post, make() as m:
         m.inc("records")
     post.assert_not_called()
 
 
 def test_exit_pushes_rendered_body(with_url):
-    with patch("requests.post") as post, make() as m:
+    with patch("httpx2.post") as post, make() as m:
         m.inc("records", 3)
     post.assert_called_once()
     assert post.call_args.args == (URL,)
-    assert post.call_args.kwargs["data"] == b'ol_job_count_total{cronjob="my-job",name="records"} 3\n'
+    assert post.call_args.kwargs["content"] == b'ol_job_count_total{cronjob="my-job",name="records"} 3\n'
+    assert post.call_args.kwargs["trust_env"] is False
 
 
 def test_periodic_push(with_url):
-    with patch("requests.post") as post:
+    with patch("httpx2.post") as post:
         m = JobMetrics("my-job", push_interval=0.01)
         with m:
             m.inc("records")
@@ -66,7 +67,7 @@ def test_periodic_push(with_url):
 
 
 def test_failed_push_warns_once_and_does_not_raise(with_url, caplog):
-    with patch("requests.post", side_effect=requests.ConnectionError("boom")), make() as m:
+    with patch("httpx2.post", side_effect=httpx2.ConnectError("boom")), make() as m:
         m.inc("records")
         m.push()
     assert [r.levelname for r in caplog.records].count("WARNING") == 1
@@ -83,7 +84,7 @@ def test_summary_line(without_url, capsys):
 
 
 def test_exception_propagates_after_final_push_and_summary(with_url, capsys):
-    with patch("requests.post") as post, pytest.raises(RuntimeError, match="fail"), make() as m:  # noqa: PT012
+    with patch("httpx2.post") as post, pytest.raises(RuntimeError, match="fail"), make() as m:  # noqa: PT012
         m.inc("records")
         raise RuntimeError("fail")
     post.assert_called_once()
@@ -96,3 +97,24 @@ def test_sigterm_exits_with_143_and_restores_handler(without_url):
         signal.raise_signal(signal.SIGTERM)
     assert e.value.code == 143
     assert signal.getsignal(signal.SIGTERM) is previous
+
+
+def test_progress_writes_the_argo_progress_file(monkeypatch, tmp_path):
+    progress_file = tmp_path / "progress"
+    monkeypatch.setenv("ARGO_PROGRESS_FILE", str(progress_file))
+    m = make()
+    m.progress(3, 10)
+    m.progress(4, 10)
+    assert progress_file.read_text() == "4/10"
+
+
+def test_progress_does_nothing_outside_a_workflow(monkeypatch, tmp_path):
+    monkeypatch.delenv("ARGO_PROGRESS_FILE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    make().progress(1, 2)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_progress_survives_an_unwritable_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("ARGO_PROGRESS_FILE", str(tmp_path / "missing" / "progress"))
+    make().progress(1, 2)

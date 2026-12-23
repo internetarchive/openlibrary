@@ -1,7 +1,7 @@
 """`/search`: the books search page.
 
-The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the same values
-web.py's handler passes, so both servers render the same page while both serve the path.
+The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the values the
+route passes.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ pages = APIRouter(route_class=SitePageRoute)
 
 
 def search_input(request: Request) -> dict[str, Any]:
-    """The request's params as web.py's handler reads them.
+    """The request's params.
 
     A repeated param of ``SEARCH_LIST_PARAMS`` keeps all its values; any other keeps its
     last, as ``web.input()``'s list defaults do.

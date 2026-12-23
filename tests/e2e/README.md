@@ -7,7 +7,7 @@ Playwright specs that drive a real browser against a running Open Library.
 Start the stack, install the browser once, then run:
 
 ```bash
-OL_MOUNT_DIR="$(pwd)" docker compose up -d web infobase db memcached home covers
+OL_MOUNT_DIR="$(pwd)" docker compose up -d web fast_web db home covers
 npx playwright install chromium chromium-headless-shell
 npm run test:e2e
 ```
@@ -42,9 +42,9 @@ mock IA auth resolves to the seeded `openlibrary` patron. Against any other host
 | `OL_E2E_EMAIL` / `OL_E2E_PASSWORD` | IA account email + password, for `login()` and tests that drive the login form |
 | `OL_E2E_S3_ACCESS` / `OL_E2E_S3_SECRET` | `login()` with IA S3 keys instead |
 
-The dev mock IA auth (`docker/mockservices/main.py`) accepts any email with any
-non-empty password, so it can't tell a wrong password from a right one — except
-the sentinel `bad_password`, which it rejects. Use that when a test needs the
+The dev mock IA auth (`docker/mockservices/accounts.go`) accepts any email that nobody
+signed up with, and any non-empty password, so it can't tell a wrong password from a
+right one — except the sentinel `bad_password`, which it rejects. Use that when a test needs the
 login-failure path.
 
 ### Watching them run

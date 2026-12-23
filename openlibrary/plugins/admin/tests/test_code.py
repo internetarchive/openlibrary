@@ -400,7 +400,7 @@ class TestSiteContextMigration:
         current.store["account/alice"] = {"type": "account", "username": "alice"}
         current.store["other/1"] = {"type": "other"}
         monkeypatch.setattr(web, "input", lambda **defaults: web.storage(key="account/alice" if by_key else None, type="account", name=None, value=None))
-        admin_code.inspect().GET_store()
+        admin_code.inspect_store().GET()
         assert [doc["_key"] for doc in admin_code.render_template.call_args.args[1]] == ["account/alice"]
 
     def test_permission_update_uses_current_documents(self, current, monkeypatch):

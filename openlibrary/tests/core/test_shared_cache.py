@@ -16,51 +16,34 @@ from openlibrary.settings import get_settings
 from openlibrary.utils.async_utils import async_bridge
 
 
-def switch(monkeypatch, on: bool, url: str) -> None:
-    monkeypatch.setattr(get_settings(), "memoize_to_valkey", on)
-    monkeypatch.setattr(get_settings(), "async_cache_url", url)
-
-
-@pytest.fixture
-def on_valkey(monkeypatch):
-    switch(monkeypatch, True, "redis://ol-valkey:6379/")
-
-
 def in_valkey(key):
     return cache.valkey_cache.get(key)
 
 
 class TestSharedCache:
-    @pytest.mark.parametrize(
-        ("on", "url", "expected"),
-        [
-            (False, "mem://", "memcache"),
-            (False, "redis://ol-valkey:6379/", "memcache"),
-            (True, "mem://", "memcache"),
-            (True, "redis://ol-valkey:6379/", "valkey"),
-            (True, "rediss://ol-valkey:6379/", "valkey"),
-        ],
-    )
-    def test_valkey_only_when_on_with_a_valkey_url(self, monkeypatch, on, url, expected):
-        switch(monkeypatch, on, url)
-        assert cache.shared_cache() is {"memcache": cache.memcache_cache, "valkey": cache.valkey_cache}[expected]
-        assert cache.memoize_cache("memcache") is cache.shared_cache()
+    @pytest.mark.parametrize("url", ["redis://ol-valkey:6379/", "rediss://ol-valkey:6379/"])
+    def test_shared_urls_use_valkey(self, monkeypatch, url):
+        monkeypatch.setattr(get_settings(), "async_cache_url", url)
+        assert cache.shared_cache() is cache.valkey_cache
 
-    def test_scripts_without_settings_use_memcache(self, monkeypatch):
+    def test_memory_url_disables_shared_cache(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "async_cache_url", "mem://")
+        shared = cache.shared_cache()
+        assert shared.get("k") is None
+        assert shared.add("k", 1) is False
+        assert shared.get("k") is None
+        assert OTP.is_ratelimited(service_ip="127.0.0.1", email="audit@example.org")["error"] == "ratelimit"
+
+    def test_scripts_without_settings_disable_shared_cache(self, monkeypatch):
         monkeypatch.setattr("openlibrary.settings._settings", None)
-        assert cache.shared_cache() is cache.memcache_cache
-
-    def test_follows_a_patched_get_memcache(self, monkeypatch):
-        fake = cache.MemoryCache()
-        monkeypatch.setattr(cache, "get_memcache", lambda: fake)
-        assert cache.shared_cache() is fake
+        assert cache.shared_cache() is cache.disabled_cache
 
 
 class TestInSharedCache:
-    def test_memcache_calls_run_inline(self):
+    def test_disabled_calls_run_inline(self, monkeypatch):
+        monkeypatch.setattr(get_settings(), "async_cache_url", "mem://")
         assert async_bridge.run(cache.in_shared_cache(threading.current_thread)) is async_bridge._thread
 
-    @pytest.mark.usefixtures("on_valkey")
     def test_a_write_on_the_bridge_loop_reaches_valkey(self):
         async def write():
             await cache.in_shared_cache(lambda: cache.shared_cache().set("k", 1))
@@ -69,7 +52,6 @@ class TestInSharedCache:
         assert in_valkey("k") == 1
 
 
-@pytest.mark.usefixtures("on_valkey")
 class TestSharedMulti:
     @pytest.mark.asyncio
     async def test_the_serving_loop_awaits_valkey_without_a_thread(self, monkeypatch):
@@ -87,7 +69,6 @@ class TestSharedMulti:
         assert await cache.shared_get_multi(["k"]) == {"k": 1}
 
 
-@pytest.mark.usefixtures("on_valkey")
 class TestSitesOnValkey:
     def test_pool_serves_a_stale_entry_and_holds_one_rebuild(self):
         key = "contribute.test_shared_cache"

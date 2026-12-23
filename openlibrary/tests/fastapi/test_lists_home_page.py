@@ -1,25 +1,28 @@
 """`/lists` HTML landing page on FastAPI.
 
-It renders `lists/home.html.jinja`, as does the web.py handler until ops routes
-/lists to FastAPI in production. The shell around the page is tested in
+It renders `lists/home.html.jinja`. The shell around the page is tested in
 `test_site_page.py`; these test the page's own body.
 """
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
 
-from infogami.utils.context import context
-from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.fastapi.lists import pages
-from openlibrary.plugins.openlibrary import lists as legacy_lists
 from openlibrary.plugins.openlibrary import lists_landing
-from openlibrary.plugins.openlibrary.lists_landing import landing_context
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 BLURB = "One book for each month of the year."
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -36,13 +39,13 @@ def card(key, **overrides):
 
 
 @pytest.fixture
-def sections(monkeypatch):
+def sections(monkeypatch: pytest.MonkeyPatch):
     """Featured and showcase lists come from Solr; the page tests don't query it."""
     monkeypatch.setattr(lists_landing, "get_featured_cards", lambda: [card("/lists/OL1L")])
     monkeypatch.setattr(lists_landing, "get_showcase_cards", lambda: [card("/lists/OL2L")])
 
 
-def test_lists_page_renders_the_sections(client, sections):
+def test_lists_page_renders_the_sections(client: TestClient, sections):
     response = client.get("/lists")
 
     assert response.status_code == 200
@@ -56,7 +59,7 @@ def test_lists_page_renders_the_sections(client, sections):
     assert html.count('action="/search/lists"') == 2
 
 
-def test_lists_page_offers_a_members_lists(client, sections, monkeypatch):
+def test_lists_page_offers_a_members_lists(client: TestClient, sections, monkeypatch: pytest.MonkeyPatch):
     shown = [{"key": "/people/ada/lists/OL9L", "name": "Gardens", "item_count": 12}]
     monkeypatch.setattr(lists_landing, "_your_lists", lambda user: (shown, 7))
 
@@ -67,7 +70,7 @@ def test_lists_page_offers_a_members_lists(client, sections, monkeypatch):
     assert "See all 7" in html
 
 
-def test_lists_page_tells_a_member_without_lists_how_to_start(client, sections, monkeypatch):
+def test_lists_page_tells_a_member_without_lists_how_to_start(client: TestClient, sections, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(lists_landing, "_your_lists", lambda user: ([], 0))
 
     html = client.get("/lists", headers={"x-user": "ada"}).text
@@ -76,24 +79,7 @@ def test_lists_page_tells_a_member_without_lists_how_to_start(client, sections, 
     assert '<a class="ol-section__link" href="/people/ada/lists">' not in html
 
 
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, sections, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    # web.py's request sets up the icon macro; outside it, stub what the page draws with.
-    monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: "")
-    monkeypatch.setitem(context, "bodyclass", [])
-    monkeypatch.delitem(context, "cssfile", raising=False)  # unset, as at the start of a request
-    monkeypatch.setattr(legacy_lists, "get_current_user", lambda: None)
-
-    result = legacy_lists.lists_home().GET()
-
-    assert result.title == "Lists"  # web.py's layout reads the title from here
-    assert context.cssfile == "lists-home"
-    assert context.bodyclass == ["full-width"]
-    assert str(result) == render_jinja_template("lists/home.html.jinja", **landing_context(None))
-
-
-def test_lists_page_does_not_read_webpy_ctx(client, sections, webpy_leftovers):
+def test_lists_page_does_not_read_webpy_ctx(client: TestClient, sections, webpy_leftovers: str):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
     response = client.get("/lists")
 

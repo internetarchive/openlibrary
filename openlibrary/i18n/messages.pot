@@ -268,7 +268,7 @@ msgstr ""
 msgid "Revision %d"
 msgstr ""
 
-#: books/check.html covers/book_cover.html diff.html jsdef/LazyWorkPreview.html
+#: books/check.html covers/book_cover.html diff.html
 msgid "by"
 msgstr ""
 
@@ -280,7 +280,7 @@ msgstr ""
 msgid "history"
 msgstr ""
 
-#: diff.html stats/lists.html.jinja
+#: diff.html stats/lists.html.jinja stats/readinglog.html.jinja
 msgid "Added"
 msgstr ""
 
@@ -540,16 +540,16 @@ msgstr ""
 msgid "Log in to use your free Open Library card to borrow digital books from the nonprofit Internet Archive"
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html.jinja login.html
 msgid "OR"
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html.jinja login.html
 #, python-format
 msgid "You are already logged into Open Library as %(user)s."
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html.jinja login.html
 msgid "If you'd like to create a new, different Open Library account, you'll need to <a href=\"javascript:;\" onclick=\"document.forms['hamburger-logout'].submit()\">log out</a> and start the signup process afresh."
 msgstr ""
 
@@ -573,7 +573,7 @@ msgstr ""
 msgid "Forgot your Password?"
 msgstr ""
 
-#: account/create.html login.html
+#: account/create.html.jinja login.html
 msgid "Toggle Password Visibility"
 msgstr ""
 
@@ -691,7 +691,7 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: openlibrary/fastapi/snippets.py openlibrary/plugins/openlibrary/code.py snippets.html.jinja
+#: openlibrary/fastapi/snippets.py snippets.html.jinja
 msgid "Snippets"
 msgstr ""
 
@@ -779,7 +779,7 @@ msgstr ""
 msgid "Earliest trending data is from October 2017"
 msgstr ""
 
-#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py verify_human.html.jinja
+#: openlibrary/fastapi/account.py verify_human.html.jinja
 msgid "Human Verification"
 msgstr ""
 
@@ -808,7 +808,7 @@ msgstr ""
 msgid "Read \"%(title)s\""
 msgstr ""
 
-#: LoanReadForm.html account/loan_actions.html add_provider.js admin/inspect/memcache.html book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
 msgid "Read"
 msgstr ""
 
@@ -872,7 +872,7 @@ msgstr ""
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue LibraryExplorer/ddc.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
 msgid "Language"
 msgstr ""
 
@@ -922,20 +922,20 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/authors.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js stats/readinglog.html.jinja work_search.html.jinja
 msgid "Books"
 msgstr ""
 
 #: work_search.html.jinja
 #, python-format
-msgid "Searching solr took %(count)s seconds"
+msgid "Searching %(engine)s took %(count)s seconds"
 msgstr ""
 
-#: about/index.html.jinja openlibrary/fastapi/about.py openlibrary/plugins/openlibrary/code.py
+#: about/index.html.jinja openlibrary/fastapi/about.py
 msgid "The Open Library Team"
 msgstr ""
 
@@ -971,7 +971,7 @@ msgstr ""
 msgid "Department:"
 msgstr ""
 
-#: about/index.html.jinja
+#: LibraryExplorer/ddc.js about/index.html.jinja
 msgid "Communications"
 msgstr ""
 
@@ -979,7 +979,7 @@ msgstr ""
 msgid "Design"
 msgstr ""
 
-#: about/index.html.jinja
+#: LibraryExplorer/ddc.js about/index.html.jinja
 msgid "Engineering"
 msgstr ""
 
@@ -995,59 +995,55 @@ msgstr ""
 msgid "If you volunteer with Open Library and would like to be listed as part of the team, then complete the <a href=\"https://forms.gle/zPyuXGf4Bg6RzbDA7\">Open Library team information form</a>."
 msgstr ""
 
-#: account/create.html
-msgid "Sign Up to Open Library"
-msgstr ""
-
-#: account/create.html shell/header.html.jinja
-msgid "Sign Up"
-msgstr ""
-
-#: account/create.html
-msgid "Get your free Open Library card and borrow digital books from the nonprofit Internet Archive"
-msgstr ""
-
-#: BulkSearch/components/BulkSearchControls.vue LibraryExplorer/components/OLCarousel.vue MergeUI.vue RelatedSubjects.html.jinja account/create.html librarian-dashboard/index.js librarian_dashboard/data_quality_table.html.jinja search/work_search_facets.html.jinja signup.js
+#: BulkSearch/components/BulkSearchControls.vue LibraryExplorer/components/OLCarousel.vue MergeUI.vue RelatedSubjects.html.jinja account/create.html.jinja librarian-dashboard/index.js librarian_dashboard/data_quality_table.html.jinja search/work_search_facets.html.jinja signup.js
 msgid "Loading..."
 msgstr ""
 
-#: account/create.html merge/authors.html
+#: account/create.html.jinja merge/authors.html
 msgid "Success!"
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja shell/header.html.jinja
+msgid "Sign Up"
+msgstr ""
+
+#: account/create.html.jinja
+msgid "Get your free Open Library card and borrow digital books from the nonprofit Internet Archive"
+msgstr ""
+
+#: account/create.html.jinja
 msgid "Your URL"
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "screenname"
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "I want to receive news, announcements, and resources from the <a href=\"https://archive.org/\">Internet Archive</a>, the non-profit that runs Open Library."
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "I want to apply* for <a href=\"https://help.archive.org/help/program-overview/\" target=\"_blank\" rel=\"noopener noreferrer\">special print disability access</a> through a qualifying program."
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "Select qualifying program"
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "* Please use the email address associated with this qualifying program. You will receive an email after activation with next steps."
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "Sign Up with Email"
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "By signing up, you agree to the Internet Archive's <a class=\"ol-signup-form__link\" href=\"//archive.org/about/terms.php\" target=\"_blank\" rel=\"noopener noreferrer\">Terms of Service</a>."
 msgstr ""
 
-#: account/create.html
+#: account/create.html.jinja
 msgid "Already have an account? <a href=\"/account/login\">Log in</a>"
 msgstr ""
 
@@ -1101,7 +1097,7 @@ msgstr ""
 msgid "There is nothing to see here yet."
 msgstr ""
 
-#: account/ia_thirdparty_logins.html
+#: account/ia_thirdparty_logins.html.jinja
 msgid "Sign in with a third-party account"
 msgstr ""
 
@@ -1185,6 +1181,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: account/import.html
+msgid "Download the books that could not be imported"
+msgstr ""
+
+#: account/import.html
 msgid "Reason"
 msgstr ""
 
@@ -1234,7 +1234,7 @@ msgstr[1] ""
 msgid "You've not checked out any books at this moment."
 msgstr ""
 
-#: account/loans.html
+#: account/loans.html stats/readinglog.html.jinja
 msgid "Book"
 msgstr ""
 
@@ -1323,21 +1323,21 @@ msgid "<a href=\"/search\">Search for a book</a> to borrow."
 msgstr ""
 
 #. Display name for the "currently-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Currently Reading"
 msgstr ""
 
-#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/sidebar.html.jinja book-state.js home/member.html.jinja lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Want to Read"
 msgstr ""
 
 #. Display name for the "already-read" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Already Read"
 msgstr ""
 
 #. Display name for the "stopped-reading" reading log shelf used in page headings and breadcrumbs.
-#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
+#: account/mybooks.html account/readinglog_shelf_name.html account/sidebar.html.jinja book-state.js lit/OlShelfActions.js openlibrary/fastapi/readinglog_stats.py openlibrary/fastapi/trending.py openlibrary/plugins/upstream/mybooks.py openlibrary/plugins/worksearch/sort_menu.py
 msgid "Stopped Reading"
 msgstr ""
 
@@ -1431,7 +1431,7 @@ msgstr ""
 msgid "Reviews"
 msgstr ""
 
-#: account/observations.html admin/inspect/memcache.html contribute/admin/project.html.jinja
+#: account/observations.html contribute/admin/project.html.jinja
 msgid "Delete"
 msgstr ""
 
@@ -1712,7 +1712,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py openlibrary/plugins/openlibrary/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -1755,21 +1755,17 @@ msgstr ""
 msgid "Menu"
 msgstr ""
 
-#: account/verify.html
-msgid "Verification email sent"
-msgstr ""
-
-#: account/verify.html
+#: account/verify.html.jinja
 #, python-format
 msgid "Hi, %(user)s"
 msgstr ""
 
-#: account/verify.html
+#: account/verify.html.jinja
 #, python-format
 msgid "We’ve sent an email to %(email)s containing a link to verify your account. Click/tap on the link to finish creating your Internet Archive account."
 msgstr ""
 
-#: account/verify.html
+#: account/verify.html.jinja
 msgid "Then, come back to Open Library and find some great books!"
 msgstr ""
 
@@ -1915,7 +1911,7 @@ msgstr ""
 msgid "This Week"
 msgstr ""
 
-#: admin/graphs.html openlibrary/fastapi/trending.py stats/readinglog.html
+#: admin/graphs.html openlibrary/fastapi/trending.py
 msgid "This Month"
 msgstr ""
 
@@ -2278,7 +2274,7 @@ msgstr ""
 msgid "Admin Center"
 msgstr ""
 
-#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
+#: RelatedSubjects.html.jinja SubjectTags.html admin/menu.html admin/people/index.html admin/people/view.html contribute/admin/index.html.jinja openlibrary/fastapi/list_stats.py openlibrary/fastapi/readinglog_stats.py openlibrary/plugins/worksearch/code.py type/author/view.html type/list/view_body.html
 msgid "People"
 msgstr ""
 
@@ -2304,10 +2300,6 @@ msgstr ""
 
 #: admin/menu.html
 msgid "Inspect store"
-msgstr ""
-
-#: admin/menu.html
-msgid "Inspect memcache"
 msgstr ""
 
 #: admin/new_accounts.html.jinja
@@ -2650,38 +2642,6 @@ msgstr ""
 msgid "Please enter domains to blacklist in the textarea below, one per line."
 msgstr ""
 
-#: admin/inspect/memcache.html
-msgid "[Admin Center] Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Inspect Memcache"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Add one memcache key per line in the text area. Each key must include a '-' as the last character."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "For example, <code>observations-</code> should be entered in the text area if the key is <code>observations</code>."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Keys:"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Result"
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "No keys selected."
-msgstr ""
-
-#: admin/inspect/memcache.html
-msgid "Not found."
-msgstr ""
-
 #: admin/inspect/store.html
 msgid "Admin Center / Inspect"
 msgstr ""
@@ -2864,7 +2824,7 @@ msgstr ""
 msgid "view profile"
 msgstr ""
 
-#: admin/people/view.html
+#: LibraryExplorer/ddc.js admin/people/view.html
 msgid "Change"
 msgstr ""
 
@@ -2942,7 +2902,7 @@ msgstr ""
 msgid "about %(subjects)s"
 msgstr ""
 
-#: authors/index.html.jinja search/authors.html.jinja
+#: authors/index.html.jinja autocomplete-items.js search/authors.html.jinja
 #, python-format
 msgid "including <i>%(topwork)s</i>"
 msgstr ""
@@ -3218,7 +3178,7 @@ msgstr ""
 msgid "Required field"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja
+#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja type/list/view_body.html
 msgid "Author"
 msgstr ""
 
@@ -3312,14 +3272,6 @@ msgid "Add this book now"
 msgstr ""
 
 #: books/author-autocomplete.html
-msgid "Add a new author"
-msgstr ""
-
-#: books/author-autocomplete.html books/series-autocomplete.html
-msgid "Create a new record for"
-msgstr ""
-
-#: books/author-autocomplete.html
 msgid "Remove this author"
 msgstr ""
 
@@ -3348,7 +3300,7 @@ msgstr ""
 msgid "Select this book"
 msgstr ""
 
-#: BulkSearch/components/BookCard.vue LibraryExplorer/components/Shelf.vue MergeUI/MergeRowEditionField.vue SearchResultsWork.html.jinja books/check.html ile/utils/SelectionManager/SelectionManager.js merge/authors.html openlibrary/contribute/manage.py
+#: BulkSearch/components/BookCard.vue LibraryExplorer/components/Shelf.vue MergeUI/MergeRowEditionField.vue SearchResultsWork.html.jinja autocomplete-items.js books/check.html ile/utils/SelectionManager/SelectionManager.js merge/authors.html openlibrary/contribute/manage.py
 #, python-format
 msgid "%(count)s edition"
 msgid_plural "%(count)s editions"
@@ -3560,7 +3512,7 @@ msgstr ""
 msgid "These identifiers apply to all editions of this work, for example Wikidata work identifiers. For edition-specific identifiers, like ISBN or LCCN, go to the edition tab."
 msgstr ""
 
-#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja books/edition-sort.html jsdef/LazyWorkPreview.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
+#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja autocomplete-items.js books/edition-sort.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
 #, python-format
 msgid "Cover of: %(title)s"
 msgstr ""
@@ -3586,10 +3538,6 @@ msgid "translated by %(translator)s"
 msgstr ""
 
 #: books/series-autocomplete.html
-msgid "Add a new series"
-msgstr ""
-
-#: books/series-autocomplete.html
 msgid "Series name"
 msgstr ""
 
@@ -3603,10 +3551,6 @@ msgstr ""
 
 #: books/series-autocomplete.html
 msgid "Add another series?"
-msgstr ""
-
-#: books/edit/about.html
-msgid "Select this subject"
 msgstr ""
 
 #: books/edit/about.html
@@ -3670,19 +3614,11 @@ msgid "For example: <i><a href=\"/subjects/time:1984\">1984</a>, <a href=\"/subj
 msgstr ""
 
 #: books/edit/edition.html
-msgid "Select this language"
-msgstr ""
-
-#: books/edit/edition.html
 msgid "Remove this language"
 msgstr ""
 
 #: books/edit/edition.html
 msgid "Remove this work"
-msgstr ""
-
-#: books/edit/edition.html edit.js
-msgid "-- Move to a new work"
 msgstr ""
 
 #: books/edit/edition.html
@@ -4138,7 +4074,7 @@ msgstr ""
 msgid "Back to Open Library"
 msgstr ""
 
-#: bulk_search/bulk_search.html.jinja openlibrary/fastapi/search.py openlibrary/plugins/worksearch/bulk_search.py search/advancedsearch.html.jinja
+#: bulk_search/bulk_search.html.jinja openlibrary/fastapi/search.py search/advancedsearch.html.jinja
 msgid "Bulk Search (beta)"
 msgstr ""
 
@@ -4854,7 +4790,7 @@ msgstr ""
 msgid "The project runs from the start of its start date through the end of its end date, UTC. A future start date schedules it; no start date makes it a draft. Either takes a live project off the Tasks page."
 msgstr ""
 
-#: contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+#: LibraryExplorer/ddc.js contribute/admin/project.html.jinja databarDiff.html databarEdit.html.jinja databarTemplate.html databarView.html lib/history.html openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
 msgid "History"
 msgstr ""
 
@@ -4931,10 +4867,6 @@ msgstr ""
 msgid "Saved!"
 msgstr ""
 
-#: email/account/pd_request.html
-msgid "Qualifying for Print Disability Special Access"
-msgstr ""
-
 #: follow/follow.html.jinja following.js lists/list_follow.html.jinja
 msgid "Follow"
 msgstr ""
@@ -4951,23 +4883,23 @@ msgstr ""
 msgid "Suggested by the subjects"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "About the Project"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "Open Library is an open, editable library catalog, building towards a web page for every book ever published."
 msgstr ""
 
-#: home/about.html lit/OLMarkdownEditor.js search/work_search_facets.html.jinja
+#: home/about.html.jinja lit/OLMarkdownEditor.js search/work_search_facets.html.jinja
 msgid "More"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "Just like Wikipedia, you can contribute new information or corrections to the catalog. You can browse by <a href=\"/subjects\">subjects</a>, <a href=\"/authors\">authors</a> or <a href=\"/lists\">lists</a> members have created. If you love books, why not help build a library?"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "Latest Blog Posts"
 msgstr ""
 
@@ -5003,10 +4935,6 @@ msgstr ""
 
 #: home/genre_shelf.html.jinja search/sort_options.html.jinja
 msgid "Sort by"
-msgstr ""
-
-#: home/index.html home/welcome.html
-msgid "Welcome to Open Library"
 msgstr ""
 
 #: home/library_row.html.jinja
@@ -5104,6 +5032,11 @@ msgid "Your shelves"
 msgstr ""
 
 #: home/member_skeleton.html.jinja
+#, python-format
+msgid "Welcome back, %(name)s"
+msgstr ""
+
+#: home/member_skeleton.html.jinja
 msgid "Welcome back"
 msgstr ""
 
@@ -5111,72 +5044,64 @@ msgstr ""
 msgid "Loading your books"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja openlibrary/fastapi/home.py
+msgid "Welcome to Open Library"
+msgstr ""
+
+#: home/welcome.html.jinja
 msgid "Read Free Library Books Online"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Millions of books available through Controlled Digital Lending"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Set a Yearly Reading Goal"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Learn how to set a yearly reading goal and track what you read"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Keep Track of your Favorite Books"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Organize your Books using Lists & the Reading Log"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Try the virtual Library Explorer"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Digital shelves organized like a physical library"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Try Fulltext Search"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Find matching results within the text of millions of books"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Volunteer at Open Library"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Discover opportunities to improve the library"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Send us feedback"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Your feedback will help us improve these cards"
-msgstr ""
-
-#: jsdef/LazyWorkPreview.html
-msgid "Select this work"
-msgstr ""
-
-#: jsdef/LazyWorkPreview.html
-msgid "1 edition"
-msgstr ""
-
-#: jsdef/LazyWorkPreview.html
-msgid "editions"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
@@ -5490,7 +5415,7 @@ msgstr ""
 msgid "by <a href=\"%(key)s\">You</a>"
 msgstr ""
 
-#: BookByline.html.jinja lists/preview.html.jinja lit/OlBookCover.js type/list/embed.html
+#: BookByline.html.jinja autocomplete-items.js lists/preview.html.jinja lit/OlBookCover.js readinglog_stats.js type/list/embed.html
 #, python-format
 msgid "by %(name)s"
 msgstr ""
@@ -5616,7 +5541,7 @@ msgstr ""
 msgid "Merge Works"
 msgstr ""
 
-#: merge_request_table/merge_request_stats.html.jinja stats/readinglog.html
+#: merge_request_table/merge_request_stats.html.jinja
 msgid "All time"
 msgstr ""
 
@@ -6079,7 +6004,7 @@ msgstr ""
 msgid "ISBN"
 msgstr ""
 
-#: search/advancedsearch.html.jinja
+#: search/advancedsearch.html.jinja type/list/view_body.html
 msgid "Subject"
 msgstr ""
 
@@ -6091,7 +6016,7 @@ msgstr ""
 msgid "Person"
 msgstr ""
 
-#: SearchNavigation.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/search.py openlibrary/plugins/worksearch/code.py search/advancedsearch.html.jinja
+#: SearchNavigation.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/search.py search/advancedsearch.html.jinja
 msgid "Advanced Search"
 msgstr ""
 
@@ -6505,6 +6430,10 @@ msgstr ""
 msgid "Per day"
 msgstr ""
 
+#: stats/activity.html.jinja
+msgid "Show or hide each part of the chart"
+msgstr ""
+
 #: stats/activity.html.jinja stats/tasks.html.jinja
 msgid "Date range"
 msgstr ""
@@ -6616,71 +6545,99 @@ msgstr ""
 msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. List sizes are counted once a day."
 msgstr ""
 
-#: stats/lists.html.jinja stats/series.html.jinja
+#: stats/lists.html.jinja stats/readinglog.html.jinja stats/series.html.jinja
 msgid "Counts start on the day they were first gathered, so longer ranges may begin partway through."
 msgstr ""
 
-#: stats/readinglog.html
+#: openlibrary/fastapi/readinglog_stats.py stats/readinglog.html.jinja
 msgid "Reading Log Stats"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "# Books Logged"
+#: stats/readinglog.html.jinja
+msgid "Net change by shelf"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "The total number of books logged using the Reading Log feature"
+#: stats/readinglog.html.jinja
+msgid "How much each shelf grew or shrank in a day. Unlike the counts above, this takes in books moved to another shelf and books taken off."
 msgstr ""
 
-#: stats/readinglog.html
-msgid "# Unique Users Logging Books"
+#: stats/readinglog.html.jinja
+msgid "Chart of how much each reading log shelf grew or shrank"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "The total number of unique users who have logged at least one book using the Reading Log feature"
+#: stats/readinglog.html.jinja
+msgid "Average rating"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "# Books Starred"
+#: stats/readinglog.html.jinja
+msgid "The average of the star ratings given in each period."
 msgstr ""
 
-#: stats/readinglog.html
-msgid "The total number of books which have been starred"
+#: stats/readinglog.html.jinja
+msgid "Chart of the average star rating given over time"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Total # Unique Raters (all time)"
+#: stats/readinglog.html.jinja
+msgid "Books on each shelf"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Wanted Books (This Month)"
-msgstr ""
-
-#: stats/readinglog.html
+#: stats/readinglog.html.jinja
 #, python-format
-msgid "Added %(count)d time"
-msgid_plural "Added %(count)d times"
-msgstr[0] ""
-msgstr[1] ""
-
-#: stats/readinglog.html
-msgid "Most Wanted Books (All Time)"
+msgid "People with a reading log: <b>%(count)s</b>"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Logged Books"
+#: stats/readinglog.html.jinja
+msgid "Shelf"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Read Books (All Time)"
+#: stats/readinglog.html.jinja
+msgid "All star ratings"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Rated Books"
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Ratings: <b>%(count)s</b>"
 msgstr ""
 
-#: stats/readinglog.html
-msgid "Most Rated Books (All Time)"
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "People rating: <b>%(count)s</b>"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Average: <b>%(average)s</b>"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "Rating"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "Ratings"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Most wanted, last %(days)s days"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Most read, last %(days)s days"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+#, python-format
+msgid "Most rated, last %(days)s days"
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "The reading log keeps no history, so the daily counts are read from when each book was shelved or rated. A book moved since counts on the shelf it's on now, and one taken off isn't counted, so older days read a little low."
+msgstr ""
+
+#: stats/readinglog.html.jinja
+msgid "Counts are gathered every hour, so today's figures fill in as the day goes on. Totals and the most shelved books are counted once a day."
 msgstr ""
 
 #: openlibrary/fastapi/list_stats.py stats/series.html.jinja
@@ -6967,7 +6924,7 @@ msgstr ""
 msgid "Places"
 msgstr ""
 
-#: Profile.html type/author/view.html
+#: LibraryExplorer/ddc.js Profile.html type/author/view.html
 msgid "Time"
 msgstr ""
 
@@ -7366,6 +7323,15 @@ msgstr ""
 msgid "Remove this item?"
 msgstr ""
 
+#. Label under a list item saying it is a work, meaning a book or other creative work (not one edition of it). Not "job" or "labour".
+#: type/list/view_body.html
+msgid "Work"
+msgstr ""
+
+#: type/list/view_body.html type/work/editions_datatable.html
+msgid "Edition"
+msgstr ""
+
 #: type/list/view_body.html
 #, python-format
 msgid "Edited <span>%(date)s</span>"
@@ -7448,7 +7414,7 @@ msgstr ""
 msgid "Collection"
 msgstr ""
 
-#: contribute.js openlibrary/contribute/initiatives.py type/page/view.html
+#: autocomplete-items.js contribute.js openlibrary/contribute/initiatives.py type/page/view.html
 #, python-format
 msgid "%(count)s book"
 msgid_plural "%(count)s books"
@@ -7495,7 +7461,7 @@ msgstr ""
 msgid "Add this tag now"
 msgstr ""
 
-#: openlibrary/fastapi/tags.py openlibrary/plugins/upstream/addtag.py type/tag/index.html.jinja
+#: openlibrary/fastapi/tags.py type/tag/index.html.jinja
 msgid "Tags"
 msgstr ""
 
@@ -7660,7 +7626,7 @@ msgstr ""
 msgid "Members:"
 msgstr ""
 
-#: SearchResultsWork.html.jinja type/work/editions.html
+#: SearchResultsWork.html.jinja readinglog_stats.js type/work/editions.html
 #, python-format
 msgid "First published in %(year)s"
 msgstr ""
@@ -7692,10 +7658,6 @@ msgstr ""
 
 #: type/work/editions_datatable.html
 msgid "Search:"
-msgstr ""
-
-#: type/work/editions_datatable.html
-msgid "Edition"
 msgstr ""
 
 #: search-modal/constants.js type/work/editions_datatable.html
@@ -8653,6 +8615,4826 @@ msgstr ""
 msgid "That ID already exists for an identifier."
 msgstr ""
 
+#: LibraryExplorer/ddc.js
+msgid "Computer science, information & general works"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Computer science, knowledge & systems"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Knowledge"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "The book (writing, libraries, and book-related topics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Systems"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Data processing & computer science"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Computer programming, programs & data"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Special computer methods"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "009 [Unassigned]"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bibliographies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bibliography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bibliographies of individuals"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "[Unassigned]"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bibliographies of anonymous & pseudonymous works"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bibliographies of works from specific places"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bibliographies of works on specific subjects"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General subject catalogs"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Catalogs arranged by author, date, etc."
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionary catalogs"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Library & information sciences"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Library relationships (with archives, information centers, etc.)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Administration of physical plant"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Personnel management"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Library operations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Libraries for specific subjects"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General libraries"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Reading & use of other information media"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias & books of facts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General encyclopedic works"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in American English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in other Germanic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in French, Occitan, and Catalan"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in Italian, Romanian, and related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in Spanish & Portuguese"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in Slavic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in Scandinavian languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Encyclopedias in other languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Unassigned (formerly Biographies)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Magazines, journals & serials"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General serial publications"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in American English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in other Germanic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in French, Occitan, and Catalan"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in Italian, Romanian, and related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in Spanish & Portuguese"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in Slavic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in Scandinavian languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serials in other languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Associations, organizations & museums"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General organizations & museum science"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in North America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in British Isles; in England"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in central Europe; in Germany"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in France & Monaco"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in Italy & adjacent islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in Iberian peninsula & adjacent islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in eastern Europe; in Russia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations in other geographic areas"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Museum science"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "News media, journalism & publishing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "News media, journalism, and publishing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in North America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in British Isles; in England"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in central Europe; in Germany"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in France & Monaco"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in Italy & adjacent islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in Iberian peninsula & adjacent islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in eastern Europe; in Russia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in Scandinavia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Newspapers in other geographic areas"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Quotations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General collections"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in American English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in other Germanic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in French, Occitan, Catalan"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in Italian, Romanian, & related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in Spanish & Portuguese"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in Slavic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in Scandinavian languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections in other languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Manuscripts & rare books"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Manuscripts and rare books"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Manuscripts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Block books"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Incunabula"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Printed books"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Books notable for bindings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Books notable for illustrations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Books notable for ownership or origin"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Prohibited works, forgeries, and hoaxes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Books notable for format"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy & psychology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js openlibrary/plugins/openlibrary/home_genres.py
+msgid "Philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Theory of philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Miscellany"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries & encyclopedias"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serial publications"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations & management"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Education, research, related topics of philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Groups of people"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History & collected biography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Metaphysics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ontology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Methodology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Cosmology (Philosophy of nature)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Space"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Structure"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Force and energy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Number and quantity"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Epistemology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Epistemology, causation, and humankind"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Epistemology (Theory of knowledge)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Causation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Determinism and indeterminism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Teleology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Infinity"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "The self"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "The unconscious & the subconscious"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Humankind"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Origin & destiny of individual souls"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Parapsychology & occultism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Parapsychological and occult methods for achieving well-being, happiness, success"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Mental derangements"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific topics in parapsychology & occultism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Mesmerism & Clairvoyance"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dreams & mysteries"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Mental characteristics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Divinatory graphology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Physiognomy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Phrenology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophical schools of thought"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific philosophical schools and viewpoints"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Idealism & related systems & doctrines"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Critical philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bergsonism & intuitionism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Humanism & related systems & doctrines"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sensationalism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Naturalism & related systems & doctrines"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pantheism & related systems & doctrines"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dogmatism, eclecticism, liberalism, syncretism, & traditionalism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other philosophical systems & doctrines"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/home_genres.py
+msgid "Psychology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Intellect"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sensory perception, movement, emotions, & physiological drives"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Conscious mental processes & intelligence"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Subconscious & altered states & processes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Differential & developmental psychology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Comparative psychology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Emotions"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Applied psychology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Will"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophical logic"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Induction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Deduction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "164 Not assigned or no longer used"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fallacies & sources of error"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Syllogisms"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Hypotheses"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Argument & persuasion"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Analogy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Ethics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethics (Moral philosophy)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethical systems"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Political ethics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethics of family relationships"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Occupational ethics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethics of recreation, leisure, public performances, communication"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethics of sex & reproduction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethics of social relations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethics of consumption"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other ethical norms"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ancient, medieval, & Eastern philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ancient, medieval, eastern philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Eastern philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pre-Socratic Greek philosophies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sophistic, Socratic, related Greek philosophies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Platonic philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Aristotelian philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Skeptic & Neoplatonic philosophies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Epicurean philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Stoic philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Medieval Western philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Modern Western philosophy (19th-century, 20th-century)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Modern Western & other noneastern philosophy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of the United States and Canada"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of the British Isles"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of Germany and Austria"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of France"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of Italy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of Spain and Portugal"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of Russia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy of Scandinavia & Finland"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy in other geographic areas"
+msgstr ""
+
+#: LibraryExplorer/ddc.js openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "Religion"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religious mythology, general classes of religion, interreligious relations and attitudes, social theology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Doctrines"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public worship and other practices"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religious experience, life, practice"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religious ethics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Leaders and organization"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Missions and religious education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sources"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sects and reform movements"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy & theory of religion"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Concepts of God"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Existence, ways of knowing God, attributes of God"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Creation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Theodicy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Science & religion"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Evil"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Prayer"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Analogies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "The Bible"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bible"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Old Testament (Tanakh)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Historical books of Old Testament"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Poetic books of Old Testament"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Prophetic books of Old Testament"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "New Testament"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Gospels & Acts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Epistles"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Revelation (Apocalypse)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Apocrypha, pseudepigrapha, & intertestamental works"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Christianity"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "God"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Jesus Christ & his family"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Salvation & grace"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spiritual beings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Eschatology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Future state"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Creeds, confessions of faith, covenants, & catechisms"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Apologetics & polemics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian practice & observance"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian moral and devotional theology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian ethics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Devotional literature"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Evangelistic writings for individuals and families"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Religious fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Hymnology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Use of art in Christianity"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Church furnishings & related articles"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian experience, practice, life"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian observances in family life"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian orders & local church"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Local Christian church and Christian religious orders"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Preaching (Homiletics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Texts of sermons"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pastoral office and work (Pastoral theology)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Parish administration"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religious congregations & orders"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Religious societies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Parochial schools, libraries, etc."
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Parochial medicine"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pastoral care of families, of specific groups of people"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social & ecclesiastical theology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian social and ecclesiastical theology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social theology and interreligious relations and attitudes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ecclesiology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Days, times, places of religious observance"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public worship"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sacraments, other rites & acts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Missions"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Associations for religious work"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religious education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spiritual renewal"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of Christianity"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History, geographic treatment, biography of Christianity"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religious congregations and orders in church history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Persecutions in church history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Doctrinal controversies and heresies in general church history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christianity in Europe"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christianity in Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christianity in Africa"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christianity in North America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christianity in South America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of Christianity in other areas"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Christian denominations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Denominations and sects of Christian church"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Early church & Eastern churches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Roman Catholic Church"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Anglican churches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Protestant denominations of Continental origin & related body"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Presbyterian churches, Reformed churches centered in America, Congregational churches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Baptist, Restoration Movement, Adventist churches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Methodist churches; churches related to Methodism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Unitarian"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other denominations & sects"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other religions"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Comparative religion"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical religion (Greek & Roman religion)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Germanic religion"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religions of Indic origin"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Zoroastrianism (Mazdaism, Parseeism)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Judaism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Islam, Bábism & Bahá'í Faith"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Mormonism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Religions not provided for elsewhere"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social sciences"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social sciences, sociology & anthropology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sociology & anthropology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social interaction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social processes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Factors affecting social behavior"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Culture & institutions"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Communities"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Polygraphy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly History of sociology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Statistics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collections of general statistics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Theory and methods"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Population"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Special topics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General statistics of Europe"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General statistics of Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General statistics of Africa"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General statistics of North America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General statistics of South America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General statistics of Australasia, Pacific Ocean islands, Atlantic Ocean islands, Arctic islands, Antarctica"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Political science"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Political science (Politics & government)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Systems of governments & states"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Relation of state to organized groups & their members"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Civil & political rights"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "The political process"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "International migration & colonization"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Slavery & emancipation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "International relations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "The legislative process"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Not assigned or no longer used"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Economics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Labor economics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Financial economics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Economics of land & energy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Cooperatives"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Socialism & related systems"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Public finance"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "International economics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Production"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Macroeconomics & related topics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Law"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Law of nations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Constitutional & administrative law"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Military, defense, public property, public finance, tax, commerce (trade), industrial law"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Labor, social service, education, cultural law"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Criminal law"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Private law"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Procedure & courts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Laws, regulations, cases"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Law of specific jurisdictions, areas, socioeconomic regions, regional intergovernmental organizations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public administration & military science"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public administration"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General considerations of public administration"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific fields of public administration"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public administration of economy & environment"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Military science"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Foot forces & warfare"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mounted forces & warfare"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Air & other specialized forces & warfare; engineering & related services"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sea forces & warfare"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social problems & social services"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social problems & services; associations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social problems & services"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Social problems of & services to groups of people"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other social problems & services"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Criminology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Penal & related institutions"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Secret associations & societies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General clubs"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Insurance"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Associations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Schools & their activities; special education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Primary education (elementary education)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Secondary education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Adult education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Curricula"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Education of women"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Ethical education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Higher education (Tertiary education)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public policy issues in education"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Commerce, communications, & transportation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Commerce, communications, transportation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Commerce (Trade)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "International commerce (Foreign trade)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Postal communication"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Railroad transportation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Inland waterway & ferry transportation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Water, air, space transportation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Transportation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Metrology & standardization"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Customs, etiquette, & folklore"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Customs, etiquette, folklore"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Costume & personal appearance"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Customs of life cycle & domestic life"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Death customs"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General customs"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etiquette (Manners)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Women's position and treatment"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly outcast studies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Folklore"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Customs of war & diplomacy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy & theory; international languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries, encyclopedias, concordances"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Special topics of language"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Education, research, related topics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geographic treatment & biography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Linguistics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing systems of standard forms of languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of standard forms of languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of standard forms of languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Phonology & phonetics of standard forms of languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of standard forms of languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Prosody"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dialectology & historical linguistics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Standard usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sign languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English & Old English languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English & Old English (Anglo-Saxon)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing system, phonology, phonetics of standard English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of standard English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of standard English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly English thesauruses"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of standard English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly English prosodies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Historical & geographical variations, modern nongeographic variations of English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Standard English usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Old English (Anglo-Saxon)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German & related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German and related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing systems, phonology, phonetics of standard German"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of standard German"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of standard German"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of standard German"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Historical & geographic variations, modern nongeographic variations of German"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Standard German usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other Germanic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French & related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French & related Romance languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing systems, phonology, phonetics of standard French"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of standard French"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of standard French"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of standard French"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Historical and geographic variations, modern nongeographic variations of French"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Standard French usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Occitan Catalan, Franco-Provençal"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian, Romanian, & related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian, Dalmatian, Romanian, Rhaetian, Sardinian, Corsican"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing systems, phonology, phonetics of standard Italian"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of standard Italian"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of standard Italian"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of standard Italian"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Historical & geographic variations, modern nongeographic variations of Italian"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Standard Italian usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Romanian, Rhaetian, Sardinian, Corsican"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish, Portuguese, Galician"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing systems, phonology, phonetics of standard Spanish"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of standard Spanish"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of standard Spanish"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of standard Spanish"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Historical & geographic variations, modern nongeographic variations of Spanish"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Standard Spanish usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js openlibrary/plugins/openlibrary/code.py search-modal/constants.js
+msgid "Portuguese"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin & Italic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin & related Italic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing systems, phonology, phonetics of classical Latin"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of classical Latin"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of classical Latin"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of classical Latin"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Old, postclassical, Vulgar Latin"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Latin usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other Italic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical & modern Greek languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek & related Hellenic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Writing systems, phonology, phonetics of classical Greek"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etymology of classical Greek"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries of classical Greek"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Grammar of classical Greek"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Preclassical & postclassical Greek"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek usage (Prescriptive linguistics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other Hellenic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "East Indo-European & Celtic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Afro-Asiatic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Non-Semitic Afro-Asiatic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Altic, Uralic, Hyperborean, Dravidian languages, miscellaneous languages of south Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Languages of East & Southeast Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "African languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "North American native languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "South American native languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Non-Austronesian languages of Oceania, Austronesian languages, miscellaneous languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "Science"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Natural sciences & mathematics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy & theory"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Natural history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History, geographic treatment, biography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Mathematics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General principles of mathematics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Algebra"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Arithmetic"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Topology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Analysis"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geometry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Numerical analysis"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Probabilities & applied mathematics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Astronomy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Astronomy & allied sciences"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Celestial mechanics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Techniques, procedures, apparatus, equipment, materials"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific celestial bodies & phenomena"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth (Astronomical geography)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mathematical geography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Celestial navigation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ephemerides"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Chronology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Physics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical mechanics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fluid mechanics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pneumatics (Gas mechanics)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sound & related vibrations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Light & related radiation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Heat"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Electricity & electronics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Magnetism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Modern physics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Chemistry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Chemistry & allied sciences"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Physical chemistry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Analytical chemistry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Qualitative analysis"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Quantitative analysis"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Inorganic chemistry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organic chemistry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Crystallography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mineralogy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences & geology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geology, hydrology, meteorology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Petrology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Economic geology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences of Europe"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences of Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences of Africa"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences of North America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences of South America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Earth sciences of Australasia, Pacific Ocean islands, Atlantic Ocean islands, Arctic islands, Antarctica, extraterrestrial worlds"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossils & prehistoric life"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Paleontology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Paleobotany; fossil microorganisms"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossil invertebrates"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Miscellaneous fossil marine & seashore invertebrates"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossil Mollusca & Molluscoidea"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossil Arthropoda"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossil Chordata"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossil cold-blooded vertebrates"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossil Aves (birds)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fossil Mammalia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Biology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Physiology & related subjects"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Biochemistry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific physiological systems in animals, regional histology & physiology in animals"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific parts of & physiological systems in plants"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Genetics and evolution"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ecology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Natural history of organisms & related subjects"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Natural history of microorganisms, fungi, algae"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Plants"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific topics in natural history of plants"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Plants noted for specific vegetative characteristics and flowers"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Magnoliopsida (Dicotyledones)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Liliopsida (Monocotyledones)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pinophyta (Gymnosperms)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Cryptogamia (Seedless plants)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pteridophyta"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bryophyta"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Forestry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Animals (Zoology)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Animals"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific topics in natural history of animals"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Invertebrates"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Miscellaneous marine & seashore invertebrates"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mollusca & Molluscoidea"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Arthropoda"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Chordata"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Cold-blooded vertebrates"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Aves (Birds)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mammalia (Mammals)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Technology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Technology (Applied sciences)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Technical drawing, hazardous materials technology; groups of people"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Patents"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Medicine & health"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Human anatomy, cytology, histology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Human physiology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Personal health & safety"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Forensic medicine; incidence of injuries, wounds, disease; public preventive medicine"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pharmacology and therapeutics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Diseases"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Surgery, regional medicine, dentistry, ophthalmology, otology, audiology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Gynecology, obstetrics, pediatrics, geriatrics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Experimental medicine"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Engineering & Applied operations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Applied physics"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mining & related operations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Military & nautical engineering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Civil engineering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Engineering of railroads, roads"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Hydraulic engineering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sanitary engineering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other branches of engineering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Agriculture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Agriculture & related technologies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific techniques; apparatus, equipment, materials"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Plant injuries, diseases, pests"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Field & plantation crops"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Orchards, fruits, forestry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Garden crops (Horticulture)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Animal husbandry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Processing dairy & related products"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Insect culture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Hunting, fishing, conservation, related technologies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Home & family management"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Food & drink"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Meals & table service"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Housing & household equipment"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Household utilities"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Household furnishings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sewing, clothing, management of personal and family life"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Management of public households (Institutional housekeeping)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Housekeeping"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Child rearing; home care of people with disabilities & illnesses"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Management & public relations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Management & auxiliary services"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Office services"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Processes of written communication"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Shorthand"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "656 Not assigned or no longer used"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Accounting"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General management"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Advertising & public relations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Chemical engineering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Chemical engineering & related technologies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Technology of industrial chemicals"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Technology of explosives, fuels, related products"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Beverage technology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Food technology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Technology of industrial oils, fats, waxes, gases"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ceramic & allied technologies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Cleaning, color, coating, related technologies"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Technology of other organic products"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Metallurgy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Manufacturing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Metalworking processes & primary metal products"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Iron, steel, other iron alloys"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Nonferrous metals"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Lumber processing, wood products, cork"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Leather & fur processing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pulp & paper technology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Textiles"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Elastomers & elastomer products"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other products of specific kinds of materials"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Manufacture for specific uses"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Manufacture of products for specific uses"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Precision instruments[disambiguation needed] & other devices"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Small forge work (Blacksmithing)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Hardware & household appliances"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Furnishings & home workshops"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Leather & fur goods, & related products"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Printing & related activities"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Clothing & accessories"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other final products, & packaging technology"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Construction of buildings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Building materials"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Auxiliary construction practices"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Construction in specific types of materials & for specific purposes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Wood construction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Roof covering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Utilities"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Heating, ventilating, air-conditioning engineering"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Detail finishing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Arts & recreation"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "The Arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy & theory of fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Miscellany of fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries, encyclopedias, concordances of fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Special topics in fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serial publications of fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations & management of fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Education, research, related topics of fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Galleries, museums, private collections of fine & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Area planning & landscape architecture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Area planning (Civic art)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Landscape architecture (Landscape design)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Landscape architecture of trafficways"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Water features in landscape architecture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Woody plants in landscape architecture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Herbaceous plants in landscape architecture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Structures in landscape architecture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Landscape design of cemeteries"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Natural landscapes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Architecture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Architectural materials & structural elements"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Architecture from earliest times to ca. 300"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Architecture from ca. 300 to 1399"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Architecture from 1400"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public structures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Buildings for religious & related purposes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Buildings for educational & research purposes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Residential & related buildings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Design & decoration of structures & accessories"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sculpture, ceramics, & metalwork"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sculpture & related arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Processes, forms, subjects of sculpture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sculpture from earliest times to ca. 500, sculpture of non-literate peoples"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Greek, Etruscan, Roman sculpture"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sculpture from ca. 500 to 1399"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Sculpture from 1400"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Carving & carvings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Numismatics & sigillography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ceramic arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Art metalwork"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Graphic arts & decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Graphic arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Drawing & drawings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Perspective in drawing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Drawing & drawings by subject"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Decorative arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Textile arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Interior decoration"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Glass"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Furniture & accessories"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Painting"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Painting & paintings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Techniques, procedures, apparatus, equipment, materials, forms"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Color"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Symbolism, allegory, mythology, legend"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Genre paintings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Human figures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Nature, architectural subjects & cityscapes, other specific subjects"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Printmaking & prints"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Relief processes (Block printing)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Lithographic processes (Planographic processes)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Chromolithography & serigraphy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Metal engraving"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mezzotinting, aquatinting, & related processes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Etching & drypoint"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Prints"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Photography, computer art, film, video"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Photography, computer art, cinematography, videography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Metallic salt processes"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Pigment processes of printing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Holography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Digital photography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Computer art (Digital art)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Cinematography & Videography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Specific fields & special kinds of photography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Photographic images"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/home.py
+msgid "Music"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "General principles & musical forms"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Vocal music"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Music for single voices"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Instruments & Instrumental ensembles & their music"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ensembles with only one instrument per part"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Keyboard, mechanical, electrophonic, percussion instruments"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Stringed instruments (Chordophones)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Wind instruments (Aerophones)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Unassigned or no longer used"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Outline of sports, games & entertainment"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Recreational & performing arts"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Public performances"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Stage presentations"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Indoor games & amusements"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Indoor games of skill"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Games of chance"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Athletic & outdoor sports & games"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Aquatic & air sports"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Equestrian sports & animal racing"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Fishing, hunting, shooting"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literature"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literature, rhetoric & criticism"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literature (Belles-lettres) & rhetoric"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Rhetoric & collections of literary texts from more than two literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History, description, critical appraisal of more than two literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American literature in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American poetry in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American drama in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American fiction in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American essays in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American speeches in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American letters in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American humor & satire in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "American miscellaneous writings in English"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "No longer used—formerly Puzzle activities"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English & Old English literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English & Old English (Anglo-Saxon) literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English Poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English drama"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English essays"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English speeches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English letters"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English humor & satire"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "English miscellaneous writings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Old English (Anglo-Saxon) literature"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German & related literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German literature & literatures of related languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German drama"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German essays"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German speeches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German letters"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German humor & satire"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "German miscellaneous writings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other Germanic literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French & related literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French literature & literatures of related Romance languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French drama"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French essays"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French speeches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French letters"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French humor & satire"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "French miscellaneous writings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Occitan, Catalan, Franco-Provençal literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian, Romanian, & related literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of Italian, Dalmatian, Romanian, Rhaetian, Sardinian, Corsican languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian drama"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian essays"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian speeches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian letters"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian humor & satire"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian miscellaneous writings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of Romanian, Rhaetian, Sardinian, Corsican languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish, Portuguese, Galician literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of Spanish, Portuguese, Galician languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish drama"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish essays"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish speeches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish letters"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish humor & satire"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spanish miscellaneous writings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of Portuguese & Galician languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin & Italic literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin literature & literatures of related Italic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin dramatic poetry & drama"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin epic poetry & fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin lyric poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin speeches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin letters"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin humor & satire"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Latin miscellaneous writings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of other Italic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical & modern Greek literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek literature & literatures of related Hellenic languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek drama"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek epic poetry & fiction"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek lyric poetry"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek speeches"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek letters"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek humor & satire"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Classical Greek miscellaneous writings"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Modern Greek literature"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of other specific languages and language families"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "East Indo-European & Celtic literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Afro-Asiatic literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Non-Semitic Afro-Asiatic literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of Altaic, Uralic, Hyperborean, Dravidian languages; literatures of miscellaneous languages of South Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of East & Southeast Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "African literatures"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of North American native languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of South American native languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Literatures of non-Austronesian languages of Oceania, of Austronesian languages, of miscellaneous languages"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History & geography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History, geography, & auxiliary disciplines"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Philosophy & theory of history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Miscellany of history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Dictionaries, encyclopedias, concordances of history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Collected accounts of events"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Serial publications of history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Organizations & management of history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Education, research, related topics of history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History with respect to groups of people"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "World history"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography & travel"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Historical geography"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Graphic representations of surface of earth and of extraterrestrial worlds"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography of & travel in ancient world"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography of & travel in Europe"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography of & travel in Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography of & travel in Africa"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography of & travel in North America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography of & travel in South America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Geography of & travel in Australasia, Pacific Ocean islands, Atlantic Ocean islands, Arctic islands, Antarctica, & on extraterrestrial worlds"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Biography & genealogy"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Biography, genealogy, insignia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "928 This range is reserved as an optional location for biographies, which are shelved alphabetically by subject's last name."
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Genealogy, names, insignia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of ancient world (to ca. 499)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of ancient world to ca. 499"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "China to 420"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Egypt to 640"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Palestine to 70"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "South Asia to 647"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mesopotamia to 637 & Iranian Plateau to 637"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Europe north & west of Italian Peninsula to ca. 499"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italian Peninsula to 476 & adjacent territories to 476"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Greece to 323"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other parts of ancient world"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of Europe"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "British Isles"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "England & Wales"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Germany & neighboring central European countries"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "France & Monaco"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Italy, San Marino, Vatican City, Malta"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Spain, Andorra, Gibraltar, Portugal"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Russia & neighboring east European countries"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Scandinavia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Other parts of Europe"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "China & adjacent areas"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Japan"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Arabian Peninsula & adjacent areas"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "India & neighboring south Asian countries;"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Iran"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Middle East (Near East)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Siberia (Asiatic Russia)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Central Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Southeast Asia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of Africa"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Tunisia & Libya"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Egypt, Sudan, South Sudan"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Ethiopia & Eritrea"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Morocco, Ceuta, Melilla Western Sahara, Canary Islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Algeria"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "West Africa & offshore islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Central Africa & offshore islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Republic of South Africa & neighboring southern African countries"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "South Indian Ocean islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of North America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js
+msgid "Canada"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Mexico, Central America, West Indies, Bermuda"
+msgstr ""
+
+#: LibraryExplorer/ddc.js LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/home_genres.py
+msgid "United States"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Northeastern United States (New England & Middle Atlantic states)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Southeastern United States (South Atlantic states)"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "South central United States"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "North central United States"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Western United States"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Great Basin & Pacific Slope region of United States"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of South America"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Brazil"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Argentina"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Chile"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Bolivia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Peru"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Colombia & Ecuador"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Venezuela"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Guiana"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Paraguay & Uruguay"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of other areas"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "History of Australasia, Pacific Ocean islands, Atlantic Ocean islands, Arctic islands, Antarctica, extraterrestrial worlds"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "992 Not assigned or no longer used"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "New Zealand"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Australia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "New Guinea & neighboring countries of Melanesia"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Polynesia & other Pacific Ocean islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Atlantic Ocean islands"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Arctic islands & Antarctica"
+msgstr ""
+
+#: LibraryExplorer/ddc.js
+msgid "Extraterrestrial worlds"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "General Works"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Collections. Series. Collected works"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Encyclopedias"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Dictionaries and other general reference works"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Indexes"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Museums. Collectors and collecting"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Newspapers"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Periodicals"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Academies and learned societies"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Yearbooks. Almanacs. Directories"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "History of scholarship and learning. The humanities"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Philosophy. Psychology. Religion"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Philosophy (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Logic"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Speculative philosophy"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Aesthetics"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Religions. Mythology. Rationalism"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Islam. Bahaism. Theosophy, etc."
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Buddhism"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Doctrinal theology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Practical Theology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Christian Denominations"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Auxiliary Sciences of History"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "History of Civilization"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Archaeology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Diplomatics. Archives. Seals"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Technical Chronology. Calendar"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Numismatics"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Inscriptions. Epigraphy"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Heraldry"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Genealogy"
+msgstr ""
+
+#: LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/home_genres.py
+msgid "Biography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "World History and History of Europe, Asia, Africa, Australia, New Zealand, etc."
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "History (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/home_genres.py
+msgid "Great Britain"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Central Europe"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Austria – Liechtenstein – Hungary – Czechoslovakia"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "France – Andorra – Monaco"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Germany"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Greco-Roman World"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Greece"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Italy – Malta"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Low Countries – Benelux Countries"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Netherlands (Holland)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Eastern Europe (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Russia. Soviet Union. Former Soviet Republics – Poland"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Northern Europe. Scandinavia"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Spain – Portugal"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Switzerland"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Balkan Peninsula"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Asia"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Africa"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Oceania (South Seas)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Romanies"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "History of America"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "E does not have any subclasses"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Local History of the Americas"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "F does not have any official subclasses"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Canadian History (Unofficial)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Geography, Anthropology, Recreation"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Geography (General). Atlases. Maps"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Mathematical geography. Cartography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Physical geography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Oceanography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Environmental Sciences"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Human ecology. Anthropogeography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Anthropology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Manners and customs (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Recreation. Leisure"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Social Sciences"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Social sciences (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Economic theory. Demography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Economic history and conditions"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Industries. Land use. Labor"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Transportation and communications"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Commerce"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Finance"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Sociology (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Social history and conditions. Social problems. Social reform"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "The family. Marriage, Women and Sexuality"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Societies: secret, benevolent, etc."
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Communities. Classes. Races"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Social pathology. Social and public welfare. Criminology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Socialism. Communism. Anarchism"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political Science"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "General legislative and executive papers"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political science (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political theory"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political institutions and public administration"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political institutions and public administration (North America)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political institutions and public administration (United States)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political institutions and public administration (Canada, Latin America, etc.)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political institutions and public administration (Europe)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Political institutions and public administration (Asia, Africa, Australia, Pacific Area, etc.)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Local government. Municipal government"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Colonies and colonization. Emigration and immigration. International migration"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "International law, see JZ and KZ (obsolete)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Law in general. Comparative and uniform law. Jurisprudence"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Religious law in general. Comparative religious law. Jurisprudence"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Jewish law"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Islamic law"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "History of canon law"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Canon law of Eastern churches"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Canon law of Eastern Rite Churches in Communion with the Holy See of Rome"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Law of the Roman Catholic Church. The Holy See"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "KD/KDK - United Kingdom and Ireland"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "America. North America"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Latin America – Mexico and Central America – West Indies. Caribbean area"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "South America"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "KJ-KKZ – Europe"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "KL-KWX – Asia and Eurasia, Africa, Pacific Area, and Antarctica"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "KU/KUQ – Law of Australia and New Zealand"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Education (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "History of education"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Theory and practice of education"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Special aspects of education"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Individual institutions – United States"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Individual institutions – America (except United States)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Individual institutions – Europe"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Individual institutions – Asia, Africa, Indian Ocean islands, Australia, New Zealand, Pacific islands"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "College and school magazines and papers"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Student fraternities and societies, United States"
+msgstr ""
+
+#: LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/api.py openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
+msgid "Textbooks"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Literature on music"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Instruction and study"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Fine Arts"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Visual arts"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Sculpture"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Drawing. Design. Illustration"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Print media"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Arts in general"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Language and Literature"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Philology. Linguistics"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Greek language and literature. Latin language and literature"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Modern languages. Celtic languages and literature"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Romanic languages"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Germanic languages. Scandinavian languages"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "English language"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "West Germanic languages"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Slavic languages and literatures. Baltic languages. Albanian language"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Uralic languages. Basque language"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Oriental languages and literatures"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Indo-Iranian languages and literatures"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Languages and literatures of Eastern Asia, Africa, Oceania"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Hyperborean, Native American, and artificial languages"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Literature (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "French literature – Italian literature – Spanish literature – Portuguese literature"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "English literature"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "American literature"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "German literature – Dutch literature – Flemish literature since 1830 – Afrikaans literature -Scandinavian literature – Old Norse literature: Old Icelandic and Old Norwegian – Modern Icelandic literature – Faroese literature – Danish literature – Norwegian literature – Swedish literature"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Fiction and juvenile belles lettres"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Science (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Geology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Natural history – Biology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Botany"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Zoology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Human anatomy"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Physiology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Microbiology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js openlibrary/plugins/openlibrary/home.py
+msgid "Medicine"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Medicine (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Public aspects of medicine"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Pathology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Internal medicine"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Surgery"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Ophthalmology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Otorhinolaryngology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Gynecology and Obstetrics"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Pediatrics"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Dentistry"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Dermatology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Therapeutics. Pharmacology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Pharmacy and materia medica"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Nursing"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Botanic, Thomsonian, and Eclectic medicine"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Homeopathy"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Other systems of medicine"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Agriculture (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Horticulture. Plant propagation. Plant breeding"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Forestry. Arboriculture. Silviculture"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Animal husbandry. Animal science"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Aquaculture. Fisheries. Angling"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Hunting"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Technology (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Engineering Civil engineering (General)."
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Hydraulic engineering. Ocean engineering"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Environmental technology. Sanitary engineering"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Highway engineering. Roads and pavements"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Railroad engineering and operation"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Bridges"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Building construction"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Mechanical engineering and machinery"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Electrical engineering. Electronics. Nuclear engineering"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Motor vehicles. Aeronautics. Astronautics"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Mining engineering. Metallurgy"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Chemical technology"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Photography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Manufacturing engineering. Mass production"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Handicrafts. Arts and crafts"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Home economics"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Military Science"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Military science (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Armies: Organization, distribution, military situation"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Military administration"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Military maintenance and transportation"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Infantry"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Cavalry. Armor"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Artillery"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Military engineering. Air forces"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Other military services"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Naval Science"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Naval science (General)"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Navies: Organization, distribution, naval situation"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Naval administration"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Naval maintenance"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Naval seamen"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Marines"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Naval ordnance"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Minor services of navies"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Navigation. Merchant marine"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Naval architecture. Shipbuilding. Marine engineering"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Bibliography, Library Science"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Books (General). Writing. Paleography. Book industries and trade. Libraries. Bibliography"
+msgstr ""
+
+#: LibraryExplorer/lcc.js
+msgid "Information resources/materials"
+msgstr ""
+
 #: LibraryExplorer/components/BookRoom.vue
 msgid "Go up"
 msgstr ""
@@ -9451,6 +14233,54 @@ msgid "Your changes couldn’t be saved. Try again."
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "The connection dropped before your changes were saved. Check your connection and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Too many requests right now. Wait a minute, then try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The image server didn’t respond, so nothing was saved. Wait a few minutes and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Open Library didn’t respond. Wait a few minutes and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Something went wrong on our side. Try again. If it keeps happening, please report it."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "You’ve been signed out. Sign in again, then save."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This record no longer exists. It may have been merged. Reload the page."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Your account can’t change images right now."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Our security filter blocked this save. Trying again won’t help, so please report it and include the details."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Copy details"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Details copied"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "The details are shown below the message. Select them to copy."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Current cover"
 msgstr ""
 
@@ -9492,6 +14322,10 @@ msgid "The book will have no cover."
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "This book was changed while you were working on it. Reload the page and try again."
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Cover guidelines"
 msgstr ""
 
@@ -9526,6 +14360,10 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "The author will have no photo."
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "This author was changed while you were working on it. Reload the page and try again."
 msgstr ""
 
 #: lit/OlCoverManager.js
@@ -9861,11 +14699,21 @@ msgid "Per 4 weeks"
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
+#, python-format
+msgid "Total: %(count)s"
+msgstr ""
+
+#: activity_stats.js tasks_stats.js
 msgid "Today so far, updated hourly"
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
 msgid "Still in progress"
+msgstr ""
+
+#: activity_stats.js
+#, python-format
+msgid "%(average)s stars"
 msgstr ""
 
 #: add-book.js
@@ -9924,6 +14772,49 @@ msgstr ""
 #: admin.js
 #, python-format
 msgid "%(count)s selected"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Select this language"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Select this subject"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Add a new author"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Add a new series"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Create a new record for"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Select this work"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Select this author"
+msgstr ""
+
+#: autocomplete-items.js
+#, python-format
+msgid "Subjects: %(subjects)s"
+msgstr ""
+
+#: autocomplete-items.js
+#, python-format
+msgid "No books associated with %(name)s"
+msgstr ""
+
+#: autocomplete-items.js
+#, python-format
+msgid "titled <i>%(topwork)s</i>"
 msgstr ""
 
 #: autocomplete.js
@@ -10044,6 +14935,10 @@ msgid "Please choose a series from the suggestions, or choose \"Create a new rec
 msgstr ""
 
 #: edit.js
+msgid "-- Move to a new work"
+msgstr ""
+
+#: edit.js
 msgid "Please choose a book from the suggestions."
 msgstr ""
 
@@ -10098,6 +14993,11 @@ msgstr ""
 
 #: goodreads_import.js
 msgid "Failed to set the read date"
+msgstr ""
+
+#: goodreads_import.js
+#, python-format
+msgid "%(imported)s imported, %(failed)s could not be imported"
 msgstr ""
 
 #: goodreads_import.js
@@ -10165,6 +15065,13 @@ msgstr ""
 msgid "Published between %(first)s & %(last)s."
 msgstr ""
 
+#: readinglog_stats.js
+#, python-format
+msgid "%(count)s work excluded due to missing data"
+msgid_plural "%(count)s works excluded due to missing data"
+msgstr[0] ""
+msgstr[1] ""
+
 #: series-enumerate.js
 #, python-format
 msgid "This will replace %(count)s existing position. Continue?"
@@ -10231,11 +15138,6 @@ msgstr ""
 
 #: tasks_stats.js
 msgid "Outside Tasks"
-msgstr ""
-
-#: tasks_stats.js
-#, python-format
-msgid "Total: %(count)s"
 msgstr ""
 
 #: tasks_stats.js
@@ -10676,10 +15578,6 @@ msgid "Spanish"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
-msgid "Portuguese"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/code.py search-modal/constants.js
 msgid "Italian"
 msgstr ""
 
@@ -10745,6 +15643,10 @@ msgstr ""
 
 #: stats/index.js
 msgid "<span class=\"login-counts\">0</span> patrons have logged in at least once over the past 30 days."
+msgstr ""
+
+#: openlibrary/accounts/model.py
+msgid "Qualifying for Print Disability Special Access"
 msgstr ""
 
 #: openlibrary/contribute/feed.py
@@ -11459,7 +16361,7 @@ msgstr ""
 msgid "Read ebook from Internet Archive"
 msgstr ""
 
-#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py openlibrary/plugins/upstream/code.py
+#: openlibrary/core/shell/nav.py openlibrary/fastapi/library_explorer.py
 msgid "Library Explorer"
 msgstr ""
 
@@ -11812,11 +16714,39 @@ msgstr ""
 msgid "Thank you for registering an Open Library account and requesting special print disability access. You should receive an email detailing next steps in the process."
 msgstr ""
 
-#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
+#: openlibrary/fastapi/account.py
+msgid "Verification failed. The link may be invalid or expired. Please try registering again."
+msgstr ""
+
+#: openlibrary/fastapi/account.py
+msgid "Your email has been verified. You are now logged in."
+msgstr ""
+
+#: openlibrary/fastapi/account.py
+msgid "Username unavailable"
+msgstr ""
+
+#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/forms.py
+msgid "Email already registered"
+msgstr ""
+
+#: openlibrary/fastapi/account.py
+msgid "An Internet Archive account already exists with this email"
+msgstr ""
+
+#: openlibrary/fastapi/account.py
 msgid "Forgot Your Email?"
 msgstr ""
 
-#: openlibrary/fastapi/barcodescanner.py openlibrary/plugins/worksearch/code.py
+#: openlibrary/fastapi/account.py
+msgid "Sign Up to Open Library"
+msgstr ""
+
+#: openlibrary/fastapi/account.py
+msgid "Verification email sent"
+msgstr ""
+
+#: openlibrary/fastapi/barcodescanner.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
 
@@ -11892,9 +16822,29 @@ msgstr ""
 msgid "People who changed a series, or which works are in one. Week and month views show the daily average."
 msgstr ""
 
-#: openlibrary/fastapi/publishers.py openlibrary/plugins/worksearch/publishers.py
+#: openlibrary/fastapi/publishers.py
 #, python-format
 msgid "Publisher: %(name)s"
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Books shelved"
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Books put on a reading log shelf, by the shelf they're on now. Books taken off a shelf since aren't counted."
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Star ratings"
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "Books given a star rating, by the rating they have now. Ratings cleared since aren't counted."
+msgstr ""
+
+#: openlibrary/fastapi/readinglog_stats.py
+msgid "People who shelved or rated a book. Week and month views count each person once."
 msgstr ""
 
 #: openlibrary/fastapi/search.py
@@ -12185,10 +17135,6 @@ msgstr ""
 msgid "Thrillers"
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/api.py openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "Textbooks"
-msgstr ""
-
 #: openlibrary/plugins/openlibrary/code.py
 #, python-format
 msgid "Re-queued %(count)d failed item."
@@ -12220,6 +17166,10 @@ msgid "Czech"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Danish"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Filipino"
 msgstr ""
 
@@ -12244,11 +17194,19 @@ msgid "Slovenian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
+msgid "Vietnamese"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
 msgid "Ukrainian"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
 msgid "Marathi"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Nepali"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
@@ -12261,6 +17219,10 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/code.py
 msgid "Kannada"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/code.py
+msgid "Burmese"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
@@ -12488,11 +17450,6 @@ msgstr ""
 msgid "Lists Created"
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/home.py
-#, python-format
-msgid "Welcome back, %(name)s"
-msgstr ""
-
 #: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
 msgid "Art"
 msgstr ""
@@ -12518,39 +17475,11 @@ msgid "Children"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py
-msgid "Medicine"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "Religion"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home.py
 msgid "Mystery and Detective Stories"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Plays"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home.py
-msgid "Music"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py
-msgid "Science"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home_genres.py
-msgid "Biography"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home_genres.py
-msgid "Philosophy"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home_genres.py
-msgid "Psychology"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home_genres.py
@@ -12587,14 +17516,6 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/home_genres.py
 msgid "Humor"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home_genres.py
-msgid "United States"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home_genres.py
-msgid "Great Britain"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home_genres.py
@@ -12902,27 +17823,27 @@ msgid "Request failed with error code: %(error_code)s"
 msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
-msgid "Username unavailable"
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py openlibrary/plugins/upstream/forms.py
-msgid "Email already registered"
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
-msgid "An Internet Archive account already exists with this email"
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
-msgid "Verification failed. The link may be invalid or expired. Please try registering again."
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
-msgid "Your email has been verified. You are now logged in."
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
 msgid "Notification preferences have been updated successfully."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "We couldn't find any books with ISBNs in that file, so there's nothing to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "This doesn't look like a Goodreads export. On Goodreads, go to My Books → Import and export → Export Library, then upload the file it gives you."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "Choose your Goodreads export to import."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is over 10MB. Goodreads exports are usually much smaller, so check that you picked the right file."
+msgstr ""
+
+#: openlibrary/plugins/upstream/account.py
+msgid "That file is empty. Export your library from Goodreads again and upload the new file."
 msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py
@@ -12950,6 +17871,10 @@ msgid "Choose genres from the list."
 msgstr ""
 
 #: openlibrary/plugins/upstream/borrow.py
+msgid "We couldn't reach the Internet Archive's lending service. Please try again in a few minutes."
+msgstr ""
+
+#: openlibrary/plugins/upstream/borrow.py
 msgid "this book"
 msgstr ""
 
@@ -12965,6 +17890,11 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/borrow.py
 msgid "Your account has hit a lending limit. Please try again later or contact info@archive.org."
+msgstr ""
+
+#: openlibrary/plugins/upstream/borrow.py
+#, python-format
+msgid "Unable to update the waiting list for %s. Please try again later or contact info@archive.org."
 msgstr ""
 
 #: openlibrary/plugins/upstream/forms.py
@@ -13192,6 +18122,19 @@ msgstr ""
 #: openlibrary/plugins/worksearch/sort_menu.py
 msgid "Work Title (beta: Librarian only)"
 msgstr ""
+
+#: openlibrary/tests/core/test_i18n.py
+msgid "book"
+msgid_plural "books"
+msgstr[0] ""
+msgstr[1] ""
+
+#: openlibrary/tests/core/test_i18n.py
+#, python-format
+msgid "one book"
+msgid_plural "%(n)d books"
+msgstr[0] ""
+msgstr[1] ""
 
 #: openlibrary/views/loanstats.py
 msgid "Changes people, not bots, saved to editions and works, from the Tasks page or anywhere else."

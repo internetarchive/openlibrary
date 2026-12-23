@@ -1,3 +1,4 @@
+import shlex
 import tempfile
 import time
 from pathlib import Path
@@ -155,13 +156,11 @@ ol.worksearch_GET"""
 def test_classify_workers_cur_fn_fallback_and_special_cases():
     assert (
         _classify_lines(
-            """    _recv_value (memcache.py:12)
-render_list_preview_image (openlibrary/coverstore/code.py:507)
+            """render_list_preview_image (openlibrary/coverstore/code.py:507)
 something_else (totally/custom.py:1)
 """
         )
-        == """memcache._recv_value
-ol.render_list_preview_image
+        == """ol.render_list_preview_image
 other.other"""
     )
 
@@ -189,3 +188,15 @@ def test_classify_async_bridge_call():
 def test_classify_ignores_other_libraries_async_utils():
     """jinja2 ships its own async_utils.py with a `wrapper` function; it is not an AsyncBridge call."""
     assert _classify_lines("    wrapper (jinja2/async_utils.py:45)\n") == "other.other"
+
+
+def test_exclude_internal_methods_skips_http_client_frames():
+    """A worker waiting on an HTTP call is named after our caller, not the HTTP library's frames."""
+    frames = """    _receive_event (httpcore2/_async/http11.py:217)
+    handle_async_request (httpcore2/_async/connection_pool.py:256)
+    send (httpx2/_client.py:1629)
+    get (httpx/_client.py:1066)
+    get_metadata_direct (openlibrary/core/ia.py:35)
+"""
+    result = bash_run(f"printf %s {shlex.quote(frames)} | exclude_internal_methods | head -n1", sources=["olspy.sh"], capture_output=True)
+    assert result.stdout.strip() == "get_metadata_direct (openlibrary/core/ia.py:35)"

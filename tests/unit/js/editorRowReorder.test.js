@@ -12,6 +12,7 @@ function renderRow(index, key) {
 function mount() {
     document.body.innerHTML = `<form><div id="rows">${renderRow(0, 'A')}${renderRow(1, 'B')}${renderRow(2, 'C')}
         <button class="mia__add" type="button">Add</button>
+        <template class="mia__template">${renderRow(0, 'D')}</template>
     </div></form>`;
     const form = document.querySelector('form');
     const container = document.getElementById('rows');
@@ -22,7 +23,7 @@ function mount() {
     for (const [index, row] of rows().entries()) {
         row.getBoundingClientRect = () => ({ top: 100 + index * 45, height: 40 });
     }
-    initMultiInputAutocomplete(container, index => renderRow(index, 'D'), { sortable: true });
+    initMultiInputAutocomplete(container, { sortable: true });
     return { container, rows, form, keys: () => [...new FormData(form)].filter(([name]) => name.endsWith('--key')) };
 }
 

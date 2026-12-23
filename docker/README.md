@@ -61,13 +61,7 @@ docker compose run --rm home npm run watch
 
 This is especially likely on a first checkout or when setting up on a new machine.
 
-You will know the environment is done loading when the text stops furiously scrolling by and you see the following repeating every few seconds on the console:
-
-```log
-infobase_1      | 172.19.0.5:45716 - - [16/Feb/2023 16:54:10] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-infobase_1      | 172.19.0.5:45730 - - [16/Feb/2023 16:54:15] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-infobase_1      | 172.19.0.5:41790 - - [16/Feb/2023 16:54:20] "HTTP/1.1 GET /openlibrary.org/log/2023-02-16:0" - 200 OK
-```
+You will know the environment is done loading when the text stops furiously scrolling by.
 
 At this point, visit <http://localhost:8080> and you should see the Open Library banner image with "development version" emblazoned upon it to signify that it's running from your local development server.
 
@@ -76,7 +70,6 @@ This exposes the following ports:
 | Port | Service                |
 | ---- | ---------------------- |
 | 8080 | Open Library main site |
-| 7000 | Infobase               |
 | 8983 | Solr                   |
 | 7075 | Cover store            |
 
@@ -95,9 +88,13 @@ Occasionally, there will be cases when changes we pull or make to our codebase w
 
 | Change                                                          | Fix                                                                                                                                                                                                         |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`pip` python package dependencies** (e.g. `requirements.txt`) | rebuild just the `home` image with: `docker compose build home`                                                                                                                                             |
+| **Python dependencies** (`pyproject.toml`, `uv.lock`)           | restart the containers with `docker compose restart`, which installs what's new. `docker compose run` needs `docker compose build home` instead                                                             |
 | **`npm` packages**                                              | run `docker compose run --rm home npm install --no-audit` (see [#2032](https://github.com/internetarchive/openlibrary/issues/2032) for why)                                                                 |
 | **`js`, `vue`, `css`** and other static front-end assets        | perform a complete rebuild of assets using `docker compose run --rm home npm run build-assets`, or follow the [Frontend Guide](https://docs.openlibrary.org/developers/frontend/frontend-guide.html) to rebuild only certain asset types. |
+
+To add or upgrade a Python dependency, run `uv add "<package>==<version>"` (with `--dev` or `--group scripts` for those groups) and commit both `pyproject.toml` and `uv.lock`: CI fails if they disagree.
+
+In the containers the dependencies are in a virtualenv at `/opt/venv`, which is already on `PATH`. To install something by hand there, use `uv pip install`, not `pip`, which installs where the app doesn't look.
 
 > [!WARNING]
 > In the off-chance you find yourself needing to edit core dependencies like `apt-get` or networking, you will most likely need to do a [full rebuild](#fully-resetting-your-environment). If you are making this sort of change, you will know exactly what you are doing. See [Developing the Dockerfile](#developing-the-dockerfile).

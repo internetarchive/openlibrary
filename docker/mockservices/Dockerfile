@@ -1,26 +1,16 @@
-FROM python:3.14-slim
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.mod *.go *.js *.tmpl ./
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /mockservices .
 
-# Install mailpit (SMTP capture + web UI)
-ARG MAILPIT_VERSION=1.21.6
-RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates \
-    && wget -q "https://github.com/axllent/mailpit/releases/download/v${MAILPIT_VERSION}/mailpit-linux-amd64.tar.gz" \
-       -O /tmp/mailpit.tar.gz \
-    && tar -xzf /tmp/mailpit.tar.gz -C /usr/local/bin mailpit \
-    && chmod +x /usr/local/bin/mailpit \
-    && rm /tmp/mailpit.tar.gz \
-    && apt-get purge -y wget \
-    && apt-get autoremove -y \
-    && rm -rf /var/lib/apt/lists/*
+FROM scratch
+COPY --from=axllent/mailpit:v1.34.1 /mailpit /
+COPY --from=build /mockservices /
+# Creates /tmp, where mailpit keeps its database
+WORKDIR /tmp
 
-WORKDIR /app
-COPY docker/mockservices/requirements.txt .
-RUN pip install --no-cache-dir --upgrade "pip>=26.2.2" && pip install --no-cache-dir -r requirements.txt
-
-COPY docker/mockservices/main.py .
-COPY docker/mockservices/start.sh .
-RUN chmod +x start.sh
-
-# FastAPI mock on 8090; mailpit SMTP on 1025; mailpit web UI on 8025
+# Mock on 8090, with mailpit's web UI on every path it doesn't have; mailpit SMTP on 1025, and web UI on 8025
 EXPOSE 8090 1025 8025
 
-CMD ["sh", "/app/start.sh"]
+CMD ["/mockservices", "-mailpit", "/mailpit"]

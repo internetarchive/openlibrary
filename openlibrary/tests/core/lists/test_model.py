@@ -44,12 +44,12 @@ class TestDefaultCoverCache:
         seed = Mock()
         seed.get_cover.return_value = Mock(id=7)
         monkeypatch.setattr(list_model.List, "get_seeds", lambda self: [seed])
-        cache.memcache_cache.set("d/people/a/lists/OL1L", {"h": "history"})
+        cache.valkey_cache.set("d/people/a/lists/OL1L", {"h": "history"})
 
         assert lst._get_default_cover_id() == 7
 
-        assert cache.memcache_cache.get("default-cover-id/people/a/lists/OL1L") == 7
-        assert cache.memcache_cache.get("d/people/a/lists/OL1L") == {"h": "history"}
+        assert cache.valkey_cache.get("default-cover-id/people/a/lists/OL1L") == 7
+        assert cache.valkey_cache.get("d/people/a/lists/OL1L") == {"h": "history"}
 
 
 class MockWork:
