@@ -133,4 +133,19 @@ def test_a_run_that_failed_resumes_after_its_last_saved_chunk(tmp_path, monkeypa
     assert main("2026-06-15", str(source), target, None, 0, False) == 0
     assert len(queried) == 2  # chunks 2 and 3 of 4; 0 and 1 were saved
     assert len(gzip.decompress((fake_s3 / "bucket/runs/x/ol_cdump.txt.gz").read_bytes()).splitlines()) == 7
-    assert not (fake_s3 / "bucket/runs/x/ol_cdump.txt.gz.parts").exists()
+    assert not (fake_s3 / "bucket/runs/x/ol_cdump.txt.gz.parts-2").exists()
+
+
+def test_chunks_saved_with_another_chunk_size_are_not_reused(tmp_path, monkeypatch, fake_s3):  # noqa: F811
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "x")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
+    source = tmp_path / "data.txt.gz"
+    source.write_bytes(gzip.compress("".join(f"{i}\t1\t{escape(doc(f'/works/OL{i}W', revision=i))}\n" for i in range(1, 8)).encode()))
+    target = "s3://bucket/runs/x/ol_cdump.txt.gz"
+    stale = fake_s3 / "bucket/runs/x/ol_cdump.txt.gz.parts-5"
+    (stale / "000000").mkdir(parents=True)
+    (stale / "000000/data_0.csv.gz").write_bytes(gzip.compress(b"stale\n"))
+    (stale / "000000.done").write_bytes(b"")
+    monkeypatch.setenv("OL_DUCKDB_CHUNK_ROWS", "2")
+    assert main("2026-06-15", str(source), target, None, 0, False) == 0
+    assert b"stale" not in gzip.decompress((fake_s3 / "bucket/runs/x/ol_cdump.txt.gz").read_bytes())

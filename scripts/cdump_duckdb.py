@@ -102,8 +102,9 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                 parts = Path(work, "parts")
                 parts.mkdir()
                 chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
-                # An s3:// target keeps each chunk's output under <target>.parts as it goes, so a run that fails is picked up again from its last chunk
-                saved = f"{target}.parts" if target.startswith("s3://") else None
+                # An s3:// target keeps each chunk's output under <target>.parts-<chunk rows> as it goes, so a run that fails is picked up again from
+                # its last chunk; chunks of another size are other rows
+                saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
                 done = finished_chunks(saved) if saved else set()
                 # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
                 chunks = 0

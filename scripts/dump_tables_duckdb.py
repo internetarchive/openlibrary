@@ -122,12 +122,6 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
     chunk = directory / "chunk.tsv"
     taken = 0
 
-    def check_ended_cleanly() -> None:
-        if gunzip.wait():
-            raise duckdb.Error(f"gzip -dc of {source} exited {gunzip.returncode}")
-        if fetch and fetch.wait():
-            raise duckdb.Error(f"rclone cat {source} exited {fetch.returncode}")
-
     try:
         while not max_lines or taken < max_lines:
             wanted = min(rows, max_lines - taken) if max_lines else rows
@@ -138,7 +132,10 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
                     count += 1
             if count < wanted:
                 # A dropped stream also ends the input, with a cut-off last line; fail before anything reads it
-                check_ended_cleanly()
+                if gunzip.wait():
+                    raise duckdb.Error(f"gzip -dc of {source} exited {gunzip.returncode}")
+                if fetch and fetch.wait():
+                    raise duckdb.Error(f"rclone cat {source} exited {fetch.returncode}")
             if not count:
                 break
             taken += count
