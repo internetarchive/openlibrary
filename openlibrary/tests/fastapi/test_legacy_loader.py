@@ -34,8 +34,9 @@ def test_no_config_file_without_ol_config(monkeypatch: pytest.MonkeyPatch, loade
 
 
 def test_setup_models_and_infobase(monkeypatch: pytest.MonkeyPatch):
-    """Without this, saves made through FastAPI wouldn't clear caches until something else connected to Infobase."""
+    """FastAPI needs Infobase set up at startup, and then a fake web.py request for code that reads web.ctx."""
     calls = []
     monkeypatch.setattr("openlibrary.plugins.openlibrary.connection.update_infobase_config", lambda: calls.append("infobase"))
+    monkeypatch.setattr("infogami.utils.delegate.fakeload", lambda: calls.append("fakeload"))
     _setup_models_and_infobase()
-    assert calls == ["infobase"]
+    assert calls == ["infobase", "fakeload"]

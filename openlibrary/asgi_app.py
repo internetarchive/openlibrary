@@ -72,7 +72,7 @@ def _load_legacy_wsgi():
 
 
 def _setup_models_and_infobase() -> None:
-    """What FastAPI needs from infogami._setup(), which also loads the Templetor templates and fakes a web.py request.
+    """What FastAPI needs from infogami._setup(), which also loads the Templetor templates.
 
     FastAPI renders with Jinja only: a Templetor template rendered in this process fails.
     """
@@ -88,6 +88,12 @@ def _setup_models_and_infobase() -> None:
     # Loads the database settings and sets up Infobase now, so the startup pool has them.
     # Otherwise the first request would do it. This also configures logging.
     update_infobase_config()
+
+    from infogami.utils import delegate
+
+    # Code on this thread, where async routes run, still reads web.ctx: without a fake web.py request,
+    # register_exception() raises. It also turns off Infobase permission checks on this thread.
+    delegate.fakeload()
 
 
 # ---- FastAPI app -----------------------------------------------------------
