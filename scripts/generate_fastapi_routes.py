@@ -75,10 +75,11 @@ def collect_routes(app: FastAPI) -> RouteGroups:
     """The routes to send to FastAPI: group -> (pages, api), each mapping a path to its methods."""
     groups: RouteGroups = {group: ({}, {}) for group in GROUPS}
     problems = []
-    for mount in app.routes:
-        if isinstance(mount, Mount) and mount.path in MOUNTS:
-            path, methods = MOUNTS[mount.path]
-            groups[DEFAULT][1][path] = set(methods)
+    mounted = {route.path for route in app.routes if isinstance(route, Mount)}
+    if missing_mounts := sorted(MOUNTS.keys() - mounted):
+        raise SystemExit(f"Mounts no longer exist: {', '.join(missing_mounts)}. Update MOUNTS in scripts/generate_fastapi_routes.py.")
+    for path, methods in MOUNTS.values():
+        groups[DEFAULT][1][path] = set(methods)
     for route in iter_route_contexts(app.routes):
         if route.path is None or route.methods is None:
             continue
