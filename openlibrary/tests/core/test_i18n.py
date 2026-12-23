@@ -1,6 +1,7 @@
 import functools
 import re
 import subprocess
+from collections import defaultdict
 from gettext import c2py
 from io import BytesIO
 from pathlib import Path
@@ -187,14 +188,16 @@ def test_pull_translations(tmp_path, monkeypatch):
         subprocess.run(["git", "-C", str(repo), *args], check=True)
     monkeypatch.setenv("I18N_REPO", str(repo))
     monkeypatch.setattr(i18n, "root", str(dest))
-    monkeypatch.setattr(i18n, "_javascript_msgids", list)
+    monkeypatch.setattr(i18n, "_javascript_msgids", lambda: defaultdict(list))
     monkeypatch.setattr(i18n, "_write_javascript_catalog", lambda locale, msgids: None)
+    monkeypatch.setattr(i18n, "_write_page_javascript_catalog", lambda locale, page, msgids: None)
 
     results = i18n.pull_translations()
 
-    def compiled(lang):
+    def compiled(lang, msgid="a"):
+        # Not a literal in the call, or `make i18n` extraction adds it to messages.pot
         with open(dest / lang / "messages.mo", "rb") as f:
-            return Translations(f).gettext("a")
+            return Translations(f).gettext(msgid)
 
     assert [locale for locale, errors in results.items() if errors] == ["hr"]
     assert {lang: compiled(lang) for lang in ("de", "hr", "xx")} == {"de": "pulled", "hr": "committed", "xx": "new language"}

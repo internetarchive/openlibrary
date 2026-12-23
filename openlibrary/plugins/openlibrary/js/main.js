@@ -431,6 +431,11 @@ function initPage() {
         import('./load-availability').then(module => module.initLoadAvailability());
     }
 
+    const downloadOptions = document.querySelector('[data-ol-download-options]');
+    if (downloadOptions) {
+        import('./download-options').then(module => module.initDownloadOptions(downloadOptions));
+    }
+
     const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');
     if (goalSubmitButtons.length) {
         import('./reading-goals').then(module => module.initGoalSubmitButtons(goalSubmitButtons));

@@ -8,6 +8,7 @@ DuckDB reads the tables from Postgres and writes <store>/ol_dump_<table>_<date>.
 for the same date. A table whose rows differ from its reference file, or that fails, fails the run. Settings come
 from OL_* env vars. DuckDB's resources come from OL_DUCKDB_MEMORY_LIMIT (e.g. 10GB), OL_DUCKDB_TEMP_DIRECTORY (where it
 spills past that limit), OL_DUCKDB_MAX_TEMP_SIZE and OL_DUCKDB_THREADS; any left unset keeps DuckDB's default.
+OL_DUCKDB_CHUNK_ROWS (default 3000000) is how many lines of a big input DuckDB reads at a time.
 OL_DUCKDB_MAX_DIFF_RATIO (default 0) is the share of a table's rows that may differ from the reference before the table
 fails: the tables keep changing between the two reads.
 """
@@ -20,7 +21,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 from datetime import date
+from itertools import islice
 from pathlib import Path
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
@@ -96,6 +99,50 @@ def write_rows(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: 
     with tempfile.TemporaryDirectory(dir=spill) as parts:
         rows.write_csv(f"{parts}/rows", **options, na_rep=null, compression="gzip", per_thread_output=True)
         publish(sorted(Path(parts, "rows").iterdir()), target)
+
+
+def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> Iterator[Path]:
+    """Yields files of `rows` lines each from a gzip file, local or s3://, one at a time; each is deleted before the next is made.
+
+    Read in one go, DuckDB runs ahead of its query and holds what it has read, so a file of hundreds of GB needs
+    memory to match. A chunk keeps that to its own size. `max_lines` stops after that many lines in all.
+    """
+    fetch = None
+    if source.startswith("s3://"):
+        command, env = rclone_command("cat", remote(source))
+        fetch = subprocess.Popen(command, stdout=subprocess.PIPE, env=env)
+        assert fetch.stdout
+        compressed = fetch.stdout
+    else:
+        compressed = open(source, "rb")  # noqa: SIM115 closed below
+    gunzip = subprocess.Popen(["gzip", "-dc"], stdin=compressed, stdout=subprocess.PIPE)
+    compressed.close()
+    assert gunzip.stdout
+    chunk = directory / "chunk.tsv"
+    taken = 0
+    try:
+        while not max_lines or taken < max_lines:
+            wanted = min(rows, max_lines - taken) if max_lines else rows
+            count = 0
+            with chunk.open("wb") as out:
+                for line in islice(gunzip.stdout, wanted):
+                    out.write(line)
+                    count += 1
+            if not count:
+                break
+            taken += count
+            yield chunk
+        if not max_lines or taken < max_lines:
+            if gunzip.wait():
+                raise duckdb.Error(f"gzip -dc of {source} exited {gunzip.returncode}")
+            if fetch and fetch.wait():
+                raise duckdb.Error(f"rclone cat {source} exited {fetch.returncode}")
+    finally:
+        for process in (gunzip, fetch):
+            if process and process.poll() is None:
+                process.kill()
+                process.wait()
+        chunk.unlink(missing_ok=True)
 
 
 def publish(files: list[Path], target: str) -> None:

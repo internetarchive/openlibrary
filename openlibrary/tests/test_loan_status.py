@@ -294,3 +294,13 @@ def test_a_borrow_from_the_availability_service_has_no_waitlist_template():
     html = _render(LoanStatus.build(_edition(is_lendable=True, available_to_borrow=True), user=None))
     assert html.select_one("a.cta-btn")
     assert not html.select_one("template")
+
+
+def test_the_alternatives_do_not_repeat_the_book_pages_preview_buttons():
+    """The swap leaves the Preview buttons outside the templates, so a second set would show up beside them."""
+    status = LoanStatus.build(_edition(is_lendable=True, available_to_borrow=True, from_ebook_access=True), user=None, is_book_page=True)
+
+    html = _render(status)
+
+    assert len(html.select(".book-preview-buttons")) == 1
+    assert not any(template.select_one(".book-preview-buttons") for template in html.select("template"))

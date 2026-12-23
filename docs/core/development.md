@@ -153,10 +153,9 @@ genuinely adds or removes translatable strings (e.g. a rebase where both sides r
 
 **Integration tests** (not run in CI — require Chrome, non-headless):
 ```bash
-cd /tmp && virtualenv venv && source venv/bin/activate
+cd /tmp
 git clone git@github.com:internetarchive/openlibrary.git
-cd openlibrary && pip install -r requirements.txt
-cd tests/integration && pytest
+cd openlibrary/tests/integration && uv run pytest
 ```
 
 **Bundle size errors** (`FAIL static/build/css/page-plain.css: 28.01KB > maxSize 28KB`): Move styles to a JS-loaded stylesheet (`<name>--js.css`, imported from the JS module that needs it, or add them to `static/css/js-all.css`) — these are off the critical path and have a higher threshold. Or adjust the thresholds in `bundlesize.config.json` if justified.
