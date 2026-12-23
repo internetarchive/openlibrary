@@ -49,7 +49,7 @@
                     {% set type_prefix = {'person': 'person:', 'place': 'place:', 'time': 'time:'}.get(subject_type, '') %}
                     {% set slug = name | lower | replace(' ', '_') | replace('?', '') | replace(',', '') | replace('/', '') %}
                     <li>
-                        <a href="/subjects/{{ type_prefix }}{{ slug }}">{{ name }}</a>
+                        <a href="/subjects/{{ type_prefix }}{{ slug | urlencode }}">{{ name }}</a>
                         <span class="count">&nbsp;&nbsp;<b>{{ ngettext('%(count)d book', '%(count)d books', doc['work_count'], count=doc['work_count']) }}</b>, {{ render_type(subject_type) }}</span>
                     </li>
                 {% endfor %}
