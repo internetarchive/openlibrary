@@ -119,14 +119,14 @@ def patched_search(
         ("/search?q=OL12345A", "/authors/OL12345A"),
     ],
 )
-def test_search_redirects(client: TestClient, url, location):
+def test_search_redirects(client: TestClient, url: str, location: str):
     response = client.get(url, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == location
 
 
 @pytest.mark.parametrize("url", ["/search?isbn=9780262033848", "/search?wisbn=9780262033848", "/search?q=isbn:9780262033848"])
-def test_isbn_redirects_to_the_edition(client: TestClient, url):
+def test_isbn_redirects_to_the_edition(client: TestClient, url: str):
     with patch.object(worksearch_code, "Edition") as edition:
         edition.from_isbn.return_value = web.storage(key="/books/OL1M")
         response = client.get(url, follow_redirects=False)
@@ -223,7 +223,7 @@ def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app: 
 
 
 @pytest.mark.parametrize(("is_librarian", "shown"), [(True, True), (False, False)])
-def test_only_librarians_see_that_search_is_behind(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch, is_librarian, shown):
+def test_only_librarians_see_that_search_is_behind(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch, is_librarian: bool, shown: bool):
     when = datetime(2026, 12, 9, 7, 13, tzinfo=UTC)
     behind = SearchStatus(state="behind", up_to_date_through=when, transactions_left=250, updater_last_seen=when)
     monkeypatch.setattr("openlibrary.fastapi.work_search.search_status", AsyncMock(return_value=behind))

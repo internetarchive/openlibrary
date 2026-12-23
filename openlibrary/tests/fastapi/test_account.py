@@ -800,7 +800,7 @@ class TestAnonymizeAccount:
         assert resp.json()["detail"] == "Malformed Authorization Header"
 
     @pytest.mark.parametrize("code", [401, 403])
-    def test_s3_auth_rejected(self, fastapi_client: TestClient, code):
+    def test_s3_auth_rejected(self, fastapi_client: TestClient, code: int):
         resp, mock_account, _ = _anonymize_post(fastapi_client, s3auth_result={"error": "bad keys", "code": code})
 
         assert resp.status_code == 401
@@ -850,7 +850,7 @@ class TestAnonymizeAccount:
         get_by_link.assert_not_called()
 
     @pytest.mark.parametrize("itemname", ["test-item", None])
-    def test_s3auth_without_itemname(self, fastapi_client: TestClient, itemname):
+    def test_s3auth_without_itemname(self, fastapi_client: TestClient, itemname: str | None):
         resp, _, get_by_link = _anonymize_post(
             fastapi_client,
             data={"digest": "d", "msg": _anon_msg(itemname)},
@@ -889,7 +889,7 @@ class TestAnonymizeAccount:
         mock_account.anonymize.assert_not_awaited()
 
     @pytest.mark.parametrize(("sign_with", "ex_status"), [("test-secret", 200), ("wrong-secret", 401)])
-    def test_real_hmac(self, fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, sign_with, ex_status):
+    def test_real_hmac(self, fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, sign_with: str, ex_status: int):
         # HMACToken.verify unmocked, over the bound message as petabox signs it
         monkeypatch.setattr(config, "ia_sync_secret", "test-secret", raising=False)
         msg = _anon_msg()

@@ -80,8 +80,8 @@ class TestPostPatronFollows:
         self,
         fastapi_client: TestClient,
         mock_optional_authenticated_user: AuthenticatedUser,
-        state,
-        expected_method,
+        state: str,
+        expected_method: str,
     ):
         with (
             patch("openlibrary.fastapi.internal.api.accounts.find", return_value=True),

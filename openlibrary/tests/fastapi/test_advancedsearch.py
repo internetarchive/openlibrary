@@ -69,7 +69,7 @@ def _starlette_request(path: str, query: str) -> Request:
     "query",
     ["", "q=a+b&page=3&q=c", "q=%C3%B1and%C3%BA&x=", "subject_facet=Fiction&page=2", "page=2"],
 )
-def test_search_nav_matches_templetor_on_both_servers(monkeypatch: pytest.MonkeyPatch, query):
+def test_search_nav_matches_templetor_on_both_servers(monkeypatch: pytest.MonkeyPatch, query: str):
     """The Advanced Search tab link is what the Templetor ``changequery`` builds, from either server."""
     _webpy_get(monkeypatch, "/search", query)
     expected = templetor_changequery(_path="/advancedsearch", page=None)

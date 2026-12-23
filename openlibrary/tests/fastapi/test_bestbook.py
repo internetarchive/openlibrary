@@ -243,7 +243,7 @@ class TestBestbookAwardEndpoint:
         assert response.status_code == 422
 
     @pytest.mark.parametrize("path", ["/works/OLnot-a-numberW/awards.json", "/works/OL0W/awards.json"])
-    def test_post_award_rejects_invalid_work_id(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, path):
+    def test_post_award_rejects_invalid_work_id(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, path: str):
         response = fastapi_client.post(path, data={"op": "add"})
 
         assert response.status_code == 422
@@ -274,7 +274,7 @@ class TestBestbookCountEndpoint:
         get_count_mock.assert_awaited_once_with(work_id=None, username=None, topic=None)
 
     @pytest.mark.parametrize("work_id", ["abc", "OLxyzW", "", "OL123M"])
-    def test_count_rejects_invalid_work_id(self, fastapi_client: TestClient, work_id):
+    def test_count_rejects_invalid_work_id(self, fastapi_client: TestClient, work_id: str):
         with patch("openlibrary.fastapi.internal.api.Bestbook.get_count", new_callable=AsyncMock) as get_count_mock:
             response = fastapi_client.get("/awards/count.json", params={"work_id": work_id})
 

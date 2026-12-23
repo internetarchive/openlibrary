@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -104,7 +104,7 @@ def test_the_forwarded_for_header_is_the_originating_ip(fastapi_client: TestClie
 
 
 @pytest.mark.parametrize("data", [{}, {"email": "patron@example.org"}, {"otp": "123456"}, {"email": "", "otp": ""}])
-def test_a_missing_email_or_code_is_refused(fastapi_client: TestClient, redeem, audit, data):
+def test_a_missing_email_or_code_is_refused(fastapi_client: TestClient, redeem, audit, data: dict[str, Any]):
     response = fastapi_client.post(URL, data=data)
 
     assert response.status_code == 422
@@ -173,7 +173,7 @@ def test_an_audit_error_is_returned(fastapi_client: TestClient, redeem, audit):
         ("", "/account/books"),
     ],
 )
-def test_the_redirect_stays_on_this_site(fastapi_client: TestClient, redeem, audit, redirect, expected):
+def test_the_redirect_stays_on_this_site(fastapi_client: TestClient, redeem, audit, redirect: str, expected: str):
     """The OTP component navigates to the returned redirect, so it must not leave the site."""
     response = fastapi_client.post(URL, data={"email": "patron@example.org", "otp": "123456", "redirect": redirect})
 

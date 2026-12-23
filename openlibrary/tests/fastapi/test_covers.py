@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -146,7 +146,7 @@ def test_save_with_no_selection_can_leave_no_cover(fastapi_client: TestClient, m
     ],
 )
 def test_save_stores_nothing_when_a_file_is_not_an_image(
-    fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, doc, applied, stored, files, detail
+    fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, doc, applied, stored, files: list[Any], detail: str
 ):
     response = save(fastapi_client, {}, files=[("image.png", png(), "image/png"), *files])
     assert response.status_code == 415
@@ -200,7 +200,7 @@ def test_save_passes_the_reason_on(fastapi_client: TestClient, mock_authenticate
         {"removed": ["three"]},
     ],
 )
-def test_save_rejects_bad_changes(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, doc, changes):
+def test_save_rejects_bad_changes(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, doc, changes: dict[str, Any]):
     assert save(fastapi_client, changes).status_code == 422
 
 
@@ -217,7 +217,7 @@ def test_save_errors_name_the_field(fastapi_client: TestClient, mock_authenticat
         (client.ClientException("403 Forbidden", "Permission denied"), 403),
     ],
 )
-def test_save_errors(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, doc, monkeypatch: pytest.MonkeyPatch, error, code):
+def test_save_errors(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, doc, monkeypatch: pytest.MonkeyPatch, error, code: int):
     def fail(*args, **kwargs):
         raise error
 

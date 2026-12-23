@@ -177,7 +177,7 @@ def test_inside_page_shows_the_bare_total_when_filtered(client: TestClient):
         ("phrase", "no", True),
     ],
 )
-def test_inside_page_renders_flag_values_that_are_not_true_or_false(client: TestClient, flag, value, expected):
+def test_inside_page_renders_flag_values_that_are_not_true_or_false(client: TestClient, flag: str, value: str, expected: bool):
     """A legacy value for `readable` or `phrase` renders with the page's reading of it."""
     with ExitStack() as stack:
         fts, _ = patched_search(stack, _fts_response("a", total=3))

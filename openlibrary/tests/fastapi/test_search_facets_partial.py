@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
@@ -73,7 +73,7 @@ class TestSearchFacetsPartial:
         [None, {"facet_fields": {"subject_facet": ["Fiction", 10, "History", 5]}}],
         ids=["no-facets", "some-facets"],
     )
-    def test_partial_solr_result_is_a_503(self, fastapi_client: TestClient, mock_solr, caplog, facet_counts):
+    def test_partial_solr_result_is_a_503(self, fastapi_client: TestClient, mock_solr, caplog, facet_counts: dict[str, Any] | None):
         solr_result = {"responseHeader": {"partialResults": True}, "response": {"numFound": 1234, "docs": []}}
         if facet_counts is not None:
             solr_result["facet_counts"] = facet_counts
@@ -89,7 +89,7 @@ class TestSearchFacetsPartial:
         [None, "", "search", "https://example.com/search", "//example.com/search", 123],
         ids=["missing", "empty", "relative", "absolute-url", "protocol-relative-url", "not-a-string"],
     )
-    def test_rejects_data_without_a_page_path(self, fastapi_client: TestClient, mock_solr, path):
+    def test_rejects_data_without_a_page_path(self, fastapi_client: TestClient, mock_solr, path: str | int | None):
         data = {"param": {"q": "tolkien"}, "query": "?q=tolkien"}
         if path is not None:
             data["path"] = path

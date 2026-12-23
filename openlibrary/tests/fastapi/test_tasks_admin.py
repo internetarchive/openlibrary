@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote
 
 import httpx2
@@ -161,7 +161,7 @@ def flash(response) -> str:
 
 
 @pytest.mark.parametrize("action", ["hide", "unhide", "stop", "headline", "edit"])
-def test_only_super_librarians_and_admins_can_change_a_project(client: RoleTestClient, changes, action):
+def test_only_super_librarians_and_admins_can_change_a_project(client: RoleTestClient, changes, action: str):
     path = f"/tasks/admin/{MOST_READ.slug}/{action}"
     client.as_role("visitor")
     assert client.post(path, data={"rev": "7"}).status_code == 303
@@ -252,7 +252,7 @@ def test_editing_saves_only_what_differs(client: RoleTestClient, changes):
         ({"title": "T", "goal": "120"}, "The goal is a percent from 1 to 100."),
     ],
 )
-def test_a_bad_edit_is_refused_with_its_reason(client: RoleTestClient, changes, form, error):
+def test_a_bad_edit_is_refused_with_its_reason(client: RoleTestClient, changes, form: dict[str, Any], error: str):
     assert error in flash(client.post("/tasks/admin/winter-covers/edit", data=form))
     assert changes == []
 
@@ -282,7 +282,7 @@ def test_creating_takes_the_goal_typed_or_the_default(client: RoleTestClient, cr
     ("fields", "goal"),
     [(["covers"], 90), (["covers", "lccn"], 75), (["lccn", "oclc_numbers"], 50), (["oclc_numbers"], 50), ([], 90)],
 )
-def test_the_suggested_goal_is_lower_for_details_many_books_lack(fields, goal):
+def test_the_suggested_goal_is_lower_for_details_many_books_lack(fields: list[Any], goal: int):
     assert manage.suggested_goal(fields) == goal
 
 
@@ -394,7 +394,7 @@ def test_a_picker_project_names_no_books_and_is_picked_later(client: RoleTestCli
         ({"goal": "ninety"}, "The goal is a percent from 1 to 100."),
     ],
 )
-def test_a_bad_create_comes_back_on_the_form_with_what_was_typed(client: RoleTestClient, created, change, error):
+def test_a_bad_create_comes_back_on_the_form_with_what_was_typed(client: RoleTestClient, created, change: dict[str, Any], error: str):
     response = client.post("/tasks/admin/new", data=NEW | change)
     assert response.status_code == 400
     assert error in response.text

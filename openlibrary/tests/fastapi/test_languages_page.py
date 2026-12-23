@@ -71,7 +71,7 @@ def test_page_sorts_by_name_in_the_request_language(client: TestClient, language
 
 
 @pytest.mark.parametrize("sort", ["bogus", ""])
-def test_page_unknown_sort_falls_back_to_the_default(client: TestClient, language_data, sort):
+def test_page_unknown_sort_falls_back_to_the_default(client: TestClient, language_data, sort: str):
     response = client.get(f"/languages?sort={sort}")
 
     assert response.status_code == 200

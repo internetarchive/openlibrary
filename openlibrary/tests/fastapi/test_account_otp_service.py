@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -76,7 +76,7 @@ def test_a_disabled_service_is_503_without_checking_keys(fastapi_client: TestCli
         (REDEEM_URL, {"Authorization": "LOW accessonly"}),
     ],
 )
-def test_a_bad_authorization_header_is_401(fastapi_client: TestClient, s3auth, url, headers):
+def test_a_bad_authorization_header_is_401(fastapi_client: TestClient, s3auth, url, headers: dict[str, Any]):
     response = fastapi_client.post(url, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=headers)
 
     assert response.status_code == 401
@@ -269,7 +269,7 @@ def test_the_success_log_names_the_service_ip(fastapi_client: TestClient, s3auth
         ("notanemail", "***"),
     ],
 )
-def test_mask_email(email, expected):
+def test_mask_email(email: str, expected: str):
     assert fastapi_account._mask_email(email) == expected
 
 

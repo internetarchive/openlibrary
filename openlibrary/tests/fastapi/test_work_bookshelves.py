@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -111,7 +111,7 @@ class TestWorkBookshelvesPost:
 
     @pytest.mark.parametrize("data", [{"bookshelf_id": "5"}, {}])
     def test_invalid_or_missing_bookshelf_returns_error(
-        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_bookshelves_model, data
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_bookshelves_model, data: dict[str, Any]
     ):
         _, add_mock, remove_mock = mock_bookshelves_model
 
@@ -128,13 +128,13 @@ class TestWorkBookshelvesPost:
         assert response.status_code == 401
 
     @pytest.mark.parametrize("path", ["/works/OLnot-a-numberW/bookshelves.json", "/works/OL0W/bookshelves.json"])
-    def test_post_rejects_invalid_work_id(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, path):
+    def test_post_rejects_invalid_work_id(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, path: str):
         response = fastapi_client.post(path, data={"bookshelf_id": "1"})
 
         assert response.status_code == 422
 
     @pytest.mark.parametrize("edition_id", ["bad", "/works/OL42W", "/books/not-a-number"])
-    def test_post_rejects_malformed_edition_id(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, edition_id):
+    def test_post_rejects_malformed_edition_id(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, edition_id: str):
         response = fastapi_client.post("/works/OL123W/bookshelves.json", data={"bookshelf_id": "1", "edition_id": edition_id})
 
         assert response.status_code == 422

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -239,7 +239,7 @@ class TestListsJsonPost:
         assert response.json() == {"detail": "Duplicate list"}
 
     @pytest.mark.parametrize("seeds", [["OL1X"], ["fooW"], [""], [{"foo": "bar"}], ["/works/OL1W", "OL1X"]])
-    def test_invalid_seed_returns_bad_request(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, seeds):
+    def test_invalid_seed_returns_bad_request(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, seeds: list[Any]):
         current_site = Mock()
         current_site.get.return_value = object()
         current_site.can_write.return_value = True

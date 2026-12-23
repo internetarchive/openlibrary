@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
@@ -173,7 +173,7 @@ def test_build_testing_status_missing_drift_uses_unknown_defaults():
         ({"added_at": "2026-08-01T00:00:00+00:00"}, {"merged": True}, "2026-08-05T18:00:00+00:00", True),
     ],
 )
-def test_build_testing_status_has_pending(pr_kwargs, drift, last_deploy_at, expected):
+def test_build_testing_status_has_pending(pr_kwargs: dict[str, Any], drift: dict[str, Any], last_deploy_at: str, expected: bool):
     pr = _make_pr(**pr_kwargs)
     result = status_module.build_testing_status(_make_state(prs=[pr], last_deploy_at=last_deploy_at), {pr.pr: drift})
     assert result.has_pending is expected
@@ -617,7 +617,7 @@ def test_payload_includes_dropped_prs_as_readonly_rows():
     ("age_seconds", "expected"),
     [(60, True), (status_module._DEPLOY_WINDOW + 60, False)],
 )
-def test_is_deploying_is_a_window_not_a_result(age_seconds, expected):
+def test_is_deploying_is_a_window_not_a_result(age_seconds, expected: bool):
     started = dt.datetime.now(dt.UTC) - dt.timedelta(seconds=age_seconds)
     state = _make_state()
     state.deploy_started_at = started.isoformat()
@@ -967,7 +967,9 @@ def test_add_appends_pr_and_credits_the_maintainer(fastapi_client: TestClient, m
         ([12914], [12914]),
     ],
 )
-def test_add_accepts_several_prs_at_once(pr_value, expected, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
+def test_add_accepts_several_prs_at_once(
+    pr_value: list[Any], expected: list[Any], fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user
+):
     """Space-, comma-, and URL-separated input all add every PR they name."""
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
@@ -1043,7 +1045,7 @@ def test_add_keeps_the_prs_that_succeeded_and_names_the_one_that_failed(
 
 
 @pytest.mark.parametrize("prs", [[], [999]])
-def test_add_rejects_invalid_pr_numbers(prs, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
+def test_add_rejects_invalid_pr_numbers(prs: list[Any], fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user):
     mock_maintainer_user(is_maintainer=True)
     state = _empty_state()
 
@@ -1407,7 +1409,7 @@ def test_set_prs_active_endpoint_requires_auth(fastapi_client: TestClient):
 
 
 @pytest.mark.parametrize("active", [True, False])
-def test_set_prs_active_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user, active):
+def test_set_prs_active_endpoint(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_maintainer_user, active: bool):
     mock_maintainer_user(is_maintainer=True)
     with patch("openlibrary.fastapi.status.set_prs_active", return_value={"ok": True}) as mock:
         response = fastapi_client.patch("/status/testing/prs", json={"prs": [13269], "active": active})

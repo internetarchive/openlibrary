@@ -153,7 +153,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     ("period", "label"),
     [("now", "Now"), ("daily", "Today"), ("weekly", "This Week"), ("monthly", "This Month"), ("yearly", "This Year"), ("forever", "All Time")],
 )
-def test_each_period_is_served(client: TestClient, row_builder, trending_data, period, label):
+def test_each_period_is_served(client: TestClient, row_builder, trending_data, period: str, label: str):
     response = client.get(f"/trending/{period}")
 
     assert response.status_code == 200
@@ -171,7 +171,7 @@ def test_bare_path_redirects_to_now(client: TestClient):
 
 
 @pytest.mark.parametrize(("query", "status_code"), [("?page=2", 200), ("?page=abc", 422), ("?page=0", 422)])
-def test_page_must_be_a_positive_number(client: TestClient, row_builder, trending_data, query, status_code):
+def test_page_must_be_a_positive_number(client: TestClient, row_builder, trending_data, query: str, status_code: int):
     assert client.get("/trending/daily" + query).status_code == status_code
 
 

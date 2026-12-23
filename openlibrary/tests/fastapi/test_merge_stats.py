@@ -84,7 +84,7 @@ def test_stats_page_renders_rows_and_pagination(client: RoleTestClient, stats_qu
 
 
 @pytest.mark.parametrize(("date_range", "days"), [("year", 365), ("month", 30)])
-def test_filters_reach_the_queries(client: RoleTestClient, stats_queries, date_range, days):
+def test_filters_reach_the_queries(client: RoleTestClient, stats_queries, date_range: str, days: int):
     response = client.get(f"/stats/merges?group=submitters&range={date_range}&sort=rate&order=asc&page=2")
     assert response.status_code == 200
     since = dt.date.today() - dt.timedelta(days=days)
@@ -94,7 +94,7 @@ def test_filters_reach_the_queries(client: RoleTestClient, stats_queries, date_r
 
 
 @pytest.mark.parametrize("query", ["group=other", "range=week", "sort=evil", "order=sideways", "page=abc", "page=1.5"])
-def test_invalid_inputs_are_400_without_reading_database(client: RoleTestClient, stats_queries, query):
+def test_invalid_inputs_are_400_without_reading_database(client: RoleTestClient, stats_queries, query: str):
     response = client.get("/stats/merges?" + query)
     assert response.status_code == 400
     for query_mock in stats_queries:
@@ -102,7 +102,7 @@ def test_invalid_inputs_are_400_without_reading_database(client: RoleTestClient,
 
 
 @pytest.mark.parametrize("page", ["0", "-3"])
-def test_nonpositive_page_is_clamped(client: RoleTestClient, stats_queries, page):
+def test_nonpositive_page_is_clamped(client: RoleTestClient, stats_queries, page: str):
     assert client.get(f"/stats/merges?page={page}").status_code == 200
     assert stats_queries[0].await_args.kwargs["page"] == 1
 
@@ -195,7 +195,7 @@ def test_nav_preserves_repeated_and_blank_parameters(client: RoleTestClient):
 
 @pytest.mark.parametrize("sort", ["total", "merged", "declined", "rate"])
 @pytest.mark.parametrize("order", ["asc", "desc"])
-def test_table_headers_expose_sort_state(client: RoleTestClient, sort, order):
+def test_table_headers_expose_sort_state(client: RoleTestClient, sort: str, order: str):
     response = client.get(f"/stats/merges?sort={sort}&order={order}")
     html = BeautifulSoup(response.text, "html.parser")
     headers = html.select(".mr-stats-table th")

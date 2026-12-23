@@ -143,7 +143,7 @@ def test_a_valid_signup_creates_the_internet_archive_account(client: TestClient,
     ("error", "outcome"),
     [(None, "ok"), (OLAuthenticationError("username_registered"), "failed")],
 )
-def test_signups_are_counted_by_outcome(client: TestClient, create, monkeypatch: pytest.MonkeyPatch, error, outcome):
+def test_signups_are_counted_by_outcome(client: TestClient, create, monkeypatch: pytest.MonkeyPatch, error, outcome: str):
     create.side_effect = error
     app_metrics = MagicMock()
     monkeypatch.setattr(fastapi_account, "app_metrics", app_metrics)

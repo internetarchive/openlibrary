@@ -174,7 +174,7 @@ def test_page_is_clamped_to_the_last_page(follows_page):
 
 
 @pytest.mark.parametrize("page", ["0", "abc", "-1"])
-def test_bad_page_number_shows_the_first_page(page, follows_page):
+def test_bad_page_number_shows_the_first_page(page: str, follows_page):
     follows_page.counts["followers"] = 60
     follows_page.followers = [follow_row("alice", "testuser")]
     html = follows_page.client.get(f"/people/testuser/followers?page={page}").text

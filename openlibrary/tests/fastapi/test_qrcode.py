@@ -35,7 +35,7 @@ class TestQRCodeEndpoint:
             ("/qrcode?path=", "http://testserver"),
         ],
     )
-    def test_generates_qrcode_for_expected_url(self, fastapi_client: TestClient, request_path, expected_qr_url):
+    def test_generates_qrcode_for_expected_url(self, fastapi_client: TestClient, request_path: str, expected_qr_url: str):
         with patch("openlibrary.fastapi.internal.api.qrcode.make", return_value=FakeImage()) as make_qrcode:
             response = fastapi_client.get(request_path)
 

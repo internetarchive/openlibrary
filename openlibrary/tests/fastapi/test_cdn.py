@@ -61,7 +61,7 @@ class TestIaJsCdn:
         "bad_name",
         ["evil.js", "../../etc/passwd", "donate.js.map", "athena.min.js", ""],
     )
-    def test_various_invalid_filenames_return_404(self, fastapi_client: TestClient, mock_upstream, bad_name):
+    def test_various_invalid_filenames_return_404(self, fastapi_client: TestClient, mock_upstream, bad_name: str):
         """Any filename that is not donate.js or athena.js must be rejected with 404."""
         response = fastapi_client.get(f"/cdn/archive.org/{bad_name}")
         assert response.status_code == 404
@@ -196,7 +196,7 @@ class TestSnippetImage:
         assert str(snippet_image_upstream.requests[0].url) == "https://archive.org/download/annakarnina00tols/page/n7"
 
     @pytest.mark.parametrize("annotation_id", [3, 4, 5, 999])
-    def test_unknown_or_unusable_snippet_returns_404(self, fastapi_client: TestClient, snippet_image_upstream, annotation_id):
+    def test_unknown_or_unusable_snippet_returns_404(self, fastapi_client: TestClient, snippet_image_upstream, annotation_id: int):
         response = fastapi_client.get(f"/cdn/snippets/{annotation_id}")
 
         assert response.status_code == 404
@@ -212,14 +212,14 @@ class TestSnippetImage:
             "/details/macklife0000mack/page/n7%2F..%2F..%2Fmetadata",
         ],
     )
-    def test_dot_segment_or_percent_encoded_snippet_returns_404(self, fastapi_client: TestClient, snippet_image_upstream, path):
+    def test_dot_segment_or_percent_encoded_snippet_returns_404(self, fastapi_client: TestClient, snippet_image_upstream, path: str):
         snippet_image_upstream.list_snippets.return_value = [{"id": 1, "annotation": f"https://archive.org{path}", "uri": None}]
 
         assert fastapi_client.get("/cdn/snippets/1").status_code == 404
         assert snippet_image_upstream.requests == []
 
     @pytest.mark.parametrize("content_type", ["text/html", "image/svg+xml"])
-    def test_non_raster_response_returns_502(self, fastapi_client: TestClient, snippet_image_upstream, content_type):
+    def test_non_raster_response_returns_502(self, fastapi_client: TestClient, snippet_image_upstream, content_type: str):
         snippet_image_upstream.content_type = content_type
         assert fastapi_client.get("/cdn/snippets/1").status_code == 502
 

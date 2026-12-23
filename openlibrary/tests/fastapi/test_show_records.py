@@ -250,7 +250,7 @@ def test_ia_missing_item_shows_the_archive_org_error(site_page_app: Callable[...
         ("google_books:0803226616", "https://www.googleapis.com/books/v1/volumes?q=isbn:0803226616"),
     ],
 )
-def test_other_sources_page(client: TestClient, record_id, url):
+def test_other_sources_page(client: TestClient, record_id: str, url: str):
     response = client.get(f"/show-records/{record_id}")
     assert response.status_code == 200
     assert f"<h1>Record details of {record_id}</h1>" in response.text

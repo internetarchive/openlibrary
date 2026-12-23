@@ -37,7 +37,7 @@ def event_methods():
 
 
 @pytest.mark.parametrize("path", ["/works/OL1W/check-ins", "/works/OL1W/check-ins.json"])
-def test_create_checkin_success(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, event_methods, path):
+def test_create_checkin_success(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, event_methods, path: str):
     event_methods.create_event.return_value = 123
     payload = {
         "event_type": BookshelfEvent.START,

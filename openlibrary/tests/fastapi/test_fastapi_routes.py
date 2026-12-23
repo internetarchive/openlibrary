@@ -1,5 +1,5 @@
 import re
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 import yaml
@@ -115,7 +115,7 @@ def test_webpy_health_check_stays_on_webpy():
         ("/cdn/archive.org/{filename}", ["/cdn/archive.org/a.js"], ["/cdn/archiveXorg/a.js", "/cdn/archive.org/a/b.js"]),
     ],
 )
-def test_haproxy_path_regex(path, matches, misses):
+def test_haproxy_path_regex(path: str, matches: list[Any], misses: list[Any]):
     regex = haproxy_path_regex(path)
     assert all(re.fullmatch(regex, p) for p in matches)
     assert not any(re.fullmatch(regex, p) for p in misses)

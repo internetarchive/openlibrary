@@ -53,7 +53,7 @@ def test_snippets_page_renders_the_empty_grid(client: TestClient):
 
 
 @pytest.mark.parametrize("user", [None, "reader"])
-def test_only_super_librarians_get_the_delete_control(client: TestClient, user):
+def test_only_super_librarians_get_the_delete_control(client: TestClient, user: str | None):
     headers = {"x-user": user} if user else {}
     assert 'data-can-delete="false"' in client.get("/snippets", headers=headers).text
 

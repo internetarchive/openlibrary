@@ -125,7 +125,7 @@ def test_unblock_account(client: TestClient, account):
 
 
 @pytest.mark.parametrize(("action", "method"), [("add_tag", "add_tag"), ("remove_tag", "remove_tag")])
-def test_tags_answer_json(client: TestClient, account, action, method):
+def test_tags_answer_json(client: TestClient, account, action: str, method: str):
     response = client.post(URL, follow_redirects=False, data={"action": action, "tag": "spammer"})
 
     assert response.status_code == 200
@@ -134,7 +134,7 @@ def test_tags_answer_json(client: TestClient, account, action, method):
 
 
 @pytest.mark.parametrize(("bot", "expected"), [("true", True), ("false", False), ("", False)])
-def test_set_bot_flag(client: TestClient, account, bot, expected):
+def test_set_bot_flag(client: TestClient, account, bot: str, expected: bool):
     client.post(URL, follow_redirects=False, data={"action": "set_bot_flag", "bot": bot})
 
     account.set_bot_flag.assert_called_once_with(expected)

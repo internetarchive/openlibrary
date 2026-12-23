@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
@@ -32,7 +32,7 @@ class TestBookAvailabilityEndpoint:
             ("identifier", "isbn:9780140328721,ocaid:aliceinwonderla00carr", ["isbn:9780140328721", "ocaid:aliceinwonderla00carr"]),
         ],
     )
-    def test_get_passes_ids_correctly(self, fastapi_client: TestClient, mock_get_availability, id_type, ids_str, expected_ids):
+    def test_get_passes_ids_correctly(self, fastapi_client: TestClient, mock_get_availability, id_type: str, ids_str: str, expected_ids: list[Any]):
         response = fastapi_client.get("/availability/v2", params={"type": id_type, "ids": ids_str})
         response.raise_for_status()
         mock_get_availability.assert_called_once_with(id_type, expected_ids)

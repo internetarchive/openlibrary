@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from http.cookies import SimpleCookie
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -88,7 +88,7 @@ class TestHideBannerEndpoint:
             {"cookie-name": "invalid-duration-banner", "cookie-duration-days": "not-a-number"},
         ],
     )
-    def test_rejects_missing_or_invalid_fields(self, fastapi_client: TestClient, payload):
+    def test_rejects_missing_or_invalid_fields(self, fastapi_client: TestClient, payload: dict[str, Any]):
         response = fastapi_client.post("/hide_banner", json=payload)
 
         assert response.status_code == 422

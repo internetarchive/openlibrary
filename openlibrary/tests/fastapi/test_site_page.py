@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import httpx2
@@ -218,7 +218,7 @@ def test_genuine_cookies_get_the_page(client: TestClient, secret_key):
 
 
 @pytest.mark.parametrize("name", ["vf", "session"])
-def test_forged_cookies_are_cleared_and_rechallenged(client: TestClient, secret_key, name):
+def test_forged_cookies_are_cleared_and_rechallenged(client: TestClient, secret_key, name: str):
     """nginx lets requests with cookies skip its challenge, so a forged one must not get the page.
 
     It fails open to the challenge (not a hard 403): the bad cookie is cleared
@@ -273,7 +273,7 @@ def test_requests_nginx_flags_are_sent_to_the_challenge(client: TestClient, secr
     ],
     ids=["flagged", "forged-vf", "forged-vf-and-flagged"],
 )
-def test_the_challenge_page_skips_the_cookie_check(client: TestClient, secret_key, method, headers):
+def test_the_challenge_page_skips_the_cookie_check(client: TestClient, secret_key, method: str, headers: dict[str, Any]):
     """As on web.py: else a flagged visitor loops back to it, and a stale ``vf`` can't be replaced."""
     response = client.request(method, "/verify_human", headers=headers, follow_redirects=False)
     assert response.status_code == 200

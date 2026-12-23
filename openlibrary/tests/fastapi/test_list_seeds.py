@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -72,7 +72,7 @@ class TestListSeedsPost:
             ("/series/OL3L/seeds.json", {"add": ["/works/OL123W"], "remove": []}),
         ],
     )
-    def test_post_seeds_success(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, url, payload):
+    def test_post_seeds_success(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, url: str, payload: dict[str, Any]):
         """Authenticated user with write access can update seeds on any route."""
         expected = {"status": "ok"}
 
@@ -130,7 +130,9 @@ class TestListSeedsPost:
             ("500 Internal Server Error", '{"error": "unknown", "message": "psycopg2 secret detail"}', "Internal error."),
         ],
     )
-    def test_post_seeds_infobase_error(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, status, error_json, expected_detail):
+    def test_post_seeds_infobase_error(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, status: str, error_json: str, expected_detail: str
+    ):
         with (
             patch("openlibrary.fastapi.lists.site") as mock_site_context,
             patch("openlibrary.fastapi.lists._process_seeds_update", side_effect=ClientException(status, "msg", error_json)),
@@ -141,11 +143,11 @@ class TestListSeedsPost:
 
             response = fastapi_client.post("/lists/OL3L/seeds.json", json={"add": [], "remove": []})
 
-        assert response.status_code == int(status.split()[0])
+        assert response.status_code == int(status.split(maxsplit=1)[0])
         assert response.json() == {"detail": expected_detail}
 
     @pytest.mark.parametrize("add", [["OL1X"], ["fooW"], ["/works/OL1W", "OL1X"]])
-    def test_post_seeds_invalid_olid_returns_bad_request(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, add):
+    def test_post_seeds_invalid_olid_returns_bad_request(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, add: list[Any]):
         with patch("openlibrary.fastapi.lists.site") as mock_site_context:
             mock_list = MagicMock()
             mock_site = MagicMock()

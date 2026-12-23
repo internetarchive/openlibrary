@@ -199,7 +199,7 @@ def test_edit_form_fills_in_the_tag_and_its_delete_button(request_context_fixtur
 
 
 @pytest.mark.parametrize("is_editing", [False, True])
-def test_tag_form_requires_a_page_body(request_context_fixture: Callable[..., None], is_editing):
+def test_tag_form_requires_a_page_body(request_context_fixture: Callable[..., None], is_editing: bool):
     """The server answers an empty body with a bare 400, so the browser has to stop it first."""
     request_context_fixture(lang="en")
     body = addtag.render_tag_form(is_editing=is_editing, key="/tags/OL1T")

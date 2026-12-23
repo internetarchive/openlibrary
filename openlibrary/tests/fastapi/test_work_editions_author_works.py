@@ -115,7 +115,7 @@ class TestWorkEditions:
         current_site.get.assert_not_called()
 
     @pytest.mark.parametrize("doc_key", [None, "/authors/OL1A"])
-    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client: TestClient, doc_key, patched_site):
+    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client: TestClient, doc_key: str | None, patched_site):
         if doc_key is None:
             current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE)
             current_site.get.return_value = None
@@ -218,7 +218,7 @@ class TestAuthorWorks:
         current_site.get.assert_not_called()
 
     @pytest.mark.parametrize("doc_key", [None, "/works/OL1W"])
-    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client: TestClient, doc_key, patched_site):
+    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client: TestClient, doc_key: str | None, patched_site):
         if doc_key is None:
             current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE)
             current_site.get.return_value = None

@@ -85,7 +85,7 @@ def test_audit_defaults_to_an_empty_email_and_password(fastapi_client: TestClien
 
 
 @pytest.mark.parametrize("test_value", ["true", "TRUE", "True"])
-def test_audit_only_enables_test_mode_for_true(fastapi_client: TestClient, test_value):
+def test_audit_only_enables_test_mode_for_true(fastapi_client: TestClient, test_value: str):
     _, _, mock_audit = _post_audit(fastapi_client, data={"test": test_value})
 
     _, kwargs = mock_audit.call_args

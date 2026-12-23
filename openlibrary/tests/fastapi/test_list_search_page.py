@@ -14,7 +14,6 @@ from fastapi.testclient import TestClient
 
 from infogami.utils import macro
 from openlibrary.core.lists.model import ListPreview
-from openlibrary.fastapi import search
 from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
 
@@ -60,15 +59,15 @@ def _solr_response(*keys, error: str = "", num_found: int | None = None) -> Sear
     )
 
 
-def patched_search(stack: ExitStack, response: SearchResponse, lists: list | None = None) -> MagicMock:
-    """Patch solr and the request-scoped site that resolves the list docs."""
+def patched_search(stack: ExitStack, response: SearchResponse, lists: list | None = None) -> tuple[MagicMock, MagicMock]:
+    """Patch solr and the request-scoped site that resolves the list docs; return both mocks."""
     current_site = MagicMock()
     current_site.get_many.return_value = lists if lists is not None else []
     solr_mock = stack.enter_context(patch("openlibrary.fastapi.search.run_solr_query_async", autospec=True))
     site_mock = stack.enter_context(patch("openlibrary.fastapi.search.site"))
     solr_mock.return_value = response
     site_mock.get.return_value = current_site
-    return current_site
+    return solr_mock, current_site
 
 
 def test_lists_page_without_query(client):
@@ -91,12 +90,11 @@ def test_lists_page_without_query(client):
 
 def test_lists_page_browses_a_type_without_query(client):
     with ExitStack() as stack:
-        patched_search(
+        solr_mock, _ = patched_search(
             stack,
             _solr_response("/series/OL1L", "/series/OL2L", num_found=2),
             lists=[FakeList("/series/OL1L", "Oz"), FakeList("/series/OL2L", "Narnia")],
         )
-        solr_mock = search.run_solr_query_async
         response = client.get("/search/lists?type=series")
 
     assert response.status_code == 200
@@ -119,7 +117,7 @@ def test_lists_page_title_leads_with_the_query(client):
 
 def test_lists_page_results(client):
     with ExitStack() as stack:
-        current_site = patched_search(
+        _, current_site = patched_search(
             stack,
             _solr_response("/people/jane/lists/OL1L", "/people/jane/lists/OL2L", num_found=45),
             lists=[FakeList("/people/jane/lists/OL1L", "Dogs"), FakeList("/people/jane/lists/OL2L", "More dogs")],
@@ -219,8 +217,7 @@ def test_lists_page_escapes_query(client):
 
 def test_lists_page_menus_default_to_relevance_and_all_types(client):
     with ExitStack() as stack:
-        patched_search(stack, _solr_response(num_found=45))
-        solr_mock = search.run_solr_query_async
+        solr_mock, _ = patched_search(stack, _solr_response(num_found=45))
         response = client.get("/search/lists?q=dogs")
 
     assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "all"}
@@ -238,8 +235,7 @@ def test_lists_page_menus_default_to_relevance_and_all_types(client):
 
 def test_lists_page_forwards_sort_and_type(client):
     with ExitStack() as stack:
-        patched_search(stack, _solr_response(num_found=45))
-        solr_mock = search.run_solr_query_async
+        solr_mock, _ = patched_search(stack, _solr_response(num_found=45))
         response = client.get("/search/lists?q=dogs&sort=last_modified&type=series")
 
     assert response.status_code == 200

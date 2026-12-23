@@ -152,7 +152,7 @@ def test_authors_page_paginates(client: TestClient):
 
 
 @pytest.mark.parametrize("page", ["0", "-3"])
-def test_authors_page_clamps_page_to_one(client: TestClient, page):
+def test_authors_page_clamps_page_to_one(client: TestClient, page: str):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(_author(), num_found=250))
         response = client.get(f"/search/authors?q=austen&page={page}")
@@ -163,7 +163,7 @@ def test_authors_page_clamps_page_to_one(client: TestClient, page):
 
 
 @pytest.mark.parametrize("sort_option", ["name", "work_count desc", "birth_date asc"])
-def test_authors_page_forwards_sort(client: TestClient, sort_option):
+def test_authors_page_forwards_sort(client: TestClient, sort_option: str):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(_author(), num_found=2))
         response = client.get("/search/authors", params={"q": "austen", "sort": sort_option})

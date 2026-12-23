@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -47,7 +47,7 @@ def test_the_client_host_is_the_originating_ip_without_a_proxy(fastapi_client: T
 
 
 @pytest.mark.parametrize("data", [{}, {"email": ""}])
-def test_a_missing_email_is_refused_without_calling_archive_org(fastapi_client: TestClient, issue_otp, data):
+def test_a_missing_email_is_refused_without_calling_archive_org(fastapi_client: TestClient, issue_otp, data: dict[str, Any]):
     response = fastapi_client.post(URL, data=data)
 
     assert response.status_code == 422

@@ -43,7 +43,7 @@ def test_next_outside_site_falls_back_to_home(client: TestClient):
 
 
 @pytest.mark.parametrize("cookie", [None, "vf=garbage"])
-def test_post_sets_signed_vf_cookie(client: TestClient, monkeypatch: pytest.MonkeyPatch, cookie):
+def test_post_sets_signed_vf_cookie(client: TestClient, monkeypatch: pytest.MonkeyPatch, cookie: str | None):
     """The cookie verifies, and a forged ``vf`` gets a fresh one instead of a 403."""
     # site_page_app has no infobase; get_secret_key() reads this.
     monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)

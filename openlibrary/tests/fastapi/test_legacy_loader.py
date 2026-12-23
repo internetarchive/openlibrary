@@ -25,7 +25,7 @@ def test_loads_the_ol_config_file(monkeypatch: pytest.MonkeyPatch, loaded_config
 
 
 @pytest.mark.parametrize("ol_config", [None, ""])
-def test_no_config_file_without_ol_config(monkeypatch: pytest.MonkeyPatch, loaded_config_files, ol_config):
+def test_no_config_file_without_ol_config(monkeypatch: pytest.MonkeyPatch, loaded_config_files, ol_config: str | None):
     if ol_config is None:
         monkeypatch.delenv("OL_CONFIG", raising=False)
     else:

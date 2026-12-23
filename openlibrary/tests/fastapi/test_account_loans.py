@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import builtins
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -35,7 +35,7 @@ class FakeEdition:
 
 class TestAccountLoansJson:
     @pytest.mark.parametrize("path", ["/account/loans.json", "/account/loan-history.json"])
-    def test_json_endpoints_return_401_when_unauthenticated(self, fastapi_client: TestClient, path):
+    def test_json_endpoints_return_401_when_unauthenticated(self, fastapi_client: TestClient, path: str):
         response = fastapi_client.get(path)
 
         assert response.status_code == 401
@@ -62,7 +62,9 @@ class TestAccountLoansJson:
             ("/account/loan-history.json?page=2", 2),
         ],
     )
-    def test_loan_history_json_serializes_docs_and_forwards_page(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, path, page):
+    def test_loan_history_json_serializes_docs_and_forwards_page(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, path: str, page: int
+    ):
         legacy_user = FakeLegacyUser()
         loan_history_data = {
             "docs": [{"key": "/books/OL2M", "title": "Raw dict"}, FakeEdition()],
@@ -136,7 +138,9 @@ class TestAccountLoansJson:
         ],
     )
     @pytest.mark.usefixtures("local_dev")
-    def test_local_dev_returns_503_with_helpful_message(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, endpoint, helper_path):
+    def test_local_dev_returns_503_with_helpful_message(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, endpoint: str, helper_path: str
+    ):
         legacy_user = FakeLegacyUser()
 
         with (
@@ -182,7 +186,7 @@ class TestAccountLoansJson:
             {"history": {"items": None}},
         ],
     )
-    def test_get_loan_history_data_handles_missing_or_null_history(self, mock_response_val):
+    def test_get_loan_history_data_handles_missing_or_null_history(self, mock_response_val: dict[str, Any]):
         mock_account = MagicMock()
 
         mock_response = MagicMock()

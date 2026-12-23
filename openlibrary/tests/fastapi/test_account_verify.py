@@ -202,7 +202,7 @@ def test_an_audit_without_a_username_returns_to_the_login_form(fastapi_client: T
         ("", "/account/books"),
     ],
 )
-def test_the_redirect_stays_on_this_site(fastapi_client: TestClient, verify, audit, redirect, expected):
+def test_the_redirect_stays_on_this_site(fastapi_client: TestClient, verify, audit, redirect: str, expected: str):
     response = fastapi_client.get(URL, params={"t": "good-token", "redirect": redirect}, follow_redirects=False)
 
     assert response.status_code == 303

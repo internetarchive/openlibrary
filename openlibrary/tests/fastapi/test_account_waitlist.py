@@ -21,7 +21,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
 
 
 @pytest.mark.parametrize("user", [None, "testuser"])
-def test_waitlist_redirects_to_loans(client: TestClient, user):
+def test_waitlist_redirects_to_loans(client: TestClient, user: str | None):
     headers = {"x-user": user} if user else {}
     response = client.get("/account/waitlist", headers=headers)
     assert response.status_code == 303

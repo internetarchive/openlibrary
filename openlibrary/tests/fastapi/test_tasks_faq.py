@@ -28,5 +28,5 @@ def test_a_visitor_can_read_it(client: TestClient):
 
 
 @pytest.mark.parametrize("anchor", ["edition-or-work", "skip-or-not-found", "does-not-exist"])
-def test_each_linked_question_has_its_anchor(client: TestClient, anchor):
+def test_each_linked_question_has_its_anchor(client: TestClient, anchor: str):
     assert f'id="{anchor}"' in client.get("/tasks/faq").text

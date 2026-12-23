@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock
 
 import httpx2
@@ -66,7 +66,7 @@ def test_maintainers_see_build_result_and_panel(client: TestClient):
 
 
 @pytest.mark.parametrize("headers", [{}, {"x-user": "visitor"}])
-def test_others_see_a_notice_instead_of_the_panel(client: TestClient, headers):
+def test_others_see_a_notice_instead_of_the_panel(client: TestClient, headers: dict[str, Any]):
     html = client.get("/status", headers=headers).text
 
     assert "only visible to maintainers" in html
@@ -94,7 +94,7 @@ def test_status_page_says_how_far_behind_search_is(client: TestClient, monkeypat
 
 
 @pytest.mark.parametrize("local_dev", [True, False])
-def test_only_local_dev_shows_search_when_nothing_saved_progress(client: TestClient, monkeypatch: pytest.MonkeyPatch, local_dev):
+def test_only_local_dev_shows_search_when_nothing_saved_progress(client: TestClient, monkeypatch: pytest.MonkeyPatch, local_dev: bool):
     monkeypatch.setattr("openlibrary.fastapi.status.get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=local_dev))
 
     html = client.get("/status").text
@@ -152,7 +152,7 @@ def _saved_progress(monkeypatch: pytest.MonkeyPatch, behind: timedelta, last_see
         (timedelta(minutes=5), timedelta(minutes=30), "stalled"),
     ],
 )
-def test_search_status(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, behind, last_seen, state):
+def test_search_status(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, behind, last_seen, state: str):
     _saved_progress(monkeypatch, behind, last_seen)
 
     body = fastapi_client.get("/search/status.json").json()
@@ -216,7 +216,7 @@ def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client: T
 
 
 @pytest.mark.parametrize("authorization", [None, "Bearer wrong", "s3cret"])
-def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, authorization):
+def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, authorization: str | None):
     monkeypatch.setattr(config, "solr_updater_status_secret", "s3cret", raising=False)
     set_mock = AsyncMock()
     monkeypatch.setattr(async_cache.cache, "set", set_mock)
