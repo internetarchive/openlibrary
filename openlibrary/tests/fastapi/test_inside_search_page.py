@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from contextlib import ExitStack
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -33,7 +33,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def _fts_response(*ocaids: str, total: int | None = None, error: str = "", all_words_fallback: bool = False) -> dict:
+def _fts_response(*ocaids: str, total: int | None = None, error: str = "", all_words_fallback: bool = False) -> dict[str, Any]:
     """An FTS response envelope: `fulltext_page` keeps `hits.hits[].fields.identifier`."""
     if error:
         return {"error": error}
@@ -53,7 +53,7 @@ def _hits(*titles: str) -> list[FulltextHit]:
     return [FulltextHit(FulltextRow(ocaid=f"scan{i}", snippets=[], title=title), None) for i, title in enumerate(titles)]
 
 
-def patched_search(stack: ExitStack, data: dict, titles: tuple[str, ...] = ("ROW",)) -> tuple[AsyncMock, MagicMock]:
+def patched_search(stack: ExitStack, data: dict[str, Any], titles: tuple[str, ...] = ("ROW",)) -> tuple[AsyncMock, MagicMock]:
     """Patch the FTS call and the hit builder; the builder has its own test."""
     fts = stack.enter_context(patch("openlibrary.fastapi.search.fulltext_search_async", new_callable=AsyncMock))
     fts.return_value = data

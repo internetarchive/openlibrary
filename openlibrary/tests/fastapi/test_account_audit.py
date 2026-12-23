@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
-from unittest.mock import patch
+from typing import TYPE_CHECKING, Any, cast
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import FastAPI
@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from openlibrary.fastapi.shared.dependencies import get_client_ip
 
 if TYPE_CHECKING:
+    import httpx2
     from fastapi.testclient import TestClient
 
 _CLIENT_IP = "203.0.113.7"
@@ -25,7 +26,7 @@ def _client_ip(fastapi_client: TestClient):
     cast(FastAPI, fastapi_client.app).dependency_overrides.pop(get_client_ip, None)
 
 
-def _post_audit(client, **kwargs):
+def _post_audit(client: TestClient, **kwargs: Any) -> tuple[httpx2.Response, dict[str, Any], MagicMock]:
     result = {
         "authenticated": True,
         "ia_email": "test@example.com",

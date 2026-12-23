@@ -10,19 +10,20 @@ from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 if TYPE_CHECKING:
+    import httpx2
     from fastapi.testclient import TestClient
 
 
 def _link_post(
-    client,
+    client: TestClient,
     *,
-    data=None,
-    hmac_return_value=True,
-    hmac_side_effect=None,
-    edition_exists=True,
-    edition_data=None,
-    save_side_effect=None,
-):
+    data: dict[str, str] | None = None,
+    hmac_return_value: bool = True,
+    hmac_side_effect: Exception | None = None,
+    edition_exists: bool = True,
+    edition_data: dict[str, str] | None = None,
+    save_side_effect: Exception | None = None,
+) -> tuple[httpx2.Response, MagicMock, MagicMock]:
     """POST to /api/link with standardized mocks.
 
     Sets up fake site, edition, and HMACToken mocks so tests only

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import ExitStack
 from html import unescape
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -40,7 +40,7 @@ def coverstore_url(monkeypatch: pytest.MonkeyPatch) -> str:
     return "https://covers.test"
 
 
-def _solr_response(*docs: dict, error: str = "", num_found: int | None = None) -> SearchResponse:
+def _solr_response(*docs: dict[str, Any], error: str = "", num_found: int | None = None) -> SearchResponse:
     return SearchResponse(
         facet_counts={},
         sort="",

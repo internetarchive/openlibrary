@@ -10,7 +10,7 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -59,7 +59,15 @@ def _work(key: str = "/works/OL1W") -> web.storage:
     return web.storage(key=key, title="Book", ia=[], subject=[], editions=[])
 
 
-def _response(*docs, num_found: int | None = None, facet_counts=None, sort: str = "", error=None, time=None, highlighting=None) -> SearchResponse:
+def _response(
+    *docs: Any,
+    num_found: int | None = None,
+    facet_counts: dict[str, list[tuple[str, str, int]]] | None = None,
+    sort: str = "",
+    error: str | None = None,
+    time: float | None = None,
+    highlighting: dict[str, dict[str, list[str]]] | None = None,
+) -> SearchResponse:
     return SearchResponse(
         facet_counts=facet_counts,
         sort=sort,
@@ -77,7 +85,9 @@ def _row(key: str) -> SearchResultRow:
     return build_search_result_row(web.storage(key=key, title="ROW"), user=None, cta=False)
 
 
-def patched_search(stack: ExitStack, response: SearchResponse, works=None, readable_count: int | None = 0):
+def patched_search(
+    stack: ExitStack, response: SearchResponse, works: list[web.storage] | None = None, readable_count: int | None = 0
+) -> tuple[AsyncMock, MagicMock]:
     """Patch the Solr call and the row builder; the builder has its own test."""
     solr = stack.enter_context(patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock))
     solr.return_value = (response, works if works is not None else [_work(doc["key"]) for doc in response.docs], readable_count)

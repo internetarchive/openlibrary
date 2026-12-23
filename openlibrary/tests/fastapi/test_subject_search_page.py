@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import ExitStack
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -28,7 +28,7 @@ def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def _solr_response(*docs: dict, error: str = "", num_found: int | None = None) -> SearchResponse:
+def _solr_response(*docs: dict[str, Any], error: str = "", num_found: int | None = None) -> SearchResponse:
     return SearchResponse(
         facet_counts={},
         sort="work_count desc",

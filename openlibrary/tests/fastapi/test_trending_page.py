@@ -46,7 +46,7 @@ def row_builder(monkeypatch: pytest.MonkeyPatch):
     return calls
 
 
-def fresh(entry):
+def fresh(entry: dict[str, Any]) -> dict[str, Any]:
     """The row builder writes onto its work, so every fetch gets its own copy."""
     return dict(entry, work=web.storage(entry["work"]))
 

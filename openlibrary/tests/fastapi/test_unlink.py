@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
@@ -11,28 +12,29 @@ from openlibrary.fastapi.link import DEFAULT_UNLINK_COMMENT, _make_dark
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 if TYPE_CHECKING:
+    import httpx2
     from fastapi.testclient import TestClient
 
 
 class FakeEdition:
-    def __init__(self, data):
+    def __init__(self, data: builtins.dict[str, Any]):
         self.key = data.get("key", "/books/OL1M")
         self._data = data
 
-    def dict(self):
+    def dict(self) -> builtins.dict[str, Any]:
         return dict(self._data)
 
 
 def _unlink_post(
-    client,
+    client: TestClient,
     *,
-    data=None,
-    hmac_return_value=True,
-    hmac_side_effect=None,
-    things_results=None,
-    save_side_effect=None,
-    path="/api/unlink",
-):
+    data: dict[str, str] | None = None,
+    hmac_return_value: bool = True,
+    hmac_side_effect: Exception | None = None,
+    things_results: list[list[str]] | None = None,
+    save_side_effect: Exception | None = None,
+    path: str = "/api/unlink",
+) -> tuple[httpx2.Response, MagicMock]:
     """POST to /api/unlink with standardized mocks.
 
     Sets up fake site, editions, and HMACToken mocks so tests only
