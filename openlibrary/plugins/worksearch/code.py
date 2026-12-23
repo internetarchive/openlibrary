@@ -1242,38 +1242,46 @@ def validate_search_json_query(q: str | None) -> str | None:
     return None
 
 
-def get_solr_edition_keys_for_work(
+def get_solr_edition_access_for_work(
     work_key: ThingKey,
     ebooks_only: bool = False,
     limit: int | None = None,
     # Readable copies first, so a limited result is a good pool for picking the main edition
     sort: str = "ebook_access desc,new",
-) -> list[ThingKey]:
-    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+) -> dict[ThingKey, str | None]:
+    """Sorted edition keys for a normalized `/works/OL123W` work key, each with its ``ebook_access``."""
     if not work_key:
-        return []
+        return {}
 
     work_olid = work_key.removeprefix("/works/")
-    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    filters = [f"work_key:{work_olid}"]
     if ebooks_only:
-        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+        filters.append("ebook_access:[printdisabled TO *]")
 
-    rows = limit if limit is not None else 10000
+    return _query_edition_access(filters, rows=limit if limit is not None else 10000, sort=sort)
 
+
+def get_solr_edition_access(edition_keys: list[ThingKey]) -> dict[ThingKey, str | None]:
+    """The ``ebook_access`` of each of these editions that Solr has."""
+    keys = " OR ".join(f'"{key}"' for key in edition_keys)
+    return _query_edition_access([f"key:({keys})"], rows=len(edition_keys))
+
+
+def _query_edition_access(filters: list[str], rows: int, sort: str | None = None) -> dict[ThingKey, str | None]:
     response = run_solr_query(
         EditionSearchScheme(),
         {"q": "*:*"},
         offset=0,
         rows=rows,
-        fields=["key"],
+        fields=["key", "ebook_access"],
         sort=sort,
         facet=False,
-        extra_params=extra_params,
+        extra_params=[("fq", fq) for fq in filters],
         request_label="WORK_EDITIONS_TABLE",
     )
     if response.error or response.num_found is None:
-        raise RuntimeError(response.error or "Solr edition key query failed")
-    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+        raise RuntimeError(response.error or "Solr edition query failed")
+    return {str(doc["key"]): doc.get("ebook_access") for doc in (response.docs or []) if doc.get("key")}
 
 
 def setup():
