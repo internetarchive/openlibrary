@@ -355,7 +355,7 @@ async def get_marc_codes() -> dict[str, str] | None:
     codes: dict[str, str] = {}
     for language in languages:
         iso_codes = (language.get("identifiers") or {}).get("iso_639_1")
-        if iso_codes and not language.get("deprecated"):
+        if iso_codes and language.get("code") and not language.get("deprecated"):
             codes.setdefault(iso_codes[0], language["code"])
     return codes
 

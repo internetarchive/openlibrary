@@ -283,6 +283,7 @@ class TestMarcCodes:
     async def test_maps_like_convert_iso_to_marc(self):
         languages = [
             language("scr", "hr", deprecated=True),
+            {"key": "/languages/nocode", "identifiers": {"iso_639_1": ["xx"]}},
             language("hrv", "hr"),
             language("fre", "fr"),
             language("frm", "fr"),
