@@ -91,8 +91,8 @@ export function initAuthorMultiInputAutocomplete() {
             endpoint: '/authors/_autocomplete',
             max: 11,
             formatItem: render_author_autocomplete_item,
-            // Don't offer to create an author when searching by key.
-            addNew: query => !/OL\d+A/i.test(query),
+            // Don't offer to create an author when searching by an author, work or edition key.
+            addNew: query => !/OL\d+[AWM]/i.test(query),
             requirePickMessage: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
             searchOnArrowDown: isWorkEditor,
             rowDropPlaceholder: isWorkEditor,
