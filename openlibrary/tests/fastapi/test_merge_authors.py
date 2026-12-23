@@ -1,11 +1,19 @@
 """Tests for POST /authors/merge.json (FastAPI merge_authors_json endpoint)."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from infogami.infobase.client import ClientException
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +32,7 @@ def _setup_request_context():
 
 
 @pytest.fixture
-def mock_user_factory(monkeypatch):
+def mock_user_factory(monkeypatch: pytest.MonkeyPatch):
     """Factory fixture to create and mock users with configurable roles.
 
     Usage:
@@ -76,8 +84,8 @@ def mock_merge_queue_update():
 class TestMergeAuthorsJson:
     def test_merge_success(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -105,8 +113,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_success_with_mrid(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -128,8 +136,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_invalid_mrid_returns_422_before_merging(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -147,8 +155,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_success_without_mrid_creates_request(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -167,7 +175,7 @@ class TestMergeAuthorsJson:
         assert response.status_code == 200
         mock_merge_queue_update.assert_awaited_once_with(username="testuser", mrid=None, olids="/authors/OL1A,/authors/OL2A", comment=None)
 
-    def test_merge_unauthenticated(self, fastapi_client):
+    def test_merge_unauthenticated(self, fastapi_client: TestClient):
         """Unauthenticated request returns 401 (from require_authenticated_user)."""
         response = fastapi_client.post(
             "/authors/merge.json",
@@ -180,8 +188,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_forbidden_non_librarian(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
     ):
         """Regular user without librarian/admin role cannot merge authors."""
@@ -202,8 +210,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_forbidden_for_plain_librarian(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -234,8 +242,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_allowed_for_super_librarian(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -258,8 +266,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_raises_400_on_client_exception(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -290,8 +298,8 @@ class TestMergeAuthorsJson:
     )
     def test_merge_rejects_bad_keys(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,

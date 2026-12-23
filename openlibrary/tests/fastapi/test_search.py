@@ -3,7 +3,7 @@ from __future__ import annotations
 """Basic tests for the FastAPI search endpoint."""
 
 import json
-from typing import get_args
+from typing import TYPE_CHECKING, get_args
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import urlencode
 
@@ -13,7 +13,15 @@ import pytest
 from openlibrary.book_providers import Acquisition
 from openlibrary.fastapi.search import HYDRATION_MAX_LIMIT, FacetField, PublicQueryOptions, _availability_matches
 from openlibrary.plugins.worksearch.code import SearchResponse, WorkSearchScheme
+from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
+from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
+from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
 from openlibrary.utils.request_context import create_context_for_script, req_context
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.plugins.worksearch.schemes import SearchScheme
 
 
 @pytest.fixture
@@ -386,6 +394,25 @@ class TestOpenAPIDocumentation:
 
         assert "paths" in openapi
         assert "/search.json" in openapi["paths"]
+
+    @pytest.mark.parametrize(
+        ("path", "name", "scheme"),
+        [
+            ("/search.json", "editions.sort", EditionSearchScheme),
+            ("/search/editions.json", "sort", EditionSearchScheme),
+            ("/search/lists.json", "sort", ListSearchScheme),
+            ("/search/authors.json", "sort", AuthorSearchScheme),
+        ],
+    )
+    def test_sort_parameters_document_their_options(self, client: TestClient, path: str, name: str, scheme: type[SearchScheme]):
+        """Each *SortOption exists to validate `sort` and document its options as an enum."""
+        openapi = client.get("/openapi.json").json()
+
+        schema = {p["name"]: p for p in openapi["paths"][path]["get"]["parameters"]}[name]["schema"]
+        # An optional parameter nests its schema beside a null type.
+        enum = next(s["enum"] for s in schema.get("anyOf", [schema]) if "enum" in s)
+
+        assert enum == [*scheme.sorts, ""]
 
     def test_openapi_parameters_have_descriptions(self, client):
         """Test that query parameters in the OpenAPI spec have descriptions.
@@ -1158,3 +1185,13 @@ def test_author_search_passes_query_and_options(fastapi_client, mock_run_solr_qu
 
 def test_author_search_rejects_a_bad_limit(fastapi_client, mock_run_solr_query_async):
     assert fastapi_client.get("/search/authors.json", params={"limit": -1}).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/search/subjects.json", "/search/authors.json", "/search/lists.json", "/search/lists.json?api=next"])
+def test_json_search_is_unavailable_when_solr_fails(fastapi_client, mock_run_solr_query_async, path):
+    """These subscript raw_resp; a failed query must be a 503, not a crash on None."""
+    mock_run_solr_query_async.return_value = SearchResponse.from_solr_result({"error": {"msg": "boom"}}, "", "", 0.0)
+
+    response = fastapi_client.get(path)
+
+    assert response.status_code == 503

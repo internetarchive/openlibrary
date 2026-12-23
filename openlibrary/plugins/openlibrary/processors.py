@@ -9,8 +9,8 @@ import web
 from infogami.utils.context import context
 from openlibrary.accounts import get_current_user
 from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core import app_metrics
 from openlibrary.core import helpers as h
-from openlibrary.core import stats
 from openlibrary.core.experiments import evaluate_experiments_for_request
 from openlibrary.core.processors import (
     ReadableUrlProcessor,  # noqa: F401 side effects may be needed
@@ -137,7 +137,7 @@ class CookieValidationProcessor:
         """
         if spoofed:
             # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
-            stats.increment("ol.verify_human.spoofed_cookie")
+            app_metrics.HUMAN_CHECK_INVALID_COOKIES.labels(spoofed).inc()
             web.setcookie(spoofed, "", expires=-1, secure=True, httponly=True)
         next_url = web.ctx.env.get("REQUEST_URI") or web.ctx.env.get("HTTP_X_REQUEST_URI") or web.ctx.path
         raise web.seeother("/verify_human?next=" + quote(next_url))

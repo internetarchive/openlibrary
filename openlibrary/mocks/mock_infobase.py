@@ -227,15 +227,15 @@ class MockSite:
         keys = sorted(keys)
         return keys[offset : offset + limit]
 
-    def regex_ilike(self, pattern: str, text: str) -> bool:
-        """Construct a regex pattern for ILIKE operation and match against the text."""
+    def regex_like(self, pattern: str, text: str) -> bool:
+        """Construct a regex pattern for a case sensitive LIKE operation and match against the text."""
         # Remove '_' to ignore single character matches, the same as Infobase.
         regex_pattern = re.escape(pattern).replace(r"\*", ".*").replace("_", "")
-        return bool(re.match(regex_pattern, text, re.IGNORECASE))
+        return bool(re.match(regex_pattern, text))
 
     def filter_index(self, index, name, value):
         operations = {
-            "~": lambda i, value: isinstance(i.value, str) and self.regex_ilike(value, i.value),
+            "~": lambda i, value: isinstance(i.value, str) and self.regex_like(value, i.value),
             "<": lambda i, value: i.value < value,
             ">": lambda i, value: i.value > value,
             "!": lambda i, value: i.value != value,

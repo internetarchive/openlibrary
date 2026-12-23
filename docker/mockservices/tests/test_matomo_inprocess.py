@@ -14,9 +14,8 @@ through is the wrong trade. This directory is already outside that guard,
 already collected by ``make test-py``, and already the home for tests that speak
 to a mock service over HTTP.
 
-Note this shares source with the container but not its pinned runtime: the
-container installs its own fastapi/uvicorn (``docker/mockservices/requirements.txt``)
-while this runs them from the root requirements. Code fidelity, not runtime fidelity.
+The container installs the ``mockservices`` group of ``pyproject.toml`` from the
+same ``uv.lock`` as these tests, so both run the same fastapi and uvicorn.
 
 That matters because the bugs in this area live precisely in the seam between
 Matomo's wire format and our parsing of it -- for instance ``dimension1``, which

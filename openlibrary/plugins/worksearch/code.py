@@ -180,7 +180,7 @@ def get_availability_label(value: str) -> str:
     }.get(value, value)
 
 
-async def _get_readable_count_async(param: dict) -> int:
+async def _get_readable_count_async(param: dict) -> int | None:
     """Count of the current search's results that are readable in-browser, for
     the "Readable Only" toggle sublabel on work_search.html. Mirrors the
     'readable' availability filter (has_fulltext=true) with a rows=0 query.
@@ -575,14 +575,14 @@ class SearchResponse:
     facet_counts: dict[str, list[tuple[str, str, int]]] | None
     sort: str
     docs: list
-    num_found: int
+    num_found: int | None
     solr_select: str
     num_found_exact: bool = True
     """False when Solr stopped counting early, making `num_found` a lower bound."""
     raw_resp: dict = None
     highlighting: dict[str, dict[str, list[str]]] | None = None
-    error: str = None
-    time: float = None
+    error: str | None = None
+    time: float | None = None
     """Seconds to execute the query"""
 
     @staticmethod
@@ -593,13 +593,20 @@ class SearchResponse:
         time: float,
     ) -> SearchResponse:
         if not solr_result or "error" in solr_result:
+            # Solr's error value is a mapping like {"msg": ..., "code": 400, "trace": ...}; keep only the
+            # message: the pages print it, so the trace (internal detail) must not reach a visitor.
+            raw_error = solr_result.get("error") if solr_result else None
+            if isinstance(raw_error, dict):
+                error_message = raw_error.get("msg") or "Solr query failed"
+            else:
+                error_message = raw_error
             return SearchResponse(
                 facet_counts=None,
                 sort=sort,
                 docs=[],
                 num_found=None,
                 solr_select=solr_select,
-                error=(solr_result.get("error") if solr_result else None),
+                error=str(error_message) if error_message is not None else None,
                 time=time,
             )
         else:
@@ -1242,38 +1249,46 @@ def validate_search_json_query(q: str | None) -> str | None:
     return None
 
 
-def get_solr_edition_keys_for_work(
+def get_solr_edition_access_for_work(
     work_key: ThingKey,
     ebooks_only: bool = False,
     limit: int | None = None,
     # Readable copies first, so a limited result is a good pool for picking the main edition
     sort: str = "ebook_access desc,new",
-) -> list[ThingKey]:
-    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+) -> dict[ThingKey, str | None]:
+    """Sorted edition keys for a normalized `/works/OL123W` work key, each with its ``ebook_access``."""
     if not work_key:
-        return []
+        return {}
 
     work_olid = work_key.removeprefix("/works/")
-    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    filters = [f"work_key:{work_olid}"]
     if ebooks_only:
-        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+        filters.append("ebook_access:[printdisabled TO *]")
 
-    rows = limit if limit is not None else 10000
+    return _query_edition_access(filters, rows=limit if limit is not None else 10000, sort=sort)
 
+
+def get_solr_edition_access(edition_keys: list[ThingKey]) -> dict[ThingKey, str | None]:
+    """The ``ebook_access`` of each of these editions that Solr has."""
+    keys = " OR ".join(f'"{key}"' for key in edition_keys)
+    return _query_edition_access([f"key:({keys})"], rows=len(edition_keys))
+
+
+def _query_edition_access(filters: list[str], rows: int, sort: str | None = None) -> dict[ThingKey, str | None]:
     response = run_solr_query(
         EditionSearchScheme(),
         {"q": "*:*"},
         offset=0,
         rows=rows,
-        fields=["key"],
+        fields=["key", "ebook_access"],
         sort=sort,
         facet=False,
-        extra_params=extra_params,
+        extra_params=[("fq", fq) for fq in filters],
         request_label="WORK_EDITIONS_TABLE",
     )
     if response.error or response.num_found is None:
-        raise RuntimeError(response.error or "Solr edition key query failed")
-    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+        raise RuntimeError(response.error or "Solr edition query failed")
+    return {str(doc["key"]): doc.get("ebook_access") for doc in (response.docs or []) if doc.get("key")}
 
 
 def setup():

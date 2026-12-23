@@ -43,7 +43,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-import httpx
+import httpx2
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 
@@ -462,7 +462,8 @@ async def loans(request: Request) -> JSONResponse:
             _loan_history[userid] = [h for h in _loan_history[userid] if h.get("identifier") != identifier]
             _loan_history[userid].insert(0, history_record)
 
-            return JSONResponse({"status": "ok", "result": {"loan": loan_obj}})
+            # archive.org answers a new loan with {"success": true}; the loan is extra, for tests.
+            return JSONResponse({"success": True, "status": "ok", "result": {"loan": loan_obj}})
 
         # 3. Return a book
         if action == "return_loan" and identifier:
@@ -529,7 +530,7 @@ async def _fetch_real_ia_ids(limit: int = 200) -> list[str]:
     case on a completely fresh dev environment before any content is indexed.
     """
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx2.AsyncClient(timeout=3) as client:
             resp = await client.get(
                 _SOLR_URL,
                 params={"q": "ia:*", "fl": "ia", "rows": limit, "wt": "json"},
@@ -538,7 +539,7 @@ async def _fetch_real_ia_ids(limit: int = 200) -> list[str]:
             docs = resp.json()["response"]["docs"]
             ids = [ia_id for doc in docs for ia_id in doc.get("ia", [])]
             return ids or list(_FALLBACK_IA_IDS)
-    except (httpx.HTTPError, KeyError, ValueError):  # fmt: skip
+    except (httpx2.HTTPError, KeyError, ValueError):  # fmt: skip
         logger.warning("loan changes: could not fetch real ia ids from solr, using fallback pool")
         return list(_FALLBACK_IA_IDS)
 

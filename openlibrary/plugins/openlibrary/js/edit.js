@@ -1,12 +1,10 @@
 import { _, fmt } from './i18n.js';
 import { initCsvAutocomplete, initMultiInputAutocomplete } from './autocomplete.js';
+import { renderAuthorItem, renderLanguageItem, renderSeriesItem, renderSubjectItem, renderWorkItem, renderWorkPreview } from './autocomplete-items.js';
 import { RecentValueStore } from './recent-values.js';
 import { initRepeater } from './repeat.js';
 import { isValidURL } from './nonjquery_utils.js';
 import { trimInputValues } from './utils.js';
-
-// render_* globals are provided by the edit edition, author-autocomplete and
-// edit about templates; they are declared for oxlint in .oxlintrc.json.
 
 function showRepeatError(error, field, message) {
     error.textContent = message;
@@ -72,10 +70,10 @@ export function initClassificationValidation() {
 
 export function initLanguageMultiInputAutocomplete() {
     document.querySelectorAll('.multi-input-autocomplete--language').forEach(container => {
-        initMultiInputAutocomplete(container, render_language_field, {
+        initMultiInputAutocomplete(container, {
             endpoint: '/languages/_autocomplete',
             max: 6,
-            formatItem: render_language_autocomplete_item,
+            formatItem: renderLanguageItem,
             requirePickMessage: _('Please choose a language from the suggestions.'),
             sortable: true,
             recentStore: new RecentValueStore('languages')
@@ -87,10 +85,10 @@ export function initAuthorMultiInputAutocomplete() {
     document.querySelectorAll('.multi-input-autocomplete--author').forEach(container => {
         const config = JSON.parse(container.dataset.config);
         const isWorkEditor = config.dict_path === 'work--authors';
-        initMultiInputAutocomplete(container, render_author.bind(null, config.name_path, config.dict_path, false), {
+        initMultiInputAutocomplete(container, {
             endpoint: '/authors/_autocomplete',
             max: 11,
-            formatItem: render_author_autocomplete_item,
+            formatItem: renderAuthorItem,
             // Don't offer to create an author when searching by key.
             addNew: query => !/OL\d+A/i.test(query),
             requirePickMessage: _('Please choose an author from the suggestions, or choose "Create a new record for" to add it.'),
@@ -103,11 +101,10 @@ export function initAuthorMultiInputAutocomplete() {
 
 export function initSeriesMultiInputAutocomplete() {
     document.querySelectorAll('.multi-input-autocomplete--series').forEach(container => {
-        const config = JSON.parse(container.dataset.config);
-        initMultiInputAutocomplete(container, render_series.bind(null, config.name_path, config.dict_path, false), {
+        initMultiInputAutocomplete(container, {
             endpoint: '/series/_autocomplete',
             max: 11,
-            formatItem: render_series_autocomplete_item,
+            formatItem: renderSeriesItem,
             addNew: query => !/OL\d+L/i.test(query),
             requirePickMessage: _('Please choose a series from the suggestions, or choose "Create a new record for" to add it.'),
             sortable: true,
@@ -119,10 +116,10 @@ export function initSeriesMultiInputAutocomplete() {
 export function initWorksMultiInputAutocomplete() {
     document.querySelectorAll('.multi-input-autocomplete--works').forEach(container => {
         const config = JSON.parse(container.dataset.config || '{}');
-        initMultiInputAutocomplete(container, render_work_field, {
+        initMultiInputAutocomplete(container, {
             endpoint: '/works/_autocomplete',
             max: 11,
-            formatItem: render_work_autocomplete_item,
+            formatItem: renderWorkItem,
             addNew: config.addnew,
             newName: _('-- Move to a new work'),
             allowEmpty: config.allow_empty,
@@ -140,10 +137,10 @@ export function initWorksMultiInputAutocomplete() {
 
 export function initSeedsMultiInputAutocomplete() {
     document.querySelectorAll('.multi-input-autocomplete--seeds').forEach(container => {
-        initMultiInputAutocomplete(container, render_seed_field, {
+        initMultiInputAutocomplete(container, {
             endpoint: '/works/_autocomplete',
             max: 11,
-            formatItem: render_lazy_work_preview,
+            formatItem: renderWorkPreview,
             requirePickMessage: _('Please choose a book from the suggestions.'),
             allowEmpty: true,
             sortable: true
@@ -155,7 +152,7 @@ export function initSubjectsAutocomplete() {
     document.querySelectorAll('.csv-autocomplete--subjects').forEach(container => {
         const { facet } = JSON.parse(container.dataset.config);
         const input = container.querySelector('textarea');
-        initCsvAutocomplete(input, `/subjects_autocomplete?type=${facet}`, render_subject_autocomplete_item);
+        initCsvAutocomplete(input, `/subjects_autocomplete?type=${facet}`, renderSubjectItem);
         input.addEventListener('input', () => {
             input.style.height = 'auto';
             input.style.height = `${input.scrollHeight + 5}px`;

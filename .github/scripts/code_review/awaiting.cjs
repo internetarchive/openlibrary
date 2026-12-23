@@ -82,7 +82,7 @@ async function markAwaiting({ github, context, core, settings, runUrl, now = Dat
         repo = context.repo.repo;
     const { payload } = context;
     const pr = payload.pull_request;
-    if (pr.draft || pr.state !== 'open') return;
+    if (pr.state !== 'open') return;
 
     const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, { owner, repo, ref: pr.head.sha, per_page: 100 });
     if (statuses.some(s => s.context === 'code-review')) return;
@@ -93,12 +93,18 @@ async function markAwaiting({ github, context, core, settings, runUrl, now = Dat
     const reviewedBefore =
         reviews.some(r => r.user && r.user.login === BOT) || requested.teams.some(t => t.slug === TEAM) || requested.users.some(u => u.login === BOT);
     const skip = await pushReview({ github, owner, repo, payload, settings, reviewedBefore });
-    const minutes = !skip && (await wantsReviewNow({ github, core, owner, repo, pr })) ? 0 : settings.openlibrary_reviewer.push_review_delay_minutes;
+    const fast = !skip && (await wantsReviewNow({ github, core, owner, repo, pr }));
+    // A draft is reviewed unasked only on a push, and only with the fast review label.
+    if (pr.draft && !fast) return;
+    const minutes = fast ? 0 : settings.openlibrary_reviewer.push_review_delay_minutes;
     if (skip) core.info(`No review on this push: ${skip}.`);
     else core.setOutput('review_after_minutes', String(minutes));
 
     let description = 'Not reviewed yet. A maintainer can request review from openlibrary-agentic-code-reviewer.';
     if (!skip) description = waitingText(minutes, now);
+    else if (reviewedBefore && payload.action === 'ready_for_review')
+        // auto_assign_reviewer.yml may be requesting this review right now.
+        description = 'Not reviewed at this commit. If no review starts, re-request review from openlibrary-bot.';
     else if (reviewedBefore) description = 'New commits since the last review. Re-request review from openlibrary-bot to review them.';
     await github.rest.repos.createCommitStatus({
         owner,
@@ -121,7 +127,9 @@ async function requestAfterQuiet({ github, context, core, minutes, sleep = ms =>
     await sleep(minutes * 60 * 1000);
 
     const { data: live } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number });
-    if (live.head.sha !== pr.head.sha || live.state !== 'open' || live.draft) {
+    const stale = live.head.sha !== pr.head.sha || live.state !== 'open';
+    // A draft is only waited on when the label made the wait zero.
+    if (stale || (live.draft && minutes > 0)) {
         core.info('The PR changed while waiting; leaving it to the newer run.');
         return;
     }
