@@ -16,6 +16,7 @@ import os
 import sys
 from collections import namedtuple
 from collections.abc import Iterator
+from typing import cast
 
 import web
 
@@ -230,7 +231,7 @@ def copy(
             # method, But using isinstance(src, OpenLibrary) causes pytest to fail
             # because TestServer is type scripts.tests.test_copydocs.FakeServer.
             assert isinstance(src, (OpenLibrary, scripts.tests.test_copydocs.FakeServer)), "fetching editions only works with OL src"
-            docs2 = [src.get(pair.key, int(pair.version)) for pair in versioned_to_get]
+            docs2 = [cast(dict, src.get(pair.key, int(pair.version))) for pair in versioned_to_get]
             cache.update((doc["key"], doc) for doc in docs2)
             docs.extend(docs2)
 
@@ -323,7 +324,7 @@ def create_stub_account(username: str, config: str) -> None:
 def main(
     keys: list[str],
     src: str = "http://openlibrary.org/",
-    dest: str = "http://web:8080",
+    dest: str = "http://fast_web:8080",
     comment: str = "",
     recursive: bool = True,
     editions: bool = True,

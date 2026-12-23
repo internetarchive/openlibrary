@@ -8,9 +8,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from openlibrary.core import admin, cache
+from openlibrary.core import admin, async_cache
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.utils.dateutil import MINUTE_SECS
-from openlibrary.utils.request_context import site
 
 router = APIRouter()
 
@@ -60,11 +60,10 @@ class TasksSeries(BaseModel):
     """Details still open on each initiative's list, by slug; None on a day without its snapshot."""
 
 
-# Plain def: the store reads are blocking I/O, so the route runs in the threadpool.
-@cache.memoize(engine="valkey", key="stats.tasks_count_docs", expires=15 * MINUTE_SECS)
-def _count_docs_by_day() -> dict[str, dict]:
+@async_cache.cache(ttl=15 * MINUTE_SECS)
+async def _count_docs_by_day() -> dict[str, dict]:
     """The last `MAX_DAYS` count docs, by date. Gathered hourly, so a quarter hour of staleness is within noise."""
-    return {doc["_key"].removeprefix("counts-"): doc for doc in admin.read_count_docs(site.get(), MAX_DAYS)}
+    return await admin.read_count_docs_by_day(MAX_DAYS)
 
 
 def initiative_series(day_docs: list[dict]) -> dict[str, list[int | None]]:
@@ -74,12 +73,13 @@ def initiative_series(day_docs: list[dict]) -> dict[str, list[int | None]]:
     return {slug: [counts.get(slug, {}).get("open") for counts in by_day] for slug in slugs}
 
 
+@nonblocking
 @router.get("/stats/tasks.json", response_model=TasksSeries)
-def tasks_series(
+async def tasks_series(
     days: Annotated[int, Query(gt=0, le=MAX_DAYS, description="How many days up to today.")] = 90,
 ) -> TasksSeries:
     """The counts behind /stats/tasks as aligned daily series, one entry per calendar day whether or not it was gathered."""
-    docs = _count_docs_by_day()
+    docs = await _count_docs_by_day()
     today = date.today()
     dates = [(today - timedelta(days=i)).isoformat() for i in reversed(range(days))]
     day_docs = [docs.get(d, {}) for d in dates]

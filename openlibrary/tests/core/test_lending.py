@@ -2,6 +2,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import httpx2
 import pytest
 from bs4 import BeautifulSoup
 
@@ -9,6 +10,32 @@ from infogami.utils import macro
 from openlibrary.core import cache, lending
 from openlibrary.core.jinja import render_jinja_macro
 from openlibrary.utils.request_context import RequestContextVars, req_context
+
+
+@pytest.mark.asyncio
+class TestGroundtruthAvailability:
+    @pytest.fixture
+    def post(self, monkeypatch):
+        post = AsyncMock()
+        monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
+        monkeypatch.setattr(lending, "get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=False))
+        return post
+
+    async def test_raises_transport_errors(self, post):
+        post.side_effect = httpx2.ConnectError("Availability server unavailable")
+        with pytest.raises(httpx2.ConnectError):
+            await lending.get_groundtruth_availability_async("test-item", {})
+
+    @pytest.mark.parametrize(
+        ("status", "content"),
+        [
+            (400, b'{"error": "The supplied identifier does not exist on Archive.org."}'),
+            (503, b'{"lending_status": {"is_lendable": true}}'),
+        ],
+    )
+    async def test_http_errors_return_no_lending_status(self, post, status, content):
+        post.return_value = httpx2.Response(status, content=content, request=httpx2.Request("POST", "https://archive.org/services/loans/loan/"))
+        assert await lending.get_groundtruth_availability_async("test-item", {}) == {}
 
 
 @pytest.mark.usefixtures("request_context_fixture")
@@ -39,6 +66,17 @@ class TestAddAvailability:
         r = f([{"ocaid": "foo"}])
         print(r)
         assert r[0]["availability"]["status"] == "error"
+
+    def test_ebook_access_availability_never_asks_the_service(self, monkeypatch):
+        monkeypatch.setattr(lending, "get_availability_async", AsyncMock(side_effect=AssertionError("asked the availability service")))
+
+        borrowable, public, unknown = lending.add_ebook_access_availability(
+            [{"ia": ["foo"], "ebook_access": "borrowable"}, {"ia": ["bar"], "ebook_access": "public"}, {"ia": ["baz"], "ebook_access": None}]
+        )
+        assert borrowable["availability"]["status"] == "borrow_available"
+        assert borrowable["availability"]["from_ebook_access"]
+        assert public["availability"]["status"] == "open"
+        assert "availability" not in unknown
 
 
 class TestGetAvailability:
@@ -245,6 +283,67 @@ def test_get_loan_queries_ia_once(monkeypatch):
 
     assert lending.get_loan("foo00bar") == ("loan", {"identifier": "foo00bar"})
     mock_api.get_loan.assert_called_once_with("foo00bar")
+
+
+@pytest.mark.asyncio
+async def test_find_loans_async_posts_with_the_async_client(monkeypatch):
+    response = Mock()
+    response.json.return_value = {"result": [{"identifier": "foo00bar"}]}
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
+    monkeypatch.setattr(lending.ia.session, "post", Mock(side_effect=AssertionError("sync client used")))
+
+    assert await lending.ia_lending_api.find_loans_async(userid="@reader") == [{"identifier": "foo00bar"}]
+    assert post.await_args.kwargs["data"]["method"] == "loan.query"
+    assert post.await_args.kwargs["data"]["userid"] == "@reader"
+
+
+@pytest.mark.asyncio
+async def test_get_loans_of_user_async_rehydrates_the_cache(monkeypatch):
+    monkeypatch.setattr(lending.OpenLibraryAccount, "get_by_username", Mock(return_value=SimpleNamespace(itemname="@reader")))
+    find_loans = AsyncMock(return_value=[{"identifier": "foo00bar"}])
+    monkeypatch.setattr(lending.ia_lending_api, "find_loans_async", find_loans)
+    monkeypatch.setattr(lending.Loan, "from_ia_loan", staticmethod(lambda d: {"ocaid": d["identifier"]}))
+    cache_set = Mock()
+    monkeypatch.setattr(lending.get_cached_loans_of_user, "cache_set", cache_set)
+
+    assert await lending.get_loans_of_user_async("/people/reader") == [{"ocaid": "foo00bar"}]
+    find_loans.assert_awaited_once_with(userid="@reader")
+    assert cache_set.call_args.args[:3] == (("/people/reader",), {}, [{"ocaid": "foo00bar"}])
+
+
+@pytest.mark.asyncio
+class TestLendingApiPostAsync:
+    LOAN_API = httpx2.Request("POST", "https://archive.org/services/openlibrary.php")
+
+    @pytest.fixture
+    def respond(self, monkeypatch):
+        def respond(status: int, content: bytes):
+            post = AsyncMock(return_value=httpx2.Response(status, content=content, request=self.LOAN_API))
+            monkeypatch.setattr(lending.ia, "get_async_session", lambda: SimpleNamespace(post=post))
+
+        return respond
+
+    async def test_a_server_error_raises_instead_of_reading_as_no_loans(self, respond):
+        respond(503, b"<html>Service Unavailable</html>")
+        with pytest.raises(httpx2.HTTPStatusError):
+            await lending.ia_lending_api.find_loans_async(userid="@reader")
+
+    @pytest.mark.parametrize("status", [302, 403, 429])
+    async def test_a_non_json_error_raises_instead_of_reading_as_no_loans(self, respond, status):
+        respond(status, b"<html>Too Many Requests</html>")
+        with pytest.raises(httpx2.HTTPStatusError):
+            await lending.ia_lending_api.find_loans_async(userid="@reader")
+
+    async def test_a_client_error_body_is_still_read(self, respond):
+        respond(400, b'{"status": "error", "result": []}')
+        assert await lending.ia_lending_api.find_loans_async(userid="@reader") == []
+
+    @pytest.mark.parametrize("content", [b"null", b"[]", b'"oops"', b'{"result": null}'])
+    async def test_an_unexpected_body_reads_as_no_loans(self, respond, content):
+        respond(200, content)
+        assert await lending.ia_lending_api.find_loans_async(userid="@reader") == []
+        assert await lending.ia_lending_api.query_async(userid="@reader", identifier="foo00bar") is None
 
 
 @pytest.mark.usefixtures("request_context_fixture")

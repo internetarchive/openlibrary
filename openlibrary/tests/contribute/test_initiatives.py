@@ -579,11 +579,10 @@ def test_an_ended_initiative_hands_out_no_tasks(monkeypatch):
 
 @pytest.fixture
 def forgotten(monkeypatch):
-    """The cache keys a write clears, in place of memcache and the cache memoize reads."""
+    """The cache keys a write clears, using a fake shared cache."""
     keys: list[str] = []
     fake = web.storage(delete=keys.append)
     monkeypatch.setattr(initiatives.cache, "shared_cache", lambda: fake)
-    monkeypatch.setattr(initiatives.cache, "memoize_cache", lambda engine: fake)
     return keys
 
 

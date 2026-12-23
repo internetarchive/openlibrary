@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from types import SimpleNamespace
-from unittest.mock import patch
+from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 import web
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.testclient import TestClient
 
+from infogami.infobase.client import Site
 from infogami.utils import context as infogami_context_module
 from openlibrary.core.jinja import get_jinja_env
 from openlibrary.fastapi.auth import (
@@ -25,8 +27,13 @@ from openlibrary.plugins.worksearch.code import SearchResponse
 from openlibrary.utils.request_context import RequestContextVars, rendered_keys, req_context, site
 
 
+def _dependency_overrides(client: TestClient) -> dict[Any, Any]:
+    """The app's dependency overrides (``TestClient.app`` is typed as a bare ASGI app)."""
+    return cast(FastAPI, client.app).dependency_overrides
+
+
 @pytest.fixture(scope="session")
-def fastapi_client():
+def fastapi_client() -> Generator[TestClient]:
     """Create a test client for the FastAPI app (session-scoped for speed)."""
     with patch("openlibrary.asgi_app.set_context_from_fastapi", autospec=True):
         from openlibrary.asgi_app import create_app  # noqa: PLC0415
@@ -40,7 +47,7 @@ def fastapi_client():
 
 
 @pytest.fixture
-def mock_authenticated_user(fastapi_client):
+def mock_authenticated_user(fastapi_client: TestClient) -> Generator[AuthenticatedUser]:
     """Provide an authenticated test user using FastAPI's dependency_overrides.
 
     This is the correct FastAPI way to override dependencies in tests.
@@ -54,13 +61,14 @@ def mock_authenticated_user(fastapi_client):
         user_key="/people/testuser",
         timestamp="2026-01-01T00:00:00",
     )
-    fastapi_client.app.dependency_overrides[require_authenticated_user] = lambda: fake_user
+    overrides = _dependency_overrides(fastapi_client)
+    overrides[require_authenticated_user] = lambda: fake_user
     yield fake_user
-    fastapi_client.app.dependency_overrides.clear()
+    overrides.pop(require_authenticated_user, None)
 
 
 @pytest.fixture
-def mock_optional_authenticated_user(fastapi_client):
+def mock_optional_authenticated_user(fastapi_client: TestClient) -> Generator[AuthenticatedUser]:
     """Override get_authenticated_user for endpoints that use optional auth.
 
     Use this fixture for endpoints that depend on get_authenticated_user
@@ -73,13 +81,14 @@ def mock_optional_authenticated_user(fastapi_client):
         user_key="/people/testuser",
         timestamp="2026-01-01T00:00:00",
     )
-    fastapi_client.app.dependency_overrides[get_authenticated_user] = lambda: fake_user
+    overrides = _dependency_overrides(fastapi_client)
+    overrides[get_authenticated_user] = lambda: fake_user
     yield fake_user
-    fastapi_client.app.dependency_overrides.pop(get_authenticated_user, None)
+    overrides.pop(get_authenticated_user, None)
 
 
 @pytest.fixture
-def mock_work_search_async():
+def mock_work_search_async() -> Generator[AsyncMock]:
     """Mock the work_search_async function to avoid actual Solr calls.
 
     Used by FastAPI endpoint tests.
@@ -90,7 +99,7 @@ def mock_work_search_async():
 
 
 @pytest.fixture
-def mock_work_search():
+def mock_work_search() -> Generator[MagicMock]:
     """Mock the work_search (sync) function to avoid actual Solr calls.
 
     Used by webpy endpoint tests.
@@ -101,7 +110,7 @@ def mock_work_search():
 
 
 @pytest.fixture
-def mock_fulltext_search_async():
+def mock_fulltext_search_async() -> Generator[AsyncMock]:
     """Mock fulltext_search_async function to avoid actual Solr calls.
 
     Used by FastAPI search/inside endpoint tests.
@@ -112,7 +121,7 @@ def mock_fulltext_search_async():
 
 
 @pytest.fixture
-def mock_async_run_solr_query():
+def mock_async_run_solr_query() -> Generator[AsyncMock]:
     """Mock async_run_solr_query function to avoid actual Solr calls.
 
     Used by FastAPI search/subjects endpoint tests.
@@ -123,7 +132,7 @@ def mock_async_run_solr_query():
 
 
 @pytest.fixture
-def mock_run_solr_query():
+def mock_run_solr_query() -> Generator[MagicMock]:
     """Mock run_solr_query (sync) function to avoid actual Solr calls.
 
     Used by webpy search/subjects endpoint tests.
@@ -133,7 +142,7 @@ def mock_run_solr_query():
         yield mock
 
 
-def _default_search_response():
+def _default_search_response() -> dict[str, Any]:
     """Default mock response shared by both sync and async mocks."""
     return {
         "numFound": 2,
@@ -150,7 +159,7 @@ def _default_search_response():
 
 
 @pytest.fixture
-def mock_run_solr_query_async():
+def mock_run_solr_query_async() -> Generator[AsyncMock]:
     """Mock run_solr_query_async to avoid actual Solr calls.
 
     Used by FastAPI search/facets endpoint tests.
@@ -161,7 +170,7 @@ def mock_run_solr_query_async():
         yield mock
 
 
-def _default_facets_response():
+def _default_facets_response() -> SearchResponse:
     """Default mock SearchResponse for facets tests."""
     return SearchResponse(
         # process_facet_counts renames author_facet → author_key in this dict
@@ -187,7 +196,7 @@ def _default_facets_response():
     )
 
 
-def _default_subjects_response():
+def _default_subjects_response() -> SearchResponse:
     """Default mock response for subjects search."""
 
     return SearchResponse(
@@ -219,14 +228,14 @@ def _default_subjects_response():
 
 
 @pytest.fixture
-def mock_edition_solr_query():
+def mock_edition_solr_query() -> Generator[AsyncMock]:
     """Mock run_solr_query_async for edition search tests."""
     with patch("openlibrary.fastapi.search.run_solr_query_async", autospec=True) as mock:
         mock.return_value = _default_edition_solr_response()
         yield mock
 
 
-def _default_edition_solr_response():
+def _default_edition_solr_response() -> SearchResponse:
     """Default mock SearchResponse for edition search tests."""
     docs = [
         {
@@ -265,10 +274,10 @@ class FakeUser:
     def __init__(self, name: str):
         self.key = f"/people/{name}"
 
-    def is_librarian_or_higher(self):
+    def is_librarian_or_higher(self) -> bool:
         return False
 
-    def is_super_librarian_or_higher(self):
+    def is_super_librarian_or_higher(self) -> bool:
         return False
 
 
@@ -279,16 +288,16 @@ class FakeSite:
         self.username = username
         self._conn = SimpleNamespace(get_auth_token=lambda: username)
 
-    def get_user(self):
+    def get_user(self) -> FakeUser | None:
         return FakeUser(self.username) if self.username else None
 
-    def get(self, key: str):
+    def get(self, key: str) -> FakeUser | None:
         """The user document a page loads by key; nothing else is in this site."""
         return FakeUser(self.username) if self.username and key == f"/people/{self.username}" else None
 
 
 @pytest.fixture
-def site_page_app(monkeypatch) -> Callable[..., FastAPI]:
+def site_page_app(monkeypatch: pytest.MonkeyPatch) -> Callable[..., FastAPI]:
     """Build an app serving the given page routers, with no infobase or static assets.
 
     Its middleware sets the per-request ContextVars, as ``asgi_app``'s does. The
@@ -307,7 +316,8 @@ def site_page_app(monkeypatch) -> Callable[..., FastAPI]:
 
         @app.middleware("http")
         async def set_context(request: Request, call_next):
-            site.set(FakeSite(request.headers.get("x-user")))  # type: ignore[arg-type]
+            # FakeSite implements only the subset of Site the pages use.
+            site.set(cast(Site, FakeSite(request.headers.get("x-user"))))
             rendered_keys.set(set())
             req_context.set(RequestContextVars(None, "test", "en", True, False, is_recognized_bot=request.headers.get("x-recognized-bot") == "1"))
             await asyncio.sleep(0)  # let concurrent requests interleave between here and the page
@@ -321,7 +331,7 @@ def site_page_app(monkeypatch) -> Callable[..., FastAPI]:
 
 
 @pytest.fixture
-def webpy_leftovers(monkeypatch) -> str:
+def webpy_leftovers(monkeypatch: pytest.MonkeyPatch) -> str:
     """Leave another request's state in ``web.ctx`` and infogami's ``context``; returns ``LEFTOVER``.
 
     FastAPI never resets these thread-locals, so on FastAPI they hold whatever the
@@ -349,12 +359,12 @@ def webpy_leftovers(monkeypatch) -> str:
 
 
 @pytest.fixture
-def fetch_concurrently() -> Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx.Response]]:
+def fetch_concurrently() -> Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]:
     """GET each ``(url, headers)`` from ``app`` at once, so the requests interleave; responses in order."""
 
-    def fetch(app: FastAPI, requests: list[tuple[str, dict[str, str]]]) -> list[httpx.Response]:
-        async def main():
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+    def fetch(app: FastAPI, requests: list[tuple[str, dict[str, str]]]) -> list[httpx2.Response]:
+        async def main() -> list[httpx2.Response]:
+            async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://testserver") as client:
                 return await asyncio.gather(*(client.get(url, headers=headers) for url, headers in requests))
 
         return asyncio.run(main())

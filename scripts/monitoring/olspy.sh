@@ -88,7 +88,7 @@ olspy_head() {
 export -f olspy_head
 
 exclude_internal_methods() {
-    grep -vE 'ssl\.py|urllib3|httpcore|httpx/|http/client\.py|sentry_sdk|requests/|urllib/|wait \(threading.py|result \(concurrent/futures|run \(openlibrary/utils/async_utils\.py|socket\.py|_call_with_frames_removed|get_solr_keys|storify \(web\/utils.py|_write_raw \(gzip\.py|\(json\/|urlopen_keep_trying|PIL\/|importlib._bootstrap_external|_db_cursor|anyio\/|contextlib\.py'
+    grep -vE 'ssl\.py|urllib3|httpcore|httpx2?/|http/client\.py|sentry_sdk|requests/|urllib/|wait \(threading.py|result \(concurrent/futures|run \(openlibrary/utils/async_utils\.py|socket\.py|_call_with_frames_removed|get_solr_keys|storify \(web\/utils.py|_write_raw \(gzip\.py|\(json\/|urlopen_keep_trying|PIL\/|importlib._bootstrap_external|_db_cursor|anyio\/|contextlib\.py'
 }
 export -f exclude_internal_methods
 
@@ -107,7 +107,7 @@ classify_workers_cur_fn() {
         else if ($1 == "s3_loan_api") print "ia.s3_loan_api";
         else if ($1 == "get_from_archive_bulk") print "ia.get_from_archive_bulk";
         else if ($1 == "get_groundtruth_availability") print "ia.get_groundtruth_availability";
-        else if ($1 == "ia_username_exists") print "ia.username_exists";
+        else if ($1 == "_ia_username_exists") print "ia.username_exists";
         else if ($1 == "is_loaned_out_on_ia") print "ia.is_loaned_out_on_ia";
         else if ($1 == "xauth") print "ia.xauth";
         else if ($1 == "_solr_data") print "solr._solr_data";

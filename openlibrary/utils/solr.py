@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from typing import Any, Literal, TypeVar
 from urllib.parse import urlencode, urlsplit
 
-import httpx
+import httpx2
 import web
 
 from openlibrary.utils import server_timing
@@ -55,6 +55,7 @@ SolrRequestLabel = Literal[
     "AUTHOR_SEARCH_API",
     "EDITION_SEARCH",
     "EDITION_SEARCH_API",
+    "WORK_EDITIONS_TABLE",
     # /works/_autocomplete (work pickers on edit pages)
     "WORK_AUTOCOMPLETE",
     # Picking the editions of a Tasks initiative, once per initiative
@@ -119,7 +120,7 @@ class Solr:
         """
         self.base_url = base_url
         self.host = urlsplit(self.base_url)[1]
-        self.get_async_session = cache_per_event_loop(lambda: httpx.AsyncClient(transport=server_timing.TimedTransport("solr")))
+        self.get_async_session = cache_per_event_loop(lambda: httpx2.AsyncClient(transport=server_timing.TimedTransport("solr")))
 
     @staticmethod
     def escape(query):
@@ -266,7 +267,7 @@ class Solr:
         payload: str,
         _timeout: int | None = DEFAULT_SOLR_TIMEOUT_SECONDS,
         _pass_time_allowed: bool = True,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """
         :param _pass_time_allowed: If False, solr will continue processing the query
             server-side even if the client has timed out. This is useful for when

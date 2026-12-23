@@ -108,7 +108,7 @@ EDITION_SAVE = {
 
 class TestInvalidateMemoizedEntries:
     def test_deletes_from_valkey(self):
-        @cache.memoize(engine="valkey", key=lambda key: ("d" + key, "e"))
+        @cache.memoize(key=lambda key: ("d" + key, "e"))
         def edition_count(key):
             return edition_count.value
 

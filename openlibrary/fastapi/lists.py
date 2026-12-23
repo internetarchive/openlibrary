@@ -270,6 +270,9 @@ def lists_json_post(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Permission denied.",
         )
+    # SpamListError is a ValueError, so this must stay below it.
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except client.ClientException as e:
         raise _http_error_from_infobase(e, str(e))
 
@@ -430,8 +433,6 @@ def list_subjects_json_series(olid: ListOLID, limit: CommonSubjectsLimit = 20) -
 
 @pages.get("/lists")
 def lists_home(user: CurrentUserDep) -> SitePage:
-    # TODO: Retire the web.py `lists_home` handler (it still serves /lists
-    # in production) once production routes /lists here.
     # The shell's user carries no lists, so the "Your lists" section reads the member's own document.
     owner = site.get().get(user.key) if user else None
     body = render_jinja_template("lists/home.html.jinja", **landing_context(owner))

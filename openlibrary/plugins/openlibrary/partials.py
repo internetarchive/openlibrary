@@ -5,7 +5,7 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack, cast
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
 import web
@@ -17,12 +17,13 @@ from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import get_book_provider
-from openlibrary.core import async_cache
+from openlibrary.core import async_cache, infobase_async
 from openlibrary.core.follows import PubSub
 from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
-from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
+from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc, urlsafe
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
-from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
+from openlibrary.core.lending import add_ebook_access_availability, compose_ia_url, get_available_async
+from openlibrary.core.lists.model import ListDict, get_list_owner_key, get_patron_showcase_async
 from openlibrary.core.reading_state import ReadingState, get_reading_state
 from openlibrary.core.vendors import (
     BetterWorldBooksMetadata,
@@ -32,9 +33,8 @@ from openlibrary.core.vendors import (
 )
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_genres, home_member
-from openlibrary.plugins.openlibrary.code import is_bot
+from openlibrary.plugins.openlibrary.code import is_bot, is_recognized_bot
 from openlibrary.plugins.openlibrary.lists import (
-    convert_list,
     get_lists_async,
     get_user_lists,
 )
@@ -216,18 +216,9 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
     return []
 
 
-def _carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> LoanStatus:
+def _carousel_card_loan_status(book, *, work_key: str, user: User | None) -> LoanStatus:
     """A carousel card's read/borrow call to action."""
-    return LoanStatus.build(
-        book,
-        user=user,
-        learn_more_url=work_key,
-        listen=False,
-        analytics_override="BookCarousel|{action}Click|%s" % key,
-        in_carousel=True,
-        # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
-        cta_size="small" if layout == "ol-carousel" else "medium",
-    )
+    return LoanStatus.build(book, user=user, learn_more_url=work_key, listen=False, in_carousel=True)
 
 
 class CarouselCardData(TypedDict):
@@ -299,7 +290,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "key": key,
         "lazy": lazy,
         "layout": layout,
-        "loan_status": _carousel_card_loan_status(book, work_key=url, key=key, layout=layout, user=user),
+        "loan_status": _carousel_card_loan_status(book, work_key=url, user=user),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),
@@ -355,7 +346,7 @@ class CarouselCardPartial:
             "first_publish_year",
             "cover_i",
             "ia",
-            "availability",
+            "ebook_access",
             "id_project_gutenberg",
             "id_project_runeberg",
             "id_librivox",
@@ -380,7 +371,7 @@ class CarouselCardPartial:
             offset=params.page,
             request_label="CAROUSEL_LOAD_MORE",
         )
-        return results.get("docs", [])
+        return add_carousel_availability(results.get("docs", []))
 
     @classmethod
     async def _do_browse_query(cls, params: CarouselLoadMoreParams) -> list:
@@ -729,7 +720,7 @@ class BookPageListCard(TypedDict):
 
     url: str
     showcase: dict[str, Any]
-    owner: Any | None
+    owner: dict[str, str] | None
     own_list: bool
     is_public: bool
     is_subscribed: int
@@ -741,30 +732,28 @@ class BookPageListsPartial:
     LIMIT = 5
     RENDER_FALLBACK = "Unable to render this page."
 
-    @classmethod
-    async def get_list_card(cls, lst: Any, user: AuthenticatedUser | None) -> BookPageListCard:
-        """Build data for one card. Keep DB calls out of the template.
+    @staticmethod
+    async def get_list_card(lst: dict[str, Any], user: AuthenticatedUser | None) -> BookPageListCard:
+        key = lst["key"]
+        showcase = await get_patron_showcase_async(cast(ListDict, lst))
 
-        ``lst`` is a web.storage from get_lists_async. Reload the full List
-        for get_url and get_patron_showcase. The public_readlog check matches
-        the old Templetor code. is_subscribed uses the async PubSub query.
-        """
-        own_list = bool(user and lst.owner and lst.owner.key == user.user_key)
-        converted = convert_list(lst.key)
+        owner_key = get_list_owner_key(key)
+        owner = await infobase_async.get(owner_key) if owner_key else None
+        if owner and owner.get("type") == {"key": "/type/delete"}:
+            owner = None
+        own_list = bool(user and owner and owner_key == user.user_key)
         card: BookPageListCard = {
-            "url": converted.get_url(),
-            "showcase": converted.get_patron_showcase(),
-            "owner": lst.owner,
+            "url": f"{key}/{urlsafe(lst.get('name') or 'unnamed')}",
+            "showcase": showcase,
+            "owner": {"key": owner_key} if owner and owner_key else None,
             "own_list": own_list,
             "is_public": False,
             "is_subscribed": 0,
         }
-        if lst.owner and not own_list:
-            owner_username = lst.owner.key.split("/")[-1]
-            owner_account = get_user_object(owner_username)
-            settings = owner_account.get_users_settings()
-            card["is_public"] = bool(settings and settings.get("public_readlog", "no") == "yes")
-            card["is_subscribed"] = 1 if (user and await PubSub.is_subscribed(user.username, owner_username)) else 0
+        if owner and owner_key and not own_list:
+            card["is_public"] = await infobase_async.is_reading_log_public(owner_key)
+            if user:
+                card["is_subscribed"] = int(await PubSub.is_subscribed(user.username, owner_key.rsplit("/", 1)[-1]))
         return card
 
     @classmethod
@@ -791,6 +780,7 @@ class BookPageListsPartial:
                 html = render_jinja_template(
                     "lists/carousel.html.jinja",
                     cards=cards,
+                    current_user_key=user.user_key if user else None,
                     has_more=len(lists) > cls.LIMIT,
                     all_url=all_url,
                 )
@@ -885,7 +875,7 @@ _CAROUSEL_FIELDS = [
     "editions",
     "author_name",
     "first_publish_year",
-    "availability",
+    "ebook_access",
     "cover_i",
     "ia",
     "id_project_gutenberg",
@@ -896,6 +886,12 @@ _CAROUSEL_FIELDS = [
 ]
 
 _SAFE_MODE_FILTER = '-subject:"content_warning:cover"'
+
+
+def add_carousel_availability(docs: list[dict]) -> list[dict]:
+    """Availability from Solr's ebook_access, on the edition each card shows, so a carousel never waits on archive.org."""
+    add_ebook_access_availability([editions[0] if (editions := (doc.get("editions") or {}).get("docs")) else doc for doc in docs])
+    return docs
 
 
 def _with_sort(url: str, sort: str) -> str:
@@ -938,7 +934,7 @@ async def gather_lazy_carousel_data_async(
         request_label="BOOK_CAROUSEL",
     )
     return_dict: CarouselData = {
-        "docs": results.get("docs", []),
+        "docs": add_carousel_availability(results.get("docs", [])),
     }
     # Add error to make sure we don't cache
     if "error" in results:
@@ -1044,7 +1040,7 @@ def get_book_carousel_data(
 
     ``show`` is False when there are too few books and ``test`` is not set; the
     template then renders nothing, as the old Templetor ``$if`` did. @public so
-    home/index.html, account/loans.html and account/mybooks.html can call it.
+    home/index.html.jinja, account/loans.html and account/mybooks.html can call it.
     """
     title = common.get("title", "")
     url = common.get("url", "")
@@ -1459,6 +1455,8 @@ class NearbyBooksPartial:
 
     @classmethod
     async def generate_async(cls, params: NearbyBooksParams, full_path: str = "/") -> dict:
+        if is_recognized_bot():
+            return {"partials": ""}
         books = await gather_nearby_books_async(
             work_key=params.work_key,
             language=params.language,
@@ -1467,11 +1465,7 @@ class NearbyBooksPartial:
         if not books:
             return {"partials": ""}
 
-        # The docs come straight from Solr, so attach archive.org availability
-        # here the way work_search_async does for the other carousels; the
-        # card's Read/Borrow badge reads it. Kept outside the memoized fetch
-        # so lending state is never pinned for five minutes.
-        await add_availability_async(books)
+        add_carousel_availability(books)
 
         # No query backs this carousel, so no title link and no load-more.
         data = get_book_carousel_data(

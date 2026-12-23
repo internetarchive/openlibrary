@@ -1,7 +1,7 @@
 $def with (work)
 
 $# Render the subject input field
-$jsdef render_subject_field(name, data):
+$def render_subject_field(name, data):
     <div class="input">
         $code:
             subjects = []
@@ -10,11 +10,6 @@ $jsdef render_subject_field(name, data):
             subject_str = ', '.join(subjects)
             rows = len(subject_str) // 95 + 1
         <textarea id="about-$name" name="work--$name" rows="$rows" wrap="soft" tabindex="0">$subject_str</textarea>
-    </div>
-
-$jsdef render_subject_autocomplete_item(item):
-    <div class="ac_subject" title="$_('Select this subject')">
-        <span class="name">$item.name</span>
     </div>
 
 <fieldset class="major">

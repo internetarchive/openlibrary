@@ -231,7 +231,7 @@ One set — sources in `static/icons/src/`, built into `static/icons/sprite.svg`
 
 | Markup rendered by | Use | Why |
 |---|---|---|
-| The server — Templetor or Jinja templates, macros | the `icon()` macro (`openlibrary/macros/icon.html`): `icon("name", size="md", label="…")` | Sprite `<use>` — one cached request covers every icon on the page |
+| The server — Templetor or Jinja templates, macros | the `icon()` macro (`openlibrary/macros/icon.html.jinja`): `icon("name", size="md", label="…")` | Sprite `<use>` — one cached request covers every icon on the page |
 | Client-side JS, or anything inside a shadow root | `<ol-icon name="name" size="md" label="…">` | Inlines the glyph — sprite `<use>` is unreliable across shadow roots |
 
 - **Never hand-inline an `<svg>` for a glyph that is in the set.** If a glyph is missing, drop a 24×24 `currentColor` SVG into `static/icons/src/<group>/` and run `make icons` — the filename becomes the icon name, and both outputs are generated, not committed.

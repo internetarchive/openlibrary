@@ -29,7 +29,6 @@ pages = APIRouter(route_class=SitePageRoute)
 
 @pages.get("/snippets")
 async def snippets_page(user: CurrentUserDep) -> SitePage:
-    # TODO: Retire the web.py `snippets` handler once production routes GET /snippets here.
     body = render_jinja_template(
         "snippets.html.jinja",
         can_delete=bool(user and user.is_super_librarian),

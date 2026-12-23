@@ -81,6 +81,7 @@ def link_ia_ol(
 
 
 @router.post("/api/unlink")
+@router.post("/api/unlink.json")
 def unlink_ia_ol(
     msg: IaSyncMsgDep,
     client_ip: ClientIpDep,

@@ -163,7 +163,7 @@ def _html(value: CallerHtml) -> Markup | None:
     if not value:
         return None
     if isinstance(value, web.template.TemplateResult):
-        return Markup(str(value))
+        return Markup(str(value))  # Templetor escaped it when it rendered
     return escape(value)
 
 
@@ -205,6 +205,9 @@ def _author_data(doc: Any, doc_type: str, edition_work: Any) -> list[dict] | Non
             authors = [{"key": "/authors/" + key, "name": name} for key, name in zip(doc["author_key"], doc["author_name"])]
     if not authors:
         return None
+    if doc_type.startswith("infogami_"):
+        # Author objects: `get` of a field they lack, such as "url", loads /type/author to look for a backreference.
+        return [{"name": a.get("name"), "url": a.key} for a in authors]
     return [
         {
             "name": a.get("name") or a.get("author", {}).get("name"),
@@ -338,7 +341,10 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     full_title = selected_ed.get("title", "") + (": " + selected_ed["subtitle"] if selected_ed.get("subtitle") else "")
     if doc_type == "infogami_edition" and edition_work:
-        full_work_title = edition_work.get("title", "") + (": " + edition_work["subtitle"] if edition_work.get("subtitle") else "")
+        # Most works have no subtitle, and Infogami's `get` of a work's missing field loads /type/work to look for a backreference.
+        # `in` would iterate the Thing's data without loading it; `keys()` loads it.
+        work_subtitle = edition_work["subtitle"] if "subtitle" in edition_work.keys() else None  # noqa: SIM118
+        full_work_title = edition_work.get("title", "") + (": " + work_subtitle if work_subtitle else "")
     else:
         full_work_title = doc.get("title", "") + (": " + doc["subtitle"] if doc.get("subtitle") else "")
 
@@ -354,7 +360,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
 
     shelf_button = None
     if include_dropper:
-        button = shelf_button_for(doc, variant=("icon" if layout == "grid" else "split"), reading_states=reading_states, user_key=user.key if user else "")
+        button = shelf_button_for(doc, variant=("icon" if layout == "grid" else "split"), reading_states=reading_states, user=user, user_known=True)
         shelf_button = Markup(button) if button else None
 
     cover_url = get_cover_url(selected_ed)
