@@ -60,10 +60,11 @@ def fill(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser)
     stubs["render"].side_effect = lambda template, **_kw: template
     stubs["open"].return_value = ["languages"]
     stubs["listing"].return_value = None
-    # mock_authenticated_user clears the overrides when the test ends.
     # TestClient.app is typed as a bare ASGI app.
-    cast(FastAPI, fastapi_client.app).dependency_overrides[get_client_ip] = lambda: "203.0.113.7"
+    overrides = cast(FastAPI, fastapi_client.app).dependency_overrides
+    overrides[get_client_ip] = lambda: "203.0.113.7"
     yield stubs
+    overrides.pop(get_client_ip, None)
     for p in patches.values():
         p.stop()
 

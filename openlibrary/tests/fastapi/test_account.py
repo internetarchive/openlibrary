@@ -62,8 +62,6 @@ def _anonymize_post(
     hmac_side_effect: Exception | None = None,
     s3auth_result: Any = None,
     get_by_link_result: Any = _SENTINEL,
-    anonymize_return_value: Any = None,
-    anonymize_side_effect: Any = None,
     real_hmac: bool = False,
     get_by_link_side_effect: Exception | None = None,
 ) -> tuple[httpx2.Response, Any, MagicMock]:
@@ -85,8 +83,7 @@ def _anonymize_post(
         mock_account = MagicMock()
         mock_account.username = "testuser"
         mock_account.anonymize = AsyncMock(
-            return_value=anonymize_return_value
-            or {
+            return_value={
                 "new_username": "anonymous-abc123",
                 "booknotes_count": 0,
                 "ratings_count": 0,
@@ -100,9 +97,6 @@ def _anonymize_post(
     else:
         mock_account = get_by_link_result
         get_by_link_return = get_by_link_result
-
-    if anonymize_side_effect is not None and isinstance(mock_account, MagicMock):
-        mock_account.anonymize.side_effect = anonymize_side_effect
 
     _site_token = site.set(MagicMock())
     _req_token = req_context.set(

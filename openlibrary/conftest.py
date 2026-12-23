@@ -123,7 +123,7 @@ def monkeytime(monkeypatch):
 
 
 @pytest.fixture
-def request_context_fixture() -> Generator[Callable[..., Token[RequestContextVars]]]:
+def request_context_fixture() -> Generator[Callable[..., None]]:
     """
     Set up RequestContextVars for tests that need context variables.
 
@@ -133,7 +133,7 @@ def request_context_fixture() -> Generator[Callable[..., Token[RequestContextVar
 
     tokens: list[Token[RequestContextVars]] = []
 
-    def set_context(**overrides: Any) -> Token[RequestContextVars]:
+    def set_context(**overrides: Any) -> None:
         current = req_context.get(
             RequestContextVars(
                 x_forwarded_for=None,
@@ -158,7 +158,6 @@ def request_context_fixture() -> Generator[Callable[..., Token[RequestContextVar
 
         token = req_context.set(new)
         tokens.append(token)
-        return token
 
     set_context()
 
