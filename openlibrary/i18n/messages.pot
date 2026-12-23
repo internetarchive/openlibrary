@@ -7986,6 +7986,11 @@ msgstr ""
 msgid "Work Title"
 msgstr ""
 
+#: SearchResultsWork.html.jinja search-modal/constants.js
+#, python-format
+msgid "Readable in %(language)s"
+msgstr ""
+
 #: SeriesChip.html.jinja
 #, python-format
 msgid "#%(position)s of %(total)s"
@@ -15505,11 +15510,6 @@ msgstr ""
 
 #: search-modal/constants.js
 msgid "Readable"
-msgstr ""
-
-#: search-modal/constants.js
-#, python-format
-msgid "Readable in %(language)s"
 msgstr ""
 
 #: search-modal/constants.js
