@@ -78,7 +78,7 @@ RUN apt-get -qq update && apt-get install -y \
     curl \
     screen \
 # Editors (for our convenience)
-    vim \
+    vim-tiny \
     mg \
 # util for running things in parallel
     parallel \
@@ -86,6 +86,8 @@ RUN apt-get -qq update && apt-get install -y \
     zip \
     unzip \
     lftp \
+# vim-tiny only installs vi and vim.tiny
+ && ln -s vim.tiny /usr/bin/vim \
  && rm -rf /var/lib/apt/lists/*
 
 # Install nginx
