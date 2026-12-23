@@ -8,7 +8,6 @@ from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
 
-import web
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -77,11 +76,6 @@ def _setup_legacy_plugins() -> None:
 
     FastAPI renders with Jinja only: a Templetor template rendered in this process fails.
     """
-    from infogami import config
-
-    # Unset, web.py would print every query whenever web.config.debug is on
-    web.config.db_printing = config.db_printing
-
     # Configures logging and imports the plugins, which registers the model and changeset classes and template globals
     import openlibrary.code  # noqa: F401
     from openlibrary.plugins.openlibrary.connection import _update_infobase_config

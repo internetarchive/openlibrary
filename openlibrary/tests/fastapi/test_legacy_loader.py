@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-import web
 
 from infogami import config
 from openlibrary.asgi_app import _load_legacy_wsgi, _setup_legacy_plugins
@@ -38,8 +37,5 @@ def test_setup_legacy_plugins_sets_up_infobase(monkeypatch: pytest.MonkeyPatch):
     """Without this, saves made through FastAPI wouldn't clear caches until something else connected to Infobase."""
     calls = []
     monkeypatch.setattr("openlibrary.plugins.openlibrary.connection._update_infobase_config", lambda: calls.append("infobase"))
-    monkeypatch.setattr(config, "db_printing", False, raising=False)
-    monkeypatch.setattr(web.config, "db_printing", True, raising=False)
     _setup_legacy_plugins()
     assert calls == ["infobase"]
-    assert web.config.db_printing is False
