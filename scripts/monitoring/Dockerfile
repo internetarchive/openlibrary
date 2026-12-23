@@ -28,7 +28,7 @@ RUN apt-get update -o Dir::Etc::sourcelist="sources.list.d/docker.list" -o Dir::
     apt-get install -y docker-ce-cli
 
 
-# Install netcat
+# Install netcat, and fail2ban for its client: monitor.py asks the host's fail2ban for ban counts
 RUN if [ -n "$APT_MIRROR" ]; \
     then \
         . /etc/os-release && \
@@ -44,7 +44,7 @@ RUN if [ -n "$APT_MIRROR" ]; \
     else \
         apt-get update; \
   fi && \
-    apt-get install -y netcat-traditional
+    apt-get install -y fail2ban netcat-traditional
 
 # Reads the pyproject.toml and uv.lock in olbase: deploy.sh doesn't copy them to the hosts that build this.
 # Exported and installed with `uv pip`, not `uv sync`: IA's hosts build this through a package

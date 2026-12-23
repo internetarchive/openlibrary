@@ -35,7 +35,7 @@ latest_language_timestamp() {
 seed_languages() {
     echo "Waiting for fast_web container..."
     local wait_timeout=60
-    if ! wait_for_url http://fast_web:8080/ "$wait_timeout"; then
+    if ! wait_for_url http://fast_web:8080/health/webpy "$wait_timeout"; then
         echo "Warning: fast_web container not reachable after ${wait_timeout}s - skipping /languages/* seed."
         return
     fi

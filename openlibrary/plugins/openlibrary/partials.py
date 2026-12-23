@@ -1040,7 +1040,7 @@ def get_book_carousel_data(
 
     ``show`` is False when there are too few books and ``test`` is not set; the
     template then renders nothing, as the old Templetor ``$if`` did. @public so
-    home/index.html, account/loans.html and account/mybooks.html can call it.
+    home/index.html.jinja, account/loans.html and account/mybooks.html can call it.
     """
     title = common.get("title", "")
     url = common.get("url", "")

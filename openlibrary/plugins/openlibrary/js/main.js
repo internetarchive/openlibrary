@@ -220,7 +220,7 @@ function initPage() {
         import('./snippets').then(module => module.initSnippets(snippetsGrid));
     }
 
-    // Carousels rendered with the page (home/welcome.html, account/mybooks.html); lazy rows are set up by lazy-carousel.js.
+    // Carousels rendered with the page (home/welcome.html.jinja, account/mybooks.html); lazy rows are set up by lazy-carousel.js.
     const nativeCarousels = document.querySelectorAll('ol-carousel[data-config]');
     if (nativeCarousels.length) {
         import('./carousel/native.js').then(module => module.initNativeCarousels(nativeCarousels));
