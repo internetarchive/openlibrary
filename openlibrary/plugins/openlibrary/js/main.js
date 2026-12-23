@@ -1,16 +1,11 @@
 import initSentry from './sentry';
-import { exposeGlobally } from './jsdef';
-import initAnalytics from './ol.analytics';
+import initAnalytics, { trackEvent } from './ol.analytics';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
 import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { initPendingActionBanner, queueAction } from './utils';
 import { initRecentValues } from './recent-values-boot.js';
-
-// Eventually we will export all these to a single global ol, but in the mean time
-// we add them to the window object for backwards compatibility.
-exposeGlobally();
 
 // Global listener for login intent buttons
 document.addEventListener(
@@ -46,6 +41,20 @@ initServiceWorker();
 initAnalytics();
 
 function initPage() {
+    // Page-view analytics events a page declares in a JSON block:
+    // <script type="application/json" id="page-view-events">[["Category", "Action"]]</script>
+    const pageViewEvents = document.getElementById('page-view-events');
+    if (pageViewEvents) {
+        try {
+            for (const [category, action, label] of JSON.parse(pageViewEvents.textContent)) {
+                trackEvent(category, action, label);
+            }
+        } catch (error) {
+            // eslint-disable-next-line no-console
+            console.warn('Failed to send page-view analytics events:', error);
+        }
+    }
+
     // Open Library Tasks pages (/tasks)
     if (document.querySelector('[data-contribute-list], [data-contribute-landing], [data-contribute-task], [data-contribute-done], [data-contribute-admin]')) {
         import('./contribute').then(module => module.init());
@@ -410,6 +419,16 @@ function initPage() {
             module.initDialogs(nativeDialogs);
             module.initDialogTriggers(dialogTriggers);
         });
+    }
+
+    // Borrow buttons built from Solr, on the page or in carousels still to load: check whether every copy is out.
+    if (document.querySelector('template[data-ol-load-availability], .lazy-carousel, .lazy-carousel-loaded, .browse-stacks')) {
+        import('./load-availability').then(module => module.initLoadAvailability());
+    }
+
+    const downloadOptions = document.querySelector('[data-ol-download-options]');
+    if (downloadOptions) {
+        import('./download-options').then(module => module.initDownloadOptions(downloadOptions));
     }
 
     const goalSubmitButtons = document.querySelectorAll('.reading-goal-submit-button');

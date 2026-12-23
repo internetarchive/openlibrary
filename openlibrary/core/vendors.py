@@ -7,7 +7,7 @@ from types import MappingProxyType
 from typing import Any, Literal, TypedDict
 from urllib.parse import quote
 
-import httpx
+import httpx2
 import requests
 from dateutil import parser as isoparser
 from paapi5_python_sdk.api.default_api import DefaultApi
@@ -617,7 +617,7 @@ async def get_amazon_metadata_async(
     https://webservices.amazon.com/paapi5/documentation/get-items.html
 
     Canonical async implementation: makes the HTTP round-trip to the affiliate
-    server with a shared per-loop httpx client (see ``get_async_session``) so
+    server with a shared per-loop httpx2 client (see ``get_async_session``) so
     it never blocks the event loop. Results are cached for a week in Valkey;
     bare ``None`` results (e.g. a 503 throttle from the affiliate server) are
     not cached, so the next call retries — matching the historical "only the
@@ -661,9 +661,9 @@ async def get_amazon_metadata_async(
             return data
         else:
             return None
-    except httpx.HTTPStatusError:
+    except httpx2.HTTPStatusError:
         logger.exception(f"Affiliate Server: id {id_} not found")
-    except httpx.TransportError:
+    except httpx2.TransportError:
         logger.exception("Affiliate Server unreachable")
     return None
 
@@ -675,7 +675,7 @@ get_amazon_metadata = async_bridge.wrap(get_amazon_metadata_async)
 AFFILIATE_SERVER_TIMEOUT = 30
 
 
-def stage_bookworm_metadata(identifier: str | None, *, raise_on_error: bool = False) -> dict | None:
+async def stage_bookworm_metadata_async(identifier: str | None, *, raise_on_error: bool = False) -> dict | None:
     """
     `stage` metadata, if found. into `import_item` via BookWorm.
 
@@ -687,24 +687,28 @@ def stage_bookworm_metadata(identifier: str | None, *, raise_on_error: bool = Fa
     if not identifier or not (affiliate_server := get_settings().affiliate_server):
         return None
     try:
-        r = session.get(
+        r = await get_async_session().get(
             f"http://{affiliate_server}/isbn/{identifier}?high_priority=true&stage_import=true",
             timeout=AFFILIATE_SERVER_TIMEOUT,
+            extensions={"server_timing": "affiliate"},
         )
         r.raise_for_status()
         if data := r.json().get("hit"):
             return data
         else:
             return None
-    except requests.exceptions.ConnectionError, requests.exceptions.Timeout:
+    except httpx2.TransportError:
         logger.exception("Affiliate Server unreachable")
         if raise_on_error:
             raise
-    except requests.exceptions.HTTPError as e:
+    except httpx2.HTTPStatusError as e:
         logger.exception(f"Affiliate Server: id {identifier} not found")
         if raise_on_error and (e.response.status_code >= 500 or e.response.status_code == 429):
             raise
     return None
+
+
+stage_bookworm_metadata = async_bridge.wrap(stage_bookworm_metadata_async)
 
 
 def split_amazon_title(full_title: str) -> tuple[str, str | None]:

@@ -1,8 +1,11 @@
 """/stats/readinglog: its numbers and the series behind the charts."""
 
+from __future__ import annotations
+
 import datetime as dt
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 from unittest.mock import AsyncMock
 
 import pytest
@@ -10,6 +13,9 @@ from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import list_stats, readinglog_stats
 from openlibrary.fastapi.readinglog_stats import pages
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 TODAY = dt.datetime.now(dt.UTC).date()
 SHELVED = {"want_to_read": 60, "currently_reading": 10, "already_read": 25, "stopped_reading": 5}
@@ -42,7 +48,7 @@ class FakeSite:
 
 
 @pytest.fixture
-def client(site_page_app, monkeypatch):
+def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch) -> TestClient:
     docs = {doc["_key"].removeprefix("counts-"): doc for doc in readinglog_docs()}
     monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     monkeypatch.setattr(list_stats, "site", SimpleNamespace(get=FakeSite))
@@ -50,7 +56,7 @@ def client(site_page_app, monkeypatch):
     return TestClient(site_page_app(pages))
 
 
-def test_readinglog_numbers(client):
+def test_readinglog_numbers(client: TestClient):
     text = client.get("/stats/readinglog").text
     # 100 a day shelved and 10 rated over 28 days; people over the last 28 days; all-time totals.
     for figure in ("2,800", "280", "900", "812,345", "4,321", "3,000", "60.0%", "4.15"):
@@ -58,14 +64,14 @@ def test_readinglog_numbers(client):
     assert "noindex" in text
 
 
-def test_cards_carry_their_stacked_parts(client):
+def test_cards_carry_their_stacked_parts(client: TestClient):
     text = client.get("/stats/readinglog").text
     assert 'data-key="shelved_want_to_read"' in text
     assert 'data-color="var(--color-stats-shelf-want-to-read)"' in text
     assert 'data-key="rated_5"' in text
 
 
-def test_most_shelved_books_show_titles_and_skip_redirects(client):
+def test_most_shelved_books_show_titles_and_skip_redirects(client: TestClient):
     text = client.get("/stats/readinglog").text
     assert "Dune &lt;1965&gt;" in text
     assert 'href="/works/OL1W"' in text
@@ -73,7 +79,7 @@ def test_most_shelved_books_show_titles_and_skip_redirects(client):
     assert "Most read" not in text
 
 
-def test_the_page_shows_dashes_until_counts_exist(site_page_app, monkeypatch):
+def test_the_page_shows_dashes_until_counts_exist(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value={}))
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: None)
     response = TestClient(site_page_app(pages)).get("/stats/readinglog")
@@ -91,7 +97,7 @@ def test_net_change_is_the_next_days_totals_less_the_days_own():
     assert series["net_already_read"] == [None, 0, 0, None]
 
 
-def test_json_series(fastapi_client, monkeypatch):
+def test_json_series(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     docs = {TODAY.isoformat(): readinglog_docs(1)[0]}
     monkeypatch.setattr(readinglog_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     series = fastapi_client.get("/stats/readinglog.json", params={"days": 2}).json()["series"]

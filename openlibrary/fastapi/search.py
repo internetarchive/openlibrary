@@ -53,6 +53,7 @@ from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortScheme
 from openlibrary.utils.request_context import req_context, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
@@ -147,10 +148,11 @@ class PublicQueryOptions(BaseModel):
         return v
 
 
-def create_sort_option_type(sorts_map: Mapping):
-    """
-    Generates a Pydantic type alias that validates against the provided
-    sorts_map and dynamically generates the OpenAPI Enum documentation.
+def _sort_option_metadata(sorts_map: Mapping) -> tuple[BeforeValidator, WithJsonSchema]:
+    """Pydantic metadata that validates a `sort` against `sorts_map` and documents it as an enum.
+
+    Returned rather than built into an alias, so each ``*SortOption`` below is a plain
+    ``Annotated[...]`` and type checkers see it as a type.
     """
     # TODO: Use this for the work-search sort parameter too?
     # I'm just not sure if it's a good idea to have the same sort options for Works and Editions
@@ -166,9 +168,7 @@ def create_sort_option_type(sorts_map: Mapping):
         valid_keys = ", ".join((*sorts_map.keys(), *RANDOM_PREFIXES))
         raise ValueError(f"Invalid sort option: '{v}'. Valid options are: {valid_keys}")
 
-    # The Type Alias
-    return Annotated[
-        str,
+    return (
         BeforeValidator(validate_sort),
         WithJsonSchema(
             {
@@ -176,10 +176,10 @@ def create_sort_option_type(sorts_map: Mapping):
                 "enum": list(sorts_map.keys()) + [""],  # Include empty string for default
             }
         ),
-    ]
+    )
 
 
-EditionSortOption = create_sort_option_type(EditionSearchScheme.sorts)
+EditionSortOption = Annotated[str, *_sort_option_metadata(EditionSearchScheme.sorts)]
 
 # Valid ebook_access filter values, kept in sync with EbookAccess (and
 # solr/conf/enumsConfig.xml) via the enum itself rather than a hand-written list.
@@ -220,7 +220,7 @@ class SearchRequestParams(PublicQueryOptions, Pagination):
         description="The number of spellcheck suggestions.",
     )
 
-    editions_sort: EditionSortOption | None = Field(  # type: ignore[valid-type]
+    editions_sort: EditionSortOption | None = Field(
         None,
         alias="editions.sort",
         description="Sort the editions nested in each work. Same values as sort on /search/editions.json.",
@@ -234,6 +234,7 @@ class SearchRequestParams(PublicQueryOptions, Pagination):
             raise ValueError(f"Invalid JSON in 'query' parameter: {e}")
 
     @computed_field
+    @property
     def selected_query(self) -> dict[str, Any]:
         if isinstance(self.query, dict):
             return self.query
@@ -308,7 +309,7 @@ async def search_json(
     """
 
     raw_response = await work_search_async(
-        params.selected_query,  # type: ignore[arg-type]
+        params.selected_query,
         sort=params.sort,
         page=params.page,
         offset=params.offset,
@@ -382,6 +383,9 @@ async def search_subjects_json(
         request_label="SUBJECT_SEARCH_API",
     )
 
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
+
     # Backward compatibility
     raw_resp = response.raw_resp["response"]
     for doc in raw_resp["docs"]:
@@ -391,13 +395,13 @@ async def search_subjects_json(
     return raw_resp
 
 
-ListSortOption = create_sort_option_type(ListSearchScheme.sorts)
+ListSortOption = Annotated[str, *_sort_option_metadata(ListSearchScheme.sorts)]
 
 
 class ListSearchRequestParams(PaginationLimit20):
     q: str = Field("", description="The search query")
     fields: str = Field("", description="Fields to return")
-    sort: ListSortOption = Field("", description="Sort order")  # type: ignore[valid-type]
+    sort: ListSortOption = Field("", description="Sort order")
     api: Literal["next", ""] = Field("", description="API version: 'next' for new format, empty for old format")
 
     @model_validator(mode="after")
@@ -428,6 +432,9 @@ async def search_lists_json(
         request_label="LIST_SEARCH_API",
     )
 
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
+
     if params.api == "next":
         # Match search.json
         return {
@@ -446,13 +453,13 @@ async def search_lists_json(
         }
 
 
-AuthorSortOption = create_sort_option_type(AuthorSearchScheme.sorts)
+AuthorSortOption = Annotated[str, *_sort_option_metadata(AuthorSearchScheme.sorts)]
 
 
 class AuthorSearchRequestParams(Pagination):
     q: str = Field("", description="The search query")
     fields: str = Field("*", description="Fields to return")
-    sort: AuthorSortOption = Field("", description="Sort order")  # type: ignore[valid-type]
+    sort: AuthorSortOption = Field("", description="Sort order")
 
 
 @nonblocking
@@ -470,6 +477,9 @@ async def search_authors_json(
         sort=params.sort,
         request_label="AUTHOR_SEARCH_API",
     )
+
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
 
     # SIGH the public API exposes the key like this :(
     raw_resp = response.raw_resp["response"]
@@ -619,7 +629,7 @@ class EditionSearchRequestParams(Pagination):
             "not read from Solr)."
         ),
     )
-    sort: EditionSortOption = Field("", description="Sort order")  # type: ignore[valid-type]
+    sort: EditionSortOption = Field("", description="Sort order")
 
     @model_validator(mode="after")
     def _bound_hydration_limit(self) -> Self:
@@ -902,7 +912,7 @@ async def search_lists(
     user: CurrentUserDep,
     q: str = "",
     page: int = 1,
-    sort: ListSortOption = "",  # type: ignore[valid-type]
+    sort: ListSortOption = "",
     list_type: Annotated[Literal["all", "user_list", "community_list", "series"], Query(alias="type")] = "all",
 ) -> SitePage:
     page = max(1, page)
@@ -917,6 +927,9 @@ async def search_lists(
         sort=sort,
         request_label="LIST_SEARCH",
     )
+    # With no message to print, the template would report that no lists matched.
+    if response.num_found is None and not response.error:
+        raise SolrUnavailableError("Solr query failed", solr_select=response.solr_select)
     lists = site.get().get_many([doc["key"] for doc in response.docs])
 
     body = render_jinja_template(
@@ -927,9 +940,9 @@ async def search_lists(
         type_menu=sort_links.menu(list_type, scheme="list_types", param="type", default_sort="all"),
         search_response=response,
         previews=[lst.card(user.key if user else None) for lst in lists],
-        commified_num_found=commify(response.num_found),
+        commified_num_found=commify(response.num_found or 0),
         page=page,
-        total_pages=ceil(response.num_found / limit),
+        total_pages=ceil((response.num_found or 0) / limit),
     )
     return SitePage(body, page=PageMeta(title=lists_search_title(q)))
 
@@ -1119,7 +1132,7 @@ def authors_search_title(q: str) -> str:
 
 
 @pages.get("/search/authors")
-async def search_authors(nav: SearchNavDep, sort_links: SortLinksDep, user: CurrentUserDep, q: str = "", page: int = 1, sort: AuthorSortOption = "") -> SitePage:  # type: ignore[valid-type]
+async def search_authors(nav: SearchNavDep, sort_links: SortLinksDep, user: CurrentUserDep, q: str = "", page: int = 1, sort: AuthorSortOption = "") -> SitePage:
     q = q.strip()
     page = max(1, page)
     limit = 100

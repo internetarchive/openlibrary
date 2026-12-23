@@ -13,7 +13,6 @@ from warnings import deprecated
 import web
 
 import infogami.core.code as core  # noqa: F401 side effects may be needed
-from infogami import config
 from infogami.utils import delegate
 from infogami.utils.view import (
     add_flash_message,
@@ -22,17 +21,14 @@ from infogami.utils.view import (
 )
 from openlibrary import accounts
 from openlibrary.accounts import (
-    InternetArchiveAccount,
-    OLAuthenticationError,
     OpenLibraryAccount,
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core import app_metrics, lending
 from openlibrary.core import helpers as h
-from openlibrary.core import lending, stats
-from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
@@ -41,8 +37,6 @@ from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary.pd import get_pd_options
-from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
@@ -111,83 +105,14 @@ class internal_audit(delegate.page):
                 result.enc_password = "REDACTED"
                 if i.new_itemname:
                     result.link(i.new_itemname)
+                    app_metrics.ia_account_link_change("link", "admin")
                 if i.unlink:
                     result.unlink()
+                    app_metrics.ia_account_link_change("unlink", "admin")
             except ValueError as e:
                 result = {"error": str(e)}
 
         return delegate.RawText(json.dumps(result), content_type="application/json")
-
-
-class account_migration(delegate.page):
-    path = "/internal/account/migration"
-
-    def GET(self):
-        i = web.input(username="", email="", key="")
-        if i.key != lending.config_internal_tests_api_key:
-            return delegate.RawText(
-                json.dumps({"error": "Authentication failed for private API"}),
-                content_type="application/json",
-            )
-        try:
-            if i.username:
-                ol_account = OpenLibraryAccount.get_by_username(i.username)
-            elif i.email:
-                ol_account = OpenLibraryAccount.get_by_email(i.email)
-        except Exception:
-            return delegate.RawText(json.dumps({"error": "bad-account"}), content_type="application/json")
-        if ol_account:
-            ol_account.enc_password = "REDACTED"
-            if ol_account.itemname:
-                return delegate.RawText(
-                    json.dumps(
-                        {
-                            "status": "link-exists",
-                            "username": ol_account.username,
-                            "itemname": ol_account.itemname,
-                            "email": ol_account.email.lower(),
-                        }
-                    ),
-                    content_type="application/json",
-                )
-            if not ol_account.itemname:
-                ia_account = InternetArchiveAccount.get(email=ol_account.email.lower())
-                if ia_account:
-                    ol_account.link(ia_account.itemname)
-                    return delegate.RawText(
-                        json.dumps(
-                            {
-                                "username": ol_account.username,
-                                "status": "link-found",
-                                "itemname": ia_account.itemname,
-                                "ol-itemname": ol_account.itemname,
-                                "email": ol_account.email.lower(),
-                                "ia": ia_account,
-                            }
-                        ),
-                        content_type="application/json",
-                    )
-
-                password = OpenLibraryAccount.generate_random_password(16)
-                ia_account = InternetArchiveAccount.create(
-                    ol_account.username or ol_account.displayname,
-                    ol_account.email,
-                    password,
-                    verified=True,
-                    retries=USERNAME_RETRIES,
-                )
-                return delegate.RawText(
-                    json.dumps(
-                        {
-                            "username": ol_account.username,
-                            "email": ol_account.email,
-                            "itemname": ia_account.itemname,
-                            "password": password,
-                            "status": "link-created",
-                        }
-                    ),
-                    content_type="application/json",
-                )
 
 
 class account(delegate.page):
@@ -199,217 +124,10 @@ class account(delegate.page):
         return render.account(user)
 
 
-class account_create(delegate.page):
-    """New account creation.
-
-    Account remains in the pending state until the email is activated.
-    """
-
-    path = "/account/create"
-
-    def GET(self):
-        f = self.get_form()
-        return render["account/create"](f, pd_options=get_pd_options())
-
-    def get_form(self) -> forms.RegisterForm:
-        f = forms.Register()
-        recap = self.get_recap()
-        f.has_recaptcha = recap is not None
-        if f.has_recaptcha:
-            f.inputs = list(f.inputs) + [recap]
-        return f
-
-    def get_recap(self):
-        public_key = config.plugin_invisible_recaptcha.public_key
-        private_key = config.plugin_invisible_recaptcha.private_key
-        if public_key and private_key:
-            return recaptcha.Recaptcha(public_key, private_key)
-
-    def POST(self):
-        f: forms.RegisterForm = self.get_form()
-
-        if f.validates(web.input(email="")):
-            try:
-                # Create ia_account: require they activate via IA email
-                # and then login to OL. Logging in after activation with
-                # IA credentials will auto create and link OL account.
-
-                """NOTE: the values for the notifications must be kept in sync
-                with the values in the `MAILING_LIST_KEYS` array in
-                https://git.archive.org/ia/petabox/blob/master/www/common/MailSync/Settings.inc
-                Currently, per the fundraising/development team, the
-                "announcements checkbox" should map to BOTH `ml_best_of` and
-                `ml_updates`
-                """  # nopep8
-                mls = ["ml_best_of", "ml_updates"]
-                notifications = mls if "ia_newsletter" in web.input() else []
-                InternetArchiveAccount.create(
-                    screenname=f.username.value,
-                    email=f.email.value,
-                    password=f.password.value,
-                    notifications=notifications,
-                    verified=False,
-                    retries=USERNAME_RETRIES,
-                )
-                if "pd_request" in web.input() and web.input().get("pd_program"):
-                    web.setcookie("pda", web.input().get("pd_program"))
-                return render["account/verify"](username=f.username.value, email=f.email.value)
-            except OLAuthenticationError as e:
-                f.note = get_login_error(e.__str__())
-                from openlibrary.plugins.openlibrary.sentry import sentry
-
-                if sentry.enabled:
-                    extra = {"response": e.response} if hasattr(e, "response") else None
-                    sentry.capture_exception(e, extras=extra)
-
-        return render["account/create"](f, pd_options=get_pd_options())
-
-
 del delegate.pages["/account/register"]
-
-
-def _parse_low_auth_header():
-    """Parse 'Authorization: LOW access:secret' from the current request.
-    Returns (access, secret) tuple or raises ValueError if missing/malformed/empty."""
-    header = web.ctx.env.get("HTTP_AUTHORIZATION", "")
-    if not header.startswith("LOW "):
-        raise ValueError("Missing or invalid Authorization header")
-    _, keys = header.split("LOW ", 1)
-    if ":" not in keys:
-        raise ValueError("Malformed authorization keys")
-    access, secret = keys.split(":", 1)
-    access, secret = access.strip(), secret.strip()
-    if not access or not secret:
-        raise ValueError("Empty access or secret key")
-    return access, secret
-
-
-#: HTTP status for each way an OTP request can be refused. These endpoints used
-#: to answer 200 for all of them, which made every failure invisible: a 200 is
-#: not an exception, so Sentry never saw one, and it is not an error status, so
-#: nothing in the request logs or the load balancer flagged it either. A caller
-#: that did not inspect the body could not tell success from failure at all.
-OTP_ERROR_STATUS: Final = {
-    "missing_or_invalid_authorization": "401 Unauthorized",
-    "unauthorized": "401 Unauthorized",
-    "auth_service_unavailable": "503 Service Unavailable",
-    "missing_keys": "400 Bad Request",
-    "challenge_failed": "403 Forbidden",
-    "ratelimit": "429 Too Many Requests",
-    "otp_mismatch": "401 Unauthorized",
-}
-
-
-def _mask_email(email: str) -> str:
-    """`alice@example.org` -> `al***@example.org`, so a log line is useful for
-    support without writing a patron's full address into the request logs."""
-    local, _, domain = (email or "").partition("@")
-    return f"{local[:2]}***@{domain}" if domain else "***"
-
-
-def _otp_error(operation: str, code: str, service_ip: str = "", email: str = "", **extra):
-    """Refuse an OTP request: set a real HTTP status, log it, return the body.
-
-    The JSON body keeps exactly the shape it had before, so existing callers that
-    only read `error` are unaffected; the status code and the log line are added
-    on top.
-
-    The log line is the point. Requests to these endpoints fan out across
-    many web pods, so without a greppable record naming the `service_ip` the
-    request actually presented, there is no way to tell which pod served a
-    given call or why it was refused.
-    """
-    web.ctx.status = OTP_ERROR_STATUS.get(code, "400 Bad Request")
-    logger.warning(
-        "otp %s refused: error=%s service_ip=%r email=%s extra=%s",
-        operation,
-        code,
-        service_ip,
-        _mask_email(email),
-        extra or "-",
-    )
-    return delegate.RawText(json.dumps({"error": code, **extra}))
-
-
-def _require_s3_auth(operation: str):
-    """Validate the request's IA S3 credentials. Returns None on success or a RawText error response."""
-    service_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR", "")
-    try:
-        s3_access, s3_secret = _parse_low_auth_header()
-    except ValueError:
-        return _otp_error(operation, "missing_or_invalid_authorization", service_ip)
-    if "error" in (result := InternetArchiveAccount.s3auth(s3_access, s3_secret)):
-        if result.get("code", 400) >= 500:
-            return _otp_error(operation, "auth_service_unavailable", service_ip)
-        return _otp_error(operation, "unauthorized", service_ip)
-    return None
-
-
-class otp_service_issue(delegate.page):
-    path = "/account/otp/issue"
-
-    def POST(self):
-        web.header("Content-Type", "application/json")
-        if err := _require_s3_auth("issue"):
-            return err
-
-        i = web.input(email="", ip="", challenge_url="", sendmail="true")
-        required_keys = ("email", "ip", "service_ip")
-        i.email = i.email.replace(" ", "+").lower()
-        i.service_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR")
-        if missing_fields := [k for k in required_keys if not getattr(i, k)]:
-            return _otp_error("issue", "missing_keys", i.service_ip or "", i.email, missing_keys=missing_fields)
-
-        # Challenge currently does not work due to Firewall/Proxy limitations
-        if i.challenge_url and not OTP.verify_service(i.service_ip, i.challenge_url):
-            return _otp_error("issue", "challenge_failed", i.service_ip, i.email)
-        if error := OTP.is_ratelimited(service_ip=i.service_ip, email=i.email, ip=i.ip):
-            return _otp_error("issue", "ratelimit", i.service_ip, i.email, ratelimit=error["ratelimit"])
-
-        otp = OTP.generate(i.service_ip, i.email, i.ip)
-        if i.sendmail.lower() == "true":
-            web.sendmail(
-                config.from_address,
-                i.email,
-                subject="Your One Time Password",
-                message=web.safestr(f"Your one time password is: {otp.upper()}"),
-            )
-        # Logged so an issue can be correlated with its later redeem. `service_ip`
-        # is an ingredient of the OTP's HMAC, so when a redeem fails with
-        # otp_mismatch, comparing this value against the redeem's is the first
-        # thing worth checking — and requests fan across many web pods, so without a
-        # log line there is nothing to compare.
-        logger.info(
-            "otp issue ok: service_ip=%r email=%s ip=%r sendmail=%s",
-            i.service_ip,
-            _mask_email(i.email),
-            i.ip,
-            i.sendmail.lower() == "true",
-        )
-        return delegate.RawText(json.dumps({"success": "issued"}))
-
-
-class otp_service_redeem(delegate.page):
-    path = "/account/otp/redeem"
-
-    def POST(self):
-        web.header("Content-Type", "application/json")
-        if err := _require_s3_auth("redeem"):
-            return err
-
-        required_keys = ("email", "ip", "service_ip", "otp")
-        i = web.input(email="", ip="", otp="")
-        i.email = i.email.replace(" ", "+").lower()
-        i.service_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR")
-        if missing_fields := [k for k in required_keys if not getattr(i, k)]:
-            return _otp_error("redeem", "missing_keys", i.service_ip or "", i.email, missing_keys=missing_fields)
-        if OTP.is_valid(i.email, i.ip, i.service_ip, i.otp):
-            logger.info("otp redeem ok: service_ip=%r email=%s ip=%r", i.service_ip, _mask_email(i.email), i.ip)
-            return delegate.RawText(json.dumps({"success": "redeemed"}))
-        # A mismatch is usually a typo, but it is also what a `service_ip` that
-        # differed between issue and redeem looks like — same payload, different
-        # HMAC. Log both so the two cases can be told apart.
-        return _otp_error("redeem", "otp_mismatch", i.service_ip, i.email)
+# Infogami's password reset logs in as the Infobase admin user. Open Library
+# resets passwords through Internet Archive accounts instead.
+del delegate.pages["/account/forgot_password"]
 
 
 def _set_login_cookies(
@@ -438,47 +156,6 @@ def _set_login_cookies(
         _setcookie("sfw", "yes" if ol_user.get_safe_mode() == "yes" else "")
         if pref_key := ol_user.preferences().get("yrg_banner_pref"):
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
-
-
-class account_login_otp_redeem(delegate.page):
-    path = "/account/login/otp/redeem"
-
-    def POST(self):
-        web.header("Content-Type", "application/json")
-        i = web.input(email="", otp="", redirect="")
-        if not i.email or not i.otp:
-            return delegate.RawText(json.dumps({"error": "missing_fields"}))
-        originating_ip = web.ctx.env.get("HTTP_X_FORWARDED_FOR") or web.ctx.ip
-        result = InternetArchiveAccount.redeem_otp(i.email, i.otp, originating_ip=originating_ip)
-        if not result.get("success"):
-            return delegate.RawText(json.dumps({"error": result.get("error", "invalid_otp")}))
-        values = result.get("values", {})
-        # Graceful migration: use S3 keys if redeem_otp returned them directly (current
-        # xauthn behavior); fall through to issue_key once #12942 is deployed to prod.
-        if not (s3_keys := values.get("s3")):
-            token = values.get("token")
-            s3_keys = InternetArchiveAccount.issue_s3_key(email=i.email, token=token)
-        if not s3_keys:
-            return delegate.RawText(json.dumps({"error": "otp_redeem_incomplete"}))
-        access = s3_keys["access"]
-        secret = s3_keys["secret"]
-        audit = audit_accounts(
-            None,
-            None,
-            require_link=True,
-            s3_access_key=access,
-            s3_secret_key=secret,
-        )
-        if error := audit.get("error"):
-            return delegate.RawText(json.dumps({"error": error}))
-        email = audit.get("ia_email") or audit.get("ol_email")
-        _set_login_cookies(audit, OpenLibraryAccount.get_by_email(email))
-        redirect = i.redirect
-        # Reject non-path redirects (open redirect prevention) and login loops
-        _blacklist = ["/account/login", "/account/create"]
-        if not is_safe_redirect(redirect) or any(path in redirect for path in _blacklist):
-            redirect = "/account/books"
-        return delegate.RawText(json.dumps({"success": True, "redirect": redirect}))
 
 
 class account_login(delegate.page):
@@ -619,7 +296,7 @@ class account_login(delegate.page):
             redirect = "/account/books"
         else:
             web.setcookie("pending_action", "", expires=-1)
-        stats.increment("ol.account.xauth.login")
+        app_metrics.login("password")
         raise web.seeother(redirect)
 
 
@@ -640,53 +317,6 @@ class account_logout(delegate.page):
         return infogami_logout().POST()
 
 
-class account_verify(delegate.page):
-    path = "/account/verify"
-
-    def GET(self):
-        i = web.input(t=None, redirect="")
-        if not i.t:
-            raise web.seeother("/account/create")
-        r = InternetArchiveAccount.verify(token=i.t)
-        if "error" in r:
-            stats.increment("ol.account.verify.fail")
-            if accounts.get_current_user():
-                raise web.seeother("/account/books")
-            add_flash_message(
-                "error",
-                _("Verification failed. The link may be invalid or expired. Please try registering again."),
-            )
-            raise web.seeother("/account/create")
-        add_flash_message("success", _("Your email has been verified. You are now logged in."))
-        stats.increment("ol.account.verify.success")
-        web.setcookie("ol_activation", "1", expires=300)
-        kwargs = {"access": r["s3"]["access"], "secret": r["s3"]["secret"]}
-        if i.redirect:
-            kwargs["redirect"] = i.redirect
-        return account_login().login(**kwargs)
-
-
-class account_audit(delegate.page):
-    path = "/account/audit"
-
-    def POST(self):
-        """When the user attempts a login, an audit is performed to determine
-        whether their account is already linked (in which case we can
-        proceed to log the user in), whether there is an error
-        authenticating their account, or whether a /account/connect
-        must first performed.
-
-        Note: Emails are case sensitive behind the scenes and
-        functions which require them as lower will make them so
-        """
-        i = web.input(email="", password="")
-        test = i.get("test", "").lower() == "true"
-        email = i.get("email")
-        password = i.get("password")
-        result = audit_accounts(email, password, test=test)
-        return delegate.RawText(json.dumps(result), content_type="application/json")
-
-
 class account_privacy(delegate.page):
     path = "/account/privacy"
 
@@ -699,8 +329,8 @@ class account_privacy(delegate.page):
     def POST(self):
         i = web.input(public_readlog="", safe_mode="")
         user = accounts.get_current_user()
-        if user.get_safe_mode() != "yes" and i.safe_mode == "yes":
-            stats.increment("ol.account.safe_mode")
+        if (user.get_safe_mode() == "yes") != (i.safe_mode == "yes"):
+            app_metrics.safe_mode_change("on" if i.safe_mode == "yes" else "off")
 
         user.save_preferences(i)
         username = user.key.split("/")[-1]
@@ -1197,13 +827,6 @@ class account_loan_history_json(delegate.page):
         return delegate.RawText(json.dumps(data))
 
 
-class account_waitlist(delegate.page):
-    path = "/account/waitlist"
-
-    def GET(self):
-        raise web.seeother("/account/loans")
-
-
 # Disabling because it prevents account_my_books_redirect from working for some reason.
 # The purpose of this class is to not show the "Create" link for /account pages since
 # that doesn't make any sense.
@@ -1212,19 +835,6 @@ class account_waitlist(delegate.page):
 #
 #     def GET(self, path):
 #         return render.notfound(path, create=False)
-
-
-def as_admin(f):
-    """Infobase allows some requests only from admin user. This decorator logs in as admin, executes the function and clears the admin credentials."""
-
-    def g(*a, **kw):
-        try:
-            delegate.admin_login()
-            return f(*a, **kw)
-        finally:
-            web.ctx.headers = []
-
-    return g
 
 
 class GoodreadsCSVError(ValueError):

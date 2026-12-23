@@ -1,4 +1,5 @@
 // @ts-check
+import { renderAuthorPreview, renderWorkPreview } from './autocomplete-items.js';
 import { debounce } from './nonjquery_utils.js';
 
 /**
@@ -21,18 +22,17 @@ function chunk(items, size) {
  *  <div
  *      class="lazy-thing-preview"
  *      data-key="/works/OL123W"
- *      data-render-fn="$render_fn_name"
  * ></div>
  * ```
  *
- * And then calls `$render_fn_name` with the response from search engine.
+ * And then fills it with a preview of the thing, from the search engine's response.
  * Bundles/dedupes requests throughout the page and does other smart things.
  * Someday: Only load if in viewport.
  * Currently only works with works, editions, and authors.
  */
 export class LazyThingPreview {
     constructor() {
-        /** @type {Array<{key: string, render_fn: Function}>} */
+        /** @type {string[]} */
         this.queue = [];
         /** @type {Object<string, object>} */
         this.cache = {};
@@ -42,34 +42,30 @@ export class LazyThingPreview {
 
     init() {
         document.querySelectorAll('.lazy-thing-preview').forEach(el => {
-            this.push({
-                key: el.dataset.key,
-                render_fn_name: el.dataset.renderFn
-            });
+            this.push(el.dataset.key);
         });
     }
 
     /**
-     * @param {{key: string, render_fn_name: string}} arg0
+     * @param {string} key
      */
-    push({ key, render_fn_name }) {
-        const render_fn = window[render_fn_name];
+    push(key) {
         if (this.cache[key]) {
-            this.renderKey(key, render_fn, this.cache[key]);
+            this.renderKey(key, this.cache[key]);
         } else {
-            this.queue.push({ key, render_fn });
+            this.queue.push(key);
             this.renderDebounced();
         }
     }
 
     /**
      * @param {string} key
-     * @param {Function} render_fn
-     * @param {object} book
+     * @param {object} thing
      */
-    renderKey(key, render_fn, book) {
+    renderKey(key, thing) {
+        const html = key.startsWith('/authors/') ? renderAuthorPreview(thing) : renderWorkPreview(thing);
         document.querySelectorAll(`.lazy-thing-preview[data-key="${key}"]`).forEach(el => {
-            el.innerHTML = render_fn(book);
+            el.innerHTML = html;
         });
     }
 
@@ -106,7 +102,7 @@ export class LazyThingPreview {
             const resp = await fetch(
                 `/search/authors.json?${new URLSearchParams({
                     q: `key:(${keyChunk.join(' OR ')})`,
-                    fields: 'key,type,name,top_work,top_subjects,birth_date,death_date',
+                    fields: 'key,type,name,work_count,top_work,top_subjects,birth_date,death_date',
                     limit: '100'
                 })}`
             ).then(r => r.json());
@@ -119,8 +115,7 @@ export class LazyThingPreview {
     }
 
     async render() {
-        const keys = this.queue.map(({ key }) => key);
-        const render_fn_map = Object.fromEntries(this.queue.map(({ key, render_fn }) => [key, render_fn]));
+        const keys = this.queue;
         for await (const thingBatch of this.getThings(keys)) {
             for (const thing of thingBatch) {
                 this.cache[thing.key] = thing;
@@ -134,14 +129,14 @@ export class LazyThingPreview {
                         ed.edition_count = book.edition_count;
                         this.cache[ed.key] = ed;
 
-                        if (ed.key in render_fn_map) {
-                            this.renderKey(ed.key, render_fn_map[ed.key], ed);
+                        if (keys.includes(ed.key)) {
+                            this.renderKey(ed.key, ed);
                         }
                     }
                 }
 
-                if (thing.key in render_fn_map) {
-                    this.renderKey(thing.key, render_fn_map[thing.key], thing);
+                if (keys.includes(thing.key)) {
+                    this.renderKey(thing.key, thing);
                 }
             }
         }

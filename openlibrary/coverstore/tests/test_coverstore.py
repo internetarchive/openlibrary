@@ -260,7 +260,7 @@ def test_urldecode():
 # ---------------------------------------------------------------------------
 import socket as _socket
 
-import httpx
+import httpx2
 
 
 def _fake_getaddrinfo(mapping):
@@ -296,10 +296,10 @@ async def test_download_external_image_blocks_redirect_to_internal(monkeypatch):
     # (cloud-metadata) host must NOT have the internal bytes fetched/returned.
     def handler(request):
         if request.url.host == "archive.org":
-            return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest/meta-data/"})
-        return httpx.Response(200, content=b"INTERNAL-SECRET")
+            return httpx2.Response(302, headers={"Location": "http://169.254.169.254/latest/meta-data/"})
+        return httpx2.Response(200, content=b"INTERNAL-SECRET")
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler), follow_redirects=True) as client:
         monkeypatch.setattr(utils, "get_async_session", lambda: client)
         monkeypatch.setattr(_socket, "getaddrinfo", _fake_getaddrinfo({"archive.org": "142.250.1.1"}))
         url = "https://archive.org/download/goody/page/cover.jpg"
@@ -313,8 +313,8 @@ async def test_download_external_image_blocks_allowed_host_resolving_to_private_
 ):
     # Defect 2 (DNS-rebinding flavour): an allow-listed host that
     # resolves to an RFC1918 address must be blocked before the connect.
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"INTERNAL-SECRET")),
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(lambda r: httpx2.Response(200, content=b"INTERNAL-SECRET")),
         follow_redirects=True,
     ) as client:
         monkeypatch.setattr(utils, "get_async_session", lambda: client)
@@ -328,8 +328,8 @@ async def test_download_external_image_blocks_allowed_host_resolving_to_private_
 async def test_download_external_image_allows_legit_public_cover(monkeypatch):
     # Regression guard: a genuine public cover host still downloads (no over-block,
     # no double-check breakage). Passes on both trees.
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"\xff\xd8JPEGDATA")),
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(lambda r: httpx2.Response(200, content=b"\xff\xd8JPEGDATA")),
         follow_redirects=True,
     ) as client:
         monkeypatch.setattr(utils, "get_async_session", lambda: client)

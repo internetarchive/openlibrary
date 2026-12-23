@@ -1,19 +1,23 @@
+import asyncio
 import io
 import json
 import sys
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx2
 import pytest
-import requests
 
 # promise_batch_imports imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
 from ..promise_batch_imports import (
+    MAX_CONCURRENT_LOOKUPS,
     MAX_CONSECUTIVE_LOOKUP_ERRORS,
+    PALLET_COUNTERS,
     batch_import,
     find_promise_ids,
     format_date,
+    main,
     map_book_to_olbook,
     stage_incomplete_records_for_import,
     write_pallet_dates,
@@ -69,12 +73,16 @@ def incomplete_books(n: int) -> list[dict]:
 
 @pytest.fixture
 def lookup():
-    with patch("scripts.promise_batch_imports.stage_bookworm_metadata") as stage, patch("scripts.promise_batch_imports.stats"):
+    # One lookup at a time keeps the lookups, and so their results, in order.
+    with (
+        patch("scripts.promise_batch_imports.stage_bookworm_metadata_async", new_callable=AsyncMock) as stage,
+        patch("scripts.promise_batch_imports.MAX_CONCURRENT_LOOKUPS", 1),
+    ):
         yield stage
 
 
 def test_stage_incomplete_records_counts_hits_misses_and_errors(lookup):
-    lookup.side_effect = [{"title": "T"}, None, requests.ConnectionError(), {"title": "T"}]
+    lookup.side_effect = [{"title": "T"}, None, httpx2.ConnectError("down"), {"title": "T"}]
     metrics = MagicMock()
     stage_incomplete_records_for_import(incomplete_books(4), metrics)
     assert [c.kwargs["result"] for c in metrics.inc.call_args_list if c.args[0] == "lookups"] == ["hit", "miss", "error", "hit"]
@@ -89,15 +97,33 @@ def test_stage_incomplete_records_reports_progress_for_every_record(lookup):
     assert [c.args for c in metrics.progress.call_args_list] == [(1, 3), (2, 3), (3, 3)]
 
 
+def test_stage_incomplete_records_looks_up_concurrently():
+    running = 0
+    all_running = asyncio.Event()
+
+    async def wait_for_the_other_lookups(*args, **kwargs):
+        nonlocal running
+        running += 1
+        if running == MAX_CONCURRENT_LOOKUPS:
+            all_running.set()
+        await asyncio.wait_for(all_running.wait(), timeout=5)
+
+    with (
+        patch("scripts.promise_batch_imports.stage_bookworm_metadata_async", side_effect=wait_for_the_other_lookups) as lookup,
+    ):
+        stage_incomplete_records_for_import(incomplete_books(MAX_CONCURRENT_LOOKUPS), MagicMock())
+    assert lookup.call_count == MAX_CONCURRENT_LOOKUPS
+
+
 def test_stage_incomplete_records_gives_up_when_the_server_is_down(lookup):
-    lookup.side_effect = requests.ConnectionError()
+    lookup.side_effect = httpx2.ConnectError("down")
     with pytest.raises(RuntimeError, match="in a row failed"):
         stage_incomplete_records_for_import(incomplete_books(MAX_CONSECUTIVE_LOOKUP_ERRORS + 5), MagicMock())
     assert lookup.call_count == MAX_CONSECUTIVE_LOOKUP_ERRORS
 
 
 def test_stage_incomplete_records_keeps_going_when_errors_are_scattered(lookup):
-    lookup.side_effect = ([requests.Timeout()] * (MAX_CONSECUTIVE_LOOKUP_ERRORS - 1) + [None]) * 2
+    lookup.side_effect = ([httpx2.ReadTimeout("slow")] * (MAX_CONSECUTIVE_LOOKUP_ERRORS - 1) + [None]) * 2
     stage_incomplete_records_for_import(incomplete_books(MAX_CONSECUTIVE_LOOKUP_ERRORS * 2), MagicMock())
 
 
@@ -105,17 +131,19 @@ def test_batch_import_counts_added_and_already_present():
     pallet = json.dumps([{"BookSKUB": f"S{i}", "ISBN": "9780990697091"} for i in range(3)]).encode()
     response = MagicMock(raw=io.BytesIO(pallet))
     batch = MagicMock()
+    batch.dedupe_items.side_effect = lambda items: items[:1]
     batch.add_items.return_value = 1
     metrics = MagicMock()
     with (
         patch("scripts.promise_batch_imports.requests.get", return_value=response) as get,
-        patch("scripts.promise_batch_imports.stage_incomplete_records_for_import"),
+        patch("scripts.promise_batch_imports.stage_incomplete_records_for_import") as stage,
         patch("scripts.promise_batch_imports.Batch") as Batch,
     ):
         Batch.find.return_value = batch
         assert batch_import("bwb_daily_pallets_2026-12-17", metrics) == 3
     assert get.call_args.kwargs["timeout"] == (10, 60)
     assert [c.args for c in metrics.inc.call_args_list] == [("added", 1), ("already_present", 2)]
+    assert [book["local_id"] for book in stage.call_args.args[0]] == [["urn:bwbsku:S0"]]
 
 
 def test_find_promise_ids_defaults_to_the_past_week():
@@ -133,3 +161,16 @@ def test_write_pallet_dates(tmp_path):
     with patch("scripts.promise_batch_imports.find_promise_ids", return_value=ids):
         write_pallet_dates(None, str(out))
     assert json.loads(out.read_text()) == ["2026-12-17", "2026-12-16"]
+
+
+def test_main_starts_the_pallet_counters_at_zero_before_any_work():
+    calls = []
+    with (
+        patch("scripts.promise_batch_imports.JobMetrics") as JobMetrics,
+        patch("scripts.promise_batch_imports.find_promise_ids", side_effect=lambda dates: calls.append("find") or []),
+        patch("scripts.promise_batch_imports.load_config"),
+    ):
+        metrics = JobMetrics.return_value.__enter__.return_value
+        metrics.inc.side_effect = lambda name, n: calls.append((name, n))
+        main(dates="2026-12-17")
+    assert calls == [*((name, 0) for name in PALLET_COUNTERS), "find"]

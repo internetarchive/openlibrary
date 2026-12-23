@@ -21,7 +21,7 @@ from infogami.infobase.client import storify
 from infogami.utils.view import public
 from openlibrary.core.fulltext import is_passage_query
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.core.lending import add_availability_async
+from openlibrary.core.lending import add_availability_async, add_ebook_access_availability
 from openlibrary.core.models import Edition, ThingKey
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
@@ -180,7 +180,7 @@ def get_availability_label(value: str) -> str:
     }.get(value, value)
 
 
-async def _get_readable_count_async(param: dict) -> int:
+async def _get_readable_count_async(param: dict) -> int | None:
     """Count of the current search's results that are readable in-browser, for
     the "Readable Only" toggle sublabel on work_search.html. Mirrors the
     'readable' availability filter (has_fulltext=true) with a rows=0 query.
@@ -210,9 +210,8 @@ async def _run_work_search_async(
     sort: str | None,
     solr_internals_params: SolrInternalsParams | None,
 ) -> tuple[SearchResponse, list[web.storage], int | None]:
-    """Run the /search page's Solr queries and availability lookup. The readable
-    count only needs `param`, so it runs alongside the main query and the
-    availability lookup that follows it, rather than after them."""
+    """Run the /search page's Solr queries. The readable count only needs `param`,
+    so it runs alongside the main query rather than after it."""
 
     async def search_with_availability() -> tuple[SearchResponse, list[web.storage]]:
         resp = await run_solr_query_async(
@@ -229,7 +228,8 @@ async def _run_work_search_async(
             solr_internals_params=solr_internals_params,
         )
         works = [get_doc(doc) for doc in resp.docs]
-        await add_availability_async([(w.get("editions") or [None])[0] or w for w in works])
+        # Solr's ebook_access only, so the page never waits on archive.org; load-availability.js fixes Borrow buttons whose copies are all out.
+        add_ebook_access_availability([(w.get("editions") or [None])[0] or w for w in works])
         return resp, works
 
     if get_active_availability(param) == "readable":
@@ -575,14 +575,14 @@ class SearchResponse:
     facet_counts: dict[str, list[tuple[str, str, int]]] | None
     sort: str
     docs: list
-    num_found: int
+    num_found: int | None
     solr_select: str
     num_found_exact: bool = True
     """False when Solr stopped counting early, making `num_found` a lower bound."""
     raw_resp: dict = None
     highlighting: dict[str, dict[str, list[str]]] | None = None
-    error: str = None
-    time: float = None
+    error: str | None = None
+    time: float | None = None
     """Seconds to execute the query"""
 
     @staticmethod
@@ -593,13 +593,20 @@ class SearchResponse:
         time: float,
     ) -> SearchResponse:
         if not solr_result or "error" in solr_result:
+            # Solr's error value is a mapping like {"msg": ..., "code": 400, "trace": ...}; keep only the
+            # message: the pages print it, so the trace (internal detail) must not reach a visitor.
+            raw_error = solr_result.get("error") if solr_result else None
+            if isinstance(raw_error, dict):
+                error_message = raw_error.get("msg") or "Solr query failed"
+            else:
+                error_message = raw_error
             return SearchResponse(
                 facet_counts=None,
                 sort=sort,
                 docs=[],
                 num_found=None,
                 solr_select=solr_select,
-                error=(solr_result.get("error") if solr_result else None),
+                error=str(error_message) if error_message is not None else None,
                 time=time,
             )
         else:
@@ -685,6 +692,7 @@ def get_doc(doc: SolrDocument):
         ia=doc.get("ia", []),
         collections=(doc.get("ia_collection") or []),
         has_fulltext=doc.get("has_fulltext", False),
+        ebook_access=doc.get("ebook_access"),
         public_scan=doc.get("public_scan_b", bool(doc.get("ia"))),
         lending_edition=doc.get("lending_edition_s", None),
         lending_identifier=doc.get("lending_identifier_s", None),
@@ -1030,7 +1038,7 @@ async def works_by_author_async(
     query: str | None = None,
     request_label: SolrRequestLabel = "UNLABELLED",
 ):
-    """Search Solr for an author's works, enriched with availability."""
+    """Search Solr for an author's works, with availability built from Solr's ebook_access."""
     param = {"q": query or "*:*"}
     if has_fulltext:
         param["has_fulltext"] = "true"
@@ -1059,7 +1067,7 @@ async def works_by_author_async(
     )
 
     result.docs = [get_doc(doc) for doc in result.docs]
-    await add_availability_async([(work.get("editions") or [None])[0] or work for work in result.docs])
+    add_ebook_access_availability([(work.get("editions") or [None])[0] or work for work in result.docs])
     return result
 
 
@@ -1241,38 +1249,46 @@ def validate_search_json_query(q: str | None) -> str | None:
     return None
 
 
-def get_solr_edition_keys_for_work(
+def get_solr_edition_access_for_work(
     work_key: ThingKey,
     ebooks_only: bool = False,
     limit: int | None = None,
     # Readable copies first, so a limited result is a good pool for picking the main edition
     sort: str = "ebook_access desc,new",
-) -> list[ThingKey]:
-    """Fetch sorted edition keys from Solr for a normalized `/works/OL123W` work key."""
+) -> dict[ThingKey, str | None]:
+    """Sorted edition keys for a normalized `/works/OL123W` work key, each with its ``ebook_access``."""
     if not work_key:
-        return []
+        return {}
 
     work_olid = work_key.removeprefix("/works/")
-    extra_params: list[tuple[str, Any]] = [("fq", f"work_key:{work_olid}")]
+    filters = [f"work_key:{work_olid}"]
     if ebooks_only:
-        extra_params.append(("fq", "ebook_access:[printdisabled TO *]"))
+        filters.append("ebook_access:[printdisabled TO *]")
 
-    rows = limit if limit is not None else 10000
+    return _query_edition_access(filters, rows=limit if limit is not None else 10000, sort=sort)
 
+
+def get_solr_edition_access(edition_keys: list[ThingKey]) -> dict[ThingKey, str | None]:
+    """The ``ebook_access`` of each of these editions that Solr has."""
+    keys = " OR ".join(f'"{key}"' for key in edition_keys)
+    return _query_edition_access([f"key:({keys})"], rows=len(edition_keys))
+
+
+def _query_edition_access(filters: list[str], rows: int, sort: str | None = None) -> dict[ThingKey, str | None]:
     response = run_solr_query(
         EditionSearchScheme(),
         {"q": "*:*"},
         offset=0,
         rows=rows,
-        fields=["key"],
+        fields=["key", "ebook_access"],
         sort=sort,
         facet=False,
-        extra_params=extra_params,
+        extra_params=[("fq", fq) for fq in filters],
         request_label="WORK_EDITIONS_TABLE",
     )
     if response.error or response.num_found is None:
-        raise RuntimeError(response.error or "Solr edition key query failed")
-    return [str(doc["key"]) for doc in (response.docs or []) if doc.get("key")]
+        raise RuntimeError(response.error or "Solr edition query failed")
+    return {str(doc["key"]): doc.get("ebook_access") for doc in (response.docs or []) if doc.get("key")}
 
 
 def setup():

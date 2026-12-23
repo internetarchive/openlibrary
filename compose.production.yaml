@@ -275,8 +275,6 @@ services:
       - OL_SOLR_BASE_URL=http://ol-solr0:8983/solr/openlibrary
       - OL_SOLR_NEXT=false
       - OSP_DUMP=1
-      # The updater reads committed documents directly from Postgres.
-      - OL_INFOBASE_CACHE_TO_VALKEY=false
     volumes:
       - ../olsystem:/olsystem
       # See https://github.com/internetarchive/olsystem/wiki/Solr-Re%E2%80%90Indexing

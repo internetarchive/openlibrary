@@ -35,6 +35,7 @@ def test_get_doc():
             "edition_count": 14,
             "first_publish_year": 1981,
             "has_fulltext": True,
+            "ebook_access": "borrowable",
             "ia": ["computerglossary00free"],
             "key": "/works/OL1820355W",
             "lending_edition_s": "OL1111795M",
@@ -54,6 +55,7 @@ def test_get_doc():
             "ia": ["computerglossary00free"],
             "collections": [],
             "has_fulltext": True,
+            "ebook_access": "borrowable",
             "public_scan": False,
             "lending_edition": "OL1111795M",
             "lending_identifier": None,
@@ -221,7 +223,7 @@ class TestRunWorkSearch:
     the main search, and the count matches what the old sequential code gave."""
 
     @staticmethod
-    def _fake_solr(num_found: int, readable_num_found: int, calls: list):
+    def _fake_solr(num_found: int, readable_num_found: int | None, calls: list):
         both_started = asyncio.Event()
 
         async def fake_run_solr_query_async(scheme, param, **kwargs):
@@ -242,7 +244,6 @@ class TestRunWorkSearch:
         try:
             with (
                 patch.object(code, "run_solr_query_async", side_effect=fake_solr),
-                patch.object(code, "add_availability_async", side_effect=lambda items: items),
             ):
                 return await code._run_work_search_async(param, rows=20, page=1, sort=None, solr_internals_params=None)
         finally:
@@ -274,3 +275,39 @@ class TestRunWorkSearch:
     async def test_no_readable_count_when_no_results(self):
         _, _, readable_count = await self._run({"q": "zzzz"}, self._fake_solr(0, 0, []))
         assert readable_count is None
+
+    @pytest.mark.asyncio
+    async def test_no_readable_count_when_count_query_fails(self):
+        _, _, readable_count = await self._run({"q": "harry potter"}, self._fake_solr(100, None, []))
+        assert readable_count is None
+
+
+class TestWorksByAuthor:
+    @pytest.mark.asyncio
+    async def test_availability_comes_from_solr_without_asking_archive_org(self):
+        docs = [
+            {
+                "key": "/works/OL1W",
+                "title": "Edition match",
+                "edition_count": 1,
+                "ia": ["work-ia"],
+                "ebook_access": "borrowable",
+                "editions": {"docs": [{"key": "/books/OL1M", "ia": ["ed-ia"], "ebook_access": "public"}]},
+            },
+            {"key": "/works/OL2W", "title": "Work only", "edition_count": 1, "ia": ["other-ia"], "ebook_access": "borrowable"},
+            {"key": "/works/OL3W", "title": "Not scanned", "edition_count": 1},
+        ]
+        solr_response = SearchResponse(facet_counts=None, sort="", docs=docs, num_found=3, solr_select="")
+        with (
+            patch.object(code, "run_solr_query_async", return_value=solr_response),
+            patch("openlibrary.core.lending.get_availability_async", side_effect=AssertionError("asked the availability service")),
+        ):
+            result = await code.works_by_author_async("OL1A")
+
+        with_edition, work_only, unscanned = result.docs
+        edition_availability = with_edition["editions"][0]["availability"]
+        assert edition_availability["status"] == "open"
+        assert edition_availability["from_ebook_access"]
+        assert work_only["availability"]["status"] == "borrow_available"
+        assert work_only["availability"]["from_ebook_access"]
+        assert "availability" not in unscanned

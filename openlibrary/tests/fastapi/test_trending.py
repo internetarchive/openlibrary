@@ -1,12 +1,17 @@
 """Tests for the /trending/{period}.json FastAPI endpoint (internal API)."""
 
-from typing import get_args
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, get_args
 from unittest.mock import patch
 
 import pytest
 
 from openlibrary.fastapi.internal.api import TrendingPeriod
 from openlibrary.views.loanstats import SINCE_DAYS, TRENDING_NOW_LIMIT
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 MOCK_WORKS = [
     {"key": "/works/OL1W", "title": "Popular Book 1", "author_name": ["Author A"]},
@@ -34,7 +39,7 @@ class TestTrendingBooksEndpoint:
             ("now", 0),
         ],
     )
-    def test_valid_periods(self, fastapi_client, mock_get_trending_books, period, expected_days):
+    def test_valid_periods(self, fastapi_client: TestClient, mock_get_trending_books, period: str, expected_days: int | None):
         response = fastapi_client.get(f"/trending/{period}.json")
         response.raise_for_status()
         data = response.json()
@@ -46,7 +51,7 @@ class TestTrendingBooksEndpoint:
             assert data["days"] == expected_days
         assert isinstance(data["works"], list)
 
-    def test_empty_works_list(self, fastapi_client, mock_get_trending_books):
+    def test_empty_works_list(self, fastapi_client: TestClient, mock_get_trending_books):
         mock_get_trending_books.return_value = []
         response = fastapi_client.get("/trending/now.json")
         response.raise_for_status()
@@ -76,7 +81,7 @@ class TestTrendingBooksEndpoint:
             ),
         ],
     )
-    def test_query_params_forwarded(self, fastapi_client, mock_get_trending_books, query_string, expected_kwargs):
+    def test_query_params_forwarded(self, fastapi_client: TestClient, mock_get_trending_books, query_string: str, expected_kwargs: dict[str, Any]):
         response = fastapi_client.get(f"/trending/daily.json?{query_string}")
         response.raise_for_status()
         for k, v in expected_kwargs.items():
@@ -91,7 +96,7 @@ class TestTrendingBooksEndpoint:
             ("/trending/daily.json?limit=1001", "limit exceeds max"),
         ],
     )
-    def test_validation_errors(self, fastapi_client, mock_get_trending_books, url, description):
+    def test_validation_errors(self, fastapi_client: TestClient, mock_get_trending_books, url: str, description: str):
         assert fastapi_client.get(url).status_code == 422
         mock_get_trending_books.assert_not_called()
 
@@ -99,7 +104,7 @@ class TestTrendingBooksEndpoint:
         ("hours_param", "expected_hours"),
         [("6", 6), (None, 0)],
     )
-    def test_hours_in_response(self, fastapi_client, mock_get_trending_books, hours_param, expected_hours):
+    def test_hours_in_response(self, fastapi_client: TestClient, mock_get_trending_books, hours_param: str | None, expected_hours: int):
         url = "/trending/daily.json"
         if hours_param:
             url += f"?hours={hours_param}"
@@ -107,17 +112,17 @@ class TestTrendingBooksEndpoint:
         response.raise_for_status()
         assert response.json()["hours"] == expected_hours
 
-    def test_limit_defaults_to_100(self, fastapi_client, mock_get_trending_books):
+    def test_limit_defaults_to_100(self, fastapi_client: TestClient, mock_get_trending_books):
         response = fastapi_client.get("/trending/daily.json")
         response.raise_for_status()
         assert mock_get_trending_books.call_args.kwargs["limit"] == 100
 
-    def test_limit_defaults_to_20_for_now(self, fastapi_client, mock_get_trending_books):
+    def test_limit_defaults_to_20_for_now(self, fastapi_client: TestClient, mock_get_trending_books):
         response = fastapi_client.get("/trending/now.json")
         response.raise_for_status()
         assert mock_get_trending_books.call_args.kwargs["limit"] == TRENDING_NOW_LIMIT
 
-    def test_explicit_limit_for_now(self, fastapi_client, mock_get_trending_books):
+    def test_explicit_limit_for_now(self, fastapi_client: TestClient, mock_get_trending_books):
         response = fastapi_client.get("/trending/now.json?limit=50")
         response.raise_for_status()
         assert mock_get_trending_books.call_args.kwargs["limit"] == 50
@@ -132,7 +137,7 @@ class TestTrendingBooksEndpoint:
             f"Extra in Literal: {literal_keys - since_days_keys}."
         )
 
-    def test_works_content_in_response(self, fastapi_client, mock_get_trending_books):
+    def test_works_content_in_response(self, fastapi_client: TestClient, mock_get_trending_books):
         response = fastapi_client.get("/trending/daily.json")
         response.raise_for_status()
         works = response.json()["works"]
