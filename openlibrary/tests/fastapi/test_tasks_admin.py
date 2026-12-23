@@ -60,7 +60,7 @@ def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(initiatives, "read_definitions", lambda site: [DRAFT])
     monkeypatch.setattr(initiatives, "definition_doc", lambda site, slug: {"_rev": "7", "log": LOG} if slug == MOST_READ.slug else {})
     role = {"now": ""}
-    test_client = RoleTestClient(site_page_app(tasks.pages), follow_redirects=False)
+    test_client = RoleTestClient(site_page_app(tasks.pages), headers={"x-user": "u"}, follow_redirects=False)
     test_client.as_role = lambda name: role.update(now=name)
     return test_client
 
@@ -137,7 +137,7 @@ def test_concurrent_requests_each_get_only_their_own_project(
     fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
 ):
     slugs = [MOST_READ.slug, TAGS.slug, "winter-covers"] * 4
-    responses = fetch_concurrently(site_page_app(tasks.pages), [(f"/tasks/admin/{slug}", {}) for slug in slugs])
+    responses = fetch_concurrently(site_page_app(tasks.pages), [(f"/tasks/admin/{slug}", {"x-user": "u"}) for slug in slugs])
     for slug, response in zip(slugs, responses):
         assert response.status_code == 200
         assert webpy_leftovers not in response.text

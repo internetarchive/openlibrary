@@ -107,7 +107,7 @@ def test_a_logged_in_patron_shows_the_displayname_from_the_shell_user(client: Te
     )
     monkeypatch.setattr(fastapi_account.accounts, "get_current_user", pytest.fail)
 
-    response = client.get(URL)
+    response = client.get(URL, headers={"x-user": "alice"})
 
     assert '<a href="/people/alice">Alice Liddell</a>' in response.text
 
