@@ -26,6 +26,7 @@ from collections.abc import Iterator
 from datetime import date
 from itertools import islice
 from pathlib import Path
+from typing import Any
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 import duckdb
@@ -39,7 +40,7 @@ from scripts.dump_tables import SMALL_TABLES, TABLES, connection_args, parse_dat
 # its csv format quotes only what it must.
 TEXT = ({"sep": "\t", "quotechar": "", "escapechar": "", "header": False}, "\\N")
 CSV = ({"sep": "\t", "header": False}, "")
-DIALECTS = {"cdump": TEXT, "reading-log": TEXT, "ratings": TEXT, "covers-metadata": TEXT, "wikidata": CSV}
+DIALECTS: dict[str, tuple[dict[str, Any], str]] = {"cdump": TEXT, "reading-log": TEXT, "ratings": TEXT, "covers-metadata": TEXT, "wikidata": CSV}
 
 # Truncating `created` to the day is a privacy precaution. `<=` the day after `upto` is `<=` the whole of `upto`.
 QUERIES = {

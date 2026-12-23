@@ -399,4 +399,14 @@ tab_space_size = 4
 
 # Only these paths are checked by ty. mypy covers the rest.
 [tool.ty.src]
-include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/", "openlibrary/tests/fastapi/"]
+include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/", "openlibrary/tests/fastapi/", "scripts/"]
+# TODO: affiliate_server keeps state on the web module; move it to module variables first
+exclude = ["scripts/affiliate_server.py", "scripts/**/tests/"]
+
+[tool.ty.environment]
+# Scripts import _init_path from their own folder
+extra-paths = ["scripts"]
+
+[tool.ty.analysis]
+# Installed by hand where these scripts run
+allowed-unresolved-imports = ["playwright.**", "Cython.**", "setuptools", "lxml.etree"]
