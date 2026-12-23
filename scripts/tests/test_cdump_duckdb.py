@@ -20,10 +20,10 @@ def escape(text):
     return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 
 
-def run(tmp_path, docs, upto="2026-06-15", max_lines=0):
+def run(tmp_path, docs, upto="2026-06-15"):
     path = tmp_path / "data.txt.gz"
     path.write_bytes(gzip.compress("".join(f"{i}\t1\t{escape(d)}\n" for i, d in enumerate(docs)).encode()))
-    return [[str(column) for column in row] for row in duckdb.connect().sql(cdump_query(str(path), upto, max_lines)).fetchall()]
+    return [[str(column) for column in row] for row in duckdb.connect().sql(cdump_query(str(path), upto)).fetchall()]
 
 
 def test_old_prefixes_and_datetimes_are_rewritten(tmp_path):
@@ -69,11 +69,6 @@ def test_filters(tmp_path):
     ]
     keys = [row[1] for row in run(tmp_path, docs)]
     assert keys == ["/works/OL1W", "/people/ray/lists/OL5L", "/works/OL2W"]
-
-
-def test_max_lines_keeps_the_first_lines(tmp_path):
-    keys = [row[1] for row in run(tmp_path, [doc(f"/works/OL{i}W") for i in range(1, 6)], max_lines=2)]
-    assert keys == ["/works/OL1W", "/works/OL2W"]
 
 
 def test_the_row_id_is_left_out(tmp_path):
