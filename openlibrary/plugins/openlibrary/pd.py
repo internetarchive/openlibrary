@@ -66,13 +66,12 @@ def make_pd_org_query() -> list:
     url = f"https://{base_url}/advancedsearch.php?{params}"
     # Logged here because background_memoize refreshes on a thread, where no caller sees the exception.
     try:
-        with server_timing.timed("ia-pd-orgs") as call:
+        with server_timing.timed("ia-pd-orgs"):
             response = requests.get(url, timeout=5)
-            call.failed = response.status_code >= 500
-        response.raise_for_status()
-        if not (org_list := response.json().get("response", {}).get("docs")):
-            raise ValueError("archive.org returned no print disability organizations")
-        return sorted(org_list, key=lambda org: org.get("title", "").lower())
+            response.raise_for_status()
+            if not (org_list := response.json().get("response", {}).get("docs")):
+                raise ValueError("archive.org returned no print disability organizations")
+            return sorted(org_list, key=lambda org: org.get("title", "").lower())
     except Exception:
         logger.exception("Could not fetch the print disability organizations from archive.org.")
         raise

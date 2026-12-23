@@ -4,13 +4,20 @@ from unittest.mock import Mock
 
 import pytest
 import requests
+from prometheus_client import REGISTRY
 
 from openlibrary.plugins.openlibrary import pd
+from openlibrary.utils import server_timing
 
 DOCS = [{"identifier": "b_org", "title": "beta School"}, {"identifier": "a_org", "title": "Alpha Library"}]
 ORGS = [DOCS[1], DOCS[0]]
 
 LOGGED = "Could not fetch the print disability organizations"
+
+
+def calls_counted_as_ok() -> float:
+    labels = {"server": server_timing._server, "call": "ia-pd-orgs", "outcome": "ok"}
+    return REGISTRY.get_sample_value("ol_backend_call_seconds_count", labels) or 0
 
 
 def answer(status=200, docs=DOCS):
@@ -33,11 +40,14 @@ FAILURES = [
 @pytest.mark.parametrize("failure", FAILURES)
 def test_a_failure_with_nothing_cached_is_not_cached(monkeypatch, caplog, failure):
     monkeypatch.setattr(pd.requests, "get", failure)
+    ok_before = calls_counted_as_ok()
     assert pd.cached_pd_org_query() == []
     assert LOGGED in caplog.text
+    assert calls_counted_as_ok() == ok_before
 
     monkeypatch.setattr(pd.requests, "get", answer())
     assert pd.cached_pd_org_query() == ORGS
+    assert calls_counted_as_ok() == ok_before + 1
 
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
