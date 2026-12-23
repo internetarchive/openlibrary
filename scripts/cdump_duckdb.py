@@ -12,6 +12,7 @@ DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py des
 
 import argparse
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -22,7 +23,7 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date
-from scripts.dump_tables_duckdb import DIALECTS, compare, judge, limit_resources, publish, read_chunks, show
+from scripts.dump_tables_duckdb import DIALECTS, compare, finished_chunks, judge, limit_resources, publish, publish_saved, read_chunks, save_chunk, show
 
 # Postgres's text format escapes backslash, newline, carriage return and tab; the backslash is
 # swapped out first so that an escaped backslash followed by `n` is not read as an escaped newline.
@@ -101,10 +102,24 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                 parts = Path(work, "parts")
                 parts.mkdir()
                 chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
+                # An s3:// target keeps each chunk's output under <target>.parts-<chunk rows> as it goes, so a run that fails is picked up again from
+                # its last chunk; chunks of another size are other rows
+                saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
+                done = finished_chunks(saved) if saved else set()
                 # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
+                chunks = 0
                 for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines)):
+                    chunks = number + 1
+                    if number in done:
+                        continue
                     con.sql(cdump_query(str(chunk), upto)).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
-                publish(sorted(parts.glob("*/*")), target)
+                    if saved:
+                        save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
+                        shutil.rmtree(parts / f"{number:06d}")
+                if saved:
+                    publish_saved(chunks, saved, target)
+                else:
+                    publish(sorted(parts.glob("*/*")), target)
             metrics.set("write_seconds", round(time.monotonic() - started, 1), table="cdump")
         if reference:
             started = time.monotonic()

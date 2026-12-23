@@ -12,7 +12,20 @@ import pytest
 sys.modules["_init_path"] = MagicMock()
 
 from scripts.dump_tables import LocalGzipWriter, S3GzipWriter
-from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, read_chunks, show, write, write_empty_gzip
+from scripts.dump_tables_duckdb import (
+    compare,
+    finished_chunks,
+    judge,
+    limit_resources,
+    publish,
+    publish_saved,
+    read_chunks,
+    save_chunk,
+    show,
+    upload,
+    write,
+    write_empty_gzip,
+)
 
 UPTO = date(2026, 12, 21)
 
@@ -175,6 +188,35 @@ def test_publish_joins_the_files_into_one_gzip(tmp_path, fake_s3):
     publish(files, "s3://bucket/out.gz")
     assert gzip.decompress((tmp_path / "out.gz").read_bytes()) == b"a\nb\nc\n"
     assert gzip.decompress((fake_s3 / "bucket" / "out.gz").read_bytes()) == b"a\nb\nc\n"
+
+
+def test_saved_chunks_are_listed_once_finished_and_published_in_order(tmp_path, fake_s3):
+    def chunk(number, *lines):
+        files = []
+        for i, line in enumerate(lines):
+            files.append(tmp_path / f"data_{i}.csv.gz")
+            files[-1].write_bytes(gzip.compress(line.encode()))
+        return files
+
+    prefix = "s3://bucket/runs/x/cdump.txt.gz.parts"
+    assert finished_chunks(prefix) == set()
+    save_chunk(chunk(0, "a\n", "b\n"), 0, prefix)
+    save_chunk(chunk(1, "c\n"), 1, prefix)
+    upload(chunk(2, "d\n"), f"{prefix}/000002/data_0.csv.gz")  # stored, but its marker never was
+    assert finished_chunks(prefix) == {0, 1}
+    publish_saved(2, prefix, "s3://bucket/runs/x/cdump.txt.gz")
+    assert gzip.decompress((fake_s3 / "bucket/runs/x/cdump.txt.gz").read_bytes()) == b"a\nb\nc\n"
+    assert not (fake_s3 / "bucket/runs/x/cdump.txt.gz.parts").exists()
+
+
+def test_publish_saved_refuses_a_missing_chunk(tmp_path, fake_s3):
+    prefix = "s3://bucket/runs/x/cdump.txt.gz.parts"
+    file = tmp_path / "data_0.csv.gz"
+    file.write_bytes(gzip.compress(b"a\n"))
+    save_chunk([file], 0, prefix)
+    save_chunk([file], 2, prefix)
+    with pytest.raises(duckdb.Error, match="chunks \\[1\\] are not stored"):
+        publish_saved(3, prefix, "s3://bucket/runs/x/cdump.txt.gz")
 
 
 def test_s3_gzip_writer_gzips_the_chunks_into_the_object(fake_s3):

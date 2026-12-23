@@ -16,6 +16,7 @@ fails: the tables keep changing between the two reads.
 import argparse
 import gzip
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -120,6 +121,7 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
     assert gunzip.stdout
     chunk = directory / "chunk.tsv"
     taken = 0
+
     try:
         while not max_lines or taken < max_lines:
             wanted = min(rows, max_lines - taken) if max_lines else rows
@@ -128,15 +130,16 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
                 for line in islice(gunzip.stdout, wanted):
                     out.write(line)
                     count += 1
+            if count < wanted:
+                # A dropped stream also ends the input, with a cut-off last line; fail before anything reads it
+                if gunzip.wait():
+                    raise duckdb.Error(f"gzip -dc of {source} exited {gunzip.returncode}")
+                if fetch and fetch.wait():
+                    raise duckdb.Error(f"rclone cat {source} exited {fetch.returncode}")
             if not count:
                 break
             taken += count
             yield chunk
-        if not max_lines or taken < max_lines:
-            if gunzip.wait():
-                raise duckdb.Error(f"gzip -dc of {source} exited {gunzip.returncode}")
-            if fetch and fetch.wait():
-                raise duckdb.Error(f"rclone cat {source} exited {fetch.returncode}")
     finally:
         for process in (gunzip, fetch):
             if process and process.poll() is None:
@@ -154,6 +157,42 @@ def publish(files: list[Path], target: str) -> None:
         for file in files:
             with file.open("rb") as part:
                 shutil.copyfileobj(part, out)
+
+
+def finished_chunks(prefix: str) -> set[int]:
+    """Returns the numbers of the chunks `save_chunk` has stored under an s3:// prefix."""
+    command, env = rclone_command("lsf", "--recursive", "--files-only", remote(prefix))
+    listing = subprocess.run(command, env=env, check=False, capture_output=True, text=True)
+    return {int(name[:-5]) for name in listing.stdout.split() if re.fullmatch(r"\d{6}\.done", name)}
+
+
+def save_chunk(files: list[Path], number: int, prefix: str) -> None:
+    """Stores a chunk's files under an s3:// prefix, then the marker `finished_chunks` looks for, so a half-stored chunk doesn't count."""
+    command, env = rclone_command("purge", remote(f"{prefix}/{number:06d}"))
+    subprocess.run(command, env=env, check=False)  # what an earlier, interrupted attempt at this chunk left
+    for file in files:
+        upload([file], f"{prefix}/{number:06d}/{file.name}")
+    upload([], f"{prefix}/{number:06d}.done")
+
+
+def publish_saved(chunks: int, prefix: str, target: str) -> None:
+    """Joins the files of the chunks stored under an s3:// prefix, in order, into the s3:// target, then deletes them."""
+    command, env = rclone_command("lsf", "--recursive", "--files-only", remote(prefix))
+    listing = subprocess.run(command, env=env, check=True, capture_output=True, text=True).stdout.split()
+    if missing := set(range(chunks)) - {int(name[:6]) for name in listing if name.endswith(".done")}:
+        raise duckdb.Error(f"chunks {sorted(missing)[:5]} are not stored under {prefix}")
+    names = sorted(name for name in listing if not name.endswith(".done") and int(name[:6]) < chunks)
+    command, env = rclone_command("rcat", remote(target))
+    with subprocess.Popen(command, stdin=subprocess.PIPE, env=env) as rcat:
+        assert rcat.stdin
+        for name in names:
+            cat, cat_env = rclone_command("cat", remote(f"{prefix}/{name}"))
+            subprocess.run(cat, env=cat_env, stdout=rcat.stdin, check=True)
+        rcat.stdin.close()
+    if rcat.returncode:
+        raise duckdb.Error(f"rclone rcat {target} exited {rcat.returncode}")
+    command, env = rclone_command("purge", remote(prefix))
+    subprocess.run(command, env=env, check=False)
 
 
 def upload(files: list[Path], target: str) -> None:
