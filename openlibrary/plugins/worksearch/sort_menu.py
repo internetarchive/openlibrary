@@ -71,7 +71,6 @@ def _options(scheme: SortScheme, selected_sort: str, can_see_beta_sorts: bool) -
             SortOption("index", _("List Order"), "ListOrder"),
             SortOption("added", _("Recently Added"), "RecentlyAdded"),
             SortOption("title", _("Title"), "ListTitle"),
-            SortOption("last_modified", _("Recently Edited"), "LastModified"),
         ]
     if scheme == "languages":
         return [

@@ -1,7 +1,21 @@
 /* The sort control is <ol-menu-popover>, painted by the component and
-   ol-button.css. Only the shuffle link beside it needs styling here. */
+   ol-button.css. Only the shuffle link beside it and the compact trigger need styling here. */
 
 .sort-random-shuffle {
   display: inline-flex;
   padding: 5px;
+}
+
+.sort-trigger--compact > [slot="icon-start"] {
+  display: none;
+}
+
+@container (max-width: 480px) {
+  .sort-trigger--compact > [slot="icon-start"] {
+    display: block;
+  }
+
+  .sort-trigger__label {
+    display: none;
+  }
 }

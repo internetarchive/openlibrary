@@ -1,0 +1,44 @@
+{#
+  A reader's lists, inside My Books. `cards` are UserListCards
+  (openlibrary/plugins/openlibrary/lists_landing.py). A row opens the list's
+  public page; its owner also gets Edit and Delete, without opening it first.
+#}
+{% from "lists/list_rows.html.jinja" import list_text, row_covers %}
+<div class="user-lists">
+    {% if cards %}
+        <ul class="list-rows">
+            {% for card in cards %}
+                <li class="list-row">
+                    {{ row_covers(card, link=false) }}
+                    <div class="user-lists__body">
+                        {{ list_text(card, show_owner=false) }}
+                        <p class="user-lists__modified">{{ _('Updated %(date)s', date=card.modified) }}</p>
+                        {% if is_owner %}
+                            <div class="user-lists__actions">
+                                <ol-button size="small" href="{{ card.edit_url }}" aria-label="{{ _('Edit %(name)s', name=card.name) }}" data-ol-link-track="UserLists|Edit">
+                                    {{ icon("pencil", slot="icon-start") }}
+                                    {{ _("Edit") }}
+                                </ol-button>
+                                <ol-button class="user-lists__delete" variant="ghost" tone="danger" size="small" data-list-key="{{ card.key }}" data-list-name="{{ card.name }}" aria-label="{{ _('Delete %(name)s', name=card.name) }}">
+                                    {{ icon("trash", slot="icon-start") }}
+                                    {{ _("Delete") }}
+                                </ol-button>
+                            </div>
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% elif is_owner %}
+        <p>{{ _("You haven't created any lists yet.") }}</p>
+        <p>
+            <a href="/help/faq/reading-log#lists"
+               target="_blank"
+               rel="noopener noreferrer">{{ _("Learn how to create your first list.") }}</a>
+        </p>
+    {% else %}
+        <p>{{ _("This reader hasn't created any lists yet.") }}</p>
+    {% endif %}
+</div>
+<h2>{{ _("Recent Activity") }}</h2>
+{{ activity_html | safe }}

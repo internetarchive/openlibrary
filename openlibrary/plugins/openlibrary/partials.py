@@ -23,7 +23,7 @@ from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc, urlsafe
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
 from openlibrary.core.lending import add_ebook_access_availability, compose_ia_url, get_available_async
-from openlibrary.core.lists.model import ListDict, get_list_owner_key, get_patron_showcase_async
+from openlibrary.core.lists.model import ListDict, count_seeds, get_list_owner_key, get_patron_showcase_async
 from openlibrary.core.reading_state import ReadingState, get_reading_state
 from openlibrary.core.vendors import (
     BetterWorldBooksMetadata,
@@ -68,6 +68,7 @@ from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
+    from openlibrary.core.lists.model import SeedCounts
     from openlibrary.fastapi.auth import AuthenticatedUser
 
 logger = logging.getLogger("openlibrary.plugins.openlibrary.partials")
@@ -720,6 +721,7 @@ class BookPageListCard(TypedDict):
 
     url: str
     showcase: dict[str, Any]
+    counts: SeedCounts
     owner: dict[str, str] | None
     own_list: bool
     is_public: bool
@@ -745,6 +747,7 @@ class BookPageListsPartial:
         card: BookPageListCard = {
             "url": f"{key}/{urlsafe(lst.get('name') or 'unnamed')}",
             "showcase": showcase,
+            "counts": count_seeds(seed if isinstance(seed, str) else seed.get("thing", seed)["key"] for seed in lst.get("seeds", [])),
             "owner": {"key": owner_key} if owner and owner_key else None,
             "own_list": own_list,
             "is_public": False,

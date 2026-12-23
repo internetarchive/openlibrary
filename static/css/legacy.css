@@ -22,6 +22,7 @@
 @import "components/read-panel.css";
 @import "components/diff.css";
 @import "components/carousel.css";
+@import "components/carousel-caption.css";
 @import "components/loading-indicator.css";
 @import "components/editions.css";
 /* Header sub-imports */

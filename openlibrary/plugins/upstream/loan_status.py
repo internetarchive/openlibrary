@@ -57,6 +57,8 @@ class LoanStatus:
     # The patron's place in line ({"position", "wl_size"}), when they are on the waitlist
     waiting_loan: dict | None = None
     loan_expiry: datetime | None = None
+    # False where the row already links to the book's page, so a book that can't be read here gets no button
+    show_learn_more: bool = True
     timings: LoanTimings | None = None
     # One that load-availability.js may swap in for the button, leaving the Preview buttons already on the page
     is_alternative: bool = False
@@ -73,6 +75,7 @@ class LoanStatus:
         check_loan_status: bool = False,
         in_carousel: bool = False,
         lending_state: str | None = None,
+        show_learn_more: bool = True,
         debug: bool = False,
     ) -> LoanStatus:
         """Do the lookups for `doc`'s call to action.
@@ -85,6 +88,7 @@ class LoanStatus:
         :param check_loan_status: look up the reader's own loan and place in line.
         :param in_carousel: a carousel card, which has no room for the reading-options menu.
         :param lending_state: the state when the caller already has it (the book page), so it is not worked out again.
+        :param show_learn_more: False to leave a book that can't be read here without the Learn More button.
         :param debug: keep how long the lookups took, to print.
         """
         started = time.time()
@@ -153,12 +157,14 @@ class LoanStatus:
             provider_button=provider_button,
             waiting_loan=waiting_loan,
             loan_expiry=datetime.fromisoformat(user_loan["expiry"]) if user_loan and user_loan.get("expiry") else None,
+            show_learn_more=show_learn_more,
             timings=LoanTimings(waiting_loan_secs, get_loan_secs, time.time() - started) if debug else None,
         )
 
     @property
     def cta(self) -> Cta | None:
-        return _cta(self.lending_state, is_book_page=self.is_book_page, edition_key=self.edition_key, has_partner_button=self.provider_button is not None)
+        cta = _cta(self.lending_state, is_book_page=self.is_book_page, edition_key=self.edition_key, has_partner_button=self.provider_button is not None)
+        return None if cta == "learn_more" and not self.show_learn_more else cta
 
     @property
     def show_preview(self) -> bool:

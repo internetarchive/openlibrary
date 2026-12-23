@@ -1,4 +1,53 @@
-/* a person's lists; openlibrary/templates/lists/lists.html */
-.user-lists-page span.list-owner {
-  display: none;
+/* A reader's lists, beside the My Books sidebar; openlibrary/templates/lists/user_lists.html.jinja */
+.user-lists {
+  margin-block-end: var(--spacing-section-gap);
+  font-size: var(--font-size-body-medium);
+}
+
+.user-lists :where(h3, p, ul) {
+  margin: 0;
+}
+
+/* The sidebar leaves room for one column, so undo the two-column rows. */
+.user-lists .list-rows {
+  display: block;
+  border-block-start: 1px solid var(--color-border-extra-subtle);
+}
+
+.user-lists .list-row {
+  padding-inline-end: 0;
+  border-block-start: 0;
+}
+
+/* The covers belong to the row's link, so clicks pass through to it. */
+.user-lists .list-row__covers {
+  pointer-events: none;
+}
+
+.user-lists__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-lists__modified {
+  margin-block-start: var(--spacing-stack-xs);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+}
+
+/* Above the row's stretched link, so each button takes its own click. */
+.user-lists__actions {
+  position: relative;
+  z-index: var(--z-index-local-1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-md);
+  width: fit-content;
+  margin-block-start: var(--spacing-stack-md);
+}
+
+.ol-card__link:focus-visible::after {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }

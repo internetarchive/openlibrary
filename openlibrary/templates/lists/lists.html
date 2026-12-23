@@ -1,45 +1,27 @@
-$def with (doc, lists, show_header=True)
+$def with (doc, lists)
 
-$ deleteType = ''
+$# The lists a book, author or subject is on; a reader's own lists are lists/user_lists.html.jinja.
 
-$if show_header:
-    <div id="contentHead">
-        $ header = render_template("lists/header", doc, lists)
-        $var title: $_('%(owner)s / Lists', owner=header.title)
-        $:header
-    </div>
+<div id="contentHead">
+    $ header = render_template("lists/header", doc, lists)
+    $var title: $_('%(owner)s / Lists', owner=header.title)
+    $:header
+</div>
 
 $if doc.key.startswith("/subjects/"):
     $ seed_key = doc.get_seed()
 $else:
     $ seed_key = doc.key
 
-$ deleteType = ''
-
-$if "type" in doc and doc.type.key == "/type/user":
-    $ _x = ctx.setdefault('bodyclass', []).append('user-lists-page')
-    $if ctx.user and ctx.user.key == doc.key:
-        $ deleteType = 'deleteList'
-        <template id="delete-list-control">
-            <span class="listDelete sansserif smaller listDelete--myLists">
-                <a href="javascript:;"><span></span>$_('Delete this list')</a>
-            </span>
-        </template>
-        $# Confirmation message for ListViewBody.js; see confirm-template.js
-        <template id="delete-list-dialog">
-            $_('This cannot be undone.')
-        </template>
-$else:
-    $ deleteType = 'deleteSeed'
-    <template id="remove-seed-control">
-        <span class="listDelete sansserif smaller">
-            <a href="javascript:;"><span></span>$_('Remove this seed?')</a>
-        </span>
-    </template>
-    $# Confirmation message for ListViewBody.js; see confirm-template.js
-    <template id="remove-seed-dialog">
-        $:_('<strong>%(title)s</strong> will be removed from this list.', title=header.title)
-    </template>
+<template id="remove-seed-control">
+    <span class="listDelete sansserif smaller">
+        <a href="javascript:;"><span></span>$_('Remove this seed?')</a>
+    </span>
+</template>
+$# Confirmation message for ListViewBody.js; see confirm-template.js
+<template id="remove-seed-dialog">
+    $:_('<strong>%(title)s</strong> will be removed from this list.', title=header.title)
+</template>
 
 $def seed_attrs(seed_key):
   data-list-key="$list.key" data-seed-key="$seed_key"
@@ -49,17 +31,10 @@ $def seed_attrs(seed_key):
         <div class="mybooks-list">
             <ul class="list-results" id="listResults">
             $for list in lists:
-                <li class="searchResultItem $deleteType"
+                <li class="searchResultItem deleteSeed"
                     id="list-$loop.index" $:seed_attrs(seed_key)>$:render_template("lists/preview", list)</li>
             </ul>
         </div>
-    $elif not ctx.user or ctx.user.key != doc.key:
-        <p>$_("This reader hasn't created any lists yet.")</p>
-    $else:
-        <p>$_("You haven't created any lists yet.")</p>
-        <p>
-          <a href="/help/faq/reading-log#lists" target="_blank" rel="noopener noreferrer">$_('Learn how to create your first list.')</a>
-        </p>
     <div class="clearfix"></div>
 
     <h2>$_('Recent Activity')</h2>
