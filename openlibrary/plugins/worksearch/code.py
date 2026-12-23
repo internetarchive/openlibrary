@@ -471,7 +471,8 @@ def _prepare_solr_query_params(  # noqa: PLR0912
             solr_fields.add("editions:[subquery]")
         if ed_sort := param.get("editions.sort"):
             params.append(("editions.sort", EditionSearchScheme().process_user_sort(ed_sort)))
-        params.append(("fl", ",".join(solr_fields)))
+        # Sorted because a set's order differs between processes, and the suggestion cache is keyed on the query.
+        params.append(("fl", ",".join(sorted(solr_fields))))
         params += scheme.q_to_solr_params(
             q,
             solr_fields,

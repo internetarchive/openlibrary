@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import os
+import zlib
 from typing import Any
 from urllib.parse import urlencode
 
@@ -52,20 +53,36 @@ async def execute_solr_query_async(
 execute_solr_query = async_bridge.wrap(execute_solr_query_async)
 
 SUGGESTION_CACHE_SECONDS = 10 * 60
+# Anyone can make up searches, so these bound what suggestions take from the cache everything else shares:
+# at most 4096 * 24 KB = 96 MB. Ten results are usually 2-7 KB compressed, and about 18 KB for "shakespeare".
+SUGGESTION_CACHE_SLOTS = 4096
+SUGGESTION_CACHE_MAX_BYTES = 24 * 1024
+
+
+def suggestion_cache_keys(query_hash: str) -> list[str]:
+    """The two slots a search may be stored in. With only one, popular searches that share it would keep evicting each other."""
+    return [f"solr-suggestion:{int(half, 16) % SUGGESTION_CACHE_SLOTS}" for half in (query_hash[:32], query_hash[32:])]
 
 
 async def execute_suggestion_query_async(solr_path: str, params: list[tuple[str, Any]]) -> httpx2.Response | None:
     """``execute_solr_query_async`` for searches made as people type: many type the same first letters,
-    so answers are shared for a few minutes. The key is the whole Solr query, which already includes
-    everything that differs between patrons (language, print-disabled access).
+    so answers are shared for a few minutes. An answer is stored with a hash of the whole Solr query, which
+    already includes everything that differs between patrons (language, print-disabled access).
     """
-    key = f"solr-suggestion:{hashlib.sha256(f'{solr_path}?{urlencode(params)}'.encode()).hexdigest()}"
-    if cached := await async_cache.cache.get(key):
-        return httpx2.Response(200, text=cached)
+    query_hash = hashlib.sha256(f"{solr_path}?{urlencode(params)}".encode()).hexdigest()
+    keys = suggestion_cache_keys(query_hash)
+    slots = await async_cache.cache.get_many(*keys)
+    for slot in slots:
+        # Another search may be using the slot.
+        if slot and slot[0] == query_hash:
+            return httpx2.Response(200, content=zlib.decompress(slot[1]))
     response = await execute_solr_query_async(solr_path, params)
     if response is not None and response.is_success:
         result = response.json()
         # An empty answer is cheap to ask for again, and caching it would hide a book someone just added.
         if result.get("response", {}).get("numFound") and not result.get("responseHeader", {}).get("partialResults"):
-            await async_cache.cache.set(key, response.text, expire=SUGGESTION_CACHE_SECONDS)
+            compressed = zlib.compress(response.content, level=1)
+            if len(compressed) <= SUGGESTION_CACHE_MAX_BYTES:
+                key = next((key for key, slot in zip(keys, slots) if not slot), keys[0])
+                await async_cache.cache.set(key, (query_hash, compressed), expire=SUGGESTION_CACHE_SECONDS)
     return response
