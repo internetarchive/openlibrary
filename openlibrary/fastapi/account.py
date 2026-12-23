@@ -1375,6 +1375,7 @@ def account_create(
     request: Request,
     response: Response,
     user: CurrentUserDep,
+    client_ip: ClientIpDep,
     email: Annotated[str, Form()] = "",
     username: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
@@ -1388,8 +1389,7 @@ def account_create(
     recap = _recaptcha()
     valid = form.validates({"email": email, "username": username, "password": password})
     if valid and recap is not None:
-        remoteip = request.client.host if request.client else None
-        valid = recap.validate_response(g_recaptcha_response, remoteip=remoteip)
+        valid = recap.validate_response(g_recaptcha_response, remoteip=client_ip)
     if not valid:
         return _render_create(form, request, user, recap)
 

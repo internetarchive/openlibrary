@@ -15,6 +15,7 @@ from openlibrary.accounts import OLAuthenticationError
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import account as fastapi_account
 from openlibrary.fastapi.account import pages
+from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.plugins.openlibrary.pd import PDOption
 
 URL = "/account/create"
@@ -199,6 +200,7 @@ def test_the_verify_page_escapes_the_submitted_email(client, create):
 
 
 def test_recaptcha_is_required_when_configured(client, create, monkeypatch):
+    client.app.dependency_overrides[get_client_ip] = lambda: "203.0.113.5"
     recap = MagicMock(public_key="site-key", validate_response=MagicMock(return_value=False))
     monkeypatch.setattr(fastapi_account, "_recaptcha", lambda: recap)
 
@@ -206,7 +208,7 @@ def test_recaptcha_is_required_when_configured(client, create, monkeypatch):
 
     assert response.status_code == 200
     assert 'id="register"' in response.text
-    recap.validate_response.assert_called_once_with("token", remoteip="testclient")
+    recap.validate_response.assert_called_once_with("token", remoteip="203.0.113.5")
     create.assert_not_called()
 
 
