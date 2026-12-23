@@ -1,0 +1,49 @@
+# nginx for ol-www1 and ol-covers1, with the cron jobs that work on its certs and logs.
+FROM nginx:1.30.9-trixie AS base
+
+FROM base AS modsec-builder
+
+ARG MODSECURITY_TAG=v1.0.4
+
+RUN apt-get -qq update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    libmodsecurity-dev \
+    libpcre2-dev \
+    libssl-dev \
+    pkgconf \
+    zlib1g-dev
+
+WORKDIR /build
+# nginx only loads a module built from its own version's source; NGINX_VERSION comes from the nginx image
+RUN git clone -q --depth 1 --branch "$MODSECURITY_TAG" https://github.com/owasp-modsecurity/ModSecurity-nginx.git \
+ && curl -fsSL "https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz" | tar -xz --strip-components=1 \
+ && ./configure --with-compat --add-dynamic-module=./ModSecurity-nginx \
+ && make -j"$(nproc)" modules
+
+FROM base
+
+# python3-internetarchive is for olsystem's obfuscate_logs.py, and rsync for its sitemaps cron job
+RUN apt-get -qq update && apt-get install -y --no-install-recommends \
+    certbot \
+    cron \
+    libmodsecurity3t64 \
+    logrotate \
+    python3-internetarchive \
+    rsync \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=modsec-builder /build/objs/ngx_http_modsecurity_module.so /usr/lib/nginx/modules/
+# Fail the build if nginx can't load the modules docker/nginx.conf needs
+RUN nginx -t -g "load_module modules/ngx_http_js_module.so; load_module modules/ngx_http_modsecurity_module.so;"
+
+# The error page nginx shows when the app is down
+COPY static/status-500.html /openlibrary/static/
+# Monitoring runs this inside the nginx container
+COPY scripts/obfi.sh /openlibrary/scripts/
+COPY openlibrary/utils/bot_user_agents.txt /openlibrary/openlibrary/utils/
+COPY docker/ol-nginx-start.sh /usr/local/bin/
+
+WORKDIR /openlibrary
+# deploy.sh replaces this with `nginx -t` to check the config, so it can't be an ENTRYPOINT
+CMD ["ol-nginx-start.sh"]
