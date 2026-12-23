@@ -200,7 +200,7 @@ async def _get_readable_count_async(param: dict) -> int:
         facet=False,
         request_label="BOOK_SEARCH_READABLE_COUNT",
     )
-    return resp.num_found
+    return resp.num_found or 0
 
 
 async def _run_work_search_async(
@@ -575,14 +575,14 @@ class SearchResponse:
     facet_counts: dict[str, list[tuple[str, str, int]]] | None
     sort: str
     docs: list
-    num_found: int
+    num_found: int | None
     solr_select: str
     num_found_exact: bool = True
     """False when Solr stopped counting early, making `num_found` a lower bound."""
     raw_resp: dict = None
     highlighting: dict[str, dict[str, list[str]]] | None = None
-    error: str = None
-    time: float = None
+    error: str | None = None
+    time: float | None = None
     """Seconds to execute the query"""
 
     @staticmethod

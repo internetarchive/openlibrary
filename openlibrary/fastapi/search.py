@@ -928,9 +928,9 @@ async def search_lists(
         type_menu=sort_links.menu(list_type, scheme="list_types", param="type", default_sort="all"),
         search_response=response,
         previews=[lst.card(user.key if user else None) for lst in lists],
-        commified_num_found=commify(response.num_found),
+        commified_num_found=commify(response.num_found or 0),
         page=page,
-        total_pages=ceil(response.num_found / limit),
+        total_pages=ceil((response.num_found or 0) / limit),
     )
     return SitePage(body, page=PageMeta(title=lists_search_title(q)))
 
