@@ -1413,7 +1413,7 @@ deploy_wizard() {
     RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...$DEPLOY_SHA"
     echo ""
 
-    # Kubernetes serves openlibrary.org and reads nothing the VMs get, so it only waits for
+    # Kubernetes serves openlibrary.org, /static included, and reads nothing the VMs get, so it only waits for
     # the olbase image. If olbase hasn't built this commit, start the build and deploy
     # olsystem to the VMs while it runs. Without gh, the build has to be started by hand.
     local olbase_ready=""
