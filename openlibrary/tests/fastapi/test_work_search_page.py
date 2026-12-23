@@ -34,6 +34,7 @@ def _client_as(site_page_app, *, is_librarian: bool = False, is_super_librarian:
     app = site_page_app(pages)
     app.dependency_overrides[get_shell_user] = lambda: ShellUser(
         key="/people/test",
+        displayname="test",
         created=None,
         ia_id=None,
         is_librarian=is_librarian,

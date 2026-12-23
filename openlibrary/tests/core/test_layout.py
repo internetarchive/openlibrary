@@ -29,7 +29,15 @@ def _req(**overrides) -> ShellRequest:
 
 
 def _user(**overrides) -> ShellUser:
-    values = {"key": "/people/bob", "created": None, "ia_id": None, "is_librarian": False, "is_super_librarian": False, "open_merges_count": 0}
+    values = {
+        "key": "/people/bob",
+        "displayname": "bob",
+        "created": None,
+        "ia_id": None,
+        "is_librarian": False,
+        "is_super_librarian": False,
+        "open_merges_count": 0,
+    }
     return ShellUser(**(values | overrides))
 
 
@@ -244,6 +252,7 @@ def test_layout_build_header_user_logged_in(request_context_fixture):
 
 class MockUser:
     key = "/people/super_librarian"
+    displayname = "Super Librarian"
     created = dt.datetime(2020, 1, 1)
 
     def __init__(self, librarian: bool = True, super_librarian: bool = True):
@@ -263,6 +272,7 @@ def test_load_shell_user(monkeypatch):
     monkeypatch.setattr("openlibrary.core.shell.user.cached_get_counts_by_mode", lambda mode="open": 42)
     assert load_shell_user() == ShellUser(
         key="/people/super_librarian",
+        displayname="Super Librarian",
         created=dt.datetime(2020, 1, 1),
         ia_id="ia:/people/super_librarian",
         is_librarian=True,

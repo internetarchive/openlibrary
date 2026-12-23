@@ -99,7 +99,7 @@ def loads(monkeypatch) -> list[threading.Thread]:
 
     def fake_load_shell_user():
         threads.append(threading.current_thread())
-        return ShellUser(key="/people/bob", created=None, ia_id=None, is_librarian=False, is_super_librarian=False, open_merges_count=0)
+        return ShellUser(key="/people/bob", displayname="bob", created=None, ia_id=None, is_librarian=False, is_super_librarian=False, open_merges_count=0)
 
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", fake_load_shell_user)
     return threads
