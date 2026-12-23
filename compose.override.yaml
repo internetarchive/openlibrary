@@ -27,6 +27,9 @@ services:
     environment:
       - LOCAL_DEV=true
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      # Browsers need an address they can reach, so not http://mockservices:8090
+      - OL_BOOKREADER_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}
+      - OL_RECAPTCHA_SCRIPT_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}/recaptcha/api.js
     depends_on:
       db:
         condition: service_healthy
@@ -61,6 +64,9 @@ services:
       # 1 starts debugpy, for "OL: Attach to FastAPI Container" in VS Code
       - OL_DEBUGPY=${OL_DEBUGPY:-}
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      # Browsers need an address they can reach, so not http://mockservices:8090
+      - OL_BOOKREADER_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}
+      - OL_RECAPTCHA_SCRIPT_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}/recaptcha/api.js
     depends_on:
       valkey:
         condition: service_started
@@ -217,8 +223,8 @@ services:
       # Base of the links in mock emails
       - OL_PUBLIC_URL=${OL_PUBLIC_URL:-http://localhost:${FAST_WEB_PORT:-8080}}
     ports:
-      # mailpit web UI — browse captured email at http://localhost:8025
-      - ${MOCKSERVICES_PORT:-8025}:8025
+      # Browse captured email at http://localhost:8025
+      - ${MOCKSERVICES_PORT:-8025}:8090
     healthcheck:
       test: ["CMD", "/mockservices", "-healthcheck"]
       interval: 10s

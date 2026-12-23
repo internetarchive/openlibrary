@@ -470,7 +470,8 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
     Generate a link to BookReaderAuth.php that starts the BookReader
     with the information to initiate reading a borrowed book
     """
-    auth_link = "https://%s/bookreader/BookReaderAuth.php?" % bookreader_host
+    base_url = config.get("bookreader_url") or f"https://{bookreader_host}"
+    auth_link = f"{base_url}/bookreader/BookReaderAuth.php?"
     params = {
         "uuid": loan_key,
         "token": make_ia_token(item_id, BOOKREADER_AUTH_SECONDS),

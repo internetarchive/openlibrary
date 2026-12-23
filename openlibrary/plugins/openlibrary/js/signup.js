@@ -116,7 +116,7 @@ export function initSignupForm() {
         const formattingValid = !signupForm.reportValidity || signupForm.reportValidity();
         if (!formattingValid || signupForm.querySelector('.invalid')) return;
 
-        // The widget is only rendered when reCAPTCHA keys are configured, which they aren't in local development.
+        // The widget is only rendered when reCAPTCHA keys are configured.
         const usesCaptcha = Boolean(signupForm.querySelector('.g-recaptcha'));
         if (usesCaptcha && !window.grecaptcha) return;
 

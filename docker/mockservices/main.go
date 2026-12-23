@@ -9,8 +9,10 @@
 // http://mockservices:8090/fts/v1/search only to work offline or simulate a
 // specific search response.
 //
-// Email goes to mailpit, which the container also runs: http://localhost:8025. That
-// includes stand-ins for the emails IA sends: verify your account, welcome, login code.
+// Email goes to mailpit, which the container also runs. That includes stand-ins for the emails IA sends: verify your account, welcome, login code.
+//
+// Browsers reach the mock at http://localhost:8025, for the reCAPTCHA widget and the page
+// that opens after borrowing. Any path the mock doesn't have goes to mailpit's inbox.
 //
 // Two environment variables: MOCK_ACCOUNTS_FILE is where signed-up accounts are saved, and
 // OL_PUBLIC_URL is the site's address, for the links in those emails.
@@ -24,6 +26,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"strconv"
@@ -48,8 +52,8 @@ func main() {
 		go runMailpit(*mailpit)
 	}
 
-	if url := os.Getenv("OL_PUBLIC_URL"); url != "" {
-		publicURL = url
+	if site := os.Getenv("OL_PUBLIC_URL"); site != "" {
+		publicURL = site
 	}
 	if err := loadAccounts(os.Getenv("MOCK_ACCOUNTS_FILE")); err != nil {
 		log.Fatalf("reading accounts: %v", err)
@@ -63,7 +67,11 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("listening on %s", listener.Addr())
-	log.Fatal(http.Serve(listener, logRequests(newMux())))
+	mux := newMux()
+	if *mailpit != "" {
+		mux.Handle("/", mailpitProxy())
+	}
+	log.Fatal(http.Serve(listener, logRequests(mux)))
 }
 
 func newMux() *http.ServeMux {
@@ -77,9 +85,9 @@ func newMux() *http.ServeMux {
 	mux.HandleFunc("GET /services/borrow/{identifier}", borrowStatus)
 	mux.HandleFunc("POST /matomo/index.php", matomo)
 	mux.HandleFunc("POST /paapi5/getItems", amazonGetItems)
-	mux.HandleFunc("POST /recaptcha/api/siteverify", func(w http.ResponseWriter, _ *http.Request) {
-		respond(w, 200, object{"success": true, "score": 0.9, "action": "submit"})
-	})
+	mux.HandleFunc("GET /recaptcha/api.js", recaptchaJS)
+	mux.HandleFunc("/recaptcha/api/siteverify", siteverify)
+	mux.HandleFunc("GET /bookreader/BookReaderAuth.php", reader)
 	mux.HandleFunc("GET /fts/v1/search", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, 200, object{"hits": []any{}, "total": 0})
 	})
@@ -199,15 +207,23 @@ func (r *statusRecorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
+// Unwrap lets mailpitProxy take over the connection for the inbox's websocket.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+func mailpitProxy() http.Handler {
+	mailpitURL := &url.URL{Scheme: "http", Host: "127.0.0.1:8025"}
+	return &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(mailpitURL)
+		// mailpit refuses websockets whose Origin isn't the Host
+		r.Out.Host = r.In.Host
+	}}
+}
+
 func runMailpit(path string) {
 	cmd := exec.Command(path, "--smtp", "0.0.0.0:1025", "--listen", "0.0.0.0:8025")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	// Takes the container down with it, or the site's emails would vanish unnoticed
 	log.Fatalf("mailpit exited: %v", cmd.Run())
-}
-
-func missingParam(w http.ResponseWriter, name string) {
-	respond(w, 422, object{"detail": "missing or invalid query parameter: " + name})
 }
 
 func checkHealth(addr string) {

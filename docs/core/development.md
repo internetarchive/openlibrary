@@ -44,6 +44,8 @@ same email and password or with the emailed login code (always `123456` locally)
 - You can borrow, return and join waitlists. Each scan is always the same kind of book (open, borrowable,
   checked out...; see `docker/mockservices/availability.go`). Loans use up its copies until they're returned or
   the mock restarts, though the site caches availability for 5 minutes.
+- Borrowing opens a stand-in for archive.org's book reader.
+- reCAPTCHA is fake too. Its menu chooses whether the check passes, is rejected, or fails because Google is down.
 - Accounts and captured email live in the `ol-mockservices` volume, so they survive restarts.
 - After editing the mock, run `docker compose up -d mockservices`, which rebuilds it. You don't need Go installed.
 
