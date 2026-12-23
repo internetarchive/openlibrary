@@ -190,8 +190,8 @@ often it *nearly failed and the patron recovered manually*.
 
 ## There is no server-side ground truth for `pending_action`
 
-Tempting and wrong: `stats.increment("ol.account.xauth.login")` sits **after** the if/else in
-`account.py` and fires on **every** xauth login. It is a general login counter and cannot serve as a
+Tempting and wrong: `app_metrics.login(...)` (`ol_account_logins_total`) sits **after** the if/else in
+`account.py` and counts **every** login. It is a general login counter and cannot serve as a
 denominator for pending-action resumptions.
 
 No counter exists on either `pending_action` branch. Adding one to **both** (cleared/happy and

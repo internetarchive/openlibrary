@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from contextlib import asynccontextmanager
+from importlib import import_module
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -54,7 +55,8 @@ def _load_legacy_wsgi():
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    from infogami import config  # type: ignore
+    import infogami
+    from infogami import config
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
@@ -113,10 +115,10 @@ def setup_i18n(app: FastAPI):
 
 
 def setup_debugpy():
-    import debugpy  # noqa: T100
+    debugpy = import_module("debugpy")
 
     # Start listening for debugger connections
-    debugpy.listen(("0.0.0.0", 3000))  # noqa: T100
+    debugpy.listen(("0.0.0.0", 3000))
     logger.info("🐛 Debugger ready to attach from VS Code! Select 'OL: Attach to FastAPI Container'.")
 
 
@@ -152,6 +154,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.public_my_books import router as public_my_books_router
     from openlibrary.fastapi.publishers import pages as publishers_pages
     from openlibrary.fastapi.publishers import router as publishers_router
+    from openlibrary.fastapi.query import router as query_router
     from openlibrary.fastapi.readinglog_stats import pages as readinglog_stats_pages
     from openlibrary.fastapi.readinglog_stats import router as readinglog_stats_router
     from openlibrary.fastapi.recentchanges import pages as recentchanges_pages
@@ -193,6 +196,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(partials_router)
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)
+    app.include_router(query_router)
     app.include_router(readinglog_stats_router)
     app.include_router(search_router)
     app.include_router(snippets_router)
@@ -233,7 +237,10 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     if get_ol_env().LOCAL_DEV:
-        setup_debugpy()
+        if os.environ.get("OL_DEBUGPY") == "1":
+            setup_debugpy()
+        else:
+            logger.info("Debugger is off. To attach from VS Code, restart with: OL_DEBUGPY=1 docker compose up -d fast_web")
     from openlibrary.core.async_db import close_pool, init_pool
 
     await init_pool()
@@ -246,7 +253,7 @@ async def lifespan(app: FastAPI):
         await close_pool()
 
 
-def create_app() -> FastAPI | None:
+def create_app() -> FastAPI:
     install_connection_recovery()
     if "pytest" not in sys.modules:
         _setup_env()
@@ -261,13 +268,12 @@ def create_app() -> FastAPI | None:
             _load_legacy_wsgi()
 
             global sentry
-            if sentry is not None:
-                return None
-            sentry = init_sentry(getattr(infogami.config, "sentry", {}))
-            # Temporary, to compare the frameworks during the migration. Once web.py is gone, drop the
-            # `fastapi` and `framework` tags here and webpy_framework_tag_processor in openlibrary/utils/sentry.py.
-            set_tag("fastapi", True)
-            set_tag("framework", "fastapi")
+            if sentry is None:
+                sentry = init_sentry(getattr(infogami.config, "sentry", {}))
+                # Temporary, to compare the frameworks during the migration. Once web.py is gone, drop the
+                # `fastapi` and `framework` tags here and webpy_framework_tag_processor in openlibrary/utils/sentry.py.
+                set_tag("fastapi", True)
+                set_tag("framework", "fastapi")
 
         except Exception:
             logger.exception("Failed to initialize legacy WSGI app")

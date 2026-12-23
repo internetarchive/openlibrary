@@ -1,5 +1,3 @@
-import re
-
 import pytest
 import web
 
@@ -12,7 +10,6 @@ from openlibrary.utils.request_context import site as site_context
 class MockSite:
     def __init__(self):
         self.docs = {}
-        self.olids = {}
 
     def get(self, key):
         return self.docs.get(key)
@@ -24,15 +21,6 @@ class MockSite:
 
         key = doc["key"]
         self.docs[key] = client.create_thing(self, key, doc)
-
-        olid = key.split("/")[-1]
-        if re.compile(r"OL\d+[A-Z]").match(olid):
-            self.olids[olid] = key
-
-    def _request(self, path, method=None, data=None):
-        if path == "/olid_to_key":
-            olid = data["olid"]
-            return web.storage(key=self.olids.get(olid))
 
     def _get_backreferences(self, keys=None):
         return {}
@@ -47,8 +35,6 @@ def test_MockSite():
 
     assert site.get("/books/OL1M") is not None
     assert site.get("/books/OL1M").dict() == book
-
-    assert site._request("/olid_to_key", data={"olid": "OL1M"}) == {"key": "/books/OL1M"}
 
 
 def _get_mock_site():

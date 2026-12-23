@@ -16,7 +16,7 @@ OSP_ARGS=$(if $(OSP_DUMP),--osp-dump $(OSP_DUMP_LOCATION))
 all: git frontend i18n
 
 frontend: node_modules icons
-	# Regenerate the Custom Elements Manifest (committed; consumed by /developers/design)
+	# Regenerate the gitignored Custom Elements Manifest used by /developers/design.
 	npx cem analyze
 	node scripts/vite/build.mjs
 
@@ -32,7 +32,7 @@ js: node_modules
 	node scripts/vite/build.mjs --only js
 
 components: node_modules icons
-	# Regenerate the Custom Elements Manifest (committed; consumed by /developers/design)
+	# Regenerate the gitignored Custom Elements Manifest used by /developers/design.
 	npx cem analyze
 	node scripts/vite/build.mjs --only components
 
@@ -71,7 +71,7 @@ endif
 
 lint:
 	# See the pyproject.toml file for ruff's settings
-	uv run --with-requirements requirements_test.txt ruff check .
+	uv run ruff check .
 
 PYTEST_ARGS ?= . --doctest-modules
 
@@ -79,13 +79,13 @@ test-py:
 	pytest $(PYTEST_ARGS)
 
 test-py-uv:
-	uv run --with-requirements requirements_test.txt pytest $(PYTEST_ARGS)
+	uv run pytest $(PYTEST_ARGS)
 
 # Integration tests run the async DB models against a real PostgreSQL started
 # by pytest-postgresql. Requires pg_ctl on PATH (brew install postgresql@14).
 # Skipped by default (pyproject.toml: -m 'not integration'); this target opts in.
 test-py-integration:
-	uv run --with-requirements requirements_test.txt pytest -m integration openlibrary/tests/core/
+	uv run pytest -m integration openlibrary/tests/core/
 
 test-i18n:
 	python ./scripts/i18n-messages validate

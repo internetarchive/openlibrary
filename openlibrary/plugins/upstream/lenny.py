@@ -69,7 +69,7 @@ import time
 from typing import Any, NamedTuple
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import requests
 import web
 
@@ -214,7 +214,7 @@ def nodes() -> dict[str, dict[str, str]]:
     return config.get("lenny_nodes") or {}
 
 
-def _node_json(resp: requests.Response | httpx.Response) -> dict[str, Any] | None:
+def _node_json(resp: requests.Response | httpx2.Response) -> dict[str, Any] | None:
     """A node's JSON object, or None for an unreadable or non-object body.
 
     A JSON content type does not guarantee valid JSON, and valid JSON need
@@ -496,8 +496,8 @@ async def fetch_node_loans(issuer: str, token: str, timeout_seconds: float) -> l
     turns into "that library did not answer" rather than into a broken page.
     An unreadable or non-object JSON body is treated as an empty loan list.
 
-    The bound is handed to httpx rather than wrapped in ``asyncio.timeout``
-    (which is what ruff's ASYNC109 asks for, hence the parameter's name): httpx
+    The bound is handed to httpx2 rather than wrapped in ``asyncio.timeout``
+    (which is what ruff's ASYNC109 asks for, hence the parameter's name): httpx2
     applies it separately to connect, read, write and pool, and a node that
     accepts the connection and then dribbles bytes is the failure this has to
     survive. An outer ``asyncio.timeout`` would be a second, blunter bound over
@@ -632,7 +632,7 @@ def _is_rejected_token(exc: BaseException) -> bool:
     ``HTTPStatusError`` -- a node's 500, a proxy's 502 -- is a genuine outage
     and should read as one.
     """
-    return isinstance(exc, httpx.HTTPStatusError) and exc.response is not None and exc.response.status_code in REJECTED_TOKEN_STATUSES
+    return isinstance(exc, httpx2.HTTPStatusError) and exc.response is not None and exc.response.status_code in REJECTED_TOKEN_STATUSES
 
 
 def _patron_tokens(username: str, deadline: float) -> tuple[list[tuple[str, str]], list[str], list[str]]:

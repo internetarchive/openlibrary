@@ -1,9 +1,12 @@
 """A failed Solr query answers 503 on every route, instead of crashing on the missing response."""
 
+from __future__ import annotations
+
 import logging
+from collections.abc import Callable
 
 import pytest
-from fastapi import APIRouter
+from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
 # The web.py plugin setup, which loads plugins.openlibrary.partials before worksearch.code is imported.
@@ -30,7 +33,7 @@ def failed_response() -> SearchResponse:
     return SearchResponse.from_solr_result(None, sort="", solr_select=SOLR_SELECT, time=0.1)
 
 
-def test_page_route_answers_503_in_the_site_shell(site_page_app):
+def test_page_route_answers_503_in_the_site_shell(site_page_app: Callable[..., FastAPI]):
     response = TestClient(site_page_app(pages)).get("/solr-down-page")
 
     assert response.status_code == 503
@@ -40,7 +43,7 @@ def test_page_route_answers_503_in_the_site_shell(site_page_app):
     assert "temporarily unavailable" in response.text
 
 
-def test_page_route_logs_the_failed_query(site_page_app, caplog):
+def test_page_route_logs_the_failed_query(site_page_app: Callable[..., FastAPI], caplog):
     """A handled 503 never reaches Sentry, so the log is the only record of what Solr was asked.
 
     A warning, not an error: an outage is expected and must not open a Sentry issue.
@@ -64,7 +67,7 @@ async def test_work_search_raises_when_solr_fails():
 
 
 @pytest.mark.asyncio
-async def test_subject_engine_raises_when_solr_fails(monkeypatch):
+async def test_subject_engine_raises_when_solr_fails(monkeypatch: pytest.MonkeyPatch):
     async def run_solr_query_async(*args, **kwargs):
         return failed_response()
 
@@ -74,7 +77,7 @@ async def test_subject_engine_raises_when_solr_fails(monkeypatch):
         await get_subject_async("/subjects/love")
 
 
-def test_webpy_featured_subjects_keep_the_missing_count_when_solr_fails(monkeypatch):
+def test_webpy_featured_subjects_keep_the_missing_count_when_solr_fails(monkeypatch: pytest.MonkeyPatch):
     async def run_solr_query_async(*args, **kwargs):
         return failed_response()
 

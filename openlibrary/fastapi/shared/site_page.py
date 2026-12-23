@@ -29,7 +29,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
 from openlibrary.accounts.model import HUMAN_CHECK_EXEMPT_PATHS, check_human_cookies
-from openlibrary.core import stats
+from openlibrary.core import app_metrics
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
@@ -133,7 +133,7 @@ def _human_check_response(request: Request) -> Response | None:
         response = RedirectResponse("/verify_human?next=" + quote(next_url), status_code=303)
         if check.spoofed:
             # Distinguishes spoofed-cookie volume from ordinary nginx-flagged challenges.
-            stats.increment("ol.verify_human.spoofed_cookie")
+            app_metrics.HUMAN_CHECK_INVALID_COOKIES.labels(check.spoofed).inc()
             response.delete_cookie(check.spoofed, secure=True, httponly=True)
         return response
     return None
@@ -188,7 +188,8 @@ class SitePageRoute(APIRoute):
         # FastAPI, unlike Starlette and web.py, doesn't answer HEAD for a GET route; crawlers and uptime checks send it.
         if (methods := kwargs.get("methods")) and "GET" in methods:
             kwargs["methods"] = {*methods, "HEAD"}
-        super().__init__(path, endpoint, dependencies=dependencies, **kwargs | {"include_in_schema": False})
+        kwargs["include_in_schema"] = False
+        super().__init__(path, endpoint, dependencies=dependencies, **kwargs)
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()

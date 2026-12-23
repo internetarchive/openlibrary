@@ -4,15 +4,20 @@ The shell around the page (user, flash messages, language) is tested in ``test_s
 these test the page's own body, its inputs and its redirects.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import web
 from fastapi.testclient import TestClient
 
+from infogami.infobase.client import Site
 from infogami.utils import macro
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.shared.site_page import get_shell_user
@@ -23,17 +28,24 @@ from openlibrary.plugins.worksearch.code import SearchResponse, search_q_list
 from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.utils.request_context import site as site_context
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
+    from openlibrary.accounts.model import User
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def _client_as(site_page_app, *, is_librarian: bool = False, is_super_librarian: bool = False) -> TestClient:
+def _client_as(site_page_app: Callable[..., FastAPI], *, is_librarian: bool = False, is_super_librarian: bool = False) -> TestClient:
     """A client whose request is logged in at that level, as the shell would load the user."""
     app = site_page_app(pages)
     app.dependency_overrides[get_shell_user] = lambda: ShellUser(
         key="/people/test",
+        displayname="test",
         created=None,
         ia_id=None,
         is_librarian=is_librarian,
@@ -47,7 +59,15 @@ def _work(key: str = "/works/OL1W") -> web.storage:
     return web.storage(key=key, title="Book", ia=[], subject=[], editions=[])
 
 
-def _response(*docs, num_found: int | None = None, facet_counts=None, sort: str = "", error=None, time=None, highlighting=None) -> SearchResponse:
+def _response(
+    *docs: Any,
+    num_found: int | None = None,
+    facet_counts: dict[str, list[tuple[str, str, int]]] | None = None,
+    sort: str = "",
+    error: str | None = None,
+    time: float | None = None,
+    highlighting: dict[str, dict[str, list[str]]] | None = None,
+) -> SearchResponse:
     return SearchResponse(
         facet_counts=facet_counts,
         sort=sort,
@@ -65,7 +85,9 @@ def _row(key: str) -> SearchResultRow:
     return build_search_result_row(web.storage(key=key, title="ROW"), user=None, cta=False)
 
 
-def patched_search(stack: ExitStack, response: SearchResponse, works=None, readable_count: int | None = 0):
+def patched_search(
+    stack: ExitStack, response: SearchResponse, works: list[web.storage] | None = None, readable_count: int | None = 0
+) -> tuple[AsyncMock, MagicMock]:
     """Patch the Solr call and the row builder; the builder has its own test."""
     solr = stack.enter_context(patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock))
     solr.return_value = (response, works if works is not None else [_work(doc["key"]) for doc in response.docs], readable_count)
@@ -95,14 +117,14 @@ def patched_search(stack: ExitStack, response: SearchResponse, works=None, reada
         ("/search?q=OL12345A", "/authors/OL12345A"),
     ],
 )
-def test_search_redirects(client, url, location):
+def test_search_redirects(client: TestClient, url: str, location: str):
     response = client.get(url, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == location
 
 
 @pytest.mark.parametrize("url", ["/search?isbn=9780262033848", "/search?wisbn=9780262033848", "/search?q=isbn:9780262033848"])
-def test_isbn_redirects_to_the_edition(client, url):
+def test_isbn_redirects_to_the_edition(client: TestClient, url: str):
     with patch.object(worksearch_code, "Edition") as edition:
         edition.from_isbn.return_value = web.storage(key="/books/OL1M")
         response = client.get(url, follow_redirects=False)
@@ -110,7 +132,7 @@ def test_isbn_redirects_to_the_edition(client, url):
     assert response.headers["location"] == "/books/OL1M"
 
 
-def test_empty_search_renders_the_form(client):
+def test_empty_search_renders_the_form(client: TestClient):
     response = client.get("/search")
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
@@ -121,7 +143,7 @@ def test_empty_search_renders_the_form(client):
     assert 'class="search-page' in html  # bodyclass
 
 
-def test_query_reaches_solr(client):
+def test_query_reaches_solr(client: TestClient):
     with ExitStack() as stack:
         solr, _ = patched_search(stack, _response(_work(), num_found=1))
         client.get("/search?q=tolkien&page=2&sort=old&subject_facet=fantasy&foo=bar")
@@ -131,7 +153,7 @@ def test_query_reaches_solr(client):
     assert solr.call_args.kwargs == {"rows": 20, "page": 2, "sort": "old", "solr_internals_params": None}
 
 
-def test_only_has_fulltext_clears_the_query(client):
+def test_only_has_fulltext_clears_the_query(client: TestClient):
     with ExitStack() as stack:
         solr, _ = patched_search(stack, _response())
         response = client.get("/search?has_fulltext=true")
@@ -140,7 +162,7 @@ def test_only_has_fulltext_clears_the_query(client):
     solr.assert_not_called()
 
 
-def test_results_page(client):
+def test_results_page(client: TestClient):
     facets = {"language": [("eng", "English", 3)], "subject_facet": [("fantasy", "Fantasy", 2)]}
     with ExitStack() as stack:
         _, rows = patched_search(
@@ -163,14 +185,14 @@ def test_results_page(client):
     assert "selected-search-facets" in html
 
 
-def test_grid_layout(client):
+def test_grid_layout(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _response(_work(), num_found=1))
         html = client.get("/search?q=tolkien&layout=grid").text
     assert 'class="list-books list-books--grid"' in html
 
 
-def test_layout_cookie_is_remembered(client):
+def test_layout_cookie_is_remembered(client: TestClient):
     client.cookies.set("LBL", "grid")
     with ExitStack() as stack:
         patched_search(stack, _response(_work(), num_found=1))
@@ -178,7 +200,7 @@ def test_layout_cookie_is_remembered(client):
     assert 'class="list-books list-books--grid"' in html
 
 
-def test_chip_links_keep_the_filters_and_drop_the_page(client):
+def test_chip_links_keep_the_filters_and_drop_the_page(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _response(_work(), num_found=5, facet_counts={"subject_facet": [("fantasy", "Fantasy", 5)]}))
         html = client.get("/search?q=tolkien&subject_facet=fantasy&page=2").text
@@ -189,7 +211,7 @@ def test_chip_links_keep_the_filters_and_drop_the_page(client):
     assert "page=2" not in chips
 
 
-def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
+def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app: Callable[..., FastAPI]):
     with ExitStack() as stack:
         patched_search(stack, _response())
         html = _client_as(site_page_app, is_librarian=True).get("/search").text
@@ -199,7 +221,7 @@ def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
 
 
 @pytest.mark.parametrize(("is_librarian", "shown"), [(True, True), (False, False)])
-def test_only_librarians_see_that_search_is_behind(site_page_app, monkeypatch, is_librarian, shown):
+def test_only_librarians_see_that_search_is_behind(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch, is_librarian: bool, shown: bool):
     when = datetime(2026, 12, 9, 7, 13, tzinfo=UTC)
     behind = SearchStatus(state="behind", up_to_date_through=when, transactions_left=250, updater_last_seen=when)
     monkeypatch.setattr("openlibrary.fastapi.work_search.search_status", AsyncMock(return_value=behind))
@@ -210,7 +232,7 @@ def test_only_librarians_see_that_search_is_behind(site_page_app, monkeypatch, i
     assert ('<ol-search-status variant="notice" state="behind"' in html) == shown
 
 
-def test_admin_debug_blocks(site_page_app):
+def test_admin_debug_blocks(site_page_app: Callable[..., FastAPI]):
     admin = MagicMock()
     admin.is_admin.return_value = True
     with ExitStack() as stack:
@@ -229,7 +251,7 @@ def test_admin_debug_blocks(site_page_app):
     assert "Unable to connect to search engine." in error_html
 
 
-def test_page_number_falls_back_to_the_first_page(client):
+def test_page_number_falls_back_to_the_first_page(client: TestClient):
     with ExitStack() as stack:
         solr, _ = patched_search(stack, _response(_work(), num_found=1))
         response = client.get("/search?q=tolkien&page=abc")
@@ -237,7 +259,9 @@ def test_page_number_falls_back_to_the_first_page(client):
     assert solr.call_args.kwargs["page"] == 1
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     n = 8
     with patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(_response(), [], None)):
         responses = fetch_concurrently(site_page_app(pages), [(f"/search?q=query-{i}", {}) for i in range(n)])
@@ -258,7 +282,7 @@ def test_search_q_list_fielded_terms():
 
 
 @pytest.mark.usefixtures("render_template", "webpy_leftovers")
-def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch):
+def test_results_page_renders_real_work_row_without_reading_web_ctx(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     macro.load_macros("openlibrary", lazy=True)
     monkeypatch.setattr("openlibrary.plugins.worksearch.results.get_language_name", lambda key, lang: f"{key}:{lang}")
     work = web.storage(key="/works/OL1W", title="The Hobbit", ia=["hobbit00"], subject=[], editions=[], languages=["eng"])
@@ -276,17 +300,19 @@ def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monk
     macro.diskmacros.clear()
 
 
-def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch, request_context_fixture):
+def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch: pytest.MonkeyPatch, request_context_fixture: Callable[..., None]):
     """Every row gets the reader the route loaded, so rendering never asks infobase for it."""
     request_context_fixture(lang="en")
-    site_context.set(SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up")))
-    reader = object()
+    # The fake site implements only get_user(), which rendering must not call.
+    site_context.set(cast(Site, SimpleNamespace(get_user=lambda: pytest.fail("rendering looked the reader up"))))
+    # Sentinel only: building passes the reader through to the row builder and never reads it.
+    reader = cast("User", object())
     doc = {"key": "/works/OL1W", "subject": ["content_warning:violence"]}
     calls = []
 
     def build(work, **kwargs):
         calls.append((work, kwargs))
-        return work
+        return _row(work.key)
 
     monkeypatch.setattr(worksearch_code, "build_search_result_row", build)
     rows = worksearch_code.build_search_rows(
@@ -299,7 +325,7 @@ def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch,
         debug=True,
     )
 
-    assert [row.key for row in rows] == ["/works/OL1W"]
+    assert [row.work_edition_url for row in rows] == ["/works/OL1W/ROW"]
     (work, kwargs) = calls[0]
     assert work.key == "/works/OL1W"
     assert kwargs["blur"] is True

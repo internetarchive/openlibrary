@@ -8,23 +8,23 @@ import hashlib
 import logging
 import math
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from math import ceil
-from typing import Annotated, Any, Final
+from typing import TYPE_CHECKING, Annotated, Any, Final
 from urllib.parse import unquote, urlencode, urlparse
 
-import httpx
+import httpx2
 import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from infogami import config
 from openlibrary import accounts
-from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, RunAs, valid_email
+from openlibrary.accounts import InternetArchiveAccount, OLAuthenticationError, OpenLibraryAccount, RunAs, valid_email
 from openlibrary.accounts.model import (
     audit_accounts,
     create_verification_cookie_value,
@@ -32,7 +32,7 @@ from openlibrary.accounts.model import (
     generate_login_code_for_user,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import async_cache, ia, lending, stats
+from openlibrary.core import app_metrics, async_cache, ia, lending
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
 from openlibrary.core.auth import TimedOneTimePassword as OTP
 from openlibrary.core.env import get_ol_env
@@ -47,16 +47,24 @@ from openlibrary.fastapi.auth import (
 )
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.fastapi.shared.nonblocking import nonblocking
-from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import FlashType, set_flash_cookie, set_flash_cookies
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary.pd import get_pd_options
+from openlibrary.plugins.openlibrary.sentry import sentry
+from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import account as legacy_account
+from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.account import get_login_error
 from openlibrary.plugins.upstream.forms import vlogin
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
-from openlibrary.plugins.upstream.utils import is_safe_redirect
+from openlibrary.plugins.upstream.utils import icon_sprite_url, is_safe_redirect
+from openlibrary.utils import ia_host_for_dev
 from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
+
+if TYPE_CHECKING:
+    from openlibrary.core.shell.user import ShellUser
 
 logger = logging.getLogger("openlibrary.fastapi.account")
 
@@ -137,6 +145,11 @@ def followers(username: str, request: Request, page: Annotated[str, Query()] = "
 @pages.get("/people/{username}/following")
 def following(username: str, request: Request, page: Annotated[str, Query()] = "1") -> SitePage:
     return _follows_page(username, "following", page, request)
+
+
+@pages.get("/account/waitlist")
+async def account_waitlist() -> RedirectResponse:
+    return RedirectResponse("/account/loans", status_code=status.HTTP_303_SEE_OTHER)
 
 
 class AccountLoansResponse(BaseModel):
@@ -389,7 +402,7 @@ def _json_login_error(error: str) -> JSONResponse:
 
 
 @contextmanager
-def _web_ctx_cookies(cookie_header: str) -> Iterator[None]:
+def _web_ctx_cookies(cookie_header: str) -> Generator[None]:
     # web.cookies() parses web.ctx.env once and caches the result in web.ctx, which belongs to the
     # thread. Threadpool threads are reused, so clear the cache or the last request's cookies leak in.
     web.ctx.env = {"HTTP_COOKIE": cookie_header}
@@ -610,8 +623,7 @@ async def login(
     # Perform any post-login action (same as web.py's perform_post_login_action)
     await _perform_post_login_action(response, action, ol_account)
 
-    # Increment stats (same as web.py)
-    stats.increment("ol.account.xauth.login")
+    app_metrics.login("password")
 
     return response
 
@@ -683,7 +695,7 @@ async def account_verify(
 
     result = await run_in_threadpool(InternetArchiveAccount.verify, token=t)
     if "error" in result:
-        stats.increment("ol.account.verify.fail")
+        app_metrics.email_verification("failed")
         if await run_in_threadpool(accounts.get_current_user):
             return Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/account/books"})
         response = Response(status_code=status.HTTP_303_SEE_OTHER, headers={"Location": "/account/create"})
@@ -694,7 +706,7 @@ async def account_verify(
         )
         return response
 
-    stats.increment("ol.account.verify.success")
+    app_metrics.email_verification("ok")
     flashes: list[tuple[FlashType, str]] = [("success", _("Your email has been verified. You are now logged in."))]
 
     audit = await _audit_accounts(
@@ -745,7 +757,7 @@ async def account_verify(
         response.delete_cookie("pda")
     set_flash_cookies(response, flashes)
 
-    stats.increment("ol.account.xauth.login")
+    app_metrics.login("email_verification")
     return response
 
 
@@ -801,8 +813,13 @@ async def login_otp_redeem(
     return response
 
 
+#: The lending-partner OTP service below answers 503 to every call while it is off.
+#: It is off pending a redesign of how lending nodes verify patrons; see docs/core/otp-service.md.
+OTP_SERVICE_ENABLED = False
+
 #: HTTP status for each way a lending partner's OTP request can be refused.
 OTP_ERROR_STATUS: Final = {
+    "otp_service_disabled": status.HTTP_503_SERVICE_UNAVAILABLE,
     "missing_or_invalid_authorization": status.HTTP_401_UNAUTHORIZED,
     "unauthorized": status.HTTP_401_UNAUTHORIZED,
     "auth_service_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -868,7 +885,10 @@ async def _require_s3_auth(request: Request, operation: str) -> JSONResponse | N
         s3_access, s3_secret = _parse_low_auth_header(request.headers.get("authorization", ""))
     except ValueError:
         return _otp_error(operation, "missing_or_invalid_authorization", service_ip)
-    result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    try:
+        result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
+    except requests.RequestException:
+        return _otp_error(operation, "auth_service_unavailable", service_ip)
     if "error" in result:
         if result.get("code", 400) >= 500:
             return _otp_error(operation, "auth_service_unavailable", service_ip)
@@ -885,6 +905,8 @@ async def otp_service_issue(
     sendmail: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     """Issue a one-time password to a lending partner's patron."""
+    if not OTP_SERVICE_ENABLED:
+        return _otp_error("issue", "otp_service_disabled", request.headers.get("x-forwarded-for", ""))
     if err := await _require_s3_auth(request, "issue"):
         return err
 
@@ -931,6 +953,8 @@ async def otp_service_redeem(
     otp: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     """Redeem a one-time password a lending partner's patron submitted."""
+    if not OTP_SERVICE_ENABLED:
+        return _otp_error("redeem", "otp_service_disabled", request.headers.get("x-forwarded-for", ""))
     if err := await _require_s3_auth(request, "redeem"):
         return err
 
@@ -1002,7 +1026,7 @@ async def _ia_username_exists(username: str) -> bool | None:
         # archive.org takes about 2.5 s to answer for a username it doesn't have.
         response = await ia.get_async_session().get(url, timeout=5, extensions={"server_timing": "ia-username"})
         return bool(response.json())
-    except httpx.HTTPError, ValueError:
+    except httpx2.HTTPError, ValueError:
         return None
 
 
@@ -1123,32 +1147,32 @@ async def anonymize_account(
     if "error" in xauthn_response:
         if xauthn_response.get("code") in (401, 403):
             # IA rejected the keys
-            stats.increment("ol.account.anonymize.ia_auth_failed")
+            app_metrics.anonymize_request("ia_auth_failed")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
         # Anything else (IA down, rate limited, an unexpected answer) means the keys weren't checked
-        stats.increment("ol.account.anonymize.ia_auth_unavailable")
+        app_metrics.anonymize_request("ia_auth_unavailable")
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Bad Gateway")
 
     itemname = xauthn_response.get("itemname", "")
     if not itemname or (signed_itemname is not None and signed_itemname != itemname):
         # The S3 keys belong to a different account than the one IA signed for
-        stats.increment("ol.account.anonymize.itemname_mismatch")
+        app_metrics.anonymize_request("itemname_mismatch")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
     if signed_itemname is None:
         # TODO: refuse the legacy form once this counter stays at zero after IA deploys the bound form
-        stats.increment("ol.account.anonymize.legacy_msg")
+        app_metrics.ANONYMIZE_LEGACY_MESSAGES.inc()
 
     try:
         ol_account = OpenLibraryAccount.get_by_link(itemname)
     except Exception as e:  # noqa: BLE001
         # Couldn't look: never answer "no linked account" for that
         logger.error(e)
-        stats.increment("ol.account.anonymize.failed")
+        app_metrics.anonymize_request("lookup_failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
     if not ol_account:
         # No OL account, or it was already anonymized: nothing to do here. anonymize() removes the link only after
         # everything else has succeeded, so a half-finished anonymization still has its link and is retried below.
-        stats.increment("ol.account.anonymize.no_linked_account")
+        app_metrics.anonymize_request("no_linked_account")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NO_LINKED_ACCOUNT)
 
     try:
@@ -1160,11 +1184,11 @@ async def anonymize_account(
             result = await ol_account.anonymize(client_ip, test=test_mode)
     except Exception as e:  # noqa: BLE001
         logger.error(e)
-        stats.increment("ol.account.anonymize.failed")
+        app_metrics.anonymize_request("anonymize_failed")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal Server Error")
 
     if not test_mode:
-        stats.increment("ol.account.anonymize.success")
+        app_metrics.anonymize_request("anonymized")
     return AnonymizeResponse(**result)
 
 
@@ -1214,6 +1238,7 @@ def account_migration(
 
         if ia_account := InternetArchiveAccount.get(email=ol_account.email.lower()):
             ol_account.link(ia_account.itemname)
+            app_metrics.ia_account_link_change("link", "migration")
             return JSONResponse(
                 {
                     "username": ol_account.username,
@@ -1253,7 +1278,6 @@ async def verify_human(
     next: Annotated[str, Query()] = "/",
 ) -> SitePage:
     """Render the human verification challenge page."""
-    stats.increment("ol.verify_human.challenged")
     return SitePage(
         render_jinja_template("verify_human.html.jinja", next_url=_safe_redirect(next)),
         page=PageMeta(title=_("Human Verification"), disable_analytics=True),
@@ -1273,7 +1297,6 @@ async def verify_human_challenge() -> Response:
         httponly=True,
         samesite="lax",
     )
-    stats.increment("ol.verify_human.verified")
     return response
 
 
@@ -1316,3 +1339,84 @@ def account_email_forgot_ia_lookup(
     except _LookupFailed as e:
         body = render_jinja_template(page, email="", err=str(e))
     return SitePage(body, page=PageMeta(title=_("Forgot Your Email?")))
+
+
+def _recaptcha() -> recaptcha.Recaptcha | None:
+    recap_config = getattr(config, "plugin_invisible_recaptcha", None)
+    if recap_config and recap_config.public_key and recap_config.private_key:
+        return recaptcha.Recaptcha(recap_config.public_key, recap_config.private_key)
+    return None
+
+
+def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser | None, recap: recaptcha.Recaptcha | None) -> SitePage:
+    origin = str(request.base_url).rstrip("/").replace("http:", "https:", 1)
+    host = ia_host_for_dev(request.query_params.get("dev_host", ""))
+    third_party_login_url = f"https://{host}/account/login.thirdparty.php?{urlencode({'origin': origin})}"
+    body = render_jinja_template(
+        "account/create.html.jinja",
+        form=form,
+        pd_options=get_pd_options(),
+        user=user,
+        displayname=user.displayname if user else "",
+        third_party_login_url=third_party_login_url,
+        icon_sprite=icon_sprite_url(),
+        recaptcha_public_key=recap.public_key if recap else None,
+    )
+    return SitePage(body, page=PageMeta(title=_("Sign Up to Open Library"), cssfile="signup"))
+
+
+@pages.get("/account/create")
+def account_create_form(request: Request, user: CurrentUserDep) -> SitePage:
+    return _render_create(forms.Register(), request, user, _recaptcha())
+
+
+@pages.post("/account/create")
+def account_create(
+    request: Request,
+    response: Response,
+    user: CurrentUserDep,
+    client_ip: ClientIpDep,
+    email: Annotated[str, Form()] = "",
+    username: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+    ia_newsletter: Annotated[str | None, Form()] = None,
+    pd_request: Annotated[str | None, Form()] = None,
+    pd_program: Annotated[str, Form()] = "",
+    g_recaptcha_response: Annotated[str | None, Form(alias="g-recaptcha-response")] = None,
+) -> SitePage:
+    """Create the Internet Archive account, then show the check-your-email page."""
+    form = forms.Register()
+    recap = _recaptcha()
+    valid = form.validates({"email": email, "username": username, "password": password})
+    if valid and recap is not None:
+        valid = recap.validate_response(g_recaptcha_response, remoteip=client_ip)
+    if not valid:
+        return _render_create(form, request, user, recap)
+
+    try:
+        # The values here must stay in sync with IA's MAILING_LIST_KEYS; the
+        # announcements checkbox subscribes to both lists.
+        notifications = ["ml_best_of", "ml_updates"] if ia_newsletter is not None else []
+        InternetArchiveAccount.create(
+            screenname=form.username.value,
+            email=form.email.value,
+            password=form.password.value,
+            notifications=notifications,
+            verified=False,
+            retries=legacy_account.USERNAME_RETRIES,
+        )
+        app_metrics.signup("ok")
+    except OLAuthenticationError as e:
+        app_metrics.signup("failed")
+        form.note = get_login_error(str(e))
+        if sentry and sentry.enabled:
+            extra = {"response": e.response} if hasattr(e, "response") else None
+            sentry.capture_exception(e, extras=extra)
+        return _render_create(form, request, user, recap)
+
+    if pd_request is not None and pd_program:
+        response.set_cookie("pda", pd_program)
+    return SitePage(
+        render_jinja_template("account/verify.html.jinja", username=form.username.value, email=form.email.value),
+        page=PageMeta(title=_("Verification email sent")),
+    )

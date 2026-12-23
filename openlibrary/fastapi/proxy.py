@@ -6,7 +6,7 @@ from http.cookiejar import CookieJar
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
-import httpx
+import httpx2
 from fastapi.responses import StreamingResponse
 
 from openlibrary.utils import server_timing
@@ -20,7 +20,7 @@ WEBPY_NETLOC = "web:8080"
 
 
 class StatelessCookieJar(CookieJar):
-    """Prevent httpx from storing upstream Set-Cookie headers in the shared client."""
+    """Prevent httpx2 from storing upstream Set-Cookie headers in the shared client."""
 
     def extract_cookies(self, response, request):
         pass
@@ -31,7 +31,7 @@ class StatelessCookieJar(CookieJar):
 
 # This timeout would set a global OpenLibrary timeout for all requests, which this code shouldn't handle.
 get_async_session = cache_per_event_loop(
-    lambda: httpx.AsyncClient(
+    lambda: httpx2.AsyncClient(
         follow_redirects=False,
         timeout=None,
         cookies=StatelessCookieJar(),
@@ -54,7 +54,7 @@ def _rebase_redirect(location: str, client_scheme: str, client_netloc: str) -> s
 
 
 def _get_set_cookies(headers) -> list[str]:
-    """Return all Set-Cookie values from httpx headers or plain-dict test doubles."""
+    """Return all Set-Cookie values from httpx2 headers or plain-dict test doubles."""
     get_list = getattr(headers, "get_list", None)
     if callable(get_list):
         return get_list("set-cookie")

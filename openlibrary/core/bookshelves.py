@@ -607,7 +607,7 @@ class Bookshelves(db.CommonExtras):
                 ],
                 request_label="READING_LOG_SEARCH",
             )
-            total_results = solr_resp.num_found
+            total_results = solr_resp.num_found or 0
             solr_docs = solr_resp.docs
             edition_data = await get_solr().get_many_async(
                 [work_to_edition_keys[work["key"]] for work in solr_resp.docs],

@@ -8,6 +8,18 @@ once per process. It can also go on top of ``cache``, to keep a value served whi
 cashews' default key (the function's module and name, and its arguments) is fine; set one only when other code
 must name it, e.g. to delete it. Values in ``cache`` outlive a deploy, so change the key when a cached value's
 shape changes. Valkey evicts and restarts empty, so a cached function must be safe to recompute at any time.
+
+To serve a stale value while one caller refreshes it, use ``cache.early``. It doesn't coordinate processes when
+nothing is cached, so if every pod computing a new key at once would be a problem, stack a locked cache under it::
+
+    @cache.early(ttl="7d", early_ttl="1d")
+    @cache(ttl="1m", lock=True, lock_check_interval=0.2)
+    async def get_thing(thing_id: str) -> dict: ...
+
+The lower one runs only when ``early`` calls through, so cache hits don't lock. Its ``ttl`` is how long waiters can
+read the result, and how long the lock lasts if its holder dies, so keep it longer than the call takes and far
+shorter than ``early_ttl``, or a refresh returns the old value. Without ``lock_check_interval`` waiters poll Valkey
+continuously. Raise on failure rather than returning a placeholder, which would be cached.
 """
 
 import asyncio

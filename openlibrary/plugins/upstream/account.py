@@ -13,7 +13,6 @@ from warnings import deprecated
 import web
 
 import infogami.core.code as core  # noqa: F401 side effects may be needed
-from infogami import config
 from infogami.utils import delegate
 from infogami.utils.view import (
     add_flash_message,
@@ -22,16 +21,14 @@ from infogami.utils.view import (
 )
 from openlibrary import accounts
 from openlibrary.accounts import (
-    InternetArchiveAccount,
-    OLAuthenticationError,
     OpenLibraryAccount,
     audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
 )
 from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core import app_metrics, lending
 from openlibrary.core import helpers as h
-from openlibrary.core import lending, stats
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.db import get_db  # noqa: TID251
@@ -40,8 +37,6 @@ from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary.pd import get_pd_options
-from openlibrary.plugins.recaptcha import recaptcha
 from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
 from openlibrary.plugins.upstream.utils import is_safe_redirect
@@ -110,8 +105,10 @@ class internal_audit(delegate.page):
                 result.enc_password = "REDACTED"
                 if i.new_itemname:
                     result.link(i.new_itemname)
+                    app_metrics.ia_account_link_change("link", "admin")
                 if i.unlink:
                     result.unlink()
+                    app_metrics.ia_account_link_change("unlink", "admin")
             except ValueError as e:
                 result = {"error": str(e)}
 
@@ -127,73 +124,10 @@ class account(delegate.page):
         return render.account(user)
 
 
-class account_create(delegate.page):
-    """New account creation.
-
-    Account remains in the pending state until the email is activated.
-    """
-
-    path = "/account/create"
-
-    def GET(self):
-        f = self.get_form()
-        return render["account/create"](f, pd_options=get_pd_options())
-
-    def get_form(self) -> forms.RegisterForm:
-        f = forms.Register()
-        recap = self.get_recap()
-        f.has_recaptcha = recap is not None
-        if f.has_recaptcha:
-            f.inputs = list(f.inputs) + [recap]
-        return f
-
-    def get_recap(self):
-        public_key = config.plugin_invisible_recaptcha.public_key
-        private_key = config.plugin_invisible_recaptcha.private_key
-        if public_key and private_key:
-            return recaptcha.Recaptcha(public_key, private_key)
-
-    def POST(self):
-        f: forms.RegisterForm = self.get_form()
-
-        if f.validates(web.input(email="")):
-            try:
-                # Create ia_account: require they activate via IA email
-                # and then login to OL. Logging in after activation with
-                # IA credentials will auto create and link OL account.
-
-                """NOTE: the values for the notifications must be kept in sync
-                with the values in the `MAILING_LIST_KEYS` array in
-                https://git.archive.org/ia/petabox/blob/master/www/common/MailSync/Settings.inc
-                Currently, per the fundraising/development team, the
-                "announcements checkbox" should map to BOTH `ml_best_of` and
-                `ml_updates`
-                """  # nopep8
-                mls = ["ml_best_of", "ml_updates"]
-                notifications = mls if "ia_newsletter" in web.input() else []
-                InternetArchiveAccount.create(
-                    screenname=f.username.value,
-                    email=f.email.value,
-                    password=f.password.value,
-                    notifications=notifications,
-                    verified=False,
-                    retries=USERNAME_RETRIES,
-                )
-                if "pd_request" in web.input() and web.input().get("pd_program"):
-                    web.setcookie("pda", web.input().get("pd_program"))
-                return render["account/verify"](username=f.username.value, email=f.email.value)
-            except OLAuthenticationError as e:
-                f.note = get_login_error(e.__str__())
-                from openlibrary.plugins.openlibrary.sentry import sentry
-
-                if sentry.enabled:
-                    extra = {"response": e.response} if hasattr(e, "response") else None
-                    sentry.capture_exception(e, extras=extra)
-
-        return render["account/create"](f, pd_options=get_pd_options())
-
-
 del delegate.pages["/account/register"]
+# Infogami's password reset logs in as the Infobase admin user. Open Library
+# resets passwords through Internet Archive accounts instead.
+del delegate.pages["/account/forgot_password"]
 
 
 def _set_login_cookies(
@@ -362,7 +296,7 @@ class account_login(delegate.page):
             redirect = "/account/books"
         else:
             web.setcookie("pending_action", "", expires=-1)
-        stats.increment("ol.account.xauth.login")
+        app_metrics.login("password")
         raise web.seeother(redirect)
 
 
@@ -395,8 +329,8 @@ class account_privacy(delegate.page):
     def POST(self):
         i = web.input(public_readlog="", safe_mode="")
         user = accounts.get_current_user()
-        if user.get_safe_mode() != "yes" and i.safe_mode == "yes":
-            stats.increment("ol.account.safe_mode")
+        if (user.get_safe_mode() == "yes") != (i.safe_mode == "yes"):
+            app_metrics.safe_mode_change("on" if i.safe_mode == "yes" else "off")
 
         user.save_preferences(i)
         username = user.key.split("/")[-1]
@@ -893,13 +827,6 @@ class account_loan_history_json(delegate.page):
         return delegate.RawText(json.dumps(data))
 
 
-class account_waitlist(delegate.page):
-    path = "/account/waitlist"
-
-    def GET(self):
-        raise web.seeother("/account/loans")
-
-
 # Disabling because it prevents account_my_books_redirect from working for some reason.
 # The purpose of this class is to not show the "Create" link for /account pages since
 # that doesn't make any sense.
@@ -908,19 +835,6 @@ class account_waitlist(delegate.page):
 #
 #     def GET(self, path):
 #         return render.notfound(path, create=False)
-
-
-def as_admin(f):
-    """Infobase allows some requests only from admin user. This decorator logs in as admin, executes the function and clears the admin credentials."""
-
-    def g(*a, **kw):
-        try:
-            delegate.admin_login()
-            return f(*a, **kw)
-        finally:
-            web.ctx.headers = []
-
-    return g
 
 
 class GoodreadsCSVError(ValueError):

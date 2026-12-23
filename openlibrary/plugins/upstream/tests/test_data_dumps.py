@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
-import httpx
+import httpx2
 import pytest
 import web
 
@@ -11,10 +11,10 @@ from openlibrary.plugins.upstream import data
 from openlibrary.utils.async_utils import async_bridge
 
 
-def ia_response(*identifiers: str, status: int = 200) -> httpx.Response:
-    return httpx.Response(
+def ia_response(*identifiers: str, status: int = 200) -> httpx2.Response:
+    return httpx2.Response(
         status,
-        request=httpx.Request("GET", data.IA_BASE_URL),
+        request=httpx2.Request("GET", data.IA_BASE_URL),
         json={"response": {"docs": [{"identifier": identifier} for identifier in identifiers]}},
     )
 
@@ -93,7 +93,7 @@ async def test_dump_listing_refreshes_after_thirty_minutes(fetch_dumps):
 @pytest.mark.asyncio
 async def test_failed_initial_dump_fetch_is_not_cached(fetch_dumps):
     fetch_dumps.side_effect = [ia_response(status=503), ia_response("ol_dump_2026-12-01")]
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(httpx2.HTTPStatusError):
         await data.get_ol_dumps_async()
     assert await data.get_ol_dumps_async() == ["ol_dump_2026-12-01"]
     assert fetch_dumps.await_count == 2

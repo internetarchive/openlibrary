@@ -4,7 +4,7 @@ import web
 
 from infogami.utils import delegate
 from openlibrary.accounts import get_current_user
-from openlibrary.core import stats
+from openlibrary.core import app_metrics
 from openlibrary.utils import uniq
 from openlibrary.utils.request_context import site
 
@@ -70,14 +70,7 @@ class bulk_tag_works(delegate.page):
         def response(msg, status="success"):
             return delegate.RawText(json.dumps({status: msg}), content_type="application/json")
 
-        # Number of times the handler was hit:
-        stats.increment("ol.tags.bulk_update")
-        if i.book_page_edit:
-            stats.increment("ol.tags.bulk_update.book_page.add", n=docs_adding)
-            stats.increment("ol.tags.bulk_update.book_page.remove", n=docs_removing)
-        else:
-            stats.increment("ol.tags.bulk_update.add", n=docs_adding)
-            stats.increment("ol.tags.bulk_update.remove", n=docs_removing)
+        app_metrics.bulk_tag_request("book" if i.book_page_edit else "search", added=docs_adding, removed=docs_removing)
 
         return response("Tagged works successfully")
 
