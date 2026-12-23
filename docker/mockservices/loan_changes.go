@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha1"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -10,16 +11,18 @@ import (
 	"time"
 )
 
-// The feed holds the newest changesWindow events. It starts full, spread over the last
-// 14 days, so a new consumer (scripts/solr_updater/loan_availability_updater.py) has a
-// backlog to catch up on. Then each interval adds a batch and drops the oldest, so the
-// consumer has something to poll for.
+// The feed is a log of loans made and returned. It holds the newest changesWindow events:
+// first some made-up ones spread over the last 14 days, so a new reader has a backlog to
+// catch up on, then a batch more each interval, and the site's own loans as they happen.
+//
+// The made-up patrons return every book they take and only take books that have a copy
+// free, so the feed never contradicts the availability of a book.
 const (
 	solrURL         = "http://solr:8983/solr/openlibrary/select?q=ia:*&fl=ia&rows=200&wt=json"
 	changesWindow   = 1000
 	changesBatch    = 50
 	changesInterval = time.Minute
-	loanPeriod      = 14 * 24 * time.Hour
+	changesPeriod   = 14 * 24 * time.Hour
 )
 
 var fallbackIdentifiers = []string{
@@ -42,48 +45,36 @@ type loanEvent struct {
 	UID        int    `json:"uid"`
 }
 
-// loanChanges mocks the feed read by get_loan_changes() in core/lending.py.
-func loanChanges(w http.ResponseWriter, r *http.Request) {
-	if !r.URL.Query().Has("action") {
-		missingParam(w, "action")
-		return
-	}
-	afterUID, err := intOr(queryParam(r, "after_uid"), 0)
+// loanChanges needs store.mu to be locked. Like the real feed, it treats an after_uid of 0
+// as missing, and ignores a limit that isn't a number.
+func loanChanges(params object) (status int, body object) {
+	afterUID, err := intOr(textOr(params, "after_uid", ""), 0)
 	if err != nil {
-		missingParam(w, "after_uid")
-		return
+		return 400, object{"status": "ERROR", "error": "invalid input syntax for integer"}
 	}
-	limit, err := intOr(queryParam(r, "limit"), 1000)
-	if err != nil {
-		missingParam(w, "limit")
-		return
+	if afterUID == 0 {
+		return 400, object{"status": "ERROR", "error": "No since or after_uid supplied."}
 	}
-	if action := queryParam(r, "action"); action != "changes" {
-		respond(w, 400, object{"status": "error", "error": "unsupported action: " + action})
-		return
-	}
-	rows, latestUID := changesAfter(afterUID, limit)
-	respond(w, 200, object{"status": "OK", "latest_uid": latestUID, "rows": rows})
-}
-
-func changesAfter(afterUID, limit int) (rows []loanEvent, latestUID int) {
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if len(store.changes) > 0 {
-		latestUID = store.changes[len(store.changes)-1].UID
+	limit, err := intOr(textOr(params, "limit", ""), changesWindow)
+	if err != nil || limit < 0 {
+		limit = changesWindow
 	}
 	first := slices.IndexFunc(store.changes, func(e loanEvent) bool { return e.UID > afterUID })
 	if first < 0 {
 		first = len(store.changes)
 	}
-	return page(store.changes, first, limit), latestUID
+	latestUID := 0
+	if len(store.changes) > 0 {
+		latestUID = store.changes[len(store.changes)-1].UID
+	}
+	return 200, object{"status": "OK", "latest_uid": latestUID, "rows": page(store.changes, first, limit)}
 }
 
 func seedLoanChanges() {
 	identifiers := loanableIdentifiers()
-	start := time.Now().UTC().Add(-loanPeriod)
-	addLoanChanges(identifiers, changesWindow, func(i int) time.Time {
-		return start.Add(loanPeriod / changesWindow * time.Duration(i))
+	start := time.Now().UTC().Add(-changesPeriod)
+	addMadeUpLoans(identifiers, changesWindow, func(i int) time.Time {
+		return start.Add(changesPeriod / changesWindow * time.Duration(i))
 	})
 	log.Printf("loan changes: seeded %d events spanning the last 14 days", changesWindow)
 }
@@ -91,31 +82,67 @@ func seedLoanChanges() {
 func addLoanChangesForever() {
 	for range time.Tick(changesInterval) {
 		now := time.Now().UTC()
-		addLoanChanges(loanableIdentifiers(), changesBatch, func(int) time.Time { return now })
+		addMadeUpLoans(loanableIdentifiers(), changesBatch, func(int) time.Time { return now })
 		log.Printf("loan changes: added %d", changesBatch)
 	}
 }
 
-func addLoanChanges(identifiers []string, count int, when func(i int) time.Time) {
+// addMadeUpLoans adds count events: loans, each followed by its return.
+func addMadeUpLoans(identifiers []string, count int, when func(i int) time.Time) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	for i := range count {
-		eventType, extra := "return", "{}"
-		if i%2 == 0 {
-			eventType = "borrow"
-			extra = fmt.Sprintf(`{"until": "%s"}`, when(i).Add(loanPeriod).Format(timeFormat))
+	for i := 0; i < count; i += 2 {
+		identifier := identifiers[rand.IntN(len(identifiers))]
+		// Nearly all real loans are for an hour
+		browse := !bookFor(identifier).noBrowsing && rand.IntN(10) > 0
+		period := borrowPeriod
+		if browse {
+			period = browsePeriod
 		}
-		uid := nextLoanUID()
-		store.changes = append(store.changes, loanEvent{
-			Time:       when(i).Format(timeFormat),
-			Identifier: identifiers[rand.IntN(len(identifiers))],
-			Username:   "@dummy",
-			LoanID:     loanUUID(uid),
-			EventType:  eventType,
-			Extra:      extra,
-			UID:        uid,
-		})
+		l := loan{
+			ID:         nextLoanUID(),
+			Identifier: identifier,
+			UserID:     "@dummy",
+			Created:    when(i).Format(timeFormat),
+			Until:      when(i).Add(period).Format(timeFormat),
+			browse:     browse,
+		}
+		addLoanEvent(l, false, when(i))
+		addLoanEvent(l, true, when(i+1))
 	}
+}
+
+// addLoanEvent needs store.mu to be locked.
+func addLoanEvent(l loan, returned bool, when time.Time) {
+	eventType, loanType := "borrow", "NORMAL_LOAN"
+	if l.browse {
+		eventType, loanType = "browse", "SESSION_LOAN"
+	}
+	if returned {
+		eventType = map[string]string{"borrow": "return", "browse": "return_browse"}[eventType]
+	}
+	extra, err := json.Marshal(object{
+		"id":         fmt.Sprint(l.ID),
+		"identifier": l.Identifier,
+		"userid":     l.UserID,
+		"listname":   "loan",
+		"type":       loanType,
+		"created":    l.Created,
+		"updatedate": l.Created,
+		"until":      l.Until,
+	})
+	if err != nil {
+		panic(err) // the values are all strings
+	}
+	store.changes = append(store.changes, loanEvent{
+		Time:       when.Format(timeFormat),
+		Identifier: l.Identifier,
+		Username:   l.UserID,
+		LoanID:     fmt.Sprintf("%x", sha1.Sum(fmt.Append(nil, l.ID))),
+		EventType:  eventType,
+		Extra:      string(extra),
+		UID:        nextLoanUID(),
+	})
 	if excess := len(store.changes) - changesWindow; excess > 0 {
 		store.changes = slices.Delete(store.changes, 0, excess)
 	}
@@ -128,10 +155,15 @@ func loanableIdentifiers() []string {
 	if err != nil {
 		log.Printf("loan changes: using fallback identifiers, could not read solr: %v", err)
 	}
-	if len(identifiers) == 0 {
-		return fallbackIdentifiers
+	if withCopies := slices.DeleteFunc(identifiers, hasNoFreeCopy); len(withCopies) > 0 {
+		return withCopies
 	}
-	return identifiers
+	return slices.DeleteFunc(slices.Clone(fallbackIdentifiers), hasNoFreeCopy)
+}
+
+func hasNoFreeCopy(identifier string) bool {
+	b := bookFor(identifier)
+	return b.copies <= b.browsedOut+b.borrowedOut
 }
 
 func solrIdentifiers() ([]string, error) {

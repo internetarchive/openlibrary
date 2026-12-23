@@ -26,6 +26,9 @@ type loan struct {
 	Fulfilled  bool    `json:"fulfilled"`
 	LoanLink   string  `json:"loan_link"`
 	Book       string  `json:"book"`
+
+	browse  bool
+	expires time.Time
 }
 
 type historyRecord struct {
@@ -67,8 +70,8 @@ func loanUUID(uid int) string {
 	return fmt.Sprintf("a1000001-0001-4000-8000-%012x", uid)
 }
 
-// loans mocks the POST side of IA's loans API, which serves both s3_loan_api
-// (`action`) and ia_lending_api (`method`) in core/lending.py.
+// loans mocks IA's loans API, which serves both s3_loan_api (`action`) and
+// ia_lending_api (`method`) in core/lending.py, and the feed of loan changes.
 func loans(w http.ResponseWriter, r *http.Request) {
 	params := requestParams(r)
 	// s3_loan_api() identifies the patron by their S3 keys, not a userid
@@ -77,12 +80,13 @@ func loans(w http.ResponseWriter, r *http.Request) {
 			params["userid"] = a.itemname()
 		}
 	}
-	respond(w, 200, loansResponse(params))
+	status, body := loansResponse(params)
+	respond(w, status, body)
 }
 
 // loansResponse is separate from loans so that store.mu isn't held while writing to a
 // client, which could be slow and block everyone else.
-func loansResponse(params object) object {
+func loansResponse(params object) (status int, body object) {
 	action, _ := text(params, "action")
 	method, _ := text(params, "method")
 	identifier, hasIdentifier := text(params, "identifier")
@@ -93,10 +97,21 @@ func loansResponse(params object) object {
 
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	dropExpiredLoans()
 
 	switch {
+	case action == "changes":
+		return loanChanges(params)
+
 	case action == "availability" && identifier != "":
-		return object{"status": "ok", "lending_status": availabilityOf(identifier)}
+		a := availabilityOf(identifier)
+		if a.unknown {
+			return 400, object{"error": "The supplied identifier does not exist on Archive.org."}
+		}
+		if !hasUserID {
+			return 200, object{"status": "OK", "userid": nil, "lending_status": a.groundTruth(identifier, "")}
+		}
+		return 200, object{"status": "OK", "userid": userID, "lending_status": a.groundTruth(identifier, userID)}
 
 	case method == "loan.query":
 		result := []loan{}
@@ -105,7 +120,7 @@ func loansResponse(params object) object {
 				result = append(result, l)
 			}
 		}
-		return object{"result": result}
+		return 200, object{"result": result}
 
 	case method == "waitinglist.query":
 		books := store.waitingFor
@@ -123,29 +138,23 @@ func loansResponse(params object) object {
 				}
 			}
 		}
-		return object{"result": result}
+		return 200, object{"result": result}
 
 	case (action == "join_waitlist" || method == "waitinglist.join") && identifier != "":
 		joinWaitlist(identifier, waitlistUserID)
-		return object{"status": "ok"}
+		return 200, object{"status": "ok"}
 
 	case (action == "leave_waitlist" || method == "waitinglist.leave") && identifier != "":
 		leaveWaitlist(identifier, waitlistUserID)
-		return object{"status": "ok"}
+		return 200, object{"status": "ok"}
 
 	case (action == "borrow_book" || action == "browse_book") && identifier != "":
-		// IA's real periods. Patrons see the expiry, so browse can't claim 14 days.
-		period := 14 * 24 * time.Hour
-		if action == "browse_book" {
-			period = time.Hour
-		}
 		// "success" is archive.org's answer to a new loan; the loan is extra, for tests.
-		return object{"success": true, "status": "ok", "result": object{"loan": borrow(identifier, userID, period)}}
+		return 200, object{"success": true, "status": "ok", "result": object{"loan": borrow(identifier, userID, action == "browse_book")}}
 
 	case action == "return_loan" && identifier != "":
-		store.active[userID] = slices.DeleteFunc(store.active[userID], func(l loan) bool { return l.Identifier == identifier })
-		recordHistory(identifier, userID, nextLoanUID(), time.Now().UTC())
-		return object{"status": "ok"}
+		returnLoan(identifier, userID)
+		return 200, object{"status": "ok"}
 
 	case action == "user_borrow_history":
 		limit, limitErr := intOr(textOr(params, "limit", ""), 25)
@@ -153,10 +162,13 @@ func loansResponse(params object) object {
 		if limitErr != nil || offsetErr != nil {
 			limit, offset = 25, 0
 		}
-		return object{"history": object{"items": page(store.history[userID], offset, limit)}}
+		return 200, object{"history": object{"items": page(store.history[userID], offset, limit)}}
+
+	case method != "":
+		return 200, object{}
 
 	default:
-		return object{}
+		return 400, object{"error": "The requested action could not be performed.\nPlease contact info@archive.org and reference error code: invalid_action\nWe apologize for the inconvenience."}
 	}
 }
 
@@ -170,9 +182,20 @@ func normalizeUserID(userID string) string {
 	return "@" + strings.TrimPrefix(userID, "@")
 }
 
-func borrow(identifier, userID string, period time.Duration) loan {
+const (
+	browsePeriod = time.Hour
+	borrowPeriod = 14 * 24 * time.Hour
+)
+
+// borrow always succeeds, even with no copy free: what archive.org answers then isn't known.
+func borrow(identifier, userID string, browse bool) loan {
+	period := borrowPeriod
+	if browse {
+		period = browsePeriod
+	}
 	now := time.Now().UTC()
-	until := now.Add(period).Format(timeFormat)
+	expires := now.Add(period)
+	until := expires.Format(timeFormat)
 	uid := nextLoanUID()
 	newLoan := loan{
 		Key:        fmt.Sprintf("/loans/%d", uid),
@@ -188,6 +211,8 @@ func borrow(identifier, userID string, period time.Duration) loan {
 		Fulfilled:  true,
 		LoanLink:   "/stream/" + identifier,
 		Book:       "/books/ia:" + identifier,
+		browse:     browse,
+		expires:    expires,
 	}
 	active := store.active[userID]
 	if i := slices.IndexFunc(active, func(l loan) bool { return l.Identifier == identifier }); i >= 0 {
@@ -196,7 +221,19 @@ func borrow(identifier, userID string, period time.Duration) loan {
 		store.active[userID] = append(active, newLoan)
 	}
 	recordHistory(identifier, userID, uid, now)
+	addLoanEvent(newLoan, false, now)
 	return newLoan
+}
+
+func returnLoan(identifier, userID string) {
+	now := time.Now().UTC()
+	for _, l := range store.active[userID] {
+		if l.Identifier == identifier {
+			addLoanEvent(l, true, now)
+		}
+	}
+	store.active[userID] = slices.DeleteFunc(store.active[userID], func(l loan) bool { return l.Identifier == identifier })
+	recordHistory(identifier, userID, nextLoanUID(), now)
 }
 
 // recordHistory puts a book at the top of the user's history, dropping its older record.
