@@ -38,6 +38,7 @@ import time
 import pytest
 import requests
 
+from openlibrary.core import retention
 from openlibrary.core.matomo import MatomoClient
 
 MOCKSERVICES_MAIN = pathlib.Path(__file__).parents[1] / "main.py"
@@ -181,3 +182,103 @@ class TestWindowFiltering:
         # Halfway through the feed, so roughly half the visits are excluded.
         midpoint = dt.datetime.fromtimestamp(epoch + (expected_visits // 2) * interval, dt.UTC)
         assert 0 < len(client.get_visits_since(midpoint).visits) < expected_visits
+
+
+# The mock's feed sits a couple of days back (see MATOMO_MOCK_EPOCH), so a
+# scoring window has to be wide enough to reach it. The default 1h window
+# correctly returns nothing, which is the right behaviour but not what these
+# tests are exercising.
+FEED_WINDOW_HOURS = 72
+
+
+class TestScoringOverHttp:
+    """The scorer against the mock over real HTTP.
+
+    Unit tests stub the client out, so this is the only place the scorer sees
+    JSON that actually crossed a socket.
+    """
+
+    def test_the_score_is_reproducible_and_nonzero(self, client):
+        scores = retention.gather_retention_scores(client=client, hours=FEED_WINDOW_HOURS)
+        assert scores["visits"] == scores["total_patrons"] > 0
+        assert scores["r_total"] > 0
+        # Same input, same output.
+        assert retention.gather_retention_scores(client=client, hours=FEED_WINDOW_HOURS)["r_total"] == scores["r_total"]
+
+    def test_read_is_actually_scored(self, client):
+        """`read` silently scored zero for the prototype's whole life."""
+        events = retention.gather_retention_scores(client=client, hours=FEED_WINDOW_HOURS)["events"]
+        assert events["read"]["points"] == 100
+        assert events["read"]["count"] > 0
+
+    def test_only_schema_events_are_ever_reported(self, client):
+        events = retention.gather_retention_scores(client=client, hours=FEED_WINDOW_HOURS)["events"]
+        assert set(events) <= set(retention.EVENT_POINTS)
+
+    def test_unmapped_traffic_is_ignored_rather_than_fatal(self, client):
+        """The feed includes SearchModal|Open, which the schema has no row for."""
+        scores = retention.gather_retention_scores(client=client, hours=FEED_WINDOW_HOURS)
+        assert "SearchModal" not in str(scores["events"])
+        assert scores["r_total"] > 0
+
+    def test_every_cohort_contributes_to_some_class(self, client):
+        scores = retention.gather_retention_scores(client=client, hours=FEED_WINDOW_HOURS)
+        assert sum(c["patrons"] for c in scores["classes"].values()) == scores["total_patrons"]
+
+    def test_by_hour_scoring_works_over_the_wire(self, client):
+        hourly = retention.gather_retention_scores_by_hour(client=client, hours=2)
+        assert len(hourly) == 2
+        assert hourly[0]["partial"] is True
+        assert hourly[1]["partial"] is False
+
+    def test_gauges_are_emittable_from_a_wire_scored_result(self, client):
+        gauges = retention.retention_gauges(retention.gather_retention_scores(client=client, hours=FEED_WINDOW_HOURS))
+        assert gauges["stats.ol.retention.total_score.hourly"] > 0
+        assert not any("+" in key for key in gauges)
+
+
+def _feed_days(client) -> list[dt.date]:
+    """The UTC day(s) the mock's visits started on; the short feed can straddle a midnight."""
+    starts = (dt.datetime.fromtimestamp(visit["firstActionTimestamp"], dt.UTC) for visit in client.get_visits_since(_recent()).visits)
+    return sorted({start.date() for start in starts})
+
+
+class TestDailyScoringOverHttp:
+    """The daily scorer against the mock over real HTTP: the feed is two days old, so its day is complete."""
+
+    def test_every_visit_is_scored_on_exactly_one_day(self, client, expected_visits):
+        days = _feed_days(client)
+        assert 1 <= len(days) <= 2
+        results = [retention.gather_retention_scores_for_day(day, client=client) for day in days]
+        assert sum(result["visits"] for result in results) == expected_visits
+        assert sum(result["r_total"] for result in results) > 0
+        assert [result["date"] for result in results] == [day.isoformat() for day in days]
+
+    def test_rescoring_a_day_gives_identical_output(self, client):
+        """A finished day does not change, which is what makes a missed night re-runnable."""
+        for day in _feed_days(client):
+            first = retention.gather_retention_scores_for_day(day, client=client)
+            second = retention.gather_retention_scores_for_day(day, client=client)
+            assert first == second
+            assert first["data_quality"]["truncated"] is False
+
+    def test_a_day_without_visits_scores_zero(self, client):
+        empty_day = _feed_days(client)[0] - dt.timedelta(days=1)
+        result = retention.gather_retention_scores_for_day(empty_day, client=client)
+        assert result["visits"] == result["total_patrons"] == 0
+        assert result["r_total"] == 0
+
+    def test_a_days_points_equal_the_sum_of_its_hours(self, client):
+        hourly = retention.gather_retention_scores_by_hour(client=client, hours=FEED_WINDOW_HOURS)
+        for day in _feed_days(client):
+            daily = retention.gather_retention_scores_for_day(day, client=client)
+            hours_of_day = [hour for hour in hourly if dt.datetime.fromisoformat(hour["hour_start"]).date() == day]
+            assert sum(hour["visits"] for hour in hours_of_day) == daily["visits"]
+            for cohort, data in daily["cohorts"].items():
+                assert sum(hour["cohorts"][cohort]["weighted_total"] for hour in hours_of_day) == data["weighted_total"]
+
+    def test_daily_gauges_are_emittable_from_a_wire_scored_day(self, client):
+        day = max(_feed_days(client), key=lambda d: retention.gather_retention_scores_for_day(d, client=client)["r_total"])
+        gauges = retention.retention_gauges(retention.gather_retention_scores_for_day(day, client=client), "daily")
+        assert gauges["stats.ol.retention.total_score.daily"] > 0
+        assert not any(".hourly" in key for key in gauges)

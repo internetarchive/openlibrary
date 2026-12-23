@@ -1,0 +1,2379 @@
+{
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.4.0"
+    },
+    {
+      "type": "datasource",
+      "id": "graphite",
+      "name": "Graphite",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "bargauge",
+      "name": "Bar gauge",
+      "version": ""
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Core Vitals Retention Score, daily series (#12365). Reads Graphite only. See docs/analytics/retention-dashboard.md.",
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "title": "retention-dashboard.md",
+      "type": "link",
+      "url": "https://github.com/internetarchive/openlibrary/blob/master/docs/analytics/retention-dashboard.md",
+      "targetBlank": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "row",
+      "id": 1,
+      "title": "Yesterday at a glance (latest scored UTC day)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Retention Score (R_total)",
+      "description": "Retention Score for the latest scored UTC day: R_total = sum over classes of w_tau x P_tau x E_tau = sum of w_tau x points_tau. Gauge `total_score.daily`.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.total_score.daily, '1d', 'last', false), '+1d'), 'R_total')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Score per active patron",
+      "description": "R_total / unique patrons across all cohorts that day. Gauge `per_patron.daily`. Patrons are deduplicated across cohorts, so this is not the mean of the per-class values.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.per_patron.daily, '1d', 'last', false), '+1d'), 'R per patron')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 4,
+      "title": "Active patrons (unique)",
+      "description": "Unique patrons active that day (userId, else visitorId), deduplicated across cohorts. Gauge `patrons.daily.total`. A daily count cannot be rebuilt by summing hourly counts.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.patrons.daily.total, '1d', 'last', false), '+1d'), 'patrons')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 5,
+      "title": "Score vs same day last week",
+      "description": "100 x (R_total(d) / R_total(d - 7) - 1), for the latest day. Same weekday on both sides, so the weekly traffic cycle cancels. Red at or below -10%, yellow below 0.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(offset(asPercent(timeShift(summarize($root.total_score.daily, '1d', 'last', false), '+1d'), timeShift(timeShift(summarize($root.total_score.daily, '1d', 'last', false), '+1d'), '7d')), -100), 'WoW %')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": -10
+              },
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "row",
+      "id": 6,
+      "title": "Trend",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 7,
+      "title": "Retention Score per day, with 7-day average",
+      "description": "Daily R_total (one point per scored UTC day) and its trailing 7-day moving average, which smooths the weekday/weekend cycle. A gap is a night with no new value; see the liveness panel in Data quality.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.total_score.daily, '1d', 'last', false), '+1d'), 'R_total')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(movingAverage(timeShift(summarize($root.total_score.daily, '1d', 'last', false), '+1d'), '7d'), '7-day mean')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 8,
+      "title": "Where the score comes from (patron type)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 9,
+      "title": "Weighted points by patron type (stacked = total score)",
+      "description": "w_tau x points_tau per class, stacked, where points_tau = P_tau x E_tau is gauge `class.<tau>.points.daily.total` and the weights are visitor 0.01, registrant 0.2, returning 0.5, retained 1.0. Each band equals the `contribution` field the script prints, and the stack height equals R_total.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 16,
+        "x": 0,
+        "y": 17
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(scale(timeShift(summarize($root.class.visitor.points.daily.total, '1d', 'last', false), '+1d'), 0.01), 'visitor (w=0.01)')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(scale(timeShift(summarize($root.class.registrant.points.daily.total, '1d', 'last', false), '+1d'), 0.2), 'registrant (w=0.2)')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(scale(timeShift(summarize($root.class.returning.points.daily.total, '1d', 'last', false), '+1d'), 0.5), 'returning (w=0.5)')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(scale(timeShift(summarize($root.class.retained.points.daily.total, '1d', 'last', false), '+1d'), 1.0), 'retained (w=1.0)')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 10,
+      "title": "Share of the score by patron type",
+      "description": "100 x w_tau x points_tau / R_total. Shows which class drives the score; a falling `visitor` share with a steady R_total means logged-in engagement is carrying more of it.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 17
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(asPercent(scale(timeShift(summarize($root.class.visitor.points.daily.total, '1d', 'last', false), '+1d'), 0.01), sumSeries(scale(timeShift(summarize($root.class.visitor.points.daily.total, '1d', 'last', false), '+1d'), 0.01), scale(timeShift(summarize($root.class.registrant.points.daily.total, '1d', 'last', false), '+1d'), 0.2), scale(timeShift(summarize($root.class.returning.points.daily.total, '1d', 'last', false), '+1d'), 0.5), scale(timeShift(summarize($root.class.retained.points.daily.total, '1d', 'last', false), '+1d'), 1.0))), 'visitor')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(asPercent(scale(timeShift(summarize($root.class.registrant.points.daily.total, '1d', 'last', false), '+1d'), 0.2), sumSeries(scale(timeShift(summarize($root.class.visitor.points.daily.total, '1d', 'last', false), '+1d'), 0.01), scale(timeShift(summarize($root.class.registrant.points.daily.total, '1d', 'last', false), '+1d'), 0.2), scale(timeShift(summarize($root.class.returning.points.daily.total, '1d', 'last', false), '+1d'), 0.5), scale(timeShift(summarize($root.class.retained.points.daily.total, '1d', 'last', false), '+1d'), 1.0))), 'registrant')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(asPercent(scale(timeShift(summarize($root.class.returning.points.daily.total, '1d', 'last', false), '+1d'), 0.5), sumSeries(scale(timeShift(summarize($root.class.visitor.points.daily.total, '1d', 'last', false), '+1d'), 0.01), scale(timeShift(summarize($root.class.registrant.points.daily.total, '1d', 'last', false), '+1d'), 0.2), scale(timeShift(summarize($root.class.returning.points.daily.total, '1d', 'last', false), '+1d'), 0.5), scale(timeShift(summarize($root.class.retained.points.daily.total, '1d', 'last', false), '+1d'), 1.0))), 'returning')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(asPercent(scale(timeShift(summarize($root.class.retained.points.daily.total, '1d', 'last', false), '+1d'), 1.0), sumSeries(scale(timeShift(summarize($root.class.visitor.points.daily.total, '1d', 'last', false), '+1d'), 0.01), scale(timeShift(summarize($root.class.registrant.points.daily.total, '1d', 'last', false), '+1d'), 0.2), scale(timeShift(summarize($root.class.returning.points.daily.total, '1d', 'last', false), '+1d'), 0.5), scale(timeShift(summarize($root.class.retained.points.daily.total, '1d', 'last', false), '+1d'), 1.0))), 'retained')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 11,
+      "title": "Active patrons by type (Pτ)",
+      "description": "P_tau: unique patrons per class per day, gauge `class.<tau>.patrons.daily.total`. Log scale, because `visitor` runs 25-50x the other classes.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "aliasSub(timeShift(summarize($root.class.*.patrons.daily.total, '1d', 'last', false), '+1d'), '.*class\\.([a-z]+)\\..*', '\\1')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 12,
+      "title": "Points earned per patron, by type (Eτ)",
+      "description": "E_tau = sum_e(C(e,tau) x w_e) / P_tau: engagement points per active patron of the class, gauge `class.<tau>.engagement.daily`. Unweighted by w_tau, so classes compare directly.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "aliasSub(timeShift(summarize($root.class.*.engagement.daily, '1d', 'last', false), '+1d'), '.*class\\.([a-z]+)\\..*', '\\1')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 13,
+      "title": "By account age (how long since they registered)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
+      "panels": []
+    },
+    {
+      "type": "bargauge",
+      "id": 14,
+      "title": "Active patrons by account age (yesterday)",
+      "description": "Unique patrons in each account-age bucket on the latest day, gauge `cohort.<c>.patrons.daily.total`. Buckets are discrete, not cumulative (d1+ means 1-6 days since registration). A snapshot of who was active, not a cohort followed over time.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.cohort.visitor.patrons.daily.total, '1d', 'last', false), '+1d'), 'visitor (logged out)')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(timeShift(summarize($root.cohort.d0.patrons.daily.total, '1d', 'last', false), '+1d'), 'd0 (joined today)')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(timeShift(summarize($root.cohort.d1_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd1+ (1-6d)')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(timeShift(summarize($root.cohort.d7_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd7+ (7-13d)')"
+        },
+        {
+          "refId": "E",
+          "target": "alias(timeShift(summarize($root.cohort.d14_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd14+ (14-29d)')"
+        },
+        {
+          "refId": "F",
+          "target": "alias(timeShift(summarize($root.cohort.d30_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd30+ (30-89d)')"
+        },
+        {
+          "refId": "G",
+          "target": "alias(timeShift(summarize($root.cohort.d90_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd90+ (90d+)')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "continuous-BlYlRd"
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color"
+      }
+    },
+    {
+      "type": "bargauge",
+      "id": 15,
+      "title": "Active patrons per day of account age (yesterday, normalised)",
+      "description": "Cohort patrons / bucket width in days (d0 1, d1+ 6, d7+ 7, d14+ 16, d30+ 60; d90+ is open-ended and left out). Normalising by width turns the ladder into a retention-curve shape: how many patrons of each account age were active. The d0 to d7+ drop is the D0 to D7 north-star gap, seen cross-sectionally.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(scale(timeShift(summarize($root.cohort.d0.patrons.daily.total, '1d', 'last', false), '+1d'), 1), 'd0 (joined today)')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(scale(timeShift(summarize($root.cohort.d1_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 0.166667), 'd1+ (1-6d)')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(scale(timeShift(summarize($root.cohort.d7_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 0.142857), 'd7+ (7-13d)')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(scale(timeShift(summarize($root.cohort.d14_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 0.0625), 'd14+ (14-29d)')"
+        },
+        {
+          "refId": "E",
+          "target": "alias(scale(timeShift(summarize($root.cohort.d30_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 0.0166667), 'd30+ (30-89d)')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "continuous-BlYlRd"
+          },
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color"
+      }
+    },
+    {
+      "type": "bargauge",
+      "id": 16,
+      "title": "Points per patron by account age (yesterday)",
+      "description": "E_c = points_c / P_c per cohort, gauge `cohort.<c>.engagement.daily`. Whether patrons who stay also do more, not just whether they stay.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.cohort.visitor.engagement.daily, '1d', 'last', false), '+1d'), 'visitor (logged out)')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(timeShift(summarize($root.cohort.d0.engagement.daily, '1d', 'last', false), '+1d'), 'd0 (joined today)')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(timeShift(summarize($root.cohort.d1_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd1+ (1-6d)')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(timeShift(summarize($root.cohort.d7_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd7+ (7-13d)')"
+        },
+        {
+          "refId": "E",
+          "target": "alias(timeShift(summarize($root.cohort.d14_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd14+ (14-29d)')"
+        },
+        {
+          "refId": "F",
+          "target": "alias(timeShift(summarize($root.cohort.d30_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd30+ (30-89d)')"
+        },
+        {
+          "refId": "G",
+          "target": "alias(timeShift(summarize($root.cohort.d90_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd90+ (90d+)')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "continuous-BlYlRd"
+          },
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color"
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 17,
+      "title": "Active patrons by account age, over time",
+      "description": "Gauge `cohort.<c>.patrons.daily.total`, in ladder order. Log scale.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 45
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.cohort.visitor.patrons.daily.total, '1d', 'last', false), '+1d'), 'visitor (logged out)')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(timeShift(summarize($root.cohort.d0.patrons.daily.total, '1d', 'last', false), '+1d'), 'd0 (joined today)')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(timeShift(summarize($root.cohort.d1_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd1+ (1-6d)')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(timeShift(summarize($root.cohort.d7_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd7+ (7-13d)')"
+        },
+        {
+          "refId": "E",
+          "target": "alias(timeShift(summarize($root.cohort.d14_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd14+ (14-29d)')"
+        },
+        {
+          "refId": "F",
+          "target": "alias(timeShift(summarize($root.cohort.d30_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd30+ (30-89d)')"
+        },
+        {
+          "refId": "G",
+          "target": "alias(timeShift(summarize($root.cohort.d90_plus.patrons.daily.total, '1d', 'last', false), '+1d'), 'd90+ (90d+)')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 18,
+      "title": "Points per patron by account age, over time",
+      "description": "Gauge `cohort.<c>.engagement.daily` = points_c / P_c, in ladder order.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 45
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.cohort.visitor.engagement.daily, '1d', 'last', false), '+1d'), 'visitor (logged out)')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(timeShift(summarize($root.cohort.d0.engagement.daily, '1d', 'last', false), '+1d'), 'd0 (joined today)')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(timeShift(summarize($root.cohort.d1_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd1+ (1-6d)')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(timeShift(summarize($root.cohort.d7_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd7+ (7-13d)')"
+        },
+        {
+          "refId": "E",
+          "target": "alias(timeShift(summarize($root.cohort.d14_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd14+ (14-29d)')"
+        },
+        {
+          "refId": "F",
+          "target": "alias(timeShift(summarize($root.cohort.d30_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd30+ (30-89d)')"
+        },
+        {
+          "refId": "G",
+          "target": "alias(timeShift(summarize($root.cohort.d90_plus.engagement.daily, '1d', 'last', false), '+1d'), 'd90+ (90d+)')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 19,
+      "title": "Is the data trustworthy? (data quality)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 54
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 20,
+      "title": "Did the nightly job run? (1 = yes)",
+      "description": "1 when the nightly job wrote a new `total_score.daily` value for that day, 0 when it did not (job did not run, Matomo unreachable, or the fetch was truncated and the job refused to record). The first day in the range always reads 0. Check this before reading any drop elsewhere: a flat or missing series can be a dead job, not a quiet day.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 55
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize(changed(keepLastValue($root.total_score.daily)), '1d', 'sum', false), '+1d'), 'new value')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "area"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 21,
+      "title": "Matomo fetch cut short (should be 0)",
+      "description": "Gauge `quality.truncated.daily`, 1 if the Matomo fetch stopped early. Red when non-zero. The nightly job refuses to record a truncated day, so in practice a truncated night appears as a 0 on the liveness panel, not as a 1 here.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 8,
+        "y": 55
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.quality.truncated.daily, '1d', 'last', false), '+1d'), 'truncated')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 22,
+      "title": "Logged-in share of patrons",
+      "description": "100 x (P_total - P_visitor) / P_total. Near zero means the cohort dimension has stopped arriving (the code warns at 99% visitor), which understates R_total badly without any error.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 12,
+        "y": 55
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(asPercent(diffSeries(timeShift(summarize($root.patrons.daily.total, '1d', 'last', false), '+1d'), timeShift(summarize($root.cohort.visitor.patrons.daily.total, '1d', 'last', false), '+1d')), timeShift(summarize($root.patrons.daily.total, '1d', 'last', false), '+1d')), 'logged-in %')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 23,
+      "title": "Visits with no account-age tag (%)",
+      "description": "100 x missing_dimension / P_total. missing_dimension counts visits with no dimension1, which are scored as `visitor`. Patrons stand in for visits (not emitted), so this overstates the visit share the code warns at (10%). Yellow from 5%, red from 10%.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 16,
+        "y": 55
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(asPercent(timeShift(summarize($root.quality.missing_dimension.daily, '1d', 'last', false), '+1d'), timeShift(summarize($root.patrons.daily.total, '1d', 'last', false), '+1d')), 'missing %')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 24,
+      "title": "Missing account-age tag: change vs last week",
+      "description": "missing % of patrons today minus the same 7 days earlier, in percentage points. Red from +2 points: a rising missing_dimension with a falling R_total is the signature of instrumentation breaking, not engagement falling.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 20,
+        "y": 55
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(diffSeries(asPercent(timeShift(summarize($root.quality.missing_dimension.daily, '1d', 'last', false), '+1d'), timeShift(summarize($root.patrons.daily.total, '1d', 'last', false), '+1d')), timeShift(asPercent(timeShift(summarize($root.quality.missing_dimension.daily, '1d', 'last', false), '+1d'), timeShift(summarize($root.patrons.daily.total, '1d', 'last', false), '+1d')), '7d')), 'change (pp)')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 25,
+      "title": "Data-quality counters (raw)",
+      "description": "Daily counts from `quality.<name>.daily`. missing_dimension: no dimension1, scored as visitor. unknown_cohort: dimension1 outside the known labels, scored as visitor. unidentified_patrons: no userId or visitorId, points but no patron. dropped_no_timestamp: no usable start time, not counted. started_before_window: began the previous day; expected non-zero every night and not a loss. truncated: 0/1.",
+      "datasource": {
+        "type": "graphite",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 62
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "target": "alias(timeShift(summarize($root.quality.missing_dimension.daily, '1d', 'last', false), '+1d'), 'missing_dimension')"
+        },
+        {
+          "refId": "B",
+          "target": "alias(timeShift(summarize($root.quality.unknown_cohort.daily, '1d', 'last', false), '+1d'), 'unknown_cohort')"
+        },
+        {
+          "refId": "C",
+          "target": "alias(timeShift(summarize($root.quality.unidentified_patrons.daily, '1d', 'last', false), '+1d'), 'unidentified_patrons')"
+        },
+        {
+          "refId": "D",
+          "target": "alias(timeShift(summarize($root.quality.dropped_no_timestamp.daily, '1d', 'last', false), '+1d'), 'dropped_no_timestamp')"
+        },
+        {
+          "refId": "E",
+          "target": "alias(timeShift(summarize($root.quality.started_before_window.daily, '1d', 'last', false), '+1d'), 'started_before_window')"
+        },
+        {
+          "refId": "F",
+          "target": "alias(timeShift(summarize($root.quality.truncated.daily, '1d', 'last', false), '+1d'), 'truncated')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "pointSize": 4,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 28,
+      "title": "Hourly context",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 71
+      },
+      "panels": [
+        {
+          "type": "timeseries",
+          "id": 26,
+          "title": "Daily score vs sum of hourly scores",
+          "description": "Daily R_total next to the sum of that day's hourly R_total gauges. R_total is linear in points, so the hourly values add up; the sum normally sits a little below the daily figure because each hour is scored minutes after it ends, while its visits are still running. A large gap means missed hourly runs. Empty if the hourly job is not scheduled. Needs Graphite to keep 1-hour or finer resolution for the range.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 72
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "alias(timeShift(summarize($root.total_score.daily, '1d', 'last', false), '+1d'), 'daily R_total')"
+            },
+            {
+              "refId": "B",
+              "target": "alias(summarize(timeShift(summarize($root.total_score.hourly, '1h', 'last', false), '+1h'), '1d', 'sum', false), 'sum of hourly R_total')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "pointSize": 4,
+                "showPoints": "always",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                },
+                "axisPlacement": "auto",
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "lastNotNull",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 27,
+          "title": "Retention Score per hour",
+          "description": "Gauge `total_score.hourly`, last value per hour, plotted on the hour it scores. For context on intra-day shape; daily is the series to trend.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 72
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "alias(timeShift(summarize($root.total_score.hourly, '1h', 'last', false), '+1h'), 'hourly R_total')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "pointSize": 4,
+                "showPoints": "always",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                },
+                "axisPlacement": "auto",
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "lastNotNull",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 29,
+      "title": "Feature drill-down (pick features in the Feature dropdown)",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 72
+      },
+      "panels": [
+        {
+          "type": "stat",
+          "id": 30,
+          "title": "Patrons who used it (yesterday)",
+          "description": "Gauge `feature.<slug>.patrons.daily.total`: unique patrons with at least one of the feature's events in a visit that started that UTC day.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 6,
+            "x": 0,
+            "y": 73
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(timeShift(summarize($root.feature.$feature.patrons.daily.total, '1d', 'last', false), '+1d'), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "textMode": "value_and_name",
+            "orientation": "auto"
+          }
+        },
+        {
+          "type": "stat",
+          "id": 31,
+          "title": "Score per patron vs all patrons (yesterday)",
+          "description": "feature `per_patron` / site `per_patron`. Above 1x: patrons who used the feature earned more Retention Score per head than the average patron that day. This is correlation, not cause: engaged patrons find more features.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 6,
+            "x": 6,
+            "y": 73
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(divideSeries(timeShift(summarize($root.feature.$feature.per_patron.daily, '1d', 'last', false), '+1d'), timeShift(summarize($root.per_patron.daily, '1d', 'last', false), '+1d')), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "suffix:x",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "orange",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 1
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              },
+              "decimals": 2
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "textMode": "value_and_name",
+            "orientation": "auto"
+          }
+        },
+        {
+          "type": "stat",
+          "id": 32,
+          "title": "Returning or retained patrons (yesterday)",
+          "description": "Gauge `feature.<slug>.returning_share.daily`: share of the feature's patrons whose account is 1+ days old (classes returning and retained).",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 6,
+            "x": 12,
+            "y": 73
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(timeShift(summarize($root.feature.$feature.returning_share.daily, '1d', 'last', false), '+1d'), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "textMode": "value_and_name",
+            "orientation": "auto"
+          }
+        },
+        {
+          "type": "stat",
+          "id": 33,
+          "title": "Share of the Retention Score (yesterday)",
+          "description": "100 x feature `score` / `total_score`. `score` is w_tau x points summed over the visits that used the feature, so it is the part of R_total earned in those visits. Features overlap, so the shares do not add up to 100%.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 6,
+            "x": 18,
+            "y": 73
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(asPercent(timeShift(summarize($root.feature.$feature.score.daily, '1d', 'last', false), '+1d'), timeShift(summarize($root.total_score.daily, '1d', 'last', false), '+1d')), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "decimals": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "textMode": "value_and_name",
+            "orientation": "auto"
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 34,
+          "title": "Patrons using the feature per day",
+          "description": "Gauge `feature.<slug>.patrons.daily.total`. A feature written as 0 every night is still listed, so a drop to exactly 0 is a tracking break, not low use.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 79
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(timeShift(summarize($root.feature.$feature.patrons.daily.total, '1d', 'last', false), '+1d'), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "pointSize": 4,
+                "showPoints": "always",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                },
+                "axisPlacement": "auto",
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "lastNotNull",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 35,
+          "title": "Score per patron: feature vs all patrons",
+          "description": "Gauge `feature.<slug>.per_patron.daily` against the site-wide `per_patron.daily` (dashed).",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 79
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(timeShift(summarize($root.feature.$feature.per_patron.daily, '1d', 'last', false), '+1d'), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            },
+            {
+              "refId": "B",
+              "target": "alias(timeShift(summarize($root.per_patron.daily, '1d', 'last', false), '+1d'), 'all patrons')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "pointSize": 4,
+                "showPoints": "always",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                },
+                "axisPlacement": "auto",
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 2
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "all patrons"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "text"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        10,
+                        10
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "lastNotNull",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 36,
+          "title": "Feature events per day",
+          "description": "Gauge `feature.<slug>.events.daily.total`: every matching Matomo event, not deduplicated per visit. Events per patron = this / patrons.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 88
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(timeShift(summarize($root.feature.$feature.events.daily.total, '1d', 'last', false), '+1d'), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "pointSize": 4,
+                "showPoints": "always",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                },
+                "axisPlacement": "auto",
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "lastNotNull",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 37,
+          "title": "Returning or retained share of the feature's patrons",
+          "description": "Gauge `feature.<slug>.returning_share.daily`. Falls to ~0 for every feature at once when the cohort dimension stops arriving; check the data-quality row.",
+          "datasource": {
+            "type": "graphite",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 88
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "target": "aliasSub(timeShift(summarize($root.feature.$feature.returning_share.daily, '1d', 'last', false), '+1d'), '^.*\\.feature\\.([^.]+)\\..*$', '\\1')"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "pointSize": 4,
+                "showPoints": "always",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                },
+                "axisPlacement": "auto",
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "lastNotNull",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "openlibrary",
+    "core-vitals",
+    "retention"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Graphite",
+        "type": "datasource",
+        "query": "graphite",
+        "current": {},
+        "hide": 0,
+        "refresh": 1,
+        "regex": "",
+        "options": []
+      },
+      {
+        "name": "root",
+        "label": "Metric root",
+        "description": "Graphite path the job's `stats.ol.retention.*` gauges land under. Default assumes etsy statsd's legacy gauge namespace; verify in the Graphite metric browser.",
+        "type": "textbox",
+        "query": "stats.gauges.stats.ol.retention",
+        "current": {
+          "text": "stats.gauges.stats.ol.retention",
+          "value": "stats.gauges.stats.ol.retention"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "stats.gauges.stats.ol.retention",
+            "value": "stats.gauges.stats.ol.retention"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "feature",
+        "label": "Feature (graphs in the bottom row)",
+        "description": "Features scored from Matomo events (FEATURES in openlibrary/core/retention.py). Listing them reads metric names only; no feature data loads until the 'Feature drill-down' row is expanded.",
+        "type": "query",
+        "datasource": {
+          "type": "graphite",
+          "uid": "${datasource}"
+        },
+        "query": "$root.feature.*",
+        "definition": "$root.feature.*",
+        "current": {
+          "selected": true,
+          "text": [
+            "readable_only_toggle"
+          ],
+          "value": [
+            "readable_only_toggle"
+          ]
+        },
+        "options": [],
+        "multi": true,
+        "includeAll": true,
+        "allValue": "*",
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "time": {
+    "from": "now-90d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "utc",
+  "title": "Open Library: Retention Score (daily)",
+  "uid": "ol-retention-daily",
+  "version": 1,
+  "weekStart": ""
+}

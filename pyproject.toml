@@ -101,7 +101,7 @@ python-amazon-paapi = { git = "https://github.com/mekarpeles/python-amazon-paapi
 "web.py" = { git = "https://github.com/webpy/webpy.git", rev = "2598dfe693ff931a9c67196f0b904b13637ec19f" }
 
 [tool.codespell]
-ignore-words-list = "beng,curren,datas,furst,lightening,nd,nin,ot,ser,spects,te,tha,thirdparty,ue"
+ignore-words-list = "beng,checkin,curren,datas,furst,lightening,nd,nin,ot,ser,spects,te,tha,thirdparty,ue"
 skip = "./.*,*.cjs,*.js,*.json,*.mrc,*.page,*.pg_dump,*.po,*.txt,*.xml,*.yml"
 
 [tool.mypy]

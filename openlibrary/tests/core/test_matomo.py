@@ -6,7 +6,8 @@ from unittest.mock import Mock, patch
 import pytest
 import requests
 
-from openlibrary.core.matomo import MatomoClient, MatomoError, MatomoMethodNotAllowed
+from openlibrary.core import matomo
+from openlibrary.core.matomo import MatomoClient, MatomoError, MatomoMethodNotAllowed, MatomoWindowError, VisitStream
 
 
 def _response(payload, status_code: int = 200):
@@ -299,3 +300,176 @@ class TestGetVisitsSince:
             fetch = client.get_visits_since(dt.datetime.now(dt.UTC))
         assert fetch.truncated is False
         assert fetch.truncated_reason is None
+
+
+def _yesterday() -> tuple[dt.datetime, dt.datetime]:
+    """A finished 24-hour window that ended an hour ago."""
+    end = dt.datetime.now(dt.UTC) - dt.timedelta(hours=1)
+    return end - dt.timedelta(days=1), end
+
+
+class TestIterVisitsBetweenBounds:
+    def test_rejects_a_start_not_before_the_end(self):
+        start, _ = _yesterday()
+        with pytest.raises(MatomoWindowError, match="must be before"):
+            _client().iter_visits_between(start, start)
+
+    def test_rejects_an_end_in_the_future(self):
+        """Only a window that has ended returns the same visits on a re-run."""
+        now = dt.datetime.now(dt.UTC)
+        with pytest.raises(MatomoWindowError, match="in the future"):
+            _client().iter_visits_between(now - dt.timedelta(hours=1), now + dt.timedelta(hours=1))
+
+    def test_rejects_a_window_longer_than_max_window(self):
+        _, end = _yesterday()
+        with pytest.raises(MatomoWindowError, match="longer than"):
+            _client().iter_visits_between(end - matomo.MAX_WINDOW - dt.timedelta(seconds=1), end)
+
+    def test_accepts_a_window_of_exactly_max_window(self):
+        _, end = _yesterday()
+        assert isinstance(_client().iter_visits_between(end - matomo.MAX_WINDOW, end), VisitStream)
+
+    def test_rejects_a_start_past_matomo_retention(self):
+        """Past Matomo's raw-log retention the fetch quietly comes back empty, which would score as a dead day."""
+        start = dt.datetime.now(dt.UTC) - matomo.MAX_LOOKBACK - dt.timedelta(hours=1)
+        with pytest.raises(MatomoWindowError, match="more than"):
+            _client().iter_visits_between(start, start + dt.timedelta(days=1))
+
+    def test_validates_eagerly_not_on_first_iteration(self):
+        """A bad window must fail at the call site, not wherever the stream is first consumed."""
+        client = _client()
+        with patch.object(client, "_post") as mock_post, pytest.raises(MatomoWindowError, match="must be before"):
+            client.iter_visits_between(dt.datetime.now(dt.UTC), dt.datetime.now(dt.UTC) - dt.timedelta(hours=1))
+        mock_post.assert_not_called()
+
+
+class TestIterVisitsBetween:
+    def test_is_lazy_until_iterated(self):
+        """A day of visits is streamed, so nothing may be fetched before the caller asks."""
+        client = _client()
+        start, end = _yesterday()
+        with patch.object(client, "_post", return_value=[]) as mock_post:
+            stream = client.iter_visits_between(start, end)
+            mock_post.assert_not_called()
+            list(stream)
+        mock_post.assert_called_once()
+
+    def test_sends_min_timestamp_and_a_date_range_starting_a_day_early(self):
+        """`date` is read in the site's timezone, so a site behind UTC needs the day before `start`."""
+        client = _client()
+        start, end = _yesterday()
+        with patch.object(client, "_post", return_value=[]) as mock_post:
+            list(client.iter_visits_between(start, end))
+        kwargs = mock_post.call_args.kwargs
+        assert kwargs["minTimestamp"] == int(start.timestamp())
+        assert kwargs["period"] == "range"
+        assert kwargs["date"] == f"{(start - dt.timedelta(days=1)).date().isoformat()},{end.date().isoformat()}"
+
+    def test_window_errors_are_value_errors(self):
+        """Callers that already catch ValueError for a bad window keep working."""
+        assert issubclass(MatomoWindowError, ValueError)
+
+    def test_streams_every_page_deduped_and_offset_by_rows_served(self):
+        client = _client()
+        pages = [
+            [{"idVisit": 1}, {"idVisit": 2}, {"idVisit": 3}],
+            [{"idVisit": 3}, {"idVisit": 4}],
+            [{"idVisit": 5}],
+            [],
+        ]
+        start, end = _yesterday()
+        with patch.object(client, "_post", side_effect=pages) as mock_post:
+            stream = client.iter_visits_between(start, end, page_size=3)
+            visits = [v["idVisit"] for v in stream]
+        assert visits == [1, 2, 3, 4, 5]
+        assert [call.kwargs["filter_offset"] for call in mock_post.call_args_list] == [0, 3, 5, 6]
+        assert all(call.kwargs["filter_limit"] == 3 for call in mock_post.call_args_list)
+
+    def test_yields_each_page_before_requesting_the_next(self):
+        client = _client()
+        pages = [[{"idVisit": 1}], [{"idVisit": 2}], []]
+        start, end = _yesterday()
+        with patch.object(client, "_post", side_effect=pages) as mock_post:
+            iterator = iter(client.iter_visits_between(start, end, page_size=1))
+            assert next(iterator)["idVisit"] == 1
+            assert mock_post.call_count == 1
+
+    def test_a_clean_iteration_is_not_truncated(self):
+        client = _client()
+        start, end = _yesterday()
+        with patch.object(client, "_post", side_effect=[[{"idVisit": 1}], []]):
+            stream = client.iter_visits_between(start, end)
+            list(stream)
+        assert stream.truncated is False
+        assert stream.truncated_reason is None
+
+    def test_the_page_cap_reports_truncation(self):
+        client = _client()
+        start, end = _yesterday()
+        with patch.object(client, "_post", side_effect=lambda *a, **k: [{"idVisit": f"{k['filter_offset']}-{n}"} for n in range(2)]) as mock_post:
+            stream = client.iter_visits_between(start, end, page_size=2, max_pages=3)
+            visits = list(stream)
+        assert len(visits) == 6
+        assert mock_post.call_count == 3
+        assert stream.truncated is True
+        assert "3-page cap" in stream.truncated_reason
+
+    def test_the_time_budget_reports_truncation(self):
+        """The clock is faked: a zero budget is not reliably exceeded on a coarse monotonic clock."""
+        client = _client()
+        start, end = _yesterday()
+        clock = Mock()
+        # Deadline set at 0 + 10s; the first page is fetched at 0, the second check is at 11.
+        clock.monotonic.side_effect = [0, 0, 11]
+        with patch.object(matomo, "time", clock), patch.object(client, "_post", return_value=[{"idVisit": 1}]) as mock_post:
+            stream = client.iter_visits_between(start, end, budget_seconds=10)
+            visits = list(stream)
+        assert visits == [{"idVisit": 1}]
+        assert mock_post.call_count == 1
+        assert stream.truncated is True
+        assert "10s budget" in stream.truncated_reason
+
+    def test_get_visits_since_raises_a_window_error_too(self):
+        with pytest.raises(MatomoWindowError, match="in the future"):
+            _client().get_visits_since(dt.datetime.now(dt.UTC) + dt.timedelta(hours=1))
+
+
+def _stream(visits, truncated_reason=None) -> VisitStream:
+    def pages():
+        yield from visits
+        return truncated_reason
+
+    return VisitStream(pages())
+
+
+class TestVisitStream:
+    def test_keeps_the_truncation_reason_after_iteration(self):
+        stream = _stream([{"idVisit": 1}], truncated_reason="hit the 3-page cap")
+        assert list(stream) == [{"idVisit": 1}]
+        assert stream.truncated is True
+        assert stream.truncated_reason == "hit the 3-page cap"
+
+    def test_a_second_iteration_raises_rather_than_erasing_the_reason(self):
+        """Re-iterating the exhausted generator would return None and silently clear truncation."""
+        stream = _stream([{"idVisit": 1}], truncated_reason="hit the 3-page cap")
+        list(stream)
+        with pytest.raises(RuntimeError, match="only be iterated once"):
+            list(stream)
+        assert stream.truncated_reason == "hit the 3-page cap"
+
+    def test_truncated_is_unknown_before_iteration(self):
+        with pytest.raises(RuntimeError, match="read to the end"):
+            _ = _stream([]).truncated
+
+    def test_truncated_is_unknown_partway_through(self):
+        """Truncation is discovered by the last page, so a half-read stream cannot answer."""
+        stream = _stream([{"idVisit": 1}, {"idVisit": 2}])
+        iterator = iter(stream)
+        next(iterator)
+        with pytest.raises(RuntimeError, match="read to the end"):
+            _ = stream.truncated
+
+    def test_an_empty_stream_is_not_truncated(self):
+        stream = _stream([])
+        assert list(stream) == []
+        assert stream.truncated is False
