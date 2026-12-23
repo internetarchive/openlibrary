@@ -235,7 +235,10 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     if get_ol_env().LOCAL_DEV:
-        setup_debugpy()
+        if os.environ.get("OL_DEBUGPY") == "1":
+            setup_debugpy()
+        else:
+            logger.info("Debugger is off. To attach from VS Code, restart with: OL_DEBUGPY=1 docker compose up -d fast_web")
     from openlibrary.core.async_db import close_pool, init_pool
 
     await init_pool()
