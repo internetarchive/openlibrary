@@ -76,12 +76,12 @@ def _setup_legacy_plugins() -> None:
 
     FastAPI renders with Jinja only: a Templetor template rendered in this process fails.
     """
-    # Importing this registers core's model classes, so it has to come before upstream's subclasses replace them
-    import openlibrary.plugins.openlibrary.code  # noqa: F401
+    from openlibrary.core.lists import model as list_models
     from openlibrary.plugins.upstream import models
 
     # Registers the model and changeset classes that Infobase returns objects as
     models.setup()
+    list_models.register_models()
 
     from openlibrary.plugins.openlibrary.connection import _update_infobase_config
 
