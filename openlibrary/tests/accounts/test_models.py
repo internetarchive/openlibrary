@@ -1,4 +1,6 @@
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from unittest import mock
 from unittest.mock import AsyncMock, MagicMock
 
@@ -257,6 +259,30 @@ def test_get(mock_web, mock_site):
     key = f"test/{retrieved_username}"
     retrieved_account = OpenLibraryAccount.get_by_key(key)
     assert retrieved_account
+
+
+def test_send_pd_email_outside_web_py(monkeypatch, request_context_fixture):
+    """FastAPI's threadpool threads have no web.ctx.headers or Infogami context."""
+    request_context_fixture(lang="en")
+    monkeypatch.setattr(model.config, "from_address", "noreply@example.org", raising=False)
+    monkeypatch.setattr(OpenLibraryAccount, "pd_authority", "some_org")
+    monkeypatch.setattr(OpenLibraryAccount, "displayname", "Zoë O'Neil & Co")
+    monkeypatch.setattr(OpenLibraryAccount, "update_pd", update_pd := MagicMock())
+    monkeypatch.setattr(model, "get_pd_org", lambda org_id: {"identifier": org_id, "title": "Readers' Aid & Friends"})
+    monkeypatch.setattr(web, "sendmail", sendmail := MagicMock())
+
+    account = OpenLibraryAccount(email="patron@example.com")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(copy_context().run, account.send_pd_email).result()
+
+    sendmail.assert_called_once()
+    assert sendmail.call_args.args == ("noreply@example.org", "patron@example.com")
+    assert sendmail.call_args.kwargs["subject"] == "Qualifying for Print Disability Special Access"
+    message = sendmail.call_args.kwargs["message"]
+    assert message.startswith("Hello Zoë O'Neil & Co,\n\nThank you")
+    assert "\n\nReaders' Aid & Friends was selected" in message
+    assert "https://archive.org/details/some_org?tab=about" in message
+    update_pd.assert_called_once_with(rpd=model.PDRequestStatus.EMAILED.value)
 
 
 # --- InternetArchiveAccount.verify() ---

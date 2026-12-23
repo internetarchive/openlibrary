@@ -4867,10 +4867,6 @@ msgstr ""
 msgid "Saved!"
 msgstr ""
 
-#: email/account/pd_request.html
-msgid "Qualifying for Print Disability Special Access"
-msgstr ""
-
 #: follow/follow.html.jinja following.js lists/list_follow.html.jinja
 msgid "Follow"
 msgstr ""
@@ -15632,6 +15628,10 @@ msgstr ""
 
 #: stats/index.js
 msgid "<span class=\"login-counts\">0</span> patrons have logged in at least once over the past 30 days."
+msgstr ""
+
+#: openlibrary/accounts/model.py
+msgid "Qualifying for Print Disability Special Access"
 msgstr ""
 
 #: openlibrary/contribute/feed.py
