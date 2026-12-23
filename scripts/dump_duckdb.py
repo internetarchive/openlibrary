@@ -43,7 +43,7 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
     con = connect(next((path for path in (cdump, store, reference or "") if path.startswith("s3://")), cdump))
     limit_resources(con)
     columns = "{'type': 'VARCHAR', 'key': 'VARCHAR', 'revision': 'BIGINT', 'timestamp': 'VARCHAR', 'doc': 'VARCHAR'}"
-    source = f"read_csv('{cdump}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=268435456, columns={columns})"
+    source = f"read_csv('{cdump}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
     bucket = "CASE type " + " ".join(f"WHEN '/type/{t}' THEN '{t}s'" for t in TYPES) + " ELSE 'other' END"
     failed = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
