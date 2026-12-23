@@ -21,6 +21,7 @@ const SHARED_STRINGS = {
     upload: _('Upload'),
     uploadImage: _('Upload an image'),
     dropImage: _('Drop an image'),
+    pickOrUpload: _('Pick or upload an image'),
     paste: _('Paste image'),
     pasteShortcut: _('or paste with %(shortcut)s'),
     errorClipboard: _('No image found on your clipboard.'),
@@ -312,7 +313,7 @@ export class OlCoverManager extends LitElement {
                 box-shadow: var(--box-shadow-cover);
             }
 
-            /* The empty New slot marks where a drop lands and holds the Upload button. */
+            /* The empty New slot marks where a drop lands. */
             .slot-empty {
                 display: flex;
                 flex-direction: column;
@@ -397,7 +398,7 @@ export class OlCoverManager extends LitElement {
                 margin-bottom: var(--spacing-xs);
             }
 
-            /* Taller than the heading beside it; pulled up so the rows don't shift when it appears on a pick. */
+            /* Taller than the heading beside it; pulled up so that heading stays level with the slots' headings. */
             .list-head .buttons {
                 flex-wrap: wrap;
                 justify-content: flex-end;
@@ -1396,7 +1397,7 @@ export class OlCoverManager extends LitElement {
         return html`<span class="title-long">${title}</span><span class="title-short">${shortTitle}</span>`;
     }
 
-    /** Current and New at one size. The New slot is empty, and holds the upload buttons, until something is picked. */
+    /** Current and New at one size. The New slot is empty until something is picked. */
     _renderCompare(current, picked) {
         return html`<section class="compare">
             <div class="pair">
@@ -1417,7 +1418,7 @@ export class OlCoverManager extends LitElement {
                                 ? html`<img src=${picked.preview ?? picked.thumb} alt="" />`
                                 : html`<div class="slot-empty">
                                       <p class="hint-pointer">${this._t('dropImage')}<br />${this._t('pasteShortcut', { shortcut: PASTE_SHORTCUT })}</p>
-                                      ${this._renderUploadButtons()}
+                                      <p class="hint-touch">${this._t('pickOrUpload')}</p>
                                   </div>`
                         }
                         ${this._dragging ? html`<div class="drop-target">${this._t('dropHere')}</div>` : nothing}
@@ -1440,13 +1441,6 @@ export class OlCoverManager extends LitElement {
             return picked && picked.id === this._data.suggested ? html`<p class="slot-note">${this._t('scanNotSaved')}</p>` : nothing;
         }
         return html`<p class="slot-note error" role="alert"><ol-icon name="triangle-alert" size="sm"></ol-icon>${this._fileError}</p>`;
-    }
-
-    _renderUploadButtons() {
-        return html`<ol-button class="upload" variant="secondary" size="small" @click=${this._openPicker}>
-                <ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('upload')}
-            </ol-button>
-            ${this._renderPasteButton('small')}`;
     }
 
     /** Touch has no paste shortcut, so it gets a button that reads the clipboard. */
@@ -1525,12 +1519,16 @@ export class OlCoverManager extends LitElement {
         </li>`;
     }
 
-    /** @param {boolean} canUpload - Whether to offer Upload here, because a picked image fills the New slot that otherwise holds it. */
-    _renderList(canUpload) {
+    _renderList() {
         return html`<div class="panel">
             <div class="list-head">
                 <h3 class="overline" id="images-heading">${this._t('images')}</h3>
-                ${canUpload ? html`<div class="buttons">${this._renderUploadButtons()}</div>` : nothing}
+                <div class="buttons">
+                    <ol-button class="upload" variant="secondary" size="small" @click=${this._openPicker}>
+                        <ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('upload')}
+                    </ol-button>
+                    ${this._renderPasteButton('small')}
+                </div>
             </div>
             <div role="radiogroup" aria-labelledby="images-heading">
                 <ul class="options">
@@ -1680,7 +1678,7 @@ export class OlCoverManager extends LitElement {
         const current = items.find(item => item.id === this._data.current);
         const picked = shown && shown !== current ? shown : null;
         return html`
-            <div class="layout">${this._renderCompare(current, picked)} ${this._renderList(Boolean(picked))}</div>
+            <div class="layout">${this._renderCompare(current, picked)} ${this._renderList()}</div>
             ${input} ${this._renderFooter()}
         `;
     }

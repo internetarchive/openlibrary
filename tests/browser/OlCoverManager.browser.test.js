@@ -153,7 +153,7 @@ test('a book showing only its scan can still get an uploaded cover', async () =>
     const manager = await openManager('addImage-0');
     // Nothing is picked for the user; picking the scan must not take Upload away.
     expect(manager._selected).toBeNull();
-    expect(q(manager, '.slot.new .upload')).not.toBeNull();
+    expect(q(manager, '.list-head .upload')).not.toBeNull();
     await userEvent.click(q(manager, '.row .option'));
     await manager.updateComplete;
 

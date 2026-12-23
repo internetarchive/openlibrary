@@ -9324,6 +9324,10 @@ msgid "Drop an image"
 msgstr ""
 
 #: lit/OlCoverManager.js
+msgid "Pick or upload an image"
+msgstr ""
+
+#: lit/OlCoverManager.js
 msgid "Paste image"
 msgstr ""
 

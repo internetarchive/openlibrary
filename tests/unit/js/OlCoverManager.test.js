@@ -180,7 +180,7 @@ describe('ol-cover-manager listing', () => {
         expect(q(el, '.slot.current .overline').textContent).toBe('Current cover');
         expect(slotImage(el, 'current')).toBe('10-M.jpg');
         expect(q(el, '.slot.new .overline').textContent).toBe('New cover');
-        expect(q(el, '.slot.new .slot-empty ol-button').textContent.trim()).toBe('Upload');
+        expect(q(el, '.slot.new .slot-empty ol-button')).toBeNull();
         expect(q(el, '.panel .overline').textContent).toBe('Images');
         expect(q(el, '.reason')).toBeNull();
         expect(q(el, '.slot.new .slot-note')).toBeNull();
@@ -461,13 +461,13 @@ describe('ol-cover-manager upload button', () => {
     const addFile = el => el._addFiles([file('c.jpg', 'image/jpeg')]);
 
     test.each([
-        ['a cover, nothing picked', STATE, null, '.slot.new'],
+        ['a cover, nothing picked', STATE, null, '.list-head'],
         ['a cover, a scan picked', STATE, el => picks(el)[0].click(), '.list-head'],
         ['a cover, a new file picked', STATE, addFile, '.list-head'],
-        ['a cover, then the current one picked again', STATE, reselectCurrent, '.slot.new'],
-        ['only a scan, nothing picked', FALLBACK, null, '.slot.new'],
+        ['a cover, then the current one picked again', STATE, reselectCurrent, '.list-head'],
+        ['only a scan, nothing picked', FALLBACK, null, '.list-head'],
         ['only a scan, picked', FALLBACK, el => picks(el)[0].click(), '.list-head'],
-        ['suggestions, none picked', NO_COVER, null, '.slot.new'],
+        ['suggestions, none picked', NO_COVER, null, '.list-head'],
         ['no images at all', { ...NO_COVER, items: [] }, null, '.empty'],
         ['no images, then a new file', { ...NO_COVER, items: [] }, addFile, '.list-head']
     ])('is offered exactly once: %s', async (_name, body, act, place) => {
@@ -484,6 +484,16 @@ describe('ol-cover-manager upload button', () => {
         expect(openPicker).toHaveBeenCalledTimes(1);
     });
 
+    test('is the same button before and after a file is added, so keyboard focus stays on it', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        const [button] = uploadButtons(el);
+        addFile(el);
+        await el.updateComplete;
+        expect(uploadButtons(el)).toEqual([button]);
+        expect(button.isConnected).toBe(true);
+    });
+
     test('a picked scan that fails to load is dropped, leaving the New slot open for an upload', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
         const el = await mount();
@@ -493,7 +503,7 @@ describe('ol-cover-manager upload button', () => {
         await el.updateComplete;
         expect(picks(el)).toHaveLength(1);
         expect(picked(el)).toEqual([]);
-        expect(uploadButtons(el)[0].closest('.slot.new')).not.toBeNull();
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
         expect(saveButton(el).disabled).toBe(true);
     });
 
