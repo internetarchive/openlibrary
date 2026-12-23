@@ -79,7 +79,6 @@ To regenerate `messages.pot` and check an entry, see [i18n.md](i18n.md).
 
 ## Fragile spots
 
-- **jsdef `_()` / `ungettext()` are pass-throughs.** Strings in jsdef templates show English in every language.
 - **A string that extraction misses shows English.** Extraction only sees literal `_()` / `ngettext()` calls; see the extraction rules in [i18n.md](i18n.md).
 - **Whitespace in `{% trans %}` blocks.** Babel's extraction doesn't apply `ext.i18n.trimmed`. A block written without `-%}` / `{%-` produces a `.pot` entry that never matches the runtime lookup, so translations exist but never apply.
 - **Untranslated strings show English**, in the browser as on the server.

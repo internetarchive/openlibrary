@@ -1,5 +1,4 @@
 import initSentry from './sentry';
-import { exposeGlobally } from './jsdef';
 import initAnalytics from './ol.analytics';
 import init from './ol.js';
 import initServiceWorker from './service-worker-init.js';
@@ -7,10 +6,6 @@ import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { initPendingActionBanner, queueAction } from './utils';
 import { initRecentValues } from './recent-values-boot.js';
-
-// Eventually we will export all these to a single global ol, but in the mean time
-// we add them to the window object for backwards compatibility.
-exposeGlobally();
 
 // Global listener for login intent buttons
 document.addEventListener(

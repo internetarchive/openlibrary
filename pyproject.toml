@@ -172,7 +172,6 @@ lint.ignore = [
     # openlibrary/plugins/admin/code.py - maybe it can be fixed
     # openlibrary/plugins/openlibrary/code.py - unclear but has many
     # openlibrary/plugins/openlibrary/filters.py - can fix
-    # openlibrary/plugins/upstream/jsdef.py - can remove
     # openlibrary/plugins/upstream/utils.py - unclear but it's huge
     # scripts/tests/test_affiliate_server.py - probably needed for side effects
     # scripts/tests/test_solr_updater.p - probably needed for side effects
