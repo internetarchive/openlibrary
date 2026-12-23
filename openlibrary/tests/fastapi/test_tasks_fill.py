@@ -8,10 +8,8 @@ from unittest.mock import patch
 import pytest
 import web
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 from openlibrary.contribute import book_page, save
-from openlibrary.fastapi.auth import AuthenticatedUser
 from openlibrary.fastapi.shared.dependencies import get_client_ip
 
 if TYPE_CHECKING:

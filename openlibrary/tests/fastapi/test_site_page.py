@@ -8,7 +8,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-import httpx2
 import pytest
 import web
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response

@@ -8,10 +8,8 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
-import httpx2
 import pytest
 from bs4 import BeautifulSoup
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.edits import CommunityEditsQueue

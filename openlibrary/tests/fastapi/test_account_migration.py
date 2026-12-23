@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 import web
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 from openlibrary.accounts import InternetArchiveAccount
 from openlibrary.fastapi.shared.dependencies import get_client_ip

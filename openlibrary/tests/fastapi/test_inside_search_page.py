@@ -13,9 +13,7 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.fulltext import FulltextRow, Snippet

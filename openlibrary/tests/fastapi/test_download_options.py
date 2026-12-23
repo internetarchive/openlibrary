@@ -8,7 +8,6 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
-from fastapi.testclient import TestClient
 
 from openlibrary.core import async_cache, ia
 

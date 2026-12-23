@@ -10,7 +10,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-import httpx2
 import pytest
 import web
 from fastapi import FastAPI, Request

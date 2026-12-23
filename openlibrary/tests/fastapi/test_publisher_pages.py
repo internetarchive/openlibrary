@@ -9,10 +9,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
-import httpx2
 import pytest
 import web
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 # The web.py plugin setup, which loads plugins.openlibrary.partials before

@@ -13,10 +13,8 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx2
 import pytest
 import web
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infogami.infobase.client import Site

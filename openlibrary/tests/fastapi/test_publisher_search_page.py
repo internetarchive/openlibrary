@@ -10,10 +10,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
-import httpx2
 import pytest
 import web
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.search import pages

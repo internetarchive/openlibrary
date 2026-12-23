@@ -5,9 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
-import httpx2
-from fastapi.testclient import TestClient
-
 from infogami.infobase.client import ClientException
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.utils.request_context import RequestContextVars, req_context, site

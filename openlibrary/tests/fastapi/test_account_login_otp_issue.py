@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import account as fastapi_account
 

@@ -8,7 +8,6 @@ from unittest.mock import MagicMock
 
 import pytest
 import requests
-from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import account as fastapi_account
 

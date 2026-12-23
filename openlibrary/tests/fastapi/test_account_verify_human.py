@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 import web
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infogami import config

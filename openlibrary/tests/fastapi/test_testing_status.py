@@ -11,14 +11,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx2
 import pytest
 from fastapi.sse import ServerSentEvent
-from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 import openlibrary.fastapi.status as fastapi_status
 import openlibrary.plugins.openlibrary.jenkins as jenkins_module
 import openlibrary.plugins.openlibrary.status as status_module
 from openlibrary.core import async_cache
-from openlibrary.fastapi.auth import AuthenticatedUser
 from openlibrary.fastapi.status import _stream_events
 
 if TYPE_CHECKING:

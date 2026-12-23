@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
 
 from openlibrary.plugins.worksearch.code import SearchResponse, get_facet_map
 from openlibrary.utils.request_context import RequestContextVars, req_context

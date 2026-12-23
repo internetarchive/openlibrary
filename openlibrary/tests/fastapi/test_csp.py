@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from fastapi.testclient import TestClient
-
 from openlibrary.utils import csp
 
 if TYPE_CHECKING:

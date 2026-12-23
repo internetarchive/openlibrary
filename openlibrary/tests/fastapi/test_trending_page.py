@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import web
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import trending as trending_module

@@ -5,9 +5,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from fastapi.testclient import TestClient
-
-from openlibrary.fastapi.auth import AuthenticatedUser
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient

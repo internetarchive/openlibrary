@@ -15,7 +15,6 @@ from urllib.parse import quote
 
 import httpx2
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.shell.user import ShellUser

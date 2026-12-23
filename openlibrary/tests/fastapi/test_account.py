@@ -12,12 +12,10 @@ from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
 
-import httpx2
 import pytest
 import requests
 import web
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 from infogami import config
 from openlibrary.config import LOGIN_COOKIE_NAME

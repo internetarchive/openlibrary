@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any, get_args
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.internal.api import TrendingPeriod
 from openlibrary.views.loanstats import SINCE_DAYS, TRENDING_NOW_LIMIT
