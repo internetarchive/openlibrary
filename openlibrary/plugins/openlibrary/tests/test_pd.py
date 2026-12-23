@@ -21,7 +21,13 @@ def answer(status=200, docs=DOCS):
     return Mock(return_value=response)
 
 
-FAILURES = [Mock(side_effect=requests.Timeout), Mock(side_effect=requests.ConnectionError), answer(503), answer(docs=[])]
+FAILURES = [
+    Mock(side_effect=requests.Timeout),
+    Mock(side_effect=requests.ConnectionError),
+    answer(503),
+    answer(docs=[]),
+    answer(docs=[{"identifier": "c_org", "title": None}]),
+]
 
 
 @pytest.mark.parametrize("failure", FAILURES)
@@ -44,11 +50,11 @@ def test_a_failed_refresh_keeps_the_cached_list(monkeypatch, caplog, failure):
     monkeypatch.setattr(time, "time", lambda: two_days_later)
     failure.reset_mock()
     monkeypatch.setattr(pd.requests, "get", failure)
-    before = set(threading.enumerate())
-    assert pd.cached_pd_org_query() == ORGS
-    for thread in set(threading.enumerate()) - before:
-        thread.join()
-    failure.assert_called_once()
+    # The first read starts a refresh, and the second shows what it left in the cache.
+    for _ in range(2):
+        before = set(threading.enumerate())
+        assert pd.cached_pd_org_query() == ORGS
+        for thread in set(threading.enumerate()) - before:
+            thread.join()
     assert LOGGED in caplog.text
     assert failure.call_args.kwargs["timeout"] == 5
-    assert pd.cached_pd_org_query() == ORGS

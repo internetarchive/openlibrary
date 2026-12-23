@@ -72,17 +72,17 @@ def make_pd_org_query() -> list:
         response.raise_for_status()
         if not (org_list := response.json().get("response", {}).get("docs")):
             raise ValueError("archive.org returned no print disability organizations")
-    except requests.RequestException, ValueError:
+        return sorted(org_list, key=lambda org: org.get("title", "").lower())
+    except Exception:
         logger.exception("Could not fetch the print disability organizations from archive.org.")
         raise
-    return sorted(org_list, key=lambda org: org.get("title", "").lower())
 
 
 def cached_pd_org_query() -> list:
     mc = cache.background_memoize(make_pd_org_query, "pd-org-query", timeout=DAY_SECS)
     try:
         return mc()
-    except requests.RequestException, ValueError:
+    except requests.RequestException, ValueError, AttributeError, TypeError:  # already logged; the last two are malformed replies
         return []
 
 
