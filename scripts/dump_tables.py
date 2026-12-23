@@ -119,6 +119,9 @@ class S3GzipWriter:
         self.rcat.kill()
         self.gzip.wait()
         self.rcat.wait()
+        assert self.gzip.stdin
+        with contextlib.suppress(OSError):
+            self.gzip.stdin.close()
         command, env = rclone_command("deletefile", remote(self.target))
         subprocess.run(command, env=env, check=False)
 
