@@ -268,7 +268,7 @@ msgstr ""
 msgid "Revision %d"
 msgstr ""
 
-#: books/check.html covers/book_cover.html diff.html jsdef/LazyWorkPreview.html
+#: books/check.html covers/book_cover.html diff.html
 msgid "by"
 msgstr ""
 
@@ -2902,7 +2902,7 @@ msgstr ""
 msgid "about %(subjects)s"
 msgstr ""
 
-#: authors/index.html.jinja search/authors.html.jinja
+#: authors/index.html.jinja autocomplete-items.js search/authors.html.jinja
 #, python-format
 msgid "including <i>%(topwork)s</i>"
 msgstr ""
@@ -3272,14 +3272,6 @@ msgid "Add this book now"
 msgstr ""
 
 #: books/author-autocomplete.html
-msgid "Add a new author"
-msgstr ""
-
-#: books/author-autocomplete.html books/series-autocomplete.html
-msgid "Create a new record for"
-msgstr ""
-
-#: books/author-autocomplete.html
 msgid "Remove this author"
 msgstr ""
 
@@ -3308,7 +3300,7 @@ msgstr ""
 msgid "Select this book"
 msgstr ""
 
-#: BulkSearch/components/BookCard.vue LibraryExplorer/components/Shelf.vue MergeUI/MergeRowEditionField.vue SearchResultsWork.html.jinja books/check.html ile/utils/SelectionManager/SelectionManager.js merge/authors.html openlibrary/contribute/manage.py
+#: BulkSearch/components/BookCard.vue LibraryExplorer/components/Shelf.vue MergeUI/MergeRowEditionField.vue SearchResultsWork.html.jinja autocomplete-items.js books/check.html ile/utils/SelectionManager/SelectionManager.js merge/authors.html openlibrary/contribute/manage.py
 #, python-format
 msgid "%(count)s edition"
 msgid_plural "%(count)s editions"
@@ -3520,7 +3512,7 @@ msgstr ""
 msgid "These identifiers apply to all editions of this work, for example Wikidata work identifiers. For edition-specific identifiers, like ISBN or LCCN, go to the edition tab."
 msgstr ""
 
-#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja books/edition-sort.html jsdef/LazyWorkPreview.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
+#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja autocomplete-items.js books/edition-sort.html lists/preview.html.jinja lists/snippet.html type/work/editions.html
 #, python-format
 msgid "Cover of: %(title)s"
 msgstr ""
@@ -3546,10 +3538,6 @@ msgid "translated by %(translator)s"
 msgstr ""
 
 #: books/series-autocomplete.html
-msgid "Add a new series"
-msgstr ""
-
-#: books/series-autocomplete.html
 msgid "Series name"
 msgstr ""
 
@@ -3563,10 +3551,6 @@ msgstr ""
 
 #: books/series-autocomplete.html
 msgid "Add another series?"
-msgstr ""
-
-#: books/edit/about.html
-msgid "Select this subject"
 msgstr ""
 
 #: books/edit/about.html
@@ -3630,19 +3614,11 @@ msgid "For example: <i><a href=\"/subjects/time:1984\">1984</a>, <a href=\"/subj
 msgstr ""
 
 #: books/edit/edition.html
-msgid "Select this language"
-msgstr ""
-
-#: books/edit/edition.html
 msgid "Remove this language"
 msgstr ""
 
 #: books/edit/edition.html
 msgid "Remove this work"
-msgstr ""
-
-#: books/edit/edition.html edit.js
-msgid "-- Move to a new work"
 msgstr ""
 
 #: books/edit/edition.html
@@ -5127,18 +5103,6 @@ msgstr ""
 msgid "Your feedback will help us improve these cards"
 msgstr ""
 
-#: jsdef/LazyWorkPreview.html
-msgid "Select this work"
-msgstr ""
-
-#: jsdef/LazyWorkPreview.html
-msgid "1 edition"
-msgstr ""
-
-#: jsdef/LazyWorkPreview.html
-msgid "editions"
-msgstr ""
-
 #: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
 #, python-format
 msgid "%(count)s work"
@@ -5450,7 +5414,7 @@ msgstr ""
 msgid "by <a href=\"%(key)s\">You</a>"
 msgstr ""
 
-#: BookByline.html.jinja lists/preview.html.jinja lit/OlBookCover.js type/list/embed.html
+#: BookByline.html.jinja autocomplete-items.js lists/preview.html.jinja lit/OlBookCover.js readinglog_stats.js type/list/embed.html
 #, python-format
 msgid "by %(name)s"
 msgstr ""
@@ -7454,7 +7418,7 @@ msgstr ""
 msgid "Collection"
 msgstr ""
 
-#: contribute.js openlibrary/contribute/initiatives.py type/page/view.html
+#: autocomplete-items.js contribute.js openlibrary/contribute/initiatives.py type/page/view.html
 #, python-format
 msgid "%(count)s book"
 msgid_plural "%(count)s books"
@@ -7666,7 +7630,7 @@ msgstr ""
 msgid "Members:"
 msgstr ""
 
-#: SearchResultsWork.html.jinja type/work/editions.html
+#: SearchResultsWork.html.jinja readinglog_stats.js type/work/editions.html
 #, python-format
 msgid "First published in %(year)s"
 msgstr ""
@@ -14799,6 +14763,49 @@ msgstr ""
 msgid "%(count)s selected"
 msgstr ""
 
+#: autocomplete-items.js
+msgid "Select this language"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Select this subject"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Add a new author"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Add a new series"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Create a new record for"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Select this work"
+msgstr ""
+
+#: autocomplete-items.js
+msgid "Select this author"
+msgstr ""
+
+#: autocomplete-items.js
+#, python-format
+msgid "Subjects: %(subjects)s"
+msgstr ""
+
+#: autocomplete-items.js
+#, python-format
+msgid "No books associated with %(name)s"
+msgstr ""
+
+#: autocomplete-items.js
+#, python-format
+msgid "titled <i>%(topwork)s</i>"
+msgstr ""
+
 #: autocomplete.js
 #, python-format
 msgid "Enter the new position (1-%(total)s):"
@@ -14914,6 +14921,10 @@ msgstr ""
 
 #: edit.js
 msgid "Please choose a series from the suggestions, or choose \"Create a new record for\" to add it."
+msgstr ""
+
+#: edit.js
+msgid "-- Move to a new work"
 msgstr ""
 
 #: edit.js
@@ -15042,6 +15053,13 @@ msgstr ""
 #, python-format
 msgid "Published between %(first)s & %(last)s."
 msgstr ""
+
+#: readinglog_stats.js
+#, python-format
+msgid "%(count)s work excluded due to missing data"
+msgid_plural "%(count)s works excluded due to missing data"
+msgstr[0] ""
+msgstr[1] ""
 
 #: series-enumerate.js
 #, python-format

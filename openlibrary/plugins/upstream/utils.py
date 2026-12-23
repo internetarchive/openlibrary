@@ -1288,21 +1288,6 @@ _get_blog_feeds = cache.background_memoize(_get_blog_feeds, key_prefix="upstream
 
 
 @public
-def is_jsdef():
-    return False
-
-
-@public
-def jsdef_get(obj, key, default=None):
-    """
-    foo.get(KEY, default) isn't defined in js, so we can't use that construct
-    in our jsdef methods. This helper function provides a workaround, and works
-    in both environments.
-    """
-    return obj.get(key, default)
-
-
-@public
 def create_thing(data: dict) -> Thing:
     """
     Helper method to convert a data object recursively to the correct `Thing`

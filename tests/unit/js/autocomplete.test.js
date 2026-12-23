@@ -125,7 +125,7 @@ describe('recent values in autocompletes', () => {
                 ]
             }));
             vi.stubGlobal('fetch', fetchMock);
-            initMultiInputAutocomplete(form.querySelector('.multi-input-autocomplete'), () => '', {
+            initMultiInputAutocomplete(form.querySelector('.multi-input-autocomplete'), {
                 endpoint: '/series/_autocomplete',
                 addNew: true,
                 max: 11,
@@ -177,7 +177,7 @@ describe('recent values in autocompletes', () => {
                 const container = document.createElement('div');
                 container.innerHTML = '<div class="ac-input mia__input"><input class="ac-input__visible"><input class="ac-input__value" type="hidden"></div>';
                 form.appendChild(container);
-                initMultiInputAutocomplete(container, () => '', {
+                initMultiInputAutocomplete(container, {
                     endpoint: '/series/_autocomplete',
                     recentStore: new RecentValueStore('series')
                 });
@@ -349,7 +349,7 @@ test('an older response cannot replace results or reinstate a previously selecte
     const container = document.getElementById('authors');
     const input = container.querySelector('.ac-input__visible');
     try {
-        initMultiInputAutocomplete(container, () => '', {
+        initMultiInputAutocomplete(container, {
             endpoint: '/authors/_autocomplete',
             max: 11,
             formatItem: record => record.name

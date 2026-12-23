@@ -485,7 +485,7 @@ def setup():
     checkins.setup()
     yearly_reading_goals.setup()
 
-    from openlibrary.plugins.upstream import data, jsdef
+    from openlibrary.plugins.upstream import data
 
     data.setup()
 
@@ -505,8 +505,6 @@ def setup():
             "locals": locals,
         }
     )
-
-    web.template.STATEMENT_NODES["jsdef"] = jsdef.JSDefNode
 
 
 setup()
