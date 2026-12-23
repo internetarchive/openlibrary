@@ -117,7 +117,7 @@ async def _fetch_item_metadata(itemid: str, failed_key: str, http_timeout: float
         logger.exception(f"Could not fetch archive.org metadata for {itemid}.")
         await async_cache.cache.set(failed_key, True, expire=5 * cache.MINUTE_SECS)
         raise MetadataUnavailableError(itemid) from e
-    return extract_item_metadata(item)
+    return item
 
 
 # ``early`` serves a day-old value while one caller refreshes it, but lets every process fetch a new item at once.
@@ -128,7 +128,11 @@ async def _get_download_options_cached(itemid: str) -> dict:
     # Nothing waits on this but the browser. Connecting and waiting for a pooled connection stay short,
     # so an unreachable archive.org can't tie up the pool that other lookups share.
     failed_key = f"ia.download_options.failed:{itemid}"
-    metadata = await _fetch_item_metadata(itemid, failed_key, httpx2.Timeout(10, connect=3, pool=3))
+    item = await _fetch_item_metadata(itemid, failed_key, httpx2.Timeout(10, connect=3, pool=3))
+    # A dark item has been taken down: archive.org answers, but with no metadata or files.
+    if item.get("is_dark"):
+        return {"restricted": True, "formats": {}}
+    metadata = extract_item_metadata(item)
     if not metadata:
         await async_cache.cache.set(failed_key, True, expire=5 * cache.MINUTE_SECS)
         raise MetadataUnavailableError(itemid)
@@ -147,7 +151,7 @@ async def get_download_options(itemid: str) -> dict | None:
 @async_cache.cache.early(ttl="1d", early_ttl="5m")
 async def _get_metadata_cached(itemid: str) -> dict:
     """Raises ``MetadataUnavailableError`` rather than returning a value, so a failure doesn't replace a cached value."""
-    return await _fetch_item_metadata(itemid, f"ia.get_metadata_async.failed:{itemid}", 3)
+    return extract_item_metadata(await _fetch_item_metadata(itemid, f"ia.get_metadata_async.failed:{itemid}", 3))
 
 
 async def get_metadata_async(itemid: str) -> dict:
