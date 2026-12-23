@@ -13,11 +13,11 @@ import jinja2.exceptions
 import pytest
 import web
 from bs4 import BeautifulSoup
-from infogami.utils import macro
 from lxml import html as lxml_html
 from lxml.etree import ParseError as LxmlParseError
 from markupsafe import Markup
 
+from infogami.utils import macro
 from openlibrary import i18n as i18n_module
 from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core import jinja as jinja_module
