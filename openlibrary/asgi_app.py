@@ -76,8 +76,13 @@ def _setup_legacy_plugins() -> None:
 
     FastAPI renders with Jinja only: a Templetor template rendered in this process fails.
     """
-    # Configures logging and imports the plugins, which registers the model and changeset classes and template globals
-    import openlibrary.code  # noqa: F401
+    # Importing this registers core's model classes, so it has to come before upstream's subclasses replace them
+    import openlibrary.plugins.openlibrary.code  # noqa: F401
+    from openlibrary.plugins.upstream import models
+
+    # Registers the model and changeset classes that Infobase returns objects as
+    models.setup()
+
     from openlibrary.plugins.openlibrary.connection import _update_infobase_config
 
     # Sets up the in-process Infobase, including the hooks that clear caches on save
