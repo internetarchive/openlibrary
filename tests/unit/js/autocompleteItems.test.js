@@ -103,6 +103,8 @@ test('fills lazy previews of works, editions and authors', async () => {
     const previews = new LazyThingPreview();
     previews.queue = [...document.querySelectorAll('.lazy-thing-preview')].map(el => el.dataset.key);
     await previews.render();
+    // The book count is blank unless author search is asked for it.
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('work_count'));
     vi.unstubAllGlobals();
     const [work, book, author] = document.querySelectorAll('.lazy-thing-preview');
     expect(work.querySelector('.title').textContent).toBe('Dune');
