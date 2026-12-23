@@ -58,6 +58,8 @@ class LoanStatus:
     waiting_loan: dict | None = None
     loan_expiry: datetime | None = None
     timings: LoanTimings | None = None
+    # One that load-availability.js may swap in for the button, leaving the Preview buttons already on the page
+    is_alternative: bool = False
 
     @classmethod
     def build(
@@ -161,7 +163,7 @@ class LoanStatus:
     @property
     def show_preview(self) -> bool:
         """The book page's Preview and Search inside buttons, for a scan that can be previewed."""
-        if not self.ocaid:
+        if not self.ocaid or self.is_alternative:
             return False
         if self.lending_state == "printdisabled":
             return self.is_book_page and bool(self.availability.get("is_printdisabled") or self.availability.get("is_lendable"))
@@ -176,17 +178,17 @@ class LoanStatus:
     @property
     def waitlist_status(self) -> LoanStatus:
         """This book's call to action if every copy turns out to be out and its waitlist is open."""
-        return replace(self, lending_state="waitlist", ia_button=None, timings=None)
+        return replace(self, lending_state="waitlist", ia_button=None, timings=None, is_alternative=True)
 
     @property
     def special_access_status(self) -> LoanStatus:
         """A print-disabled patron's call to action if every copy turns out to be out."""
-        return replace(self, ia_button=self.special_access_button, special_access_button=None, timings=None)
+        return replace(self, ia_button=self.special_access_button, special_access_button=None, timings=None, is_alternative=True)
 
     @property
     def checked_out_status(self) -> LoanStatus:
         """This book's call to action if every copy turns out to be out and its waitlist is closed."""
-        return replace(self, lending_state="checkedout", ia_button=None, timings=None)
+        return replace(self, lending_state="checkedout", ia_button=None, timings=None, is_alternative=True)
 
     @property
     def show_return_form(self) -> bool:
