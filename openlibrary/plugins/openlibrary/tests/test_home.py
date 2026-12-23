@@ -174,6 +174,7 @@ class TestGenreTiles:
     @pytest.mark.asyncio
     async def test_featured_tile_covers_come_from_its_row_query(self):
         await async_cache.cache.clear()
+        await async_cache.local_cache.clear()
         docs = [{"cover_i": 5}, {}, {"cover_i": 6}, {"cover_i": 7}, {"cover_i": 8}]
         with patch.object(home, "work_search_async", new=AsyncMock(return_value={"docs": docs})) as search:
             assert await home.get_featured_tile_covers() == [5, 6, 7]
@@ -231,12 +232,26 @@ class TestCachedInputs:
     @pytest_asyncio.fixture(autouse=True)
     async def empty_cache(self):
         await async_cache.cache.clear()
+        await async_cache.local_cache.clear()
 
     @pytest.mark.asyncio
     async def test_a_failure_is_not_retried_by_every_visitor(self):
         with patch.object(home, "work_search_async", side_effect=RuntimeError("solr down")) as mock:
             assert [await home.get_featured_tile_covers() for _ in range(3)] == [None] * 3
         assert mock.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("answer", "covers"), [({"return_value": {"docs": [{"cover_i": 5}]}}, [5]), ({"side_effect": RuntimeError("solr down")}, None)], ids=["working", "down"]
+    )
+    async def test_later_visitors_do_not_read_the_shared_cache(self, answer, covers):
+        """Above all while a source is down, when reading it takes a lock that every pod shares."""
+        with patch.object(home, "work_search_async", new=AsyncMock(**answer)):
+            assert await home.get_featured_tile_covers() == covers
+        await async_cache.cache.clear()
+        with patch.object(home, "work_search_async", side_effect=AssertionError("looked up again")) as mock:
+            assert await home.get_featured_tile_covers() == covers
+        mock.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_a_failed_refresh_keeps_the_last_good_value(self):
@@ -249,6 +264,7 @@ class TestCachedInputs:
                 await async_cache.cache.set(key, [expired_at - dt.timedelta(days=2), value], expire=60)
             else:
                 await async_cache.cache.delete(key)
+        await async_cache.local_cache.clear()
         with patch.object(home, "work_search_async", side_effect=RuntimeError("solr down")) as mock:
             assert await home.get_featured_tile_covers() == [5]
             await asyncio.sleep(0.05)
