@@ -1,0 +1,16 @@
+{% import "design/_example.html.jinja" as ex %}
+{% macro demos() %}
+    <p class="ds-lead">
+        Renders community reading activity (or falls back to <a href="/trending/now">trending works</a>) in a responsive three-column showcase row with follow and paging controls.
+    </p>
+    {% call ex.example("Default showcase", "Fetches /trending/now.json by default so the component works standalone without prior feed configuration.",
+        code='<ol-social-feed api-url="/trending/now.json"></ol-social-feed>') %}
+        <ol-social-feed api-url="/trending/now.json">
+        </ol-social-feed>
+    {% endcall %}
+    {% call ex.example("Framed panel with heading", "Set heading (and optional heading-href) to wrap the feed inside a labeled panel.",
+        code='<ol-social-feed heading="Community activity" heading-href="/trending/now" api-url="/trending/now.json"></ol-social-feed>') %}
+        <ol-social-feed heading="Community activity" heading-href="/trending/now" api-url="/trending/now.json">
+        </ol-social-feed>
+    {% endcall %}
+{% endmacro %}
