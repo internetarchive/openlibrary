@@ -58,6 +58,8 @@ services:
       - ${OL_MOUNT_DIR:-.}:/openlibrary
     environment:
       - LOCAL_DEV=true
+      # 1 starts debugpy, for "OL: Attach to FastAPI Container" in VS Code
+      - OL_DEBUGPY=${OL_DEBUGPY:-}
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
     depends_on:
       valkey:

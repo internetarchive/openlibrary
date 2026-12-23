@@ -45,6 +45,8 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - **`WEB_PORT` is dead in dev.** It survives only in `compose.production.yaml` /
   `compose.staging.yaml`. Setting it locally silently does nothing. Use `FAST_WEB_PORT` to move the
   dev port (`WEB_DEBUG_PORT`/`FAST_WEB_DEBUG_PORT` still control the two debugger ports).
+- **`fast_web`'s debugger is off by default.** Start it with `OL_DEBUGPY=1 docker compose up -d
+  fast_web`, then attach with "OL: Attach to FastAPI Container" in VS Code.
 - **`fast_web` must be in your `up` list.** `docker compose up -d web db home
   covers` — the recipe most docs and older agent skills still carry — brings up a fully healthy stack
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
