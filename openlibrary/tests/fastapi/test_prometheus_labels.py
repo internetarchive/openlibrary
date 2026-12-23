@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
@@ -6,8 +9,11 @@ from prometheus_client import CollectorRegistry
 from openlibrary.utils import prometheus, request_context
 from openlibrary.utils.request_context import Visitor, visitor
 
+if TYPE_CHECKING:
+    import pytest
 
-def test_metrics_are_labelled_fastapi(monkeypatch):
+
+def test_metrics_are_labelled_fastapi(monkeypatch: pytest.MonkeyPatch):
     # Its own registry: other apps' tests (e.g. coverstore's) register the same metrics in the default one
     registry = CollectorRegistry()
     request_metrics = prometheus.request_metrics
@@ -22,7 +28,7 @@ def test_metrics_are_labelled_fastapi(monkeypatch):
     assert registry.get_sample_value("http_requests_total", labels) == 1
 
 
-def test_fastapi_counts_a_librarian_marked_by_the_route(monkeypatch):
+def test_fastapi_counts_a_librarian_marked_by_the_route(monkeypatch: pytest.MonkeyPatch):
     registry = CollectorRegistry()
     request_metrics = prometheus.request_metrics
     monkeypatch.setattr(prometheus, "request_metrics", lambda server: request_metrics(server, registry=registry))
@@ -34,7 +40,9 @@ def test_fastapi_counts_a_librarian_marked_by_the_route(monkeypatch):
     # A sync route runs in a worker thread, like most is_librarian_or_higher() calls; the metric must still see the mark
     @app.get("/librarian-page")
     def librarian_page():
-        visitor.get().is_librarian = True
+        current_visitor = visitor.get()
+        assert current_visitor is not None
+        current_visitor.is_librarian = True
         return {}
 
     with TestClient(app) as client:
@@ -45,7 +53,7 @@ def test_fastapi_counts_a_librarian_marked_by_the_route(monkeypatch):
     assert registry.get_sample_value("http_requests_total", labels | {"status": "200"}) == 1
 
 
-def test_fastapi_labels_bots_from_the_request_context(monkeypatch):
+def test_fastapi_labels_bots_from_the_request_context(monkeypatch: pytest.MonkeyPatch):
     registry = CollectorRegistry()
     request_metrics = prometheus.request_metrics
     monkeypatch.setattr(prometheus, "request_metrics", lambda server: request_metrics(server, registry=registry))
@@ -61,7 +69,7 @@ def test_fastapi_labels_bots_from_the_request_context(monkeypatch):
     assert registry.get_sample_value("http_requests_total", labels) == 1
 
 
-def test_fastapi_counts_ai_agents(monkeypatch):
+def test_fastapi_counts_ai_agents(monkeypatch: pytest.MonkeyPatch):
     registry = CollectorRegistry()
     request_metrics = prometheus.request_metrics
     monkeypatch.setattr(prometheus, "request_metrics", lambda server: request_metrics(server, registry=registry))

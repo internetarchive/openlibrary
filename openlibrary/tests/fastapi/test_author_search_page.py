@@ -5,8 +5,12 @@ It renders `search/authors.html.jinja`. The shell around the page is tested in
 own body.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from contextlib import ExitStack
 from html import unescape
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -18,21 +22,25 @@ from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     # The site shell renders icons through the Templetor macros; make them available.
     macro.diskmacros.load_templates("openlibrary/macros")
     return TestClient(site_page_app(pages))
 
 
 @pytest.fixture(autouse=True)
-def coverstore_url(monkeypatch) -> str:
+def coverstore_url(monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr("openlibrary.fastapi.search.get_coverstore_public_url", lambda: "https://covers.test")
     return "https://covers.test"
 
 
-def _solr_response(*docs: dict, error: str = "", num_found: int | None = None) -> SearchResponse:
+def _solr_response(*docs: dict[str, Any], error: str = "", num_found: int | None = None) -> SearchResponse:
     return SearchResponse(
         facet_counts={},
         sort="",
@@ -54,7 +62,7 @@ def _author(olid: str = "OL1A", name: str = "Jane Austen", work_count: int = 8, 
     return {"key": f"/authors/{olid}", "name": name, "work_count": work_count, **fields}
 
 
-def test_authors_page_without_query(client):
+def test_authors_page_without_query(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response())
         response = client.get("/search/authors")
@@ -75,7 +83,7 @@ def test_authors_page_without_query(client):
     assert "sort-options" not in html
 
 
-def test_authors_page_lists_results(client):
+def test_authors_page_lists_results(client: TestClient):
     docs = [
         _author(
             "OL1A",
@@ -112,7 +120,7 @@ def test_authors_page_lists_results(client):
     assert "ol-pagination-wrapper" not in html
 
 
-def test_authors_page_queries_solr_with_author_scheme(client):
+def test_authors_page_queries_solr_with_author_scheme(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(_author()))
         client.get("/search/authors?q=austen&page=3")
@@ -129,7 +137,7 @@ def test_authors_page_queries_solr_with_author_scheme(client):
     }
 
 
-def test_authors_page_paginates(client):
+def test_authors_page_paginates(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response(_author(), num_found=250))
         response = client.get("/search/authors?q=austen&page=2")
@@ -142,7 +150,7 @@ def test_authors_page_paginates(client):
 
 
 @pytest.mark.parametrize("page", ["0", "-3"])
-def test_authors_page_clamps_page_to_one(client, page):
+def test_authors_page_clamps_page_to_one(client: TestClient, page: str):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(_author(), num_found=250))
         response = client.get(f"/search/authors?q=austen&page={page}")
@@ -153,7 +161,7 @@ def test_authors_page_clamps_page_to_one(client, page):
 
 
 @pytest.mark.parametrize("sort_option", ["name", "work_count desc", "birth_date asc"])
-def test_authors_page_forwards_sort(client, sort_option):
+def test_authors_page_forwards_sort(client: TestClient, sort_option: str):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(_author(), num_found=2))
         response = client.get("/search/authors", params={"q": "austen", "sort": sort_option})
@@ -164,7 +172,7 @@ def test_authors_page_forwards_sort(client, sort_option):
     assert f'value="{sort_option}"' in response.text
 
 
-def test_authors_page_rejects_unknown_sort(client):
+def test_authors_page_rejects_unknown_sort(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response())
         response = client.get("/search/authors?q=austen&sort=bogus")
@@ -173,7 +181,7 @@ def test_authors_page_rejects_unknown_sort(client):
     solr_mock.assert_not_called()
 
 
-def test_authors_page_no_results(client):
+def test_authors_page_no_results(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/authors?q=zzzzz")
@@ -189,7 +197,7 @@ def test_authors_page_no_results(client):
     assert "sort-options" not in html
 
 
-def test_authors_page_solr_error(client):
+def test_authors_page_solr_error(client: TestClient):
     with ExitStack() as stack:
         solr_error = _solr_response(error="first problem\nsecond problem")
         solr_error.num_found = None  # as run_solr_query_async returns it on a Solr error
@@ -203,7 +211,7 @@ def test_authors_page_solr_error(client):
     assert "authorList" not in html
 
 
-def test_authors_page_escapes_query(client):
+def test_authors_page_escapes_query(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/authors?q=%22%3E%3Cscript%3E")
@@ -214,7 +222,7 @@ def test_authors_page_escapes_query(client):
     assert 'data-query=""><' not in response.text
 
 
-def test_authors_page_offers_merge_and_beta_sorts_to_librarians(client, monkeypatch):
+def test_authors_page_offers_merge_and_beta_sorts_to_librarians(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     librarian = ShellUser(key="/people/lib", displayname="lib", created=None, ia_id=None, is_librarian=True, is_super_librarian=False, open_merges_count=0)
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: librarian)
     docs = [_author("OL1A", "Jane Austen"), _author("OL2A", "Jane Austin")]
@@ -228,7 +236,7 @@ def test_authors_page_offers_merge_and_beta_sorts_to_librarians(client, monkeypa
     assert "Birth Date (oldest) (beta: Librarian only)" in response.text
 
 
-def test_authors_page_does_not_offer_merge_to_visitors(client):
+def test_authors_page_does_not_offer_merge_to_visitors(client: TestClient):
     docs = [_author("OL1A", "Jane Austen"), _author("OL2A", "Jane Austin")]
     with ExitStack() as stack:
         patched_search(stack, _solr_response(*docs, num_found=2))
@@ -239,7 +247,9 @@ def test_authors_page_does_not_offer_merge_to_visitors(client):
     assert "beta: Librarian only" not in response.text
 
 
-def test_concurrent_requests_each_get_their_own_sort_links(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_their_own_sort_links(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """Sort links come from this request: never another request's, or web.py's leftovers in web.ctx."""
     macro.diskmacros.load_templates("openlibrary/macros")
     n = 12
@@ -255,7 +265,7 @@ def test_concurrent_requests_each_get_their_own_sort_links(site_page_app, webpy_
         assert not any(f"q=query-{j}&" in text for j in range(n) if j != i)
 
 
-def test_authors_page_strips_query_and_titles_it(client):
+def test_authors_page_strips_query_and_titles_it(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(_author()))
         response = client.get("/search/authors?q=%20austen%20")
@@ -264,7 +274,7 @@ def test_authors_page_strips_query_and_titles_it(client):
     assert "<title>austen - Author search | Open Library</title>" in response.text
 
 
-def test_authors_page_shows_top_work_without_subjects(client):
+def test_authors_page_shows_top_work_without_subjects(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response(_author(top_work="Emma")))
         response = client.get("/search/authors?q=austen")

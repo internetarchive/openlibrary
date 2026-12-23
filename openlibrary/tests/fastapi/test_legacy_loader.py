@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pytest
 
 import infogami
@@ -6,7 +8,7 @@ from openlibrary.asgi_app import _load_legacy_wsgi
 
 
 @pytest.fixture
-def loaded_config_files(monkeypatch):
+def loaded_config_files(monkeypatch: pytest.MonkeyPatch):
     """Run _load_legacy_wsgi without loading any config or setting up infogami, returning the config files it loads."""
     loaded = []
     monkeypatch.setattr("openlibrary.config.load_infogami_config", loaded.append)
@@ -16,14 +18,14 @@ def loaded_config_files(monkeypatch):
     return loaded
 
 
-def test_loads_the_ol_config_file(monkeypatch, loaded_config_files):
+def test_loads_the_ol_config_file(monkeypatch: pytest.MonkeyPatch, loaded_config_files):
     monkeypatch.setenv("OL_CONFIG", "/olsystem/etc/openlibrary.yml")
     _load_legacy_wsgi()
     assert loaded_config_files == ["/olsystem/etc/openlibrary.yml"]
 
 
 @pytest.mark.parametrize("ol_config", [None, ""])
-def test_no_config_file_without_ol_config(monkeypatch, loaded_config_files, ol_config):
+def test_no_config_file_without_ol_config(monkeypatch: pytest.MonkeyPatch, loaded_config_files, ol_config: str | None):
     if ol_config is None:
         monkeypatch.delenv("OL_CONFIG", raising=False)
     else:

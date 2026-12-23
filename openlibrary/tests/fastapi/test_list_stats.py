@@ -1,8 +1,11 @@
 """/stats/lists and /stats/series: their numbers and the series behind the charts."""
 
+from __future__ import annotations
+
 import datetime as dt
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 from unittest.mock import AsyncMock
 
 import pytest
@@ -11,6 +14,9 @@ from fastapi.testclient import TestClient
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import list_stats
 from openlibrary.fastapi.list_stats import pages
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 TODAY = dt.date.today()
 
@@ -48,7 +54,7 @@ def shell_user(is_librarian: bool) -> ShellUser:
 
 
 @pytest.fixture
-def client_as(site_page_app, monkeypatch):
+def client_as(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch) -> Callable[[ShellUser | None], TestClient]:
     docs = {doc["_key"].removeprefix("counts-"): doc for doc in list_docs()}
     monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     monkeypatch.setattr(list_stats, "site", SimpleNamespace(get=FakeSite))
@@ -61,7 +67,7 @@ def client_as(site_page_app, monkeypatch):
 
 
 @pytest.fixture
-def client(client_as):
+def client(client_as: Callable[[ShellUser | None], TestClient]) -> TestClient:
     return client_as(None)
 
 
@@ -81,7 +87,7 @@ def test_librarians_see_lists_and_owners_but_not_deleted_lists(client_as):
     assert "/lists/OL9L" not in text
 
 
-def test_the_page_renders_when_names_cant_be_read(client_as, monkeypatch):
+def test_the_page_renders_when_names_cant_be_read(client_as, monkeypatch: pytest.MonkeyPatch):
     def fail():
         raise RuntimeError
 
@@ -91,18 +97,18 @@ def test_the_page_renders_when_names_cant_be_read(client_as, monkeypatch):
     assert "279,128" in response.text
 
 
-def test_pages_are_kept_out_of_search_engines(client):
+def test_pages_are_kept_out_of_search_engines(client: TestClient):
     for path in ("/stats/lists", "/stats/series"):
         assert "noindex" in client.get(path).text
 
 
-def test_list_numbers(client):
+def test_list_numbers(client: TestClient):
     text = client.get("/stats/lists").text
     for figure in ("280", "2,800", "140", "500", "90.0%", "55.0%", "279,128"):
         assert figure in text
 
 
-def test_series_page_shows_dashes_until_counts_exist(client):
+def test_series_page_shows_dashes_until_counts_exist(client: TestClient):
     response = client.get("/stats/series")
     assert response.status_code == 200
     assert "\u2014" in response.text
@@ -120,7 +126,7 @@ def test_growth_lines_up_with_the_day_the_lists_were_made():
     assert series == {"growth_created": [None, 10, None], "growth_two": [None, 3, None], "growth_five": [None, 1, None]}
 
 
-def test_json_series(fastapi_client, monkeypatch):
+def test_json_series(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     docs = {TODAY.isoformat(): list_docs(1)[0]}
     monkeypatch.setattr(list_stats, "_count_docs_by_day", AsyncMock(return_value=docs))
     body = fastapi_client.get("/stats/lists.json", params={"days": 2}).json()

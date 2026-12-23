@@ -136,7 +136,8 @@ repos:
     hooks:
       - id: ty
         always_run: false
-        files: ^(openlibrary/(asgi_app\.py|fastapi/)|pyproject\.toml|uv\.lock)
+        # Any openlibrary Python change can affect ty-checked code through imports.
+        files: ^(openlibrary/.*\.py$|pyproject\.toml$|uv\.lock$)
 
   - repo: https://github.com/oxc-project/mirrors-oxfmt
     # Mirror tag lags npm; pin the same version as package.json.
