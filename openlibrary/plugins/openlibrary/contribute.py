@@ -17,7 +17,7 @@ from infogami.utils.view import query_param, render_template
 from openlibrary import accounts
 from openlibrary.contribute import book_page, feed, initiatives, pitch, save, supply, tasks
 from openlibrary.contribute.field_guides import AMAZON_COVER, book_tip, build_link_outs, get_field_guides, is_speculative
-from openlibrary.contribute.rows import dump_book, dump_rows, dump_tasks
+from openlibrary.contribute.rows import TaskSummary, dump_book, dump_rows
 from openlibrary.contribute.tasks import field_values, work_of
 from openlibrary.core import admin, helpers
 from openlibrary.core.tags import (
@@ -1114,7 +1114,7 @@ class contribute_done(delegate.page):
             value=value,
             cover_url=edition.get_cover_url("M") if saved and fld == "covers" else "",
             history_url=f"{edited.key}?m=history",
-            same_book=dump_tasks(same_book),
+            same_book=[TaskSummary.model_validate(t).model_dump() for t in same_book],
             next_url=build_next_url(back, tasks.Task(olid, fld), saved=False, initiative=slug, surprise=bool(query_param("surprise", ""))),
             list_url=build_dashboard_url(back, initiative=slug),
         )

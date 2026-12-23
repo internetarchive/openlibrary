@@ -45,7 +45,3 @@ def dump_rows(rows: list[dict]) -> list[dict]:
 
 def dump_book(book: dict) -> dict:
     return TaskBook.model_validate(book).model_dump()
-
-
-def dump_tasks(tasks: list[dict]) -> list[dict]:
-    return [TaskSummary.model_validate(t).model_dump() for t in tasks]
