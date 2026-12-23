@@ -75,6 +75,11 @@ def test_compare_ignores_row_order_and_shows_differences(con, tmp_path):
     assert compare(con, "covers-metadata", reference, other) == (3, 3, 1, 1, [("4", "5", "6", "2026-01-02")], [("9", "9", "9", "2026-01-09")])
 
 
+def test_compare_reads_a_row_longer_than_the_default_line_limit(con, tmp_path):
+    long_row = file(tmp_path, "a.txt.gz", ["1\t2\t3\t" + "x" * 5_000_000])
+    assert compare(con, "covers-metadata", long_row, long_row) == (1, 1, 0, 0, [], [])
+
+
 def test_compare_tells_an_empty_string_from_null(con, tmp_path):
     empty_string = file(tmp_path, "a.txt.gz", ['Q1\t""\t'])
     null = file(tmp_path, "b.txt.gz", ["Q1\t\t"])

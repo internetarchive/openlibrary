@@ -4,10 +4,15 @@ import { setDefaultHandler, registerRoute } from 'workbox-routing';
 import { NetworkOnly, CacheFirst } from 'workbox-strategies';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
-import { matchMiscFiles, matchSmallMediumCovers, matchLargeCovers, matchStaticImages, matchStaticBuild, matchArchiveOrgImage } from './service-worker-matchers';
+import { matchMiscFiles, matchSmallMediumCovers, matchLargeCovers, matchStaticImages, matchArchiveOrgImage } from './service-worker-matchers';
 
 self.skipWaiting();
 clientsClaim();
+
+// Returning visitors can still have this cache, which no route uses
+self.addEventListener('activate', event => {
+    event.waitUntil(caches.delete('static-build-cache'));
+});
 
 // This is needed for the offline page to show
 setDefaultHandler(new NetworkOnly());
@@ -44,25 +49,7 @@ registerRoute(
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 100,
-                maxAgeSeconds: DAY_SECONDS * 365
-            }),
-            cacheableResponses
-        ]
-    })
-);
-
-registerRoute(
-    matchStaticBuild,
-    // This has all the JS and CSS that changes on build
-    // We use cache first because it rarely changes
-    // But we only cache it for 10 minutes in case of deploy
-    // TODO: We should increase this a lot and make it change on deploy (clear it out when the deploy hash changes)
-    // it includes a .* at the end because some items have versions ?v=123 after
-    new CacheFirst({
-        cacheName: 'static-build-cache',
-        plugins: [
-            new ExpirationPlugin({
-                maxAgeSeconds: 60 * 10
+                maxAgeSeconds: DAY_SECONDS
             }),
             cacheableResponses
         ]
