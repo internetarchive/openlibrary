@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from datetime import date
 from itertools import islice
 from pathlib import Path
@@ -103,8 +103,10 @@ def write_rows(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: 
         publish(sorted(Path(parts, "rows").iterdir()), target)
 
 
-def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> Iterator[Path]:
+def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0, skip: Container[int] = ()) -> Iterator[Path | None]:
     """Yields files of `rows` lines each from a gzip file, local or s3://, one at a time; each is deleted before the next is made.
+
+    A chunk whose number is in `skip` is read past without being written, and yields None.
 
     Read in one go, DuckDB runs ahead of its query and holds what it has read, so a file of hundreds of GB needs
     memory to match. A chunk keeps that to its own size. `max_lines` stops after that many lines in all.
@@ -122,15 +124,20 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
     assert gunzip.stdout
     chunk = directory / "chunk.tsv"
     taken = 0
+    number = 0
 
     try:
         while not max_lines or taken < max_lines:
             wanted = min(rows, max_lines - taken) if max_lines else rows
             count = 0
-            with chunk.open("wb") as out:
-                for line in islice(gunzip.stdout, wanted):
-                    out.write(line)
-                    count += 1
+            skipped = number in skip
+            if skipped:
+                count = sum(1 for _ in islice(gunzip.stdout, wanted))
+            else:
+                with chunk.open("wb") as out:
+                    for line in islice(gunzip.stdout, wanted):
+                        out.write(line)
+                        count += 1
             if count < wanted:
                 # A dropped stream also ends the input, with a cut-off last line; fail before anything reads it
                 if gunzip.wait():
@@ -140,7 +147,8 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
             if not count:
                 break
             taken += count
-            yield chunk
+            number += 1
+            yield None if skipped else chunk
     finally:
         for process in (gunzip, fetch):
             if process and process.poll() is None:
