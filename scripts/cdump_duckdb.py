@@ -49,7 +49,7 @@ OBSOLETE = r"^(/b/|/scan|/old/)"
 def read_data(path: str) -> str:
     """Returns SQL for the data table dump's documents, with their text unescaped."""
     columns = "{'thing_id': 'VARCHAR', 'revision': 'VARCHAR', 'doc': 'VARCHAR'}"
-    source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, columns={columns})"
+    source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=268435456, columns={columns})"
     return f"SELECT {UNESCAPE} AS doc FROM ({source})"
 
 

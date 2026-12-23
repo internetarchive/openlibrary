@@ -97,3 +97,8 @@ def test_a_chunked_run_writes_the_same_lines_as_one_chunk(tmp_path, monkeypatch)
     one, several = written(100), written(2)
     assert len(one) == 7
     assert several == one
+
+
+def test_a_document_longer_than_the_default_line_limit_is_read(tmp_path):
+    [[*_, body]] = run(tmp_path, [doc("/books/OL1M", "/type/edition", notes="x" * 5_000_000)])
+    assert len(body) > 5_000_000
