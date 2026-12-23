@@ -73,6 +73,10 @@ scripts = [
   "nameparser==1.1.3",
   "wikitextparser==0.56.4",
 ]
+# What scripts/monitoring/Dockerfile adds to olbase.
+monitoring = [
+  "py-spy==0.4.2",
+]
 
 [tool.uv]
 # An older uv can't parse `exclude-newer = false` below: it drops all of these settings with only a
