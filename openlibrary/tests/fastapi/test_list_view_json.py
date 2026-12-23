@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Any
 
 import pytest
@@ -34,7 +36,7 @@ FAKE_LIST = {
 }
 
 
-def test_list_view_json_user_returns_list(client, monkeypatch):
+def test_list_view_json_user_returns_list(client, monkeypatch: pytest.MonkeyPatch):
     """User-owned list should return formatted metadata."""
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list",
@@ -48,7 +50,7 @@ def test_list_view_json_user_returns_list(client, monkeypatch):
     assert "self" in data["links"]
 
 
-def test_list_view_json_user_not_found(client, monkeypatch):
+def test_list_view_json_user_not_found(client, monkeypatch: pytest.MonkeyPatch):
     """Should return 404 when list does not exist."""
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list",
@@ -58,7 +60,7 @@ def test_list_view_json_user_not_found(client, monkeypatch):
     assert resp.status_code == 404
 
 
-def test_list_view_json_deleted_list_returns_404(client, monkeypatch):
+def test_list_view_json_deleted_list_returns_404(client, monkeypatch: pytest.MonkeyPatch):
     """A deleted list (type = /type/delete) should return 404 regardless of ?_raw."""
     deleted = {"type": {"key": "/type/delete"}}
     monkeypatch.setattr(
@@ -74,7 +76,7 @@ def test_list_view_json_deleted_list_returns_404(client, monkeypatch):
     assert resp_raw.status_code == 404
 
 
-def test_list_view_json_public_list(client, monkeypatch):
+def test_list_view_json_public_list(client, monkeypatch: pytest.MonkeyPatch):
     """Public list (no /people/ prefix) should also work."""
     fake = {**FAKE_LIST, "links": {"self": "/lists/OL456L"}, "type": {"key": "/lists/OL456L"}}
     monkeypatch.setattr(
@@ -85,7 +87,7 @@ def test_list_view_json_public_list(client, monkeypatch):
     assert resp.status_code == 200
 
 
-def test_list_view_json_series(client, monkeypatch):
+def test_list_view_json_series(client, monkeypatch: pytest.MonkeyPatch):
     """Series list should work via /series/{id}.json."""
     fake = {**FAKE_LIST, "links": {"self": "/series/OL789L"}, "type": {"key": "/series/OL789L"}}
     monkeypatch.setattr(
@@ -96,7 +98,7 @@ def test_list_view_json_series(client, monkeypatch):
     assert resp.status_code == 200
 
 
-def test_list_view_json_raw_param(client, monkeypatch):
+def test_list_view_json_raw_param(client, monkeypatch: pytest.MonkeyPatch):
     """?_raw=true should be passed through to get_list, along with the correct key."""
     captured = {}
 
@@ -124,7 +126,7 @@ FAKE_SUBJECTS = {
 }
 
 
-def test_list_subjects_json_user_returns_subjects(client, monkeypatch):
+def test_list_subjects_json_user_returns_subjects(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_subjects",
         lambda key, limit=20: FAKE_SUBJECTS,
@@ -139,7 +141,7 @@ def test_list_subjects_json_user_returns_subjects(client, monkeypatch):
     assert "list" in data["links"]
 
 
-def test_list_subjects_json_user_not_found(client, monkeypatch):
+def test_list_subjects_json_user_not_found(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_subjects",
         lambda key, limit=20: None,
@@ -148,7 +150,7 @@ def test_list_subjects_json_user_not_found(client, monkeypatch):
     assert resp.status_code == 404
 
 
-def test_list_subjects_json_public_list(client, monkeypatch):
+def test_list_subjects_json_public_list(client, monkeypatch: pytest.MonkeyPatch):
     subjects = {**FAKE_SUBJECTS, "links": {"self": "/lists/OL456L/subjects", "list": "/lists/OL456L"}}
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_subjects",
@@ -159,7 +161,7 @@ def test_list_subjects_json_public_list(client, monkeypatch):
     assert resp.json()["links"]["self"] == "/lists/OL456L/subjects"
 
 
-def test_list_subjects_json_series(client, monkeypatch):
+def test_list_subjects_json_series(client, monkeypatch: pytest.MonkeyPatch):
     subjects = {**FAKE_SUBJECTS, "links": {"self": "/series/OL789L/subjects", "list": "/series/OL789L"}}
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_subjects",
@@ -183,7 +185,7 @@ FAKE_EDITIONS: dict[str, Any] = {
 }
 
 
-def test_list_editions_json_returns_editions(client, monkeypatch):
+def test_list_editions_json_returns_editions(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_editions",
         lambda key, url, offset=0, limit=50: FAKE_EDITIONS,
@@ -196,7 +198,7 @@ def test_list_editions_json_returns_editions(client, monkeypatch):
     assert "links" in data
 
 
-def test_list_editions_json_not_found(client, monkeypatch):
+def test_list_editions_json_not_found(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_editions",
         lambda key, url, offset=0, limit=50: None,
@@ -205,7 +207,7 @@ def test_list_editions_json_not_found(client, monkeypatch):
     assert resp.status_code == 404
 
 
-def test_list_editions_json_public_list(client, monkeypatch):
+def test_list_editions_json_public_list(client, monkeypatch: pytest.MonkeyPatch):
     editions = {**FAKE_EDITIONS, "links": {**FAKE_EDITIONS["links"], "self": "/lists/OL456L/editions", "list": "/lists/OL456L"}}
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_editions",
@@ -215,7 +217,7 @@ def test_list_editions_json_public_list(client, monkeypatch):
     assert resp.status_code == 200
 
 
-def test_list_editions_json_series(client, monkeypatch):
+def test_list_editions_json_series(client, monkeypatch: pytest.MonkeyPatch):
     editions = {**FAKE_EDITIONS, "links": {**FAKE_EDITIONS["links"], "self": "/series/OL789L/editions", "list": "/series/OL789L"}}
     monkeypatch.setattr(
         "openlibrary.fastapi.lists.get_list_editions",

@@ -5,8 +5,12 @@ It renders `search/authors.html.jinja`. The shell around the page is tested in
 own body.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from contextlib import ExitStack
 from html import unescape
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -18,16 +22,20 @@ from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     # The site shell renders icons through the Templetor macros; make them available.
     macro.diskmacros.load_templates("openlibrary/macros")
     return TestClient(site_page_app(pages))
 
 
 @pytest.fixture(autouse=True)
-def coverstore_url(monkeypatch) -> str:
+def coverstore_url(monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr("openlibrary.fastapi.search.get_coverstore_public_url", lambda: "https://covers.test")
     return "https://covers.test"
 
@@ -214,7 +222,7 @@ def test_authors_page_escapes_query(client):
     assert 'data-query=""><' not in response.text
 
 
-def test_authors_page_offers_merge_and_beta_sorts_to_librarians(client, monkeypatch):
+def test_authors_page_offers_merge_and_beta_sorts_to_librarians(client, monkeypatch: pytest.MonkeyPatch):
     librarian = ShellUser(key="/people/lib", displayname="lib", created=None, ia_id=None, is_librarian=True, is_super_librarian=False, open_merges_count=0)
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: librarian)
     docs = [_author("OL1A", "Jane Austen"), _author("OL2A", "Jane Austin")]
@@ -239,7 +247,9 @@ def test_authors_page_does_not_offer_merge_to_visitors(client):
     assert "beta: Librarian only" not in response.text
 
 
-def test_concurrent_requests_each_get_their_own_sort_links(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_their_own_sort_links(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """Sort links come from this request: never another request's, or web.py's leftovers in web.ctx."""
     macro.diskmacros.load_templates("openlibrary/macros")
     n = 12

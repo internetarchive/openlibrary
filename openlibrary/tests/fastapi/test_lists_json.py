@@ -1,5 +1,8 @@
 """Tests for the FastAPI lists.json endpoints."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
@@ -7,9 +10,14 @@ import pytest
 from infogami.infobase import client as infobase_client
 from openlibrary.plugins.openlibrary.lists import SpamListError
 
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
+
 
 class TestListsJsonGet:
-    def test_people_lists_validates_pagination_params(self, fastapi_client):
+    def test_people_lists_validates_pagination_params(self, fastapi_client: TestClient):
         current_site = object()
         expected = {"links": {"self": "/people/alice"}, "size": 1, "entries": []}
 
@@ -34,28 +42,28 @@ class TestListsJsonGet:
             query_path="/people/alice/lists.json",
         )
 
-    def test_people_lists_rejects_invalid_limit(self, fastapi_client):
+    def test_people_lists_rejects_invalid_limit(self, fastapi_client: TestClient):
         response = fastapi_client.get(
             "/people/alice/lists.json",
             params={"limit": "500"},
         )
         assert response.status_code == 422
 
-    def test_people_lists_rejects_negative_offset(self, fastapi_client):
+    def test_people_lists_rejects_negative_offset(self, fastapi_client: TestClient):
         response = fastapi_client.get(
             "/people/alice/lists.json",
             params={"offset": "-10"},
         )
         assert response.status_code == 422
 
-    def test_people_lists_rejects_non_numeric_limit(self, fastapi_client):
+    def test_people_lists_rejects_non_numeric_limit(self, fastapi_client: TestClient):
         response = fastapi_client.get(
             "/people/alice/lists.json",
             params={"limit": "not-a-number"},
         )
         assert response.status_code == 422
 
-    def test_work_lists_uses_default_pagination(self, fastapi_client):
+    def test_work_lists_uses_default_pagination(self, fastapi_client: TestClient):
         current_site = object()
         expected = {"links": {"self": "/works/OL42W"}, "size": 0, "entries": []}
 
@@ -76,7 +84,7 @@ class TestListsJsonGet:
             query_path="/works/OL42W/lists.json",
         )
 
-    def test_subject_lists_reconstructs_subject_path(self, fastapi_client):
+    def test_subject_lists_reconstructs_subject_path(self, fastapi_client: TestClient):
         current_site = object()
         expected = {"links": {"self": "/subjects/person:tolkien"}, "size": 0, "entries": []}
 
@@ -96,7 +104,7 @@ class TestListsJsonGet:
             query_path="/subjects/person:tolkien/lists.json",
         )
 
-    def test_missing_doc_returns_404(self, fastapi_client):
+    def test_missing_doc_returns_404(self, fastapi_client: TestClient):
         with (
             patch("openlibrary.fastapi.lists.site") as mock_site_context,
             patch("openlibrary.fastapi.lists.legacy_lists.lists_json.get_lists_data", return_value=None),
@@ -109,7 +117,7 @@ class TestListsJsonGet:
 
 
 class TestListsJsonPost:
-    def test_create_list_uses_legacy_process_method(self, fastapi_client, mock_authenticated_user):
+    def test_create_list_uses_legacy_process_method(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
         current_site = Mock()
         user = object()
         expected = {"key": "/people/alice/lists/OL1L", "revision": 1}
@@ -142,7 +150,7 @@ class TestListsJsonPost:
             current_site,
         )
 
-    def test_missing_user_returns_404(self, fastapi_client, mock_authenticated_user):
+    def test_missing_user_returns_404(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
         current_site = Mock()
         current_site.get.return_value = None
 
@@ -162,7 +170,7 @@ class TestListsJsonPost:
         current_site.can_write.assert_not_called()
         mock_process.assert_not_called()
 
-    def test_permission_denied_returns_forbidden(self, fastapi_client, mock_authenticated_user):
+    def test_permission_denied_returns_forbidden(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
         current_site = Mock()
         current_site.get.return_value = object()
         current_site.can_write.return_value = False
@@ -179,7 +187,7 @@ class TestListsJsonPost:
         assert response.status_code == 403
         assert response.json() == {"detail": "Permission denied."}
 
-    def test_spam_list_returns_forbidden(self, fastapi_client, mock_authenticated_user):
+    def test_spam_list_returns_forbidden(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
         current_site = Mock()
         current_site.get.return_value = object()
         current_site.can_write.return_value = True
@@ -202,7 +210,7 @@ class TestListsJsonPost:
         assert response.status_code == 403
         assert response.json() == {"detail": "Permission denied."}
 
-    def test_client_exception_preserves_status_code(self, fastapi_client, mock_authenticated_user):
+    def test_client_exception_preserves_status_code(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
         current_site = Mock()
         current_site.get.return_value = object()
         current_site.can_write.return_value = True
@@ -229,7 +237,7 @@ class TestListsJsonPost:
         assert response.json() == {"detail": "Duplicate list"}
 
     @pytest.mark.parametrize("seeds", [["OL1X"], ["fooW"], [""], [{"foo": "bar"}], ["/works/OL1W", "OL1X"]])
-    def test_invalid_seed_returns_bad_request(self, fastapi_client, mock_authenticated_user, seeds):
+    def test_invalid_seed_returns_bad_request(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, seeds):
         current_site = Mock()
         current_site.get.return_value = object()
         current_site.can_write.return_value = True

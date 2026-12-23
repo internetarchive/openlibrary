@@ -5,7 +5,10 @@ around the page is tested in `test_site_page.py` and the JSON API in
 `test_search.py`; these test the page's own body and inputs.
 """
 
+from __future__ import annotations
+
 import re
+from collections.abc import Callable
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,6 +19,9 @@ from fastapi.testclient import TestClient
 from openlibrary.core.fulltext import FulltextRow, Snippet
 
 if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
     from openlibrary.accounts.model import User
 from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch import results
@@ -23,7 +29,7 @@ from openlibrary.plugins.worksearch.results import FulltextHit
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -292,7 +298,9 @@ def test_inside_page_escapes_the_query_in_the_note(client):
     assert "&#34;&gt;&lt;script&gt; words" in html
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """The query, the tabs and the results come from this request: never another request's."""
     n = 12
     with ExitStack() as stack:
@@ -311,7 +319,7 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert not any(f">query-{j}-ocaid</a>" in html for j in range(n) if j != i)
 
 
-def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch, request_context_fixture):
+def test_building_hits_passes_the_readers_shelf_state_to_the_row_builder(monkeypatch: pytest.MonkeyPatch, request_context_fixture: Callable[..., None]):
     """Building takes the page's reading states and looks nothing up itself, so the
     route can call it on the event loop.
     """

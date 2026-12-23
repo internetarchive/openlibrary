@@ -1,13 +1,19 @@
 """Tests for GET /partials/SearchFacets.json — the search page's facet sidebar."""
 
+from __future__ import annotations
+
 import json
 import logging
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 
 from openlibrary.plugins.worksearch.code import SearchResponse, get_facet_map
 from openlibrary.utils.request_context import RequestContextVars, req_context
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 URL = "/partials/SearchFacets.json"
 
@@ -41,7 +47,7 @@ def get_facets(client, data):
 
 
 class TestSearchFacetsPartial:
-    def test_facet_links_point_at_the_given_path(self, fastapi_client, mock_solr):
+    def test_facet_links_point_at_the_given_path(self, fastapi_client: TestClient, mock_solr):
         response = get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search", "query": "?q=tolkien"})
 
         assert response.status_code == 200
@@ -49,7 +55,7 @@ class TestSearchFacetsPartial:
         assert "/search?q=tolkien&amp;language=eng" in sidebar
         assert "/install" not in sidebar
 
-    def test_solr_failure_is_a_503(self, fastapi_client, mock_solr, caplog):
+    def test_solr_failure_is_a_503(self, fastapi_client: TestClient, mock_solr, caplog):
         """Also covers the app registering the handler that turns SolrUnavailableError into a JSON 503."""
         mock_solr.return_value = SearchResponse.from_solr_result(None, sort="", solr_select="/select?q=tolkien", time=0.1)
         with caplog.at_level(logging.WARNING, logger="openlibrary.fastapi.shared.site_page"):
@@ -66,7 +72,7 @@ class TestSearchFacetsPartial:
         [None, {"facet_fields": {"subject_facet": ["Fiction", 10, "History", 5]}}],
         ids=["no-facets", "some-facets"],
     )
-    def test_partial_solr_result_is_a_503(self, fastapi_client, mock_solr, caplog, facet_counts):
+    def test_partial_solr_result_is_a_503(self, fastapi_client: TestClient, mock_solr, caplog, facet_counts):
         solr_result = {"responseHeader": {"partialResults": True}, "response": {"numFound": 1234, "docs": []}}
         if facet_counts is not None:
             solr_result["facet_counts"] = facet_counts
@@ -82,7 +88,7 @@ class TestSearchFacetsPartial:
         [None, "", "search", "https://example.com/search", "//example.com/search", 123],
         ids=["missing", "empty", "relative", "absolute-url", "protocol-relative-url", "not-a-string"],
     )
-    def test_rejects_data_without_a_page_path(self, fastapi_client, mock_solr, path):
+    def test_rejects_data_without_a_page_path(self, fastapi_client: TestClient, mock_solr, path):
         data = {"param": {"q": "tolkien"}, "query": "?q=tolkien"}
         if path is not None:
             data["path"] = path
@@ -93,13 +99,13 @@ class TestSearchFacetsPartial:
         assert "path" in response.json()["detail"]
         mock_solr.assert_not_called()
 
-    def test_rejects_data_that_is_not_an_object(self, fastapi_client, mock_solr):
+    def test_rejects_data_that_is_not_an_object(self, fastapi_client: TestClient, mock_solr):
         response = get_facets(fastapi_client, ["/search"])
 
         assert response.status_code == 422
         mock_solr.assert_not_called()
 
-    def test_rejects_invalid_json(self, fastapi_client, mock_solr):
+    def test_rejects_invalid_json(self, fastapi_client: TestClient, mock_solr):
         response = fastapi_client.get(URL, params={"data": "{not json"})
 
         assert response.status_code == 400

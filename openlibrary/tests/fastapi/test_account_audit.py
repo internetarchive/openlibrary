@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
 import pytest
+from fastapi import FastAPI
 
 from openlibrary.fastapi.shared.dependencies import get_client_ip
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 _CLIENT_IP = "203.0.113.7"
 
 
 @pytest.fixture(autouse=True)
-def _client_ip(fastapi_client):
+def _client_ip(fastapi_client: TestClient):
     """The bare test app has no middleware to set req_context, which get_client_ip reads."""
-    fastapi_client.app.dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
+    # TestClient.app is typed as a bare ASGI app.
+    cast(FastAPI, fastapi_client.app).dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
     yield
-    fastapi_client.app.dependency_overrides.pop(get_client_ip, None)
+    cast(FastAPI, fastapi_client.app).dependency_overrides.pop(get_client_ip, None)
 
 
 def _post_audit(client, **kwargs):
@@ -31,7 +37,7 @@ def _post_audit(client, **kwargs):
     return response, result, mock_audit
 
 
-def test_audit_returns_the_audit_accounts_result(fastapi_client):
+def test_audit_returns_the_audit_accounts_result(fastapi_client: TestClient):
     response, result, mock_audit = _post_audit(
         fastapi_client,
         data={"email": "test@example.com", "password": "secret"},
@@ -44,7 +50,7 @@ def test_audit_returns_the_audit_accounts_result(fastapi_client):
     assert kwargs == {"email": "test@example.com", "password": "secret", "s3_access_key": None, "s3_secret_key": None, "test": False}
 
 
-def test_audit_reads_the_query_string_as_web_input_did(fastapi_client):
+def test_audit_reads_the_query_string_as_web_input_did(fastapi_client: TestClient):
     """web.py's web.input() merged the query string into the form fields."""
     response, _, mock_audit = _post_audit(
         fastapi_client,
@@ -56,7 +62,7 @@ def test_audit_reads_the_query_string_as_web_input_did(fastapi_client):
     assert kwargs == {"email": "query@example.com", "password": "querypass", "s3_access_key": None, "s3_secret_key": None, "test": True}
 
 
-def test_audit_form_fields_win_over_the_query_string(fastapi_client):
+def test_audit_form_fields_win_over_the_query_string(fastapi_client: TestClient):
     _, _, mock_audit = _post_audit(
         fastapi_client,
         params={"email": "query@example.com", "password": "querypass"},
@@ -67,7 +73,7 @@ def test_audit_form_fields_win_over_the_query_string(fastapi_client):
     assert kwargs == {"email": "form@example.com", "password": "formpass", "s3_access_key": None, "s3_secret_key": None, "test": False}
 
 
-def test_audit_defaults_to_an_empty_email_and_password(fastapi_client):
+def test_audit_defaults_to_an_empty_email_and_password(fastapi_client: TestClient):
     response, _, mock_audit = _post_audit(fastapi_client)
 
     assert response.status_code == 200
@@ -76,7 +82,7 @@ def test_audit_defaults_to_an_empty_email_and_password(fastapi_client):
 
 
 @pytest.mark.parametrize("test_value", ["true", "TRUE", "True"])
-def test_audit_only_enables_test_mode_for_true(fastapi_client, test_value):
+def test_audit_only_enables_test_mode_for_true(fastapi_client: TestClient, test_value):
     _, _, mock_audit = _post_audit(fastapi_client, data={"test": test_value})
 
     _, kwargs = mock_audit.call_args

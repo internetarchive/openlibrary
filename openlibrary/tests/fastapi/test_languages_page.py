@@ -4,7 +4,11 @@ It renders `languages/index.html.jinja`. The shell around the page is tested
 in `test_site_page.py`; these test the page's own body and inputs.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from html import unescape
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,18 +16,22 @@ from fastapi.testclient import TestClient
 from openlibrary.fastapi.languages import pages
 from openlibrary.plugins.worksearch import languages as languages_code
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
 NAMES = {"/languages/eng": "English", "/languages/fre": "French", "/languages/spa": "Spanish"}
 COUNTS = [("/languages/eng", 3), ("/languages/fre", 1200), ("/languages/spa", 1)]
 EBOOK_COUNTS = [("/languages/eng", 500), ("/languages/spa", 1)]
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
 @pytest.fixture
-def language_data(monkeypatch) -> None:
+def language_data(monkeypatch: pytest.MonkeyPatch) -> None:
     """The language names and counts Solr and the database would return, without querying them."""
 
     async def get_summary():
@@ -77,7 +85,12 @@ def test_page_repeated_sort_keeps_the_last_value(client, language_data):
     assert 'value="count"' in response.text
 
 
-def test_concurrent_requests_each_get_only_their_own_sort_links(site_page_app, webpy_leftovers, fetch_concurrently, language_data):
+def test_concurrent_requests_each_get_only_their_own_sort_links(
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    language_data,
+):
     """The sort menu's links carry this request's query: never another request's, or web.py's leftovers."""
     n = 12
     responses = fetch_concurrently(site_page_app(pages), [(f"/languages?sort=name&x=query-{i:02d}", {}) for i in range(n)])

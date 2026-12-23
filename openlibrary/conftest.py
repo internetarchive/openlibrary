@@ -1,5 +1,9 @@
 """pytest configuration for openlibrary"""
 
+from collections.abc import Callable, Generator
+from contextvars import Token
+from typing import Any
+
 import pytest
 import web
 
@@ -119,7 +123,7 @@ def monkeytime(monkeypatch):
 
 
 @pytest.fixture
-def request_context_fixture():
+def request_context_fixture() -> Generator[Callable[..., Token[RequestContextVars]]]:
     """
     Set up RequestContextVars for tests that need context variables.
 
@@ -127,9 +131,9 @@ def request_context_fixture():
     Automatically cleans up after the test.
     """
 
-    tokens = []
+    tokens: list[Token[RequestContextVars]] = []
 
-    def set_context(**overrides):
+    def set_context(**overrides: Any) -> Token[RequestContextVars]:
         current = req_context.get(
             RequestContextVars(
                 x_forwarded_for=None,

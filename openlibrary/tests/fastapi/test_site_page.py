@@ -1,12 +1,16 @@
 """SitePageRoute wraps a returned SitePage in the site shell, with the user loaded off the event loop."""
 
+from __future__ import annotations
+
 import json
 import threading
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 import pytest
 import web
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import RedirectResponse
 from fastapi.testclient import TestClient
 from markupsafe import Markup, escape
@@ -15,6 +19,9 @@ from infogami import config
 from openlibrary.accounts import model as accounts_model
 from openlibrary.core.shell import PageMeta, ShellUser
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+
+if TYPE_CHECKING:
+    import httpx2
 
 pages = APIRouter(route_class=SitePageRoute)
 loop_threads: list[threading.Thread] = []
@@ -88,12 +95,12 @@ def _flash_cookie(message: str) -> str:
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
 @pytest.fixture
-def loads(monkeypatch) -> list[threading.Thread]:
+def loads(monkeypatch: pytest.MonkeyPatch) -> list[threading.Thread]:
     """Replace load_shell_user() with one that logs in bob; returns the thread of each call."""
     threads: list[threading.Thread] = []
 
@@ -124,7 +131,7 @@ def test_keeps_the_page_meta_status_and_headers(client):
     assert int(response.headers["content-length"]) == len(response.content)
 
 
-def test_loads_the_user_once_in_a_worker_thread(site_page_app, loads):
+def test_loads_the_user_once_in_a_worker_thread(site_page_app: Callable[..., FastAPI], loads):
     # Including the router again copies its routes through SitePageRoute.__init__: still one load.
     outer = APIRouter()
     outer.include_router(pages)
@@ -167,7 +174,7 @@ def test_page_routes_are_not_in_the_api_schema(client):
     assert client.get("/openapi.json").json()["paths"] == {}
 
 
-def test_a_site_page_off_a_site_page_router_fails_loudly(site_page_app):
+def test_a_site_page_off_a_site_page_router_fails_loudly(site_page_app: Callable[..., FastAPI]):
     plain_router = APIRouter()
 
     @plain_router.get("/bare")
@@ -178,7 +185,9 @@ def test_a_site_page_off_a_site_page_router_fails_loudly(site_page_app):
         TestClient(site_page_app(plain_router)).get("/bare")
 
 
-def test_concurrent_requests_each_get_only_their_own_shell(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_shell(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """Each page shows its own user, query, flash message and language: never another request's, or web.py's leftovers."""
     n = 12
     requests = [(f"/echo?q=query-{i}", {"x-user": f"user{i}", "cookie": _flash_cookie(f"flash-{i}")}) for i in range(n)]
@@ -195,7 +204,7 @@ def test_concurrent_requests_each_get_only_their_own_shell(site_page_app, webpy_
 
 
 @pytest.fixture
-def secret_key(monkeypatch):
+def secret_key(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)
 
 

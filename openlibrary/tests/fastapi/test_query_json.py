@@ -1,5 +1,7 @@
 """Tests for FastAPI's `/query.json`."""
 
+from __future__ import annotations
+
 import json
 from types import SimpleNamespace
 from unittest.mock import patch

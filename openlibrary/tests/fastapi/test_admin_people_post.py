@@ -6,12 +6,13 @@ The GET page still renders through web.py; these test the actions the form posts
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from urllib.parse import unquote
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import admin as fastapi_admin
@@ -22,7 +23,7 @@ URL = "/admin/people/alice"
 
 
 @pytest.fixture
-def account(monkeypatch):
+def account(monkeypatch: pytest.MonkeyPatch):
     mock = MagicMock()
     mock.get_user.return_value = SimpleNamespace(key="/people/alice")
     monkeypatch.setattr(fastapi_admin.accounts, "find", lambda **kwargs: mock)
@@ -30,12 +31,12 @@ def account(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _email_is_available(monkeypatch):
+def _email_is_available(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_admin.email_not_already_used, "valid", lambda email: True)
 
 
 @pytest.fixture
-def client(site_page_app):
+def client(site_page_app: Callable[..., FastAPI]):
     app = site_page_app(router)
     app.dependency_overrides[require_admin] = lambda: None
     return TestClient(app)
@@ -66,7 +67,7 @@ def test_an_invalid_email_returns_to_the_page_with_its_message(client, account):
     account.update_email.assert_not_called()
 
 
-def test_an_email_already_used_returns_to_the_page_with_its_message(client, account, monkeypatch):
+def test_an_email_already_used_returns_to_the_page_with_its_message(client, account, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_admin.email_not_already_used, "valid", lambda email: False)
 
     response = client.post(URL, follow_redirects=False, data={"action": "update_email", "email": "used@example.org"})
@@ -106,7 +107,7 @@ def test_block_account(client, account):
     account.block.assert_called_once()
 
 
-def test_block_account_and_revert(client, account, monkeypatch):
+def test_block_account_and_revert(client, account, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_admin, "revert_all_user_edits", lambda account: (3, 2))
 
     response = client.post(URL, follow_redirects=False, data={"action": "block_account_and_revert"})
@@ -189,7 +190,7 @@ def test_an_unknown_action_redirects_to_the_page(client, account):
     assert _flash(response) is None
 
 
-def test_an_unknown_account_is_404(client, monkeypatch):
+def test_an_unknown_account_is_404(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_admin.accounts, "find", lambda **kwargs: None)
 
     response = client.post(URL, follow_redirects=False, data={"action": "block_account"})
@@ -197,7 +198,7 @@ def test_an_unknown_account_is_404(client, monkeypatch):
     assert response.status_code == 404
 
 
-def test_require_admin_rejects_non_admins(monkeypatch):
+def test_require_admin_rejects_non_admins(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.auth.get_current_user", lambda: MagicMock(is_admin=lambda: False))
     with pytest.raises(HTTPException) as exc:
         require_admin()
@@ -205,6 +206,6 @@ def test_require_admin_rejects_non_admins(monkeypatch):
     assert exc.value.status_code == 403
 
 
-def test_require_admin_allows_admins(monkeypatch):
+def test_require_admin_allows_admins(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.auth.get_current_user", lambda: MagicMock(is_admin=lambda: True))
     assert require_admin() is None

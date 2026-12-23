@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 from unittest.mock import patch
 
@@ -101,7 +103,7 @@ def test_records_backend_times_in_prometheus(client):
     assert [(name, calls) for name, calls, _ in timings] == [("infobase", 1)]
 
 
-def test_real_app_on_by_default_and_can_be_turned_off(fastapi_client):
+def test_real_app_on_by_default_and_can_be_turned_off(fastapi_client: TestClient):
     from openlibrary.asgi_app import create_app  # noqa: PLC0415
 
     assert "total" in parse(fastapi_client.get("/health").headers["Server-Timing"])

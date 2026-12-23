@@ -1,13 +1,21 @@
 """The old ``/account/waitlist`` page, which now sends members to their loans."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
 import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.account import pages
 
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages), follow_redirects=False)
 
 

@@ -5,8 +5,12 @@ infobase, so they test the pages, not the network. The shell around them is
 tested in ``test_site_page.py``.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 import httpx2
@@ -17,6 +21,9 @@ from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import show_records
 from openlibrary.fastapi.shared.site_page import get_shell_user
 from openlibrary.fastapi.show_records import pages
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 MARC = (Path(__file__).parents[2] / "catalog/marc/tests/test_data/bin_input/ocm00400866.mrc").read_bytes()
 LENGTH = int(MARC[:5])
@@ -44,14 +51,14 @@ class FakeFetcher:
 
 
 @pytest.fixture
-def fetch(monkeypatch) -> FakeFetcher:
+def fetch(monkeypatch: pytest.MonkeyPatch) -> FakeFetcher:
     fetcher = FakeFetcher()
     monkeypatch.setattr(show_records, "fetch_bytes", fetcher)
     return fetcher
 
 
 @pytest.fixture
-def no_editions(monkeypatch) -> None:
+def no_editions(monkeypatch: pytest.MonkeyPatch) -> None:
     """No edition was imported from the record, so there is no breadcrumb."""
 
     async def things(query: dict) -> list[str]:
@@ -61,11 +68,16 @@ def no_editions(monkeypatch) -> None:
 
 
 @pytest.fixture
-def client(site_page_app, fetch, no_editions) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI], fetch, no_editions) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, no_editions):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    no_editions,
+):
     """The record comes from this request: never another request's, or web.py's leftovers."""
     n = 12
     responses = fetch_concurrently(site_page_app(pages), [(f"/show-records/amazon:asin-{i:02d}", {}) for i in range(n)])
@@ -99,7 +111,7 @@ def test_marc_raw_format_returns_the_record(client):
     assert response.content == MARC
 
 
-def test_marc_invalid_record_shows_the_error_page(site_page_app, no_editions, monkeypatch):
+def test_marc_invalid_record_shows_the_error_page(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"00005"))
     response = TestClient(site_page_app(pages)).get("/show-records/marc_test/records.mrc:0:5")
     assert response.status_code == 200
@@ -107,7 +119,7 @@ def test_marc_invalid_record_shows_the_error_page(site_page_app, no_editions, mo
     assert "LEADER:" not in response.text
 
 
-def test_marc_raw_format_returns_a_record_that_does_not_parse(site_page_app, no_editions, monkeypatch):
+def test_marc_raw_format_returns_a_record_that_does_not_parse(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"00005"))
     response = TestClient(site_page_app(pages)).get("/show-records/marc_test/records.mrc:0:5?format=raw")
     assert response.status_code == 200
@@ -115,7 +127,7 @@ def test_marc_raw_format_returns_a_record_that_does_not_parse(site_page_app, no_
     assert response.content == b"00005"
 
 
-def test_ia_invalid_record_shows_the_error_page(site_page_app, no_editions, monkeypatch):
+def test_ia_invalid_record_shows_the_error_page(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"00005"))
     response = TestClient(site_page_app(pages)).get("/show-records/ia:invalid_item")
     assert response.status_code == 200
@@ -129,14 +141,14 @@ def test_marc_page_escapes_the_filename(client):
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in response.text
 
 
-def test_ia_error_page_escapes_the_item(site_page_app, no_editions, monkeypatch):
+def test_ia_error_page_escapes_the_item(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"<html>"))
     response = TestClient(site_page_app(pages)).get(f"/show-records/ia:{quote('<img src=x>')}")
     assert "<img src=x>" not in response.text
     assert "ERROR reading MARC for &lt;img src=x&gt;" in response.text
 
 
-def test_marc_error_page_escapes_the_filename(site_page_app, no_editions, monkeypatch):
+def test_marc_error_page_escapes_the_filename(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=b"<html>"))
     response = TestClient(site_page_app(pages)).get(f"/show-records/{quote('<img src=x>')}.mrc:0:100")
     assert "<img src=x>" not in response.text
@@ -149,7 +161,7 @@ def test_marc_length_mismatch_redirects_to_the_real_length(client):
     assert response.headers["location"] == MARC_URL
 
 
-def test_marc_offset_not_at_a_record_shows_the_error_page(site_page_app, no_editions, monkeypatch):
+def test_marc_offset_not_at_a_record_shows_the_error_page(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(data=MARC[1:]))
     response = TestClient(site_page_app(pages)).get("/show-records/marc_test/records.mrc:1:500", follow_redirects=False)
     assert response.status_code == 200
@@ -168,7 +180,7 @@ def test_show_marc_redirects_to_show_records(client):
     assert response.headers["location"] == "/show-records/marc_test/records.mrc:0:100"
 
 
-def test_marc_timeout_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch):
+def test_marc_timeout_shows_the_archive_org_error(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=httpx2.ReadTimeout("timed out")))
     response = TestClient(site_page_app(pages)).get(MARC_URL)
     assert response.status_code == 200
@@ -176,14 +188,14 @@ def test_marc_timeout_shows_the_archive_org_error(site_page_app, no_editions, mo
 
 
 @pytest.mark.parametrize("url", [MARC_URL, "/show-records/ia:isbn_9781555531799"])
-def test_connection_error_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch, url):
+def test_connection_error_shows_the_archive_org_error(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch, url):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=httpx2.ConnectError("connection refused")))
     response = TestClient(site_page_app(pages)).get(url)
     assert response.status_code == 200
     assert "ERROR: could not reach archive.org" in response.text
 
 
-def test_marc_http_error_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch):
+def test_marc_http_error_shows_the_archive_org_error(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(show_records, "fetch_bytes", FakeFetcher(error=http_error(503)))
     response = TestClient(site_page_app(pages)).get(MARC_URL)
     assert response.status_code == 200
@@ -200,7 +212,7 @@ def test_ia_record_page(client):
     assert "LEADER:" in html
 
 
-def test_ia_without_a_marc_record_goes_to_the_item(site_page_app, no_editions, monkeypatch):
+def test_ia_without_a_marc_record_goes_to_the_item(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     calls = []
 
     async def fetch(url: str, headers=None) -> bytes:
@@ -219,7 +231,7 @@ def test_ia_without_a_marc_record_goes_to_the_item(site_page_app, no_editions, m
     ]
 
 
-def test_ia_missing_item_shows_the_archive_org_error(site_page_app, no_editions, monkeypatch):
+def test_ia_missing_item_shows_the_archive_org_error(site_page_app: Callable[..., FastAPI], no_editions, monkeypatch: pytest.MonkeyPatch):
     async def fetch(url: str, headers=None) -> bytes:
         raise http_error(404)
 
@@ -268,7 +280,7 @@ def test_fetch_reads_at_most_100kb(client, fetch):
     assert response.headers["location"] == MARC_URL
 
 
-def test_breadcrumb_links_the_edition_imported_from_the_record(site_page_app, fetch, monkeypatch):
+def test_breadcrumb_links_the_edition_imported_from_the_record(site_page_app: Callable[..., FastAPI], fetch, monkeypatch: pytest.MonkeyPatch):
     async def things(query: dict) -> list[str]:
         return ["/books/OL1M"]
 
@@ -279,7 +291,7 @@ def test_breadcrumb_links_the_edition_imported_from_the_record(site_page_app, fe
     assert '<div class="breadcrumbs"><a href="/books/OL1M">A Book</a> /</div>' in html
 
 
-def super_librarian_client(site_page_app) -> TestClient:
+def super_librarian_client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     app = site_page_app(pages)
     app.dependency_overrides[get_shell_user] = lambda: ShellUser(
         key="/people/librarian",
@@ -293,20 +305,20 @@ def super_librarian_client(site_page_app) -> TestClient:
     return TestClient(app)
 
 
-def test_next_link_is_for_super_librarians_only(site_page_app, fetch, no_editions):
+def test_next_link_is_for_super_librarians_only(site_page_app: Callable[..., FastAPI], fetch, no_editions):
     fetch.data = MARC + b"00626"
     html = super_librarian_client(site_page_app).get(MARC_URL).text
     assert f'<a href="../marc_test/records.mrc:{LENGTH}:626"' in html
     assert 'class="adminOnly right"' in html
 
 
-def test_no_next_link_to_a_zero_length_record(site_page_app, fetch, no_editions):
+def test_no_next_link_to_a_zero_length_record(site_page_app: Callable[..., FastAPI], fetch, no_editions):
     fetch.data = MARC + b"00000"
     html = super_librarian_client(site_page_app).get(MARC_URL).text
     assert 'class="adminOnly right"' not in html
 
 
-def test_no_next_link_after_the_last_record(site_page_app, fetch, no_editions):
+def test_no_next_link_after_the_last_record(site_page_app: Callable[..., FastAPI], fetch, no_editions):
     html = super_librarian_client(site_page_app).get(MARC_URL).text
     assert 'class="adminOnly right"' not in html
 

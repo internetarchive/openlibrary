@@ -1,5 +1,7 @@
 """Tests for the FastAPI → web.py fallback proxy (openlibrary/fastapi/proxy.py)."""
 
+from __future__ import annotations
+
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 

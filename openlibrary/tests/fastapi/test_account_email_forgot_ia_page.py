@@ -5,13 +5,20 @@ archive.org email or an error. The shell around the page is tested in
 `test_site_page.py`; these test the page's own body.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import account as fastapi_account
 from openlibrary.fastapi.account import pages
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 URL = "/account/email/forgot-ia"
 
@@ -59,14 +66,14 @@ class FakeOpenLibraryAccounts:
 
 
 @pytest.fixture
-def accounts(monkeypatch) -> None:
+def accounts(monkeypatch: pytest.MonkeyPatch) -> None:
     """The accounts the lookup finds, in place of the store and the Internet Archive."""
     monkeypatch.setattr(fastapi_account, "OpenLibraryAccount", FakeOpenLibraryAccounts)
     monkeypatch.setattr(fastapi_account, "valid_email", lambda email: "@" in email and "." in email.rsplit("@", 1)[-1])
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -112,7 +119,7 @@ def test_the_query_string_is_ignored(client, accounts):
     assert '<div class="note">Please enter a valid Open Library email</div>' in response.text
 
 
-def test_the_lookup_does_not_read_webpy_ctx(client, accounts, webpy_leftovers):
+def test_the_lookup_does_not_read_webpy_ctx(client, accounts, webpy_leftovers: str):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
     response = client.post(URL, data={"email": "linked@example.org", "password": "right"})
 

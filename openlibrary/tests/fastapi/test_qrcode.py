@@ -1,10 +1,16 @@
 """Tests for the FastAPI QR code endpoint."""
 
+from __future__ import annotations
+
 import io
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 from PIL import Image
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 
 class FakeImage:
@@ -28,7 +34,7 @@ class TestQRCodeEndpoint:
             ("/qrcode?path=", "http://testserver"),
         ],
     )
-    def test_generates_qrcode_for_expected_url(self, fastapi_client, request_path, expected_qr_url):
+    def test_generates_qrcode_for_expected_url(self, fastapi_client: TestClient, request_path, expected_qr_url):
         with patch("openlibrary.fastapi.internal.api.qrcode.make", return_value=FakeImage()) as make_qrcode:
             response = fastapi_client.get(request_path)
 
@@ -37,14 +43,14 @@ class TestQRCodeEndpoint:
         assert_valid_png(response.content)
         make_qrcode.assert_called_once_with(expected_qr_url)
 
-    def test_returns_valid_png_with_real_qrcode(self, fastapi_client):
+    def test_returns_valid_png_with_real_qrcode(self, fastapi_client: TestClient):
         response = fastapi_client.get("/qrcode?path=/books/OL1M")
 
         assert response.status_code == 200
         assert "image/png" in response.headers["content-type"]
         assert_valid_png(response.content)
 
-    def test_only_get_is_registered(self, fastapi_client):
+    def test_only_get_is_registered(self, fastapi_client: TestClient):
         response = fastapi_client.post("/qrcode", data={"path": "/books/OL1M"})
 
         assert response.status_code == 405

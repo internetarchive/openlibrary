@@ -17,7 +17,9 @@ from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.merge_stats import pages
 
 if TYPE_CHECKING:
+    import httpx2
     from bs4.element import Tag
+    from fastapi import FastAPI
 
 ROWS = [{"username": "alice", "total": 4, "merged": 3, "declined": 1, "merge_rate": 75.0, "author_requests": 1, "work_requests": 3}]
 
@@ -35,7 +37,7 @@ def href_query(tag: Tag, *, keep_blank_values: bool = False) -> dict[str, list[s
 
 
 @pytest.fixture
-def stats_queries(monkeypatch):
+def stats_queries(monkeypatch: pytest.MonkeyPatch):
     get_stats = AsyncMock(return_value=ROWS)
     get_count = AsyncMock(return_value=51)
     monkeypatch.setattr(CommunityEditsQueue, "get_stats", get_stats)
@@ -48,7 +50,7 @@ def shell_user(is_librarian: bool) -> ShellUser:
 
 
 @pytest.fixture
-def client(site_page_app, stats_queries, monkeypatch):
+def client(site_page_app: Callable[..., FastAPI], stats_queries, monkeypatch: pytest.MonkeyPatch):
     """The page as a librarian sees it, unless the test calls ``as_role`` with another role."""
     roles = {"visitor": None, "member": shell_user(False), "librarian": shell_user(True)}
     role = {"now": "librarian"}
@@ -160,7 +162,13 @@ def test_head_is_supported(client):
     assert response.content == b""
 
 
-def test_concurrent_requests_do_not_read_webpy_leftovers(site_page_app, stats_queries, webpy_leftovers, fetch_concurrently, monkeypatch):
+def test_concurrent_requests_do_not_read_webpy_leftovers(
+    site_page_app: Callable[..., FastAPI],
+    stats_queries,
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: shell_user(True))
     requests = [(f"/stats/merges?group={'submitters' if i % 2 else 'reviewers'}&extra=request-{i}", {"x-user": "reader"}) for i in range(12)]
     responses = fetch_concurrently(site_page_app(pages), requests)

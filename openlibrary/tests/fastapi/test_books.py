@@ -1,13 +1,19 @@
 """Exhaustive tests for the FastAPI Books API endpoints."""
 
+from __future__ import annotations
+
 import json
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
 
 @pytest.fixture
-def client(fastapi_client):
+def client(fastapi_client: TestClient):
     """Alias for backward compatibility with existing tests."""
     return fastapi_client
 

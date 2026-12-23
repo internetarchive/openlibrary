@@ -5,7 +5,11 @@ messages, language) is tested in `test_site_page.py` and the JSON API in
 `test_search.py`; these test the page's own body and inputs.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from contextlib import ExitStack
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -14,9 +18,13 @@ from fastapi.testclient import TestClient
 from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -161,7 +169,9 @@ def test_subjects_page_escapes_query(client):
     assert 'data-query="\\"><' not in response.text
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """The query and search tabs come from this request: never another request's, or web.py's leftovers."""
     n = 12
     with patch("openlibrary.fastapi.search.run_solr_query_async", autospec=True) as solr_mock:

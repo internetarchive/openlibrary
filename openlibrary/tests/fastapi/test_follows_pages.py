@@ -3,14 +3,22 @@
 The shell around the pages is tested in ``test_site_page.py``.
 """
 
+from __future__ import annotations
+
 import datetime as dt
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.core.follows import PubSub
 from openlibrary.fastapi.account import pages
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
 
 
 def follow_row(subscriber: str, publisher: str) -> dict:
@@ -43,7 +51,7 @@ def rows(html: str) -> list[str]:
 
 
 @pytest.fixture
-def follows_page(site_page_app, monkeypatch):
+def follows_page(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch):
     """The follows pages, with storage and the member's document faked.
 
     The route loads ``/people/<name>`` to tell a member from an unknown name,
@@ -200,7 +208,13 @@ def test_not_found_escapes_the_username_it_echoes(follows_page):
     assert "&lt;img src=x onerror=alert(1)&gt;" in response.text
 
 
-def test_concurrent_requests_each_get_only_their_own_page(follows_page, site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):
+def test_concurrent_requests_each_get_only_their_own_page(
+    follows_page,
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    monkeypatch: pytest.MonkeyPatch,
+):
     """Each page shows its own member, rows and path: never another request's, or web.py's leftovers."""
     n = 12
     names = [f"member-{i:02d}" for i in range(n)]

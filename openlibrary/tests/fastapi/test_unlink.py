@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 from infogami.infobase.client import ClientException
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.fastapi.link import DEFAULT_UNLINK_COMMENT, _make_dark
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 
 class FakeEdition:
@@ -87,7 +90,7 @@ def _unlink_post(
 class TestUnlinkIAOL:
     """Test the FastAPI /api/unlink endpoint."""
 
-    def test_success(self, fastapi_client):
+    def test_success(self, fastapi_client: TestClient):
         resp, fake_site = _unlink_post(fastapi_client)
 
         assert resp.status_code == 200
@@ -98,14 +101,14 @@ class TestUnlinkIAOL:
         assert saved_data["source_records"] == ["other:xyz"]
         assert fake_site.save.call_args[0][1] == DEFAULT_UNLINK_COMMENT
 
-    def test_json_suffix(self, fastapi_client):
+    def test_json_suffix(self, fastapi_client: TestClient):
         resp, fake_site = _unlink_post(fastapi_client, path="/api/unlink.json")
 
         assert resp.status_code == 200
         assert resp.json() == {"status": "ok"}
         fake_site.get_many.assert_called_once_with(["/books/OL1M"])
 
-    def test_json_suffix_no_editions_found(self, fastapi_client):
+    def test_json_suffix_no_editions_found(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(
             fastapi_client,
             things_results=[[], []],
@@ -114,7 +117,7 @@ class TestUnlinkIAOL:
         assert resp.status_code == 404
         assert resp.content == b""
 
-    def test_comment_passed_through(self, fastapi_client):
+    def test_comment_passed_through(self, fastapi_client: TestClient):
         resp, fake_site = _unlink_post(
             fastapi_client,
             data={"digest": "d", "msg": "ocaid123|9999999999", "comment": "Wrong item"},
@@ -124,7 +127,7 @@ class TestUnlinkIAOL:
         assert resp.json() == {"status": "ok"}
         assert fake_site.save.call_args[0][1] == "Wrong item"
 
-    def test_empty_comment_uses_default(self, fastapi_client):
+    def test_empty_comment_uses_default(self, fastapi_client: TestClient):
         resp, fake_site = _unlink_post(
             fastapi_client,
             data={"digest": "d", "msg": "ocaid123|9999999999", "comment": ""},
@@ -133,7 +136,7 @@ class TestUnlinkIAOL:
         assert resp.status_code == 200
         assert fake_site.save.call_args[0][1] == DEFAULT_UNLINK_COMMENT
 
-    def test_no_editions_found(self, fastapi_client):
+    def test_no_editions_found(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(
             fastapi_client,
             things_results=[[], []],
@@ -141,36 +144,36 @@ class TestUnlinkIAOL:
         assert resp.status_code == 404
         assert resp.content == b""
 
-    def test_hmac_failure(self, fastapi_client):
+    def test_hmac_failure(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(fastapi_client, hmac_return_value=False)
         assert resp.status_code == 401
         assert resp.json() == {"detail": "Unauthorized"}
 
-    def test_expired_token(self, fastapi_client):
+    def test_expired_token(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(fastapi_client, hmac_side_effect=ExpiredTokenError())
         assert resp.status_code == 401
         assert resp.json() == {"detail": "Unauthorized"}
 
-    def test_value_error(self, fastapi_client):
+    def test_value_error(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(fastapi_client, hmac_side_effect=ValueError())
         assert resp.status_code == 401
         assert resp.json() == {"detail": "Unauthorized"}
 
-    def test_missing_key_error(self, fastapi_client):
+    def test_missing_key_error(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(fastapi_client, hmac_side_effect=MissingKeyError())
         assert resp.status_code == 503
 
-    def test_malformed_msg_one_part(self, fastapi_client):
+    def test_malformed_msg_one_part(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(fastapi_client, data={"digest": "d", "msg": "onlyone"})
         assert resp.status_code == 400
         assert resp.json()["error"] == "Invalid inputs"
 
-    def test_empty_msg(self, fastapi_client):
+    def test_empty_msg(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(fastapi_client, data={"digest": "d", "msg": "|"})
         assert resp.status_code == 400
         assert resp.json()["error"] == "Invalid inputs"
 
-    def test_save_failure(self, fastapi_client):
+    def test_save_failure(self, fastapi_client: TestClient):
         resp, _ = _unlink_post(
             fastapi_client,
             save_side_effect=ClientException("500 Internal Server Error", "Save failed"),

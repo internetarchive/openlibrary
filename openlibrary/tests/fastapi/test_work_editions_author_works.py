@@ -1,8 +1,14 @@
 """Tests for the FastAPI work editions and author works endpoints."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 
 def make_test_site(
@@ -43,7 +49,7 @@ class TestWorkEditions:
             "offset": offset,
         }
 
-    def test_uses_default_pagination(self, fastapi_client, patched_site):
+    def test_uses_default_pagination(self, fastapi_client: TestClient, patched_site):
         entries = [{"key": "/books/OL1M", "title": "Test Edition"}]
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, edition_count=1, thing_keys=["/books/OL1M"], entries=entries)
         patched_site.get.return_value = current_site
@@ -58,7 +64,7 @@ class TestWorkEditions:
         current_site.things.assert_called_once_with(self._things_query(50, 0))
         current_site.get_many.assert_called_once_with(["/books/OL1M"], raw=True)
 
-    def test_caps_limit_and_preserves_legacy_links(self, fastapi_client, patched_site):
+    def test_caps_limit_and_preserves_legacy_links(self, fastapi_client: TestClient, patched_site):
         entries = [{"key": "/books/OL1M"}]
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, edition_count=2000, thing_keys=["/books/OL1M"], entries=entries)
         patched_site.get.return_value = current_site
@@ -77,7 +83,7 @@ class TestWorkEditions:
         }
         current_site.things.assert_called_once_with(self._things_query(1000, 25))
 
-    def test_rejects_invalid_pagination(self, fastapi_client, patched_site):
+    def test_rejects_invalid_pagination(self, fastapi_client: TestClient, patched_site):
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, edition_count=0)
         patched_site.get.return_value = current_site
         response = fastapi_client.get(f"{self.ENDPOINT}?limit=abc&offset=xyz")
@@ -85,7 +91,7 @@ class TestWorkEditions:
         assert response.status_code == 422
         current_site.get.assert_not_called()
 
-    def test_zero_limit_defaults_to_50(self, fastapi_client, patched_site):
+    def test_zero_limit_defaults_to_50(self, fastapi_client: TestClient, patched_site):
         entries = [{"key": "/books/OL1M"}]
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, edition_count=1, thing_keys=["/books/OL1M"], entries=entries)
         patched_site.get.return_value = current_site
@@ -99,7 +105,7 @@ class TestWorkEditions:
         }
         current_site.things.assert_called_once_with(self._things_query(50, 0))
 
-    def test_rejects_negative_offset(self, fastapi_client, patched_site):
+    def test_rejects_negative_offset(self, fastapi_client: TestClient, patched_site):
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, edition_count=0)
         patched_site.get.return_value = current_site
         response = fastapi_client.get(f"{self.ENDPOINT}?limit=10&offset=-5")
@@ -108,7 +114,7 @@ class TestWorkEditions:
         current_site.get.assert_not_called()
 
     @pytest.mark.parametrize("doc_key", [None, "/authors/OL1A"])
-    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client, doc_key, patched_site):
+    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client: TestClient, doc_key, patched_site):
         if doc_key is None:
             current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE)
             current_site.get.return_value = None
@@ -120,7 +126,7 @@ class TestWorkEditions:
         assert response.status_code == 404
         current_site.things.assert_not_called()
 
-    def test_allows_zero_olid_but_returns_404(self, fastapi_client, patched_site):
+    def test_allows_zero_olid_but_returns_404(self, fastapi_client: TestClient, patched_site):
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE)
         current_site.get.return_value = None
         patched_site.get.return_value = current_site
@@ -145,7 +151,7 @@ class TestAuthorWorks:
             "offset": offset,
         }
 
-    def test_uses_default_pagination(self, fastapi_client, patched_site):
+    def test_uses_default_pagination(self, fastapi_client: TestClient, patched_site):
         entries = [{"key": "/works/OL1W", "title": "Test Work"}]
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, get_work_count=AsyncMock(return_value=1), thing_keys=["/works/OL1W"], entries=entries)
         patched_site.get.return_value = current_site
@@ -161,7 +167,7 @@ class TestAuthorWorks:
         current_site.get_many.assert_called_once_with(["/works/OL1W"], raw=True)
         current_site.get.return_value.get_work_count.assert_called_once_with()
 
-    def test_caps_limit_and_preserves_legacy_links(self, fastapi_client, patched_site):
+    def test_caps_limit_and_preserves_legacy_links(self, fastapi_client: TestClient, patched_site):
         entries = [{"key": "/works/OL1W"}]
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, get_work_count=AsyncMock(return_value=2000), thing_keys=["/works/OL1W"], entries=entries)
         patched_site.get.return_value = current_site
@@ -180,7 +186,7 @@ class TestAuthorWorks:
         }
         current_site.things.assert_called_once_with(self._things_query(1000, 25))
 
-    def test_zero_limit_passed_through(self, fastapi_client, patched_site):
+    def test_zero_limit_passed_through(self, fastapi_client: TestClient, patched_site):
         entries = [{"key": "/works/OL1W"}]
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, get_work_count=AsyncMock(return_value=1), thing_keys=["/works/OL1W"], entries=entries)
         patched_site.get.return_value = current_site
@@ -194,7 +200,7 @@ class TestAuthorWorks:
         }
         current_site.things.assert_called_once_with(self._things_query(0, 0))
 
-    def test_rejects_invalid_pagination(self, fastapi_client, patched_site):
+    def test_rejects_invalid_pagination(self, fastapi_client: TestClient, patched_site):
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, get_work_count=AsyncMock(return_value=0))
         patched_site.get.return_value = current_site
         response = fastapi_client.get(f"{self.ENDPOINT}?limit=abc&offset=xyz")
@@ -202,7 +208,7 @@ class TestAuthorWorks:
         assert response.status_code == 422
         current_site.get.assert_not_called()
 
-    def test_rejects_negative_offset(self, fastapi_client, patched_site):
+    def test_rejects_negative_offset(self, fastapi_client: TestClient, patched_site):
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE, get_work_count=AsyncMock(return_value=0))
         patched_site.get.return_value = current_site
         response = fastapi_client.get(f"{self.ENDPOINT}?limit=10&offset=-5")
@@ -211,7 +217,7 @@ class TestAuthorWorks:
         current_site.get.assert_not_called()
 
     @pytest.mark.parametrize("doc_key", [None, "/works/OL1W"])
-    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client, doc_key, patched_site):
+    def test_returns_404_for_missing_or_wrong_type(self, fastapi_client: TestClient, doc_key, patched_site):
         if doc_key is None:
             current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE)
             current_site.get.return_value = None
@@ -223,7 +229,7 @@ class TestAuthorWorks:
         assert response.status_code == 404
         current_site.things.assert_not_called()
 
-    def test_allows_zero_olid_but_returns_404(self, fastapi_client, patched_site):
+    def test_allows_zero_olid_but_returns_404(self, fastapi_client: TestClient, patched_site):
         current_site = make_test_site(self.DOC_KEY, self.DOC_TYPE)
         current_site.get.return_value = None
         patched_site.get.return_value = current_site

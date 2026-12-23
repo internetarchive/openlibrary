@@ -3,8 +3,12 @@
 The shell around the pages is tested in `test_site_page.py`.
 """
 
+from __future__ import annotations
+
 import re
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -13,6 +17,10 @@ from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.tags import pages
 from openlibrary.plugins.upstream import addtag
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
 
 
 class FakeTag(web.storage):
@@ -45,7 +53,7 @@ def tag_doc(**overrides) -> FakeTag:
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -100,7 +108,9 @@ def test_tags_index_offers_the_next_page(client):
     assert 'href="/tags?page=2">Next »</a>' in response.text
 
 
-def test_concurrent_tags_index_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_tags_index_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """Pagination comes from this request: never another request's, or web.py's leftovers."""
     mock_site(things=[f"/tags/OL{i}T" for i in range(21)], get_many=[tag_doc()])
     n = 12
@@ -114,7 +124,12 @@ def test_concurrent_tags_index_requests_each_get_only_their_own_page(site_page_a
         assert not any(f'href="/tags?page={j + 1}">«' in html for j in range(n) if j != i)
 
 
-def test_concurrent_add_tag_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):
+def test_concurrent_add_tag_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    monkeypatch: pytest.MonkeyPatch,
+):
     """The prefilled name comes from this request: never another request's, or web.py's leftovers."""
     monkeypatch.setattr("openlibrary.fastapi.tags.get_current_user", lambda: SimpleNamespace(is_admin=lambda: False, is_curator=lambda: True))
     n = 12
@@ -127,7 +142,7 @@ def test_concurrent_add_tag_requests_each_get_only_their_own_page(site_page_app,
         assert not any(f'value="name-{j}"' in html for j in range(n) if j != i)
 
 
-def test_add_tag_sends_a_visitor_to_login(client, monkeypatch):
+def test_add_tag_sends_a_visitor_to_login(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.tags.get_current_user", MagicMock(side_effect=AssertionError("no account lookup for a visitor")))
 
     response = client.get("/tag/add", follow_redirects=False)
@@ -136,7 +151,7 @@ def test_add_tag_sends_a_visitor_to_login(client, monkeypatch):
     assert response.headers["location"] == "/account/login?redirect=/tag/add"
 
 
-def test_add_tag_page_requires_a_curator(client, monkeypatch):
+def test_add_tag_page_requires_a_curator(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.tags.get_current_user", lambda: SimpleNamespace(is_admin=lambda: False, is_curator=lambda: False))
 
     response = client.get("/tag/add", headers={"x-user": "patron"})
@@ -144,7 +159,7 @@ def test_add_tag_page_requires_a_curator(client, monkeypatch):
     assert response.status_code == 401
 
 
-def test_add_tag_page_prefills_the_name(client, monkeypatch):
+def test_add_tag_page_prefills_the_name(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.tags.get_current_user", lambda: SimpleNamespace(is_admin=lambda: False, is_curator=lambda: True))
 
     response = client.get("/tag/add?name=Cooking", headers={"x-user": "curator"})
@@ -159,7 +174,7 @@ def test_add_tag_page_prefills_the_name(client, monkeypatch):
     assert "Delete Record" not in html
 
 
-def test_edit_form_fills_in_the_tag_and_its_delete_button(request_context_fixture):
+def test_edit_form_fills_in_the_tag_and_its_delete_button(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     body = addtag.render_tag_form(
         name="Horror",
@@ -182,7 +197,7 @@ def test_edit_form_fills_in_the_tag_and_its_delete_button(request_context_fixtur
 
 
 @pytest.mark.parametrize("is_editing", [False, True])
-def test_tag_form_requires_a_page_body(request_context_fixture, is_editing):
+def test_tag_form_requires_a_page_body(request_context_fixture: Callable[..., None], is_editing):
     """The server answers an empty body with a bare 400, so the browser has to stop it first."""
     request_context_fixture(lang="en")
     body = addtag.render_tag_form(is_editing=is_editing, key="/tags/OL1T")
@@ -190,7 +205,7 @@ def test_tag_form_requires_a_page_body(request_context_fixture, is_editing):
     assert re.search(r'<textarea id="page_body" name="body" required>', body)
 
 
-def test_delete_button_skips_the_form_validation(request_context_fixture):
+def test_delete_button_skips_the_form_validation(request_context_fixture: Callable[..., None]):
     """A tag made outside this form can have no Page Body, and the server deletes one without validating the form."""
     request_context_fixture(lang="en")
     body = addtag.render_tag_form(name="Horror", tag_type="genre", is_editing=True, key="/tags/OL1T", can_delete=True)

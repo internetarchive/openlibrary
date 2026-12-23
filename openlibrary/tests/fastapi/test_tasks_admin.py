@@ -1,8 +1,11 @@
 """/tasks/admin on FastAPI: who gets in, and what the list and a project's page show."""
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 import pytest
@@ -11,6 +14,10 @@ from fastapi.testclient import TestClient
 from openlibrary.contribute import booklist, initiatives, manage
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import tasks
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
 
 MOST_READ, TAGS = initiatives.MOST_READ, initiatives.TAGS
 # Two books on the list: one with a cover still missing, one where nobody could find the publisher.
@@ -42,7 +49,7 @@ def shell_user(is_super_librarian: bool) -> ShellUser:
 
 
 @pytest.fixture
-def client(site_page_app, monkeypatch):
+def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch):
     """The pages as a super-librarian sees them, unless the request names another role in ``x-role``."""
     roles = {"visitor": None, "librarian": shell_user(False), "": shell_user(True)}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
@@ -91,7 +98,7 @@ def test_summary_figures_come_from_the_gaps_and_the_latest_count(client):
     assert (draft["status"], draft["books"], draft["progress"], draft["building"]) == ("draft", "40", None, True)
 
 
-def test_a_project_page_breaks_progress_down_by_detail(client, request_context_fixture):
+def test_a_project_page_breaks_progress_down_by_detail(client, request_context_fixture: Callable[..., None]):
     # The plural "out of" strings read the request's language.
     request_context_fixture(lang="en")
     # Two covers and the publisher open at the start: one cover filled since, and nobody could find the publisher.
@@ -123,7 +130,12 @@ def test_a_trend_needs_two_counts_and_skips_days_without_one():
     assert manage.sparkline_points([5, 5]) == "0.0,2.0 100.0,2.0"
 
 
-def test_concurrent_requests_each_get_only_their_own_project(site_page_app, client, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_project(
+    site_page_app: Callable[..., FastAPI],
+    client,
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+):
     slugs = [MOST_READ.slug, TAGS.slug, "winter-covers"] * 4
     responses = fetch_concurrently(site_page_app(tasks.pages), [(f"/tasks/admin/{slug}", {}) for slug in slugs])
     for slug, response in zip(slugs, responses):
@@ -133,7 +145,7 @@ def test_concurrent_requests_each_get_only_their_own_project(site_page_app, clie
 
 
 @pytest.fixture
-def changes(monkeypatch):
+def changes(monkeypatch: pytest.MonkeyPatch):
     """Every write the routes ask for, in order, in place of the store."""
     made = []
     monkeypatch.setattr(initiatives, "change", lambda site, slug, changes, by, action, rev: made.append((slug, action, changes, by, rev)))
@@ -202,7 +214,7 @@ def test_only_a_live_visible_project_can_become_the_headline(client, changes):
     assert len(changes) == 1
 
 
-def test_a_change_against_a_stale_page_is_refused_with_a_message(client, monkeypatch):
+def test_a_change_against_a_stale_page_is_refused_with_a_message(client, monkeypatch: pytest.MonkeyPatch):
     def conflict(*args):
         raise initiatives.Conflict
 
@@ -286,7 +298,7 @@ def test_saving_the_form_again_does_not_restart_a_project_stopped_today():
 
 
 @pytest.fixture
-def created(monkeypatch):
+def created(monkeypatch: pytest.MonkeyPatch):
     """What the create route sets up, in place of the store: ``(definition, editions, by)`` per project."""
     made = []
 
@@ -345,7 +357,7 @@ def test_creating_freezes_the_books_named_and_keeps_what_was_left_out(client, cr
     }
 
 
-def test_edition_and_work_details_can_be_asked_together(client, created, monkeypatch):
+def test_edition_and_work_details_can_be_asked_together(client, created, monkeypatch: pytest.MonkeyPatch):
     seen = []
     resolve = booklist.resolve
     monkeypatch.setattr(booklist, "resolve", lambda site, entries, one_per_work=False: seen.append(one_per_work) or resolve(site, entries, one_per_work))
@@ -392,7 +404,7 @@ def test_a_bad_create_comes_back_on_the_form_with_what_was_typed(client, created
         assert 'value="covers"\n' in response.text.replace("  ", "") or 'value="covers" checked' in " ".join(response.text.split())
 
 
-def test_only_a_project_made_here_that_has_not_started_can_be_deleted(client, monkeypatch):
+def test_only_a_project_made_here_that_has_not_started_can_be_deleted(client, monkeypatch: pytest.MonkeyPatch):
     deleted = []
     monkeypatch.setattr(initiatives, "delete", lambda site, initiative: deleted.append(initiative.slug))
     assert "Only a project that hasn" in flash(client.post(f"/tasks/admin/{MOST_READ.slug}/delete"))
@@ -403,14 +415,14 @@ def test_only_a_project_made_here_that_has_not_started_can_be_deleted(client, mo
     assert "/delete" not in client.get(f"/tasks/admin/{MOST_READ.slug}").text
 
 
-def test_a_project_with_no_books_cannot_be_given_a_start_date(client, changes, monkeypatch):
+def test_a_project_with_no_books_cannot_be_given_a_start_date(client, changes, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(initiatives, "load_frozen", lambda initiative, site: None)
     form = {"title": "Winter <Covers>", "description": "Covers.", "starts": "2026-12-01"}
     assert "needs books before it can start" in flash(client.post("/tasks/admin/winter-covers/edit", data=form))
     assert changes == []
 
 
-def test_a_draft_made_here_is_counted_before_it_starts_but_a_built_in_one_is_not(monkeypatch):
+def test_a_draft_made_here_is_counted_before_it_starts_but_a_built_in_one_is_not(monkeypatch: pytest.MonkeyPatch):
     asked = []
     monkeypatch.setattr(initiatives, "get_gaps", lambda initiative: asked.append(initiative.slug) or GAPS)
     monkeypatch.setattr(initiatives, "cached_definitions", lambda: [DRAFT])

@@ -1,7 +1,15 @@
+from __future__ import annotations
+
 from datetime import datetime
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 FAKE_FOLLOWING = [
     {
@@ -15,7 +23,7 @@ FAKE_FOLLOWING = [
 
 
 class TestGetPatronFollows:
-    def test_returns_following_list(self, fastapi_client, mock_optional_authenticated_user):
+    def test_returns_following_list(self, fastapi_client: TestClient, mock_optional_authenticated_user: AuthenticatedUser):
         with patch("openlibrary.fastapi.internal.api.PubSub.get_following", new_callable=AsyncMock, return_value=FAKE_FOLLOWING):
             response = fastapi_client.get("/people/testuser/follows.json")
 
@@ -30,26 +38,26 @@ class TestGetPatronFollows:
             }
         ]
 
-    def test_empty_list(self, fastapi_client, mock_optional_authenticated_user):
+    def test_empty_list(self, fastapi_client: TestClient, mock_optional_authenticated_user: AuthenticatedUser):
         with patch("openlibrary.fastapi.internal.api.PubSub.get_following", new_callable=AsyncMock, return_value=[]):
             response = fastapi_client.get("/people/testuser/follows.json")
 
         assert response.status_code == 200
         assert response.json() == []
 
-    def test_unauthenticated_redirects_to_login(self, fastapi_client):
+    def test_unauthenticated_redirects_to_login(self, fastapi_client: TestClient):
         response = fastapi_client.get("/people/testuser/follows.json", follow_redirects=False)
 
         assert response.status_code == 303
         assert response.headers["location"].startswith("/account/login")
 
-    def test_wrong_user_redirects_to_login(self, fastapi_client, mock_optional_authenticated_user):
+    def test_wrong_user_redirects_to_login(self, fastapi_client: TestClient, mock_optional_authenticated_user: AuthenticatedUser):
         response = fastapi_client.get("/people/otheruser/follows.json", follow_redirects=False)
 
         assert response.status_code == 303
         assert response.headers["location"].startswith("/account/login")
 
-    def test_redirect_preserves_redir_url(self, fastapi_client):
+    def test_redirect_preserves_redir_url(self, fastapi_client: TestClient):
         response = fastapi_client.get("/people/testuser/follows.json?redir_url=/books", follow_redirects=False)
 
         assert response.status_code == 303
@@ -67,8 +75,8 @@ class TestPostPatronFollows:
     )
     def test_routes_state_to_subscribe_or_unsubscribe(
         self,
-        fastapi_client,
-        mock_optional_authenticated_user,
+        fastapi_client: TestClient,
+        mock_optional_authenticated_user: AuthenticatedUser,
         state,
         expected_method,
     ):
@@ -85,7 +93,7 @@ class TestPostPatronFollows:
         assert response.status_code == 303
         mock_action.assert_called_once_with("testuser", "author1")
 
-    def test_unauthenticated_redirects_to_login(self, fastapi_client):
+    def test_unauthenticated_redirects_to_login(self, fastapi_client: TestClient):
         response = fastapi_client.post(
             "/people/testuser/follows.json",
             data={"publisher": "author1", "redir_url": "/"},
@@ -95,7 +103,7 @@ class TestPostPatronFollows:
         assert response.status_code == 303
         assert response.headers["location"].startswith("/account/login")
 
-    def test_wrong_user_redirects_to_login_and_preserves_redir_url(self, fastapi_client, mock_optional_authenticated_user):
+    def test_wrong_user_redirects_to_login_and_preserves_redir_url(self, fastapi_client: TestClient, mock_optional_authenticated_user: AuthenticatedUser):
         response = fastapi_client.post(
             "/people/otheruser/follows.json",
             data={"publisher": "author1", "redir_url": "/books/OL1M", "state": "0"},
@@ -105,7 +113,7 @@ class TestPostPatronFollows:
         assert response.status_code == 303
         assert "redir_url=%2Fbooks%2FOL1M" in response.headers["location"]
 
-    def test_nonexistent_publisher_returns_404(self, fastapi_client, mock_optional_authenticated_user):
+    def test_nonexistent_publisher_returns_404(self, fastapi_client: TestClient, mock_optional_authenticated_user: AuthenticatedUser):
         with patch("openlibrary.fastapi.internal.api.accounts.find", return_value=None):
             response = fastapi_client.post(
                 "/people/testuser/follows.json",
@@ -114,7 +122,7 @@ class TestPostPatronFollows:
 
         assert response.status_code == 404
 
-    def test_success_redirects_to_redir_url(self, fastapi_client, mock_optional_authenticated_user):
+    def test_success_redirects_to_redir_url(self, fastapi_client: TestClient, mock_optional_authenticated_user: AuthenticatedUser):
         with (
             patch("openlibrary.fastapi.internal.api.accounts.find", return_value=True),
             patch("openlibrary.fastapi.internal.api.PubSub.subscribe", new_callable=AsyncMock),

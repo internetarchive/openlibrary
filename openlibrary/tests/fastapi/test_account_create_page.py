@@ -6,6 +6,8 @@ its validation, and what the POST does with a valid or refused signup.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
@@ -18,16 +20,19 @@ from openlibrary.fastapi.account import pages
 from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.plugins.openlibrary.pd import PDOption
 
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
 URL = "/account/create"
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
 @pytest.fixture(autouse=True)
-def _page_dependencies(monkeypatch):
+def _page_dependencies(monkeypatch: pytest.MonkeyPatch):
     """Keep the page off the store, archive.org, the PD search, and the real icon hash."""
     monkeypatch.setattr(fastapi_account, "get_pd_options", lambda: [PDOption("BARD", "bard"), PDOption("BookShare", "bookshare")])
     monkeypatch.setattr(fastapi_account, "icon_sprite_url", lambda: "/static/icons/sprite.svg")
@@ -38,7 +43,7 @@ def _page_dependencies(monkeypatch):
 
 
 @pytest.fixture
-def create(monkeypatch):
+def create(monkeypatch: pytest.MonkeyPatch):
     mock = MagicMock()
     monkeypatch.setattr(fastapi_account.InternetArchiveAccount, "create", mock)
     return mock
@@ -89,7 +94,7 @@ def test_a_logged_in_patron_is_told_so_instead_of_seeing_the_form(client):
     assert 'id="ia-third-party-logins"' not in html
 
 
-def test_a_logged_in_patron_shows_the_displayname_from_the_shell_user(client, monkeypatch):
+def test_a_logged_in_patron_shows_the_displayname_from_the_shell_user(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         "openlibrary.fastapi.shared.site_page.load_shell_user",
         lambda: ShellUser(
@@ -109,7 +114,7 @@ def test_a_logged_in_patron_shows_the_displayname_from_the_shell_user(client, mo
     assert '<a href="/people/alice">Alice Liddell</a>' in response.text
 
 
-def test_the_form_escapes_a_pd_option_label(client, monkeypatch):
+def test_the_form_escapes_a_pd_option_label(client, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_account, "get_pd_options", lambda: [PDOption("<script>alert(1)</script>", "org")])
 
     response = client.get(URL)
@@ -140,7 +145,7 @@ def test_a_valid_signup_creates_the_internet_archive_account(client, create):
     ("error", "outcome"),
     [(None, "ok"), (OLAuthenticationError("username_registered"), "failed")],
 )
-def test_signups_are_counted_by_outcome(client, create, monkeypatch, error, outcome):
+def test_signups_are_counted_by_outcome(client, create, monkeypatch: pytest.MonkeyPatch, error, outcome):
     create.side_effect = error
     app_metrics = MagicMock()
     monkeypatch.setattr(fastapi_account, "app_metrics", app_metrics)
@@ -199,7 +204,7 @@ def test_the_verify_page_escapes_the_submitted_email(client, create):
     assert "x&lt;script&gt;@example.org" in response.text
 
 
-def test_recaptcha_is_required_when_configured(client, create, monkeypatch):
+def test_recaptcha_is_required_when_configured(client, create, monkeypatch: pytest.MonkeyPatch):
     client.app.dependency_overrides[get_client_ip] = lambda: "203.0.113.5"
     recap = MagicMock(public_key="site-key", validate_response=MagicMock(return_value=False))
     monkeypatch.setattr(fastapi_account, "_recaptcha", lambda: recap)
@@ -212,7 +217,7 @@ def test_recaptcha_is_required_when_configured(client, create, monkeypatch):
     create.assert_not_called()
 
 
-def test_recaptcha_shows_its_widget_when_configured(client, monkeypatch):
+def test_recaptcha_shows_its_widget_when_configured(client, monkeypatch: pytest.MonkeyPatch):
     recap = MagicMock(public_key="site-key")
     monkeypatch.setattr(fastapi_account, "_recaptcha", lambda: recap)
 
@@ -223,7 +228,7 @@ def test_recaptcha_shows_its_widget_when_configured(client, monkeypatch):
     assert 'data-sitekey="site-key"' in html
 
 
-def test_a_successful_signup_does_not_leak_webpy_ctx(client, create, webpy_leftovers):
+def test_a_successful_signup_does_not_leak_webpy_ctx(client, create, webpy_leftovers: str):
     response = client.post(URL, data=_signup())
 
     assert response.status_code == 200
@@ -231,7 +236,7 @@ def test_a_successful_signup_does_not_leak_webpy_ctx(client, create, webpy_lefto
     create.assert_called_once()
 
 
-def test_the_get_does_not_leak_webpy_ctx(client, webpy_leftovers):
+def test_the_get_does_not_leak_webpy_ctx(client, webpy_leftovers: str):
     response = client.get(URL)
 
     assert response.status_code == 200

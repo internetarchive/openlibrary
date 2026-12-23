@@ -1,13 +1,21 @@
 """/tasks/faq on FastAPI: open to visitors, with an anchor for each question the task pages link to."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
 import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import tasks
 
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app, monkeypatch):
+def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: None)
     return TestClient(site_page_app(tasks.public_pages), follow_redirects=False)
 

@@ -5,7 +5,11 @@ and its POST, which returns JSON, on ``router``. Which ``next`` values are safe 
 ``test_is_safe_redirect``; here we only check that the page uses it.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from http.cookies import SimpleCookie
+from typing import TYPE_CHECKING
 
 import pytest
 import web
@@ -15,13 +19,16 @@ from infogami import config
 from openlibrary.accounts.model import check_human_cookies
 from openlibrary.fastapi.account import pages, router
 
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages, router))
 
 
-def test_renders_with_same_origin_next(client, webpy_leftovers):
+def test_renders_with_same_origin_next(client, webpy_leftovers: str):
     """Isolation: the page shows only its own request's ``next``, never web.py leftovers."""
     response = client.get("/verify_human", params={"next": "/search?q=x"})
     assert response.status_code == 200
@@ -35,7 +42,7 @@ def test_next_outside_site_falls_back_to_home(client):
 
 
 @pytest.mark.parametrize("cookie", [None, "vf=garbage"])
-def test_post_sets_signed_vf_cookie(client, monkeypatch, cookie):
+def test_post_sets_signed_vf_cookie(client, monkeypatch: pytest.MonkeyPatch, cookie):
     """The cookie verifies, and a forged ``vf`` gets a fresh one instead of a 403."""
     # site_page_app has no infobase; get_secret_key() reads this.
     monkeypatch.setattr(config, "infobase", web.storage(secret_key="test-secret-key"), raising=False)

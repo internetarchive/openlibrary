@@ -4,12 +4,20 @@ The change log is read from the mock infobase, as the web.py page reads it from
 the real one.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
 import pytest
 import web
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import recentchanges as recentchanges_module
 from openlibrary.fastapi.recentchanges import pages
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 
 class FixedSite:
@@ -41,7 +49,7 @@ def changes(mock_site):
 
 
 @pytest.fixture
-def client(site_page_app, mock_site, monkeypatch):
+def client(site_page_app: Callable[..., FastAPI], mock_site, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(recentchanges_module, "site", FixedSite(mock_site))
     # The shell's fake site is a visitor, which is who sees a change's IP.
     monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: None)
@@ -61,7 +69,7 @@ def test_listing_renders_the_change_log(client, changes):
     assert [f'<div id="{anchor}">' in html for anchor in ("humans", "bots", "all")] == [True, True, True]
 
 
-def test_listing_reads_nothing_from_webpy(client, changes, webpy_leftovers):
+def test_listing_reads_nothing_from_webpy(client, changes, webpy_leftovers: str):
     response = client.get("/recentchanges")
 
     assert response.status_code == 200
@@ -89,7 +97,7 @@ def test_a_change_without_a_comment_shows_no_comment(client, mock_site):
     assert "None" not in client.get("/recentchanges").text
 
 
-def test_ip_query_links_admins_to_the_ip_page(client, changes, monkeypatch):
+def test_ip_query_links_admins_to_the_ip_page(client, changes, monkeypatch: pytest.MonkeyPatch):
     params = {"ip": "127.0.0.1"}
     assert "Admin view" not in client.get("/recentchanges", params=params).text
 

@@ -1,11 +1,17 @@
 """Tests for the FastAPI hide banner endpoint."""
 
+from __future__ import annotations
+
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from http.cookies import SimpleCookie
+from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 
 def parse_response_cookie(response, cookie_name: str):
@@ -21,7 +27,7 @@ def assert_cookie_expiry(cookie, days: int) -> None:
 
 
 class TestHideBannerEndpoint:
-    def test_returns_json_and_sets_default_cookie(self, fastapi_client):
+    def test_returns_json_and_sets_default_cookie(self, fastapi_client: TestClient):
         with patch("openlibrary.fastapi.internal.api.accounts.get_current_user", return_value=None):
             response = fastapi_client.post("/hide_banner", json={"cookie-name": "test-default-banner"})
 
@@ -37,7 +43,7 @@ class TestHideBannerEndpoint:
         assert cookie["httponly"] == ""
         assert_cookie_expiry(cookie, 30)
 
-    def test_sets_custom_cookie_duration(self, fastapi_client):
+    def test_sets_custom_cookie_duration(self, fastapi_client: TestClient):
         with patch("openlibrary.fastapi.internal.api.accounts.get_current_user", return_value=None):
             response = fastapi_client.post(
                 "/hide_banner",
@@ -47,7 +53,7 @@ class TestHideBannerEndpoint:
         assert response.status_code == 200
         assert_cookie_expiry(parse_response_cookie(response, "test-custom-banner"), 7)
 
-    def test_accepts_numeric_string_cookie_duration(self, fastapi_client):
+    def test_accepts_numeric_string_cookie_duration(self, fastapi_client: TestClient):
         with patch("openlibrary.fastapi.internal.api.accounts.get_current_user", return_value=None):
             response = fastapi_client.post(
                 "/hide_banner",
@@ -57,7 +63,7 @@ class TestHideBannerEndpoint:
         assert response.status_code == 200
         assert_cookie_expiry(parse_response_cookie(response, "test-string-duration-banner"), 1)
 
-    def test_saves_yearly_reading_goal_preference_for_authenticated_user(self, fastapi_client):
+    def test_saves_yearly_reading_goal_preference_for_authenticated_user(self, fastapi_client: TestClient):
         user = Mock()
         with patch("openlibrary.fastapi.internal.api.accounts.get_current_user", return_value=user):
             response = fastapi_client.post("/hide_banner", json={"cookie-name": "yrg26"})
@@ -65,7 +71,7 @@ class TestHideBannerEndpoint:
         assert response.status_code == 200
         user.save_preferences.assert_called_once_with({"yrg_banner_pref": "yrg26"})
 
-    def test_does_not_save_non_yearly_reading_goal_preference(self, fastapi_client):
+    def test_does_not_save_non_yearly_reading_goal_preference(self, fastapi_client: TestClient):
         user = Mock()
         with patch("openlibrary.fastapi.internal.api.accounts.get_current_user", return_value=user):
             response = fastapi_client.post("/hide_banner", json={"cookie-name": "site-announcement"})
@@ -81,12 +87,12 @@ class TestHideBannerEndpoint:
             {"cookie-name": "invalid-duration-banner", "cookie-duration-days": "not-a-number"},
         ],
     )
-    def test_rejects_missing_or_invalid_fields(self, fastapi_client, payload):
+    def test_rejects_missing_or_invalid_fields(self, fastapi_client: TestClient, payload):
         response = fastapi_client.post("/hide_banner", json=payload)
 
         assert response.status_code == 422
 
-    def test_rejects_invalid_json(self, fastapi_client):
+    def test_rejects_invalid_json(self, fastapi_client: TestClient):
         response = fastapi_client.post(
             "/hide_banner",
             content="not-json",
@@ -95,7 +101,7 @@ class TestHideBannerEndpoint:
 
         assert response.status_code == 422
 
-    def test_only_post_without_json_suffix_is_registered(self, fastapi_client):
+    def test_only_post_without_json_suffix_is_registered(self, fastapi_client: TestClient):
         get_response = fastapi_client.get("/hide_banner")
         json_suffix_response = fastapi_client.post("/hide_banner.json", json={"cookie-name": "wrong-path-banner"})
 

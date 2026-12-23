@@ -1,7 +1,10 @@
 """`/trending/{period}`: the page body, and the web.py handler that renders it."""
 
+from __future__ import annotations
+
 import datetime as dt
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import web
@@ -11,6 +14,9 @@ from openlibrary.fastapi import trending as trending_module
 from openlibrary.fastapi.trending import pages
 from openlibrary.utils.request_context import RequestContextVars, rendered_keys, req_context
 from openlibrary.views.loanstats import activity_stream
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 NOW_ENTRY = {
     "work_id": 1,
@@ -26,7 +32,7 @@ RANKED_ENTRY = {
 
 
 @pytest.fixture
-def row_builder(monkeypatch):
+def row_builder(monkeypatch: pytest.MonkeyPatch):
     """Record each row's build call, and build the real row without the lending lookups."""
     calls = []
     real = trending_module.build_search_result_row
@@ -46,7 +52,7 @@ def fresh(entry):
 
 
 @pytest.fixture
-def trending_data(monkeypatch):
+def trending_data(monkeypatch: pytest.MonkeyPatch):
     now, ranked = fresh(NOW_ENTRY), fresh(RANKED_ENTRY)
     monkeypatch.setattr(trending_module, "cached_get_trending_now", lambda limit, page: [fresh(now)])
     monkeypatch.setattr(trending_module, "cached_get_most_logged_books", lambda **kwargs: [fresh(ranked)])
@@ -63,7 +69,7 @@ def request_context():
 
 
 @pytest.fixture
-def webpy_context(monkeypatch):
+def webpy_context(monkeypatch: pytest.MonkeyPatch):
     web.ctx.path = "/trending/now"
     web.ctx.env = web.ctx.environ = web.storage(REQUEST_METHOD="GET", QUERY_STRING="")
     web.ctx.headers = []
@@ -103,7 +109,7 @@ def test_pagination_shows_the_requested_page(row_builder, trending_data):
     assert 'current-page="2"' in body
 
 
-def test_reading_states_are_looked_up_once_for_every_row(row_builder, monkeypatch):
+def test_reading_states_are_looked_up_once_for_every_row(row_builder, monkeypatch: pytest.MonkeyPatch):
     entries = [dict(NOW_ENTRY), dict(NOW_ENTRY, work_id=2)]
     monkeypatch.setattr(trending_module, "cached_get_trending_now", lambda limit, page: entries)
     monkeypatch.setattr(trending_module.Bookshelves, "add_solr_works", lambda books: None)
@@ -138,7 +144,7 @@ def test_webpy_handler_answers_an_unknown_period_with_a_404(webpy_context):
 
 
 @pytest.fixture
-def client(site_page_app):
+def client(site_page_app: Callable[..., FastAPI]):
     return TestClient(site_page_app(pages), follow_redirects=False)
 
 
@@ -172,7 +178,7 @@ def test_unknown_period_is_not_a_page(client):
     assert client.get("/trending/sometimes").status_code == 404
 
 
-def test_page_reads_nothing_from_webpy(client, row_builder, trending_data, webpy_leftovers):
+def test_page_reads_nothing_from_webpy(client, row_builder, trending_data, webpy_leftovers: str):
     response = client.get("/trending/daily")
 
     assert response.status_code == 200

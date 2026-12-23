@@ -4,6 +4,10 @@ It renders `search/publishers.html.jinja`. The shell around the page is tested
 in `test_site_page.py`.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -12,9 +16,13 @@ from fastapi.testclient import TestClient
 
 from openlibrary.fastapi.search import pages
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -31,7 +39,7 @@ def mock_solr(result: web.storage) -> MagicMock:
     return solr
 
 
-def test_page_without_query(client, monkeypatch):
+def test_page_without_query(client, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers")
@@ -58,7 +66,7 @@ def test_page_without_query(client, monkeypatch):
     )
 
 
-def test_page_title_leads_with_the_query(client, monkeypatch):
+def test_page_title_leads_with_the_query(client, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=penguin+%3Cstuff%3E")
@@ -67,7 +75,7 @@ def test_page_title_leads_with_the_query(client, monkeypatch):
     assert "<title>penguin &lt;stuff&gt; - Publisher search | Open Library</title>" in response.text
 
 
-def test_page_results(client, monkeypatch):
+def test_page_results(client, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result(("Penguin Books", 3), ("Solo Press", 1)))
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=penguin")
@@ -91,7 +99,7 @@ def test_page_results(client, monkeypatch):
     )
 
 
-def test_page_escapes_the_query_but_queries_solr_raw(client, monkeypatch):
+def test_page_escapes_the_query_but_queries_solr_raw(client, monkeypatch: pytest.MonkeyPatch):
     solr = mock_solr(solr_result())
     monkeypatch.setattr("openlibrary.fastapi.search.get_solr", lambda: solr)
     response = client.get("/search/publishers?q=%22%3E%3Cscript%3E")
@@ -101,7 +109,12 @@ def test_page_escapes_the_query_but_queries_solr_raw(client, monkeypatch):
     assert solr.select_async.call_args.kwargs["facet_contains"] == '"><script>'
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    monkeypatch: pytest.MonkeyPatch,
+):
     """The query comes from this request: never another request's, or web.py's leftovers."""
 
     async def select_async(**kwargs):

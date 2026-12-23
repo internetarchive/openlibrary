@@ -4,6 +4,9 @@ The shell around the page (user, flash messages, language) is tested in ``test_s
 these test the page's own body, its inputs and its redirects.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -26,15 +29,18 @@ from openlibrary.plugins.worksearch.results import SearchResultRow, build_search
 from openlibrary.utils.request_context import site as site_context
 
 if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
     from openlibrary.accounts.model import User
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def _client_as(site_page_app, *, is_librarian: bool = False, is_super_librarian: bool = False) -> TestClient:
+def _client_as(site_page_app: Callable[..., FastAPI], *, is_librarian: bool = False, is_super_librarian: bool = False) -> TestClient:
     """A client whose request is logged in at that level, as the shell would load the user."""
     app = site_page_app(pages)
     app.dependency_overrides[get_shell_user] = lambda: ShellUser(
@@ -195,7 +201,7 @@ def test_chip_links_keep_the_filters_and_drop_the_page(client):
     assert "page=2" not in chips
 
 
-def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
+def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app: Callable[..., FastAPI]):
     with ExitStack() as stack:
         patched_search(stack, _response())
         html = _client_as(site_page_app, is_librarian=True).get("/search").text
@@ -205,7 +211,7 @@ def test_librarian_sees_the_dashboard_and_solr_editions_checkbox(site_page_app):
 
 
 @pytest.mark.parametrize(("is_librarian", "shown"), [(True, True), (False, False)])
-def test_only_librarians_see_that_search_is_behind(site_page_app, monkeypatch, is_librarian, shown):
+def test_only_librarians_see_that_search_is_behind(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch, is_librarian, shown):
     when = datetime(2026, 12, 9, 7, 13, tzinfo=UTC)
     behind = SearchStatus(state="behind", up_to_date_through=when, transactions_left=250, updater_last_seen=when)
     monkeypatch.setattr("openlibrary.fastapi.work_search.search_status", AsyncMock(return_value=behind))
@@ -216,7 +222,7 @@ def test_only_librarians_see_that_search_is_behind(site_page_app, monkeypatch, i
     assert ('<ol-search-status variant="notice" state="behind"' in html) == shown
 
 
-def test_admin_debug_blocks(site_page_app):
+def test_admin_debug_blocks(site_page_app: Callable[..., FastAPI]):
     admin = MagicMock()
     admin.is_admin.return_value = True
     with ExitStack() as stack:
@@ -243,7 +249,9 @@ def test_page_number_falls_back_to_the_first_page(client):
     assert solr.call_args.kwargs["page"] == 1
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     n = 8
     with patch("openlibrary.fastapi.work_search._run_work_search_async", new_callable=AsyncMock, return_value=(_response(), [], None)):
         responses = fetch_concurrently(site_page_app(pages), [(f"/search?q=query-{i}", {}) for i in range(n)])
@@ -264,7 +272,7 @@ def test_search_q_list_fielded_terms():
 
 
 @pytest.mark.usefixtures("render_template", "webpy_leftovers")
-def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch):
+def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monkeypatch: pytest.MonkeyPatch):
     macro.load_macros("openlibrary", lazy=True)
     monkeypatch.setattr("openlibrary.plugins.worksearch.results.get_language_name", lambda key, lang: f"{key}:{lang}")
     work = web.storage(key="/works/OL1W", title="The Hobbit", ia=["hobbit00"], subject=[], editions=[], languages=["eng"])
@@ -282,7 +290,7 @@ def test_results_page_renders_real_work_row_without_reading_web_ctx(client, monk
     macro.diskmacros.clear()
 
 
-def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch, request_context_fixture):
+def test_build_search_rows_passes_the_page_state_to_the_row_builder(monkeypatch: pytest.MonkeyPatch, request_context_fixture: Callable[..., None]):
     """Every row gets the reader the route loaded, so rendering never asks infobase for it."""
     request_context_fixture(lang="en")
     # The fake site implements only get_user(), which rendering must not call.
