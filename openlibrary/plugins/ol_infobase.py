@@ -203,13 +203,7 @@ def save_error(dir, prefix):
         logger.error("Exception in saving the error", exc_info=True)
 
 
-def document_cache(servers=None):
-    # An older deployment may still supply cache.type=memcache and a servers list.
-    return infobase_cache.Client()
-
-
-_ib_cache.register_cache("valkey", document_cache)
-_ib_cache.register_cache("memcache", document_cache)
+_ib_cache.register_cache("valkey", infobase_cache.Client)
 
 
 def process_json(key, json_str):
