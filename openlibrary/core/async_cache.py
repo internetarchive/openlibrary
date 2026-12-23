@@ -2,6 +2,10 @@
 
 ``cache`` uses the configured Valkey URL or a process-local backend.
 
+Both work from any event loop, so sync code can call a cached function through ``async_bridge``::
+
+    get_thing_sync = async_bridge.wrap(get_thing)
+
 ``local_cache`` is always in-process: enough for a value that few processes use and that is cheap to compute
 once per process. It can also go on top of ``cache``, to keep a value served while Valkey is unreachable.
 
@@ -23,18 +27,15 @@ continuously. Raise on failure rather than returning a placeholder, which would 
 """
 
 import asyncio
+import functools
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from cashews import Cache
 
 from openlibrary.utils import server_timing
-
-cache = Cache()
-cache.setup("mem://")
-
-local_cache = Cache()
-local_cache.setup("mem://")
+from openlibrary.utils.async_utils import cache_per_event_loop
 
 # Each applies unless the URL's query string sets it.
 REDIS_DEFAULTS: dict[str, Any] = {
@@ -78,22 +79,85 @@ def setup(target: Cache, url: str, *, suppress: bool = True) -> None:
     target.setup(url, middlewares=(_timed_command,), suppress=suppress, **redis_options(url))
 
 
-# The loop configure() pointed ``cache`` at Valkey on.
+class LoopSafeCache:
+    """A cashews ``Cache`` that code on several event loops can use, e.g. the serving loop and ``async_bridge``'s.
+
+    A cashews cache belongs to one loop: its Redis connections do, and concurrent calls of a cached function share an
+    ``asyncio.Task``, which raises when awaited from another loop. So with Valkey each loop gets its own ``Cache``,
+    and each cached function is wrapped once per loop. An in-memory cache is one ``Cache``, so loops share its values.
+
+    Commands such as ``get``, ``set`` and ``lock`` go to the running loop's ``Cache``. Of the decorators, only the
+    ones defined here can be applied at import time, before any loop runs.
+    """
+
+    def __init__(self) -> None:
+        self.setup("mem://")
+
+    def setup(self, url: str) -> None:
+        """Point the cache at ``url``. It connects lazily."""
+
+        def new_cache() -> Cache:
+            new = Cache()
+            setup(new, url)
+            return new
+
+        if is_redis_url(url):
+            self._for_this_loop = cache_per_event_loop(new_cache)
+        else:
+            shared = new_cache()
+            self._for_this_loop = lambda: shared
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self._for_this_loop(), name)
+
+    def _decorate[F: Callable[..., Any]](self, decorator: Callable[[Cache], Callable[[F], F]]) -> Callable[[F], F]:
+        def decorate(func: F) -> F:
+            wrapped_per_loop = cache_per_event_loop(dict[Cache, F])
+
+            @functools.wraps(func)
+            async def call(*args: Any, **kwargs: Any) -> Any:
+                current = self._for_this_loop()
+                wrapped = wrapped_per_loop()
+                if current not in wrapped:
+                    wrapped.clear()  # of a cache that setup() has replaced
+                    wrapped[current] = decorator(current)(func)
+                return await wrapped[current](*args, **kwargs)
+
+            return call  # type: ignore[return-value]
+
+        return decorate
+
+    def __call__[F: Callable[..., Any]](self, ttl: Any, **options: Any) -> Callable[[F], F]:
+        """cashews' ``@cache(ttl=...)``."""
+        return self._decorate(lambda current: current(ttl, **options))
+
+    def early[F: Callable[..., Any]](self, ttl: Any, **options: Any) -> Callable[[F], F]:
+        """cashews' ``@cache.early(ttl=..., early_ttl=...)``."""
+        return self._decorate(lambda current: current.early(ttl, **options))
+
+
+cache = LoopSafeCache()
+local_cache = LoopSafeCache()
+
+# The loop that serves requests, if configure() ran on it and pointed ``cache`` at Valkey.
 _valkey_loop: asyncio.AbstractEventLoop | None = None
 
 
 def configure(url: str) -> None:
-    """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/". Call it on the loop that serves requests, before
-    the first one; it connects lazily."""
+    """Point ``cache`` at ``url``, e.g. "redis://ol-valkey:6379/", before the first request. FastAPI calls it on the
+    loop that serves requests; web.py has none. It connects lazily."""
     global _valkey_loop
-    setup(cache, url)
-    _valkey_loop = asyncio.get_running_loop() if is_redis_url(url) else None
+    cache.setup(url)
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    _valkey_loop = loop if is_redis_url(url) else None
 
 
 def is_valkey_here() -> bool:
-    """Whether ``cache`` is Valkey and the running loop may use it.
-
-    A Redis client's connections belong to one event loop, so only the loop ``configure()`` ran on uses ``cache``'s
-    Valkey; code on any other, e.g. ``async_bridge``'s, must reach Valkey some other way.
-    """
+    """Whether this is the loop serving requests, and Valkey is configured: ``ValkeyCache``'s async methods, unlike
+    ``cache``, only work there."""
     return asyncio.get_running_loop() is _valkey_loop

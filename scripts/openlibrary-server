@@ -37,6 +37,12 @@ def load_infogami(config_file):
     from openlibrary.config import load_infogami_config
 
     load_infogami_config(config_file or None)
+
+    from openlibrary.core import async_cache
+    from openlibrary.settings import get_settings
+
+    async_cache.configure(get_settings().async_cache_url)
+
     config.middleware.append(https_middleware)
 
 
