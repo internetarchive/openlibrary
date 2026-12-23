@@ -11,7 +11,7 @@ import textwrap
 from email.utils import format_datetime, parsedate_to_datetime
 from typing import Annotated, Final, Literal, cast
 
-import httpx
+import httpx2
 import requests
 import web
 from fastapi import APIRouter, File, Form, Query, Request, Response
@@ -216,7 +216,7 @@ async def get_ia_cover_url(identifier: str, size: Literal["S", "M", "L"]) -> str
     try:
         resp = await get_async_session().get(url)
         d = resp.json().get("result", {})
-    except httpx.RequestError, ValueError:
+    except httpx2.RequestError, ValueError:
         return None
 
     # Not a text item or no images or scan is not complete yet

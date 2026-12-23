@@ -80,7 +80,7 @@ $var title: $_("Add a book")
             </div>
 
         $if recaptcha:
-            $:render_template("recaptcha", recaptcha.public_key, error=None)
+            $:render_template("recaptcha", recaptcha, error=None)
 
         <div class="formElement bottom">
             <br/>

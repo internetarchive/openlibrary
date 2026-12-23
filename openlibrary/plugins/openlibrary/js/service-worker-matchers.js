@@ -26,12 +26,6 @@ export function matchStaticImages({ url }) {
     return regex.test(url.pathname);
 }
 
-export function matchStaticBuild({ url }) {
-    const regex = /^\/static\/build\/.*(\.js|\.css)/;
-    const localhost = url.origin.includes('localhost');
-    return !localhost && regex.test(url.pathname);
-}
-
 export function matchArchiveOrgImage({ url }) {
     // most importantly, to cache your profile picture from loading every time
     // also caches some covers

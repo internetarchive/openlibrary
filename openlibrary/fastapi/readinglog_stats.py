@@ -8,17 +8,16 @@ from dataclasses import dataclass
 from fastapi import APIRouter
 
 from openlibrary.admin.numbers import READING_LOG_TOP, READING_LOG_TOP_DAYS, SHELVES, STARS
-from openlibrary.core.admin import get_count_docs
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.list_stats import (
-    WINDOW_DAYS,
     ActivitySeries,
     Bar,
     Card,
     Counts,
     DaysParam,
     Part,
+    StatsWindowDep,
     TopRow,
     _dates,
     activity_count,
@@ -28,6 +27,7 @@ from openlibrary.fastapi.list_stats import (
     top_rows,
     window_total,
 )
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.stats import _count_docs_by_day
 from openlibrary.i18n import gettext as _
@@ -68,11 +68,11 @@ def readinglog_series(docs: dict[str, dict], dates: list[str]) -> dict[str, Coun
     return series
 
 
-# Plain def: the count docs are read with blocking I/O, so the route runs in the threadpool.
+@nonblocking
 @router.get("/stats/readinglog.json", response_model=ActivitySeries)
-def readinglog_json(days: DaysParam = 90) -> ActivitySeries:
+async def readinglog_json(days: DaysParam = 90) -> ActivitySeries:
     """The counts behind /stats/readinglog as aligned daily series."""
-    docs, dates = _count_docs_by_day(), _dates(days)
+    docs, dates = await _count_docs_by_day(), _dates(days)
     return ActivitySeries(dates=dates, series=readinglog_series(docs, dates))
 
 
@@ -129,8 +129,7 @@ def build_readinglog_page(docs: list[dict], today: dt.date) -> ReadingLogPage:
 
 
 @pages.get("/stats/readinglog")
-def readinglog_stats() -> SitePage:
-    docs = get_count_docs(WINDOW_DAYS)
-    page = build_readinglog_page(docs, dt.date.today())
+def readinglog_stats(window: StatsWindowDep) -> SitePage:
+    page = build_readinglog_page(window.docs, window.today)
     body = render_jinja_template("stats/readinglog.html.jinja", page=page, top_days=READING_LOG_TOP_DAYS)
     return SitePage(body, page=PageMeta(title=_("Reading Log Stats"), cssfile="admin", robots="noindex"))

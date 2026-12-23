@@ -3,9 +3,12 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import httpx2
 import pytest
 
+from openlibrary.core import cache
 from openlibrary.core.vendors import (
+    AFFILIATE_SERVER_TIMEOUT,
     AmazonAPI,
     AmazonCreatorsAPI,
     amazon_affiliate_url,
@@ -15,7 +18,7 @@ from openlibrary.core.vendors import (
     get_amazon_metadata_async,
     is_dvd,
     split_amazon_title,
-    stage_bookworm_metadata,
+    stage_bookworm_metadata_async,
 )
 from openlibrary.settings import Settings
 from openlibrary.tests.core.sample_amazon_record import get_sample_amazon_item
@@ -26,11 +29,60 @@ def affiliate_server(monkeypatch):
     monkeypatch.setattr("openlibrary.settings._settings", Settings(affiliate_server="affiliate.test"))
 
 
-def test_stage_bookworm_metadata_without_affiliate_server_makes_no_request(monkeypatch):
+@pytest.mark.asyncio
+async def test_stage_bookworm_metadata_without_affiliate_server_makes_no_request(monkeypatch):
     monkeypatch.setattr("openlibrary.settings._settings", Settings())
-    with patch("openlibrary.core.vendors.session") as session:
-        assert stage_bookworm_metadata("059035342X") is None
-    session.get.assert_not_called()
+    with patch("openlibrary.core.vendors.get_async_session") as get_session:
+        assert await stage_bookworm_metadata_async("059035342X") is None
+    get_session.assert_not_called()
+
+
+def _affiliate_client(status_code: int | None = None, hit: dict | None = None, error: Exception | None = None):
+    """A stand-in for the vendors HTTP client that answers `get` with `status_code` or raises `error`."""
+
+    calls: list[dict] = []
+
+    async def get(*args, **kwargs):
+        calls.append(kwargs)
+        if error:
+            raise error
+        request = httpx2.Request("GET", "http://affiliate.test/isbn/x")
+        return httpx2.Response(status_code, json={"hit": hit}, request=request)
+
+    return SimpleNamespace(get=get, calls=calls)
+
+
+@pytest.mark.asyncio
+async def test_stage_bookworm_metadata_sets_a_timeout(affiliate_server):
+    client = _affiliate_client(200, {"title": "A"})
+    with patch("openlibrary.core.vendors.get_async_session", new=lambda: client):
+        assert await stage_bookworm_metadata_async("059035342X") == {"title": "A"}
+    assert client.calls[0]["timeout"] == AFFILIATE_SERVER_TIMEOUT
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [httpx2.ConnectError("down"), httpx2.ReadTimeout("slow")])
+async def test_stage_bookworm_metadata_unreachable_server(affiliate_server, error):
+    with patch("openlibrary.core.vendors.get_async_session", new=lambda: _affiliate_client(error=error)):
+        assert await stage_bookworm_metadata_async("059035342X") is None
+        with pytest.raises(type(error)):
+            await stage_bookworm_metadata_async("059035342X", raise_on_error=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [400, 404])
+async def test_stage_bookworm_metadata_client_errors_are_misses(affiliate_server, status_code):
+    with patch("openlibrary.core.vendors.get_async_session", new=lambda: _affiliate_client(status_code)):
+        assert await stage_bookworm_metadata_async("059035342X", raise_on_error=True) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [429, 500, 503])
+async def test_stage_bookworm_metadata_server_errors_and_throttling_raise(affiliate_server, status_code):
+    with patch("openlibrary.core.vendors.get_async_session", new=lambda: _affiliate_client(status_code)):
+        assert await stage_bookworm_metadata_async("059035342X") is None
+        with pytest.raises(httpx2.HTTPStatusError):
+            await stage_bookworm_metadata_async("059035342X", raise_on_error=True)
 
 
 def test_clean_amazon_metadata_for_load_non_ISBN():
@@ -61,7 +113,7 @@ def test_clean_amazon_metadata_for_load_non_ISBN():
         },
     }
     result = clean_amazon_metadata_for_load(amazon)
-    # this result is passed to load() from vendors.create_edition_from_amazon_metadata()
+    # this result is passed to load() from vendors.import_edition_from_amazon_metadata()
     assert isinstance(result["publishers"], list)
     assert result["publishers"][0] == "Dutton"
     assert result["cover"] == "https://images-na.ssl-images-amazon.com/images/I/31aTq%2BNA1EL.jpg"
@@ -340,7 +392,7 @@ def test_get_amazon_metadata(affiliate_server) -> None:
 async def test_get_amazon_metadata_async(affiliate_server) -> None:
     """
     Async version of get_amazon_metadata: mock a reply from the affiliate
-    server via the shared httpx async session and verify the metadata is
+    server via the shared httpx2 async session and verify the metadata is
     returned without blocking.
     """
 
@@ -389,6 +441,22 @@ async def test_get_amazon_metadata_async(affiliate_server) -> None:
         got = await get_amazon_metadata_async(id_=isbn, id_type="isbn", timeout=5.0)
         assert got == expected
         assert captured_kwargs["timeout"] == 5.0
+
+
+@pytest.mark.asyncio
+async def test_amazon_metadata_is_cached_under_the_legacy_key_except_none(monkeypatch) -> None:
+    monkeypatch.setattr("openlibrary.settings._settings", Settings(affiliate_server="affiliate.test", async_cache_url="redis://valkey.test/"))
+    hits = [None, {"title": "A Book"}]
+
+    async def mock_async_get(*args, **kwargs):
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"hit": hits.pop(0)})
+
+    with patch("openlibrary.core.vendors.get_async_session", new=lambda: SimpleNamespace(get=mock_async_get)):
+        assert await get_amazon_metadata_async("059035342X", id_type="isbn") is None
+        assert await get_amazon_metadata_async("059035342X", id_type="isbn") == {"title": "A Book"}
+        assert await get_amazon_metadata_async("059035342X", id_type="isbn") == {"title": "A Book"}
+    assert hits == []
+    assert cache.valkey_cache.get('get_amazon_metadata_async-"059035342X"-{"id_type":"isbn"}') == {"title": "A Book"}
 
 
 @dataclass
@@ -813,7 +881,7 @@ def test_amazon_creatorsapi_lazy_import_resolves() -> None:
 
     This matters more since #13277 removed the legacy PA-API fallback: there is no
     longer a second client to degrade to, so a broken import is a total outage. The
-    module ships inside `python-amazon-paapi` (requirements.txt), which is not an
+    module ships inside `python-amazon-paapi` (pyproject.toml), which is not an
     obvious place to look, so a dependency bump can break it with nothing else failing.
     """
     module = importlib.import_module("amazon_creatorsapi")

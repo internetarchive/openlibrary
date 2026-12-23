@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest  # noqa: F401 - create_app() skips the legacy web.py setup under pytest, so this runs without its config
 from fastapi.routing import APIRoute, iter_route_contexts
+from starlette.routing import Mount
 
 from openlibrary.asgi_app import create_app
 from openlibrary.fastapi.shared.nonblocking import DEFAULT, GROUPS, NONBLOCKING, route_group
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from fastapi.dependencies.models import Dependant  # codespell:ignore
 
-REGENERATE = "uv run --with-requirements requirements_test.txt python -m scripts.generate_fastapi_routes"
+REGENERATE = "uv run python -m scripts.generate_fastapi_routes"
 CONF = Path(__file__).resolve().parent.parent / "conf"
 OUTPUT = CONF / "k8s" / "fastapi-routes.yaml"
 # compose.production.yaml mounts this directory into web_haproxy, and olsystem's haproxy.cfg loads the files by name.
@@ -37,7 +38,7 @@ HAPROXY_REGEX = CONF / "haproxy" / "fastapi-routes-regex.txt"
 
 # Routes FastAPI serves that the gateway must not send to it. An explicit list, because route metadata can't decide it:
 # real public routes are include_in_schema=False (/api/books) or tagged internal (/search/facets.json).
-# Each must still exist, so the list can't rot. The /static mount has no methods, so it is never listed.
+# Each must still exist, so the list can't rot.
 EXCLUDED_PATHS = {
     "/metrics",  # Prometheus internals
     "/account/test.json",
@@ -45,6 +46,8 @@ EXCLUDED_PATHS = {
     "/account/optional.json",
 }
 EXCLUDED_PREFIXES = ("/status/",)  # testing dashboard
+# A mount has no methods, so collect_routes() skips it unless it is named here. Value: the entry to list, and its methods.
+MOUNTS = {"/static": ("/static/{path:path}", {"GET", "HEAD"})}
 CATCH_ALL = "/{path:path}"  # the local dev / testing proxy to web.py; only registered there
 
 type RouteGroups = dict[str, tuple[dict[str, set[str]], dict[str, set[str]]]]
@@ -72,6 +75,11 @@ def collect_routes(app: FastAPI) -> RouteGroups:
     """The routes to send to FastAPI: group -> (pages, api), each mapping a path to its methods."""
     groups: RouteGroups = {group: ({}, {}) for group in GROUPS}
     problems = []
+    mounted = {route.path for route in app.routes if isinstance(route, Mount)}
+    if missing_mounts := sorted(MOUNTS.keys() - mounted):
+        raise SystemExit(f"Mounts no longer exist: {', '.join(missing_mounts)}. Update MOUNTS in scripts/generate_fastapi_routes.py.")
+    for path, methods in MOUNTS.values():
+        groups[DEFAULT][1][path] = set(methods)
     for route in iter_route_contexts(app.routes):
         if route.path is None or route.methods is None:
             continue
@@ -83,7 +91,8 @@ def collect_routes(app: FastAPI) -> RouteGroups:
             problems.append(f"{route.path} is marked @nonblocking but has sync dependencies, which run in a thread pool (see nonblocking.py): {', '.join(sync)}")
         pages, api = groups[group_name]
         group = pages if isinstance(api_route, SitePageRoute) else api
-        group.setdefault(route.path, set()).update(route.methods - {"HEAD"})
+        # HEAD is listed only where the route registers it (SitePageRoute does; a plain APIRoute answers it 405).
+        group.setdefault(route.path, set()).update(route.methods)
     if problems:
         raise SystemExit("\n".join(problems))
 
@@ -133,8 +142,7 @@ def haproxy_path_regex(path: str) -> str:
 def render_haproxy_patterns(app: FastAPI) -> dict[Path, str]:
     """The HAProxy pattern files: one "METHOD /path" per line, for the method and path pairs that go to FastAPI rather than web.py.
 
-    HAPROXY_EXACT is matched as strings and HAPROXY_REGEX as regexes. HEAD isn't listed (see collect_routes), so as on
-    Kubernetes, HEAD requests go to web.py.
+    HAPROXY_EXACT is matched as strings and HAPROXY_REGEX as regexes.
     """
     exact, regex = [], []
     for pages, api in collect_routes(app).values():

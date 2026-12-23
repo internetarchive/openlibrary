@@ -14,10 +14,10 @@ import typing
 from collections.abc import Iterable, Sequence
 from typing import TypedDict, cast
 
-import httpx
+import httpx2
 import requests
 import web
-from httpx import HTTPError
+from httpx2 import HTTPError
 from web import DB
 
 from openlibrary.core import ia
@@ -323,7 +323,7 @@ class ExternalDataProvider(DataProvider):
         return resp["entries"]
 
     async def get_document(self, key: str):
-        async with httpx.AsyncClient() as client:
+        async with httpx2.AsyncClient() as client:
             response = await client.get(f"http://{self.ol_host}{key}.json")
             return response.json()
 

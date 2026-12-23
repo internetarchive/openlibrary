@@ -1,26 +1,15 @@
 from math import ceil
 from typing import TYPE_CHECKING, Any
 
-import web
-from markupsafe import escape
-
-from infogami.utils import delegate
-from infogami.utils.context import context
-from infogami.utils.view import safeint
-from openlibrary.accounts import get_current_user
 from openlibrary.core.fulltext import (
     all_words_query,
     fulltext_page,
-    fulltext_search_async,
     is_auto_phrased_query,
     phrase_query,
-    resolve_language,
 )
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.plugins.upstream.mybooks import get_reading_states
 from openlibrary.plugins.worksearch.results import build_fulltext_hits
-from openlibrary.utils.async_utils import async_bridge
 
 if TYPE_CHECKING:
     from openlibrary.accounts.model import User
@@ -102,66 +91,3 @@ def render_inside_body(
         error=data.get("error"),
         empty_reason=empty_reason(query, rows, total, filtered=readable or bool(language)),
     )
-
-
-class search_inside(delegate.page):
-    """Retire once production routes /search/inside to FastAPI (``openlibrary/fastapi/search.py``)."""
-
-    path = "/search/inside"
-
-    def GET(self):
-        i = web.input(q="", page=1, language=[], readable="", phrase="true", debug="")
-        query = i.q
-        page = max(1, safeint(i.page, 1))
-        readable = i.readable == "true"
-        phrase = i.phrase != "false"
-        # (code, name): FTS takes the name; generated URLs keep the code.
-        language = resolve_language(i.language) if i.language else None
-
-        # Readable filters fetched hits, not `q` (see the `lang` note in fulltext_search_async).
-        data = (
-            async_bridge.run(
-                fulltext_search_async(
-                    query,
-                    page=page,
-                    limit=RESULTS_PER_PAGE,
-                    facets=False,
-                    readable=readable,
-                    language=language[1] if language else None,
-                    phrase=phrase,
-                )
-            )
-            if query
-            else {}
-        )
-
-        # Local imports: openlibrary.fastapi.search imports this module, and this handler is temporary.
-        from openlibrary.fastapi.search import InsideNav, SearchNav, inside_search_title  # noqa: PLC0415
-
-        user = get_current_user()
-        body = render_inside_body(
-            nav=SearchNav.from_query(web.ctx.path, web.input(_method="get")),
-            inside_nav=InsideNav.from_query(web.ctx.path, web.ctx.query),
-            query=query,
-            page=page,
-            language=language,
-            readable=readable,
-            phrase=phrase,
-            data=data,
-            # web.py renders on its own thread, so the sync lookup is fine here.
-            reading_states=get_reading_states(user, hit_editions(data)),
-            user=user,
-            debug=bool(i.debug),
-        )
-        context.setdefault("bodyclass", []).append("search-page")
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(inside_search_title(query)))
-
-
-def setup():
-    """
-    This is just here to make sure this file is imported.
-    Simply defining the class above as a subclass of delegate.page is enough
-    for it to be in effect.
-    """
-    pass

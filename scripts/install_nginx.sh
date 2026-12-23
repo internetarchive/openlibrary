@@ -24,5 +24,7 @@ apt-get install -y --no-install-recommends nginx nginx-module-njs letsencrypt
 # Nginx will not start without it.
 apt-get install -y --no-install-recommends libmodsecurity3 modsecurity-crs
 
+rm -rf /var/lib/apt/lists/*
+
 # Consider pulling modsecurity rules from:
 #wget https://github.com/coreruleset/coreruleset/archive/refs/tags/v4.25.0.tar.gz

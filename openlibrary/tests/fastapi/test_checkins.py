@@ -1,11 +1,19 @@
 """Tests for the FastAPI patron check-ins endpoints."""
 
+from __future__ import annotations
+
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from openlibrary.core.bookshelves_events import BookshelfEvent, CheckInEvent
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 _BOOKSHELVES_EVENTS = "openlibrary.fastapi.checkins.BookshelvesEvents"
 
@@ -27,7 +35,7 @@ def event_methods():
 
 
 @pytest.mark.parametrize("path", ["/works/OL1W/check-ins", "/works/OL1W/check-ins.json"])
-def test_create_checkin_success(fastapi_client, mock_authenticated_user, event_methods, path):
+def test_create_checkin_success(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, event_methods, path: str):
     event_methods.create_event.return_value = 123
     payload = {
         "event_type": BookshelfEvent.START,
@@ -43,7 +51,7 @@ def test_create_checkin_success(fastapi_client, mock_authenticated_user, event_m
     event_methods.create_event.assert_awaited_once_with("testuser", 1, 100, "2026-05-10", event_type=BookshelfEvent.START)
 
 
-def test_update_checkin_success(fastapi_client, mock_authenticated_user, event_methods):
+def test_update_checkin_success(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, event_methods):
     event_methods.select_by_id.return_value = _check_in_event("testuser")
     payload = {
         "event_type": BookshelfEvent.UPDATE,
@@ -61,7 +69,7 @@ def test_update_checkin_success(fastapi_client, mock_authenticated_user, event_m
     event_methods.update_event.assert_awaited_once_with(123, event_date="2026-05-10", edition_id=100)
 
 
-def test_update_checkin_missing_or_owned_by_another_user(fastapi_client, mock_authenticated_user, event_methods):
+def test_update_checkin_missing_or_owned_by_another_user(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, event_methods):
     event_methods.select_by_id.side_effect = [None, _check_in_event("another-user")]
     payload = {
         "event_type": BookshelfEvent.UPDATE,
@@ -79,7 +87,7 @@ def test_update_checkin_missing_or_owned_by_another_user(fastapi_client, mock_au
     event_methods.update_event.assert_not_awaited()
 
 
-def test_delete_checkin_success(fastapi_client, mock_authenticated_user, event_methods):
+def test_delete_checkin_success(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, event_methods):
     event_methods.select_by_id.return_value = _check_in_event("testuser")
     response = fastapi_client.delete("/check-ins/123")
 
@@ -89,7 +97,7 @@ def test_delete_checkin_success(fastapi_client, mock_authenticated_user, event_m
     event_methods.delete_by_id.assert_awaited_once_with(123)
 
 
-def test_delete_checkin_missing_or_owned_by_another_user(fastapi_client, mock_authenticated_user, event_methods):
+def test_delete_checkin_missing_or_owned_by_another_user(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, event_methods):
     event_methods.select_by_id.side_effect = [None, _check_in_event("another-user")]
     missing_response = fastapi_client.delete("/check-ins/123")
     forbidden_response = fastapi_client.delete("/check-ins/123")
@@ -100,7 +108,7 @@ def test_delete_checkin_missing_or_owned_by_another_user(fastapi_client, mock_au
     event_methods.delete_by_id.assert_not_awaited()
 
 
-def test_create_checkin_invalid_month_or_day(fastapi_client, mock_authenticated_user):
+def test_create_checkin_invalid_month_or_day(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     payload = {
         "event_type": BookshelfEvent.START,
         "year": 2026,
@@ -111,7 +119,7 @@ def test_create_checkin_invalid_month_or_day(fastapi_client, mock_authenticated_
     assert response.status_code == 422
 
 
-def test_create_checkin_invalid_calendar_date(fastapi_client, mock_authenticated_user):
+def test_create_checkin_invalid_calendar_date(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     # Feb 31st is an invalid calendar date
     payload = {
         "event_type": BookshelfEvent.START,
@@ -123,7 +131,7 @@ def test_create_checkin_invalid_calendar_date(fastapi_client, mock_authenticated
     assert response.status_code == 422
 
 
-def test_create_checkin_invalid_edition_key(fastapi_client, mock_authenticated_user):
+def test_create_checkin_invalid_edition_key(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     payload = {
         "event_type": BookshelfEvent.START,
         "year": 2026,
@@ -135,7 +143,7 @@ def test_create_checkin_invalid_edition_key(fastapi_client, mock_authenticated_u
     assert response.status_code == 422
 
 
-def test_create_checkin_invalid_work_id(fastapi_client, mock_authenticated_user):
+def test_create_checkin_invalid_work_id(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     payload = {
         "event_type": BookshelfEvent.START,
         "year": 2026,
@@ -144,6 +152,6 @@ def test_create_checkin_invalid_work_id(fastapi_client, mock_authenticated_user)
     assert response.status_code == 422
 
 
-def test_delete_checkin_invalid_id(fastapi_client, mock_authenticated_user):
+def test_delete_checkin_invalid_id(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     response = fastapi_client.delete("/check-ins/0")
     assert response.status_code == 422

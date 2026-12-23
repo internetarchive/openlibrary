@@ -4,7 +4,7 @@ from collections import defaultdict
 from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
-import httpx
+import httpx2
 
 from openlibrary.plugins.openlibrary.lists import (
     SeedType,
@@ -62,7 +62,7 @@ async def fetch_seeds_facets(seeds: list[str]):
             case _:
                 raise NotImplementedError(f"Unknown seed type {seed_type}")
 
-    async with httpx.AsyncClient() as client:
+    async with httpx2.AsyncClient() as client:
         response = await client.post(
             base_url,
             timeout=30,
