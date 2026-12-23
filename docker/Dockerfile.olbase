@@ -88,6 +88,8 @@ RUN apt-get -qq update && apt-get install -y \
     lftp \
 # vim-tiny only installs vi and vim.tiny
  && ln -s vim.tiny /usr/bin/vim \
+# vi reads vimrc.tiny, which breaks the arrow keys in insert mode
+ && ln -sf vimrc /etc/vim/vimrc.tiny \
  && rm -rf /var/lib/apt/lists/*
 
 # Install nginx
