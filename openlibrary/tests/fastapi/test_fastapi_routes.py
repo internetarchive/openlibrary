@@ -31,6 +31,12 @@ def test_fails_when_an_excluded_route_is_gone(monkeypatch: pytest.MonkeyPatch):
         render_routes_yaml(build_app())
 
 
+def test_fails_when_a_listed_mount_is_gone(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(generate_fastapi_routes, "MOUNTS", {"/no-such-mount": ("/no-such-mount/{path:path}", {"GET"})})
+    with pytest.raises(SystemExit, match="/no-such-mount"):
+        render_routes_yaml(build_app())
+
+
 def _app_with(router: APIRouter) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(router)
@@ -41,6 +47,7 @@ def _app_with(router: APIRouter) -> FastAPI:
 def no_exclusions(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PATHS", set())
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PREFIXES", ())
+    monkeypatch.setattr(generate_fastapi_routes, "MOUNTS", {})
 
 
 def test_routes_are_listed_under_their_group(no_exclusions):
