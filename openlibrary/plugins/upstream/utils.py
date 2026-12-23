@@ -189,6 +189,28 @@ def kebab_case(upper_camel_case: str) -> str:
 
 
 @public
+def is_rtl(text: str) -> bool:
+    """True if the text contains any right-to-left letter (Arabic, Hebrew, ...).
+
+    Templates use it to set ``dir`` on text whose direction may differ from the page,
+    such as a work title. Explicit bidi formatting characters are not counted.
+
+    >>> is_rtl('مدرسة العذاب')
+    True
+    >>> is_rtl('ספר הזוהר 2')
+    True
+    >>> is_rtl('Haifa diary')
+    False
+    >>> is_rtl('')
+    False
+    """
+    if not text:
+        return False
+    # 'R' = Right-to-Left, 'AL' = Arabic Letter
+    return any(unicodedata.bidirectional(char) in ("R", "AL") for char in text)
+
+
+@public
 def vue_component_html(name: str, attrs: dict | None = None, async_defer: bool = False) -> Markup:
     """The script tag and custom element that render the Vue component built from ``openlibrary/components/<name>.vue``.
 

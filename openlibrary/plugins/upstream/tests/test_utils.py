@@ -61,6 +61,24 @@ def test_format_isni_display_value(isni, expected):
     assert utils.format_isni_display_value(isni) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("مدرسة العذاب", True),  # Arabic
+        ("ספר הזוהר", True),  # Hebrew
+        ("ألف ليلة وليلة 2", True),  # Arabic with a Latin digit
+        ("Hello مرحبا World", True),  # any RTL letter makes it RTL
+        ("Haifa diary", False),
+        ("1984", False),
+        ("\u202bHaifa diary\u202c", False),  # explicit bidi markers alone don't count
+        ("", False),
+        (None, False),
+    ],
+)
+def test_is_rtl(text, expected):
+    assert utils.is_rtl(text) is expected
+
+
 def test_format_author_identifier_value_only_formats_isni():
     assert utils.format_author_identifier_value("isni", "0000000121309873") == "0000 0001 2130 9873"
     assert utils.format_author_identifier_value("viaf", "123456") == "123456"
