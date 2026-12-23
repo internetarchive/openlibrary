@@ -44,7 +44,6 @@
 ^GET /show-records/bwb:[^/]+$
 ^GET /show-records/google_books:[^/]+$
 ^GET /show-records/ia:[^/]+$
-^GET /static/.+$
 ^GET /subjects/.+/lists\.json$
 ^GET /subjects/.+\.json$
 ^GET /tasks/admin/[^/]+$
@@ -66,7 +65,6 @@
 ^HEAD /show-records/bwb:[^/]+$
 ^HEAD /show-records/google_books:[^/]+$
 ^HEAD /show-records/ia:[^/]+$
-^HEAD /static/.+$
 ^HEAD /tasks/admin/[^/]+$
 ^HEAD /trending/[^/]+$
 ^POST /admin/people/[^/]+$
