@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
 
+import web
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -51,11 +52,10 @@ def _https_middleware(app):
 
 
 def _load_legacy_wsgi():
-    """Initialize legacy configuration and side-effects as in scripts/openlibrary-server.
+    """Initialize the parts of the legacy app that FastAPI uses.
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    import infogami
     from infogami import config
 
     # match scripts/openlibrary-server behavior
@@ -69,8 +69,25 @@ def _load_legacy_wsgi():
 
     config.middleware.append(_https_middleware)
 
-    # Finish infogami setup and build WSGI app with middleware + static handler
-    infogami._setup()
+    _setup_legacy_plugins()
+
+
+def _setup_legacy_plugins() -> None:
+    """What FastAPI needs from infogami._setup(), which also loads the Templetor templates and fakes a web.py request.
+
+    FastAPI renders with Jinja only: a Templetor template rendered in this process fails.
+    """
+    from infogami import config
+
+    # Unset, web.py would print every query whenever web.config.debug is on
+    web.config.db_printing = config.db_printing
+
+    # Configures logging and imports the plugins, which registers the model and changeset classes and template globals
+    import openlibrary.code  # noqa: F401
+    from openlibrary.plugins.openlibrary.connection import _update_infobase_config
+
+    # Sets up the in-process Infobase, including the hooks that clear caches on save
+    _update_infobase_config()
 
 
 # ---- FastAPI app -----------------------------------------------------------
