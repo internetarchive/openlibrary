@@ -268,7 +268,7 @@ msgstr ""
 msgid "Revision %d"
 msgstr ""
 
-#: books/check.html covers/book_cover.html diff.html jsdef/LazyWorkPreview.html list-edit-globals.js
+#: books/check.html covers/book_cover.html diff.html list-edit-globals.js
 msgid "by"
 msgstr ""
 
@@ -3517,7 +3517,7 @@ msgstr ""
 msgid "These identifiers apply to all editions of this work, for example Wikidata work identifiers. For edition-specific identifiers, like ISBN or LCCN, go to the edition tab."
 msgstr ""
 
-#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja books/edition-sort.html jsdef/LazyWorkPreview.html lists/lists.html.jinja lists/preview.html.jinja lists/snippet.html type/list/embed.html.jinja type/work/editions.html
+#: FulltextHit.html.jinja IABook.html SearchResultsWork.html.jinja autocomplete-items.js books/edition-sort.html lists/lists.html.jinja lists/preview.html.jinja lists/snippet.html type/list/embed.html.jinja type/work/editions.html
 #, python-format
 msgid "Cover of: %(title)s"
 msgstr ""
@@ -5104,18 +5104,6 @@ msgstr ""
 msgid "Your feedback will help us improve these cards"
 msgstr ""
 
-#: jsdef/LazyWorkPreview.html
-msgid "Select this work"
-msgstr ""
-
-#: jsdef/LazyWorkPreview.html list-edit-globals.js
-msgid "1 edition"
-msgstr ""
-
-#: jsdef/LazyWorkPreview.html list-edit-globals.js
-msgid "editions"
-msgstr ""
-
 #: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
 #, python-format
 msgid "%(count)s work"
@@ -5447,7 +5435,7 @@ msgstr ""
 msgid "by <a href=\"%(key)s\">You</a>"
 msgstr ""
 
-#: BookByline.html.jinja lists/preview.html.jinja lit/OlBookCover.js type/list/embed.html type/list/embed.html.jinja
+#: BookByline.html.jinja autocomplete-items.js lists/preview.html.jinja lit/OlBookCover.js readinglog_stats.js type/list/embed.html type/list/embed.html.jinja
 #, python-format
 msgid "by %(name)s"
 msgstr ""
@@ -14813,7 +14801,7 @@ msgstr ""
 msgid "Subjects: %(subjects)s"
 msgstr ""
 
-#: autocomplete-items.js
+#: autocomplete-items.js list-edit-globals.js
 #, python-format
 msgid "No books associated with %(name)s"
 msgstr ""
@@ -15036,16 +15024,19 @@ msgid "Compare revisions %(a)s and %(b)s"
 msgstr ""
 
 #: list-edit-globals.js
+msgid "1 edition"
+msgstr ""
+
+#: list-edit-globals.js
+msgid "editions"
+msgstr ""
+
+#: list-edit-globals.js
 msgid "1 book"
 msgstr ""
 
 #: list-edit-globals.js
 msgid "books"
-msgstr ""
-
-#: list-edit-globals.js
-#, python-format
-msgid "No books associated with %(name)s"
 msgstr ""
 
 #: list-edit-globals.js
