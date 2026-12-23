@@ -29,6 +29,8 @@ Configure openlibrary.yml to point at this service:
 
 Email: configure smtp_server=mockservices, smtp_port=1025, dummy_sendmail=False
        Inspect captured mail via mailpit: http://localhost:8025
+       This service also sends stand-ins for the emails IA sends (verify your
+       account, welcome, login code).
 """
 
 import asyncio
@@ -36,11 +38,16 @@ import hashlib
 import itertools
 import json as jsonlib
 import logging
+import os
 import random
+import secrets
+import smtplib
 import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
+from pathlib import Path
 from typing import Annotated, Any
 
 import httpx
@@ -72,9 +79,12 @@ app = FastAPI(title="OL Mock Services", docs_url="/mock/docs", lifespan=_lifespa
 # Dev credentials: email=openlibrary@example.com, password=<any non-empty>
 #                  (password "bad_password" is rejected, so the error path
 #                  is reachable from the login form / e2e tests)
-# Every dev login resolves to /people/openlibrary, the seeded admin account.
 # Dev S3 keys:     access=foo, secret=foo
 # Dev OTP code:    123456
+#
+# An account made with the signup form is its own person: it has to be verified
+# from the emailed link, and needs its real password. Logging in with any other
+# email resolves to /people/openlibrary, the seeded admin account.
 # ---------------------------------------------------------------------------
 
 _DEV_S3 = {"access": "foo", "secret": "foo"}
@@ -83,6 +93,195 @@ _DEV_EMAIL = "openlibrary@example.com"
 _DEV_OTP = "123456"
 _DEV_TOKEN = "dev_placeholder_token"
 _DEV_BAD_PASSWORD = "bad_password"
+_DEV_ADMIN: dict[str, Any] = {
+    "email": _DEV_EMAIL,
+    "screenname": _DEV_SCREENNAME,
+    "itemname": "@" + _DEV_SCREENNAME,
+    "verified": True,
+    "token": _DEV_TOKEN,
+    "s3": _DEV_S3,
+}
+
+_PUBLIC_URL = os.environ.get("OL_PUBLIC_URL", "http://localhost:8080")
+# Unset means accounts are kept in memory only.
+_ACCOUNTS_FILE = os.environ.get("MOCK_ACCOUNTS_FILE")
+
+# Logging in calls "authenticate" and then "info" with the same email, so "info"
+# has to know an unregistered email for a moment. Any longer and that email
+# would look taken to the signup form.
+_ADMIN_ALIAS_SECONDS = 30
+_admin_aliases: dict[str, float] = {}
+
+
+def _load_accounts() -> dict[str, dict[str, Any]]:
+    if _ACCOUNTS_FILE and (path := Path(_ACCOUNTS_FILE)).exists():
+        return jsonlib.loads(path.read_text())
+    return {}
+
+
+_accounts: dict[str, dict[str, Any]] = _load_accounts()
+
+
+def _save_accounts() -> None:
+    if _ACCOUNTS_FILE:
+        Path(_ACCOUNTS_FILE).write_text(jsonlib.dumps(_accounts, indent=2))
+
+
+def _hash_password(password: str, salt: str) -> str:
+    return hashlib.scrypt(password.encode(), salt=salt.encode(), n=2**14, r=8, p=1).hex()
+
+
+def _clean_email(value: Any) -> str:
+    return str(value or "").strip().lower()
+
+
+def _find_account(**fields: str) -> dict[str, Any] | None:
+    """Find the signed-up account whose fields all match, ignoring case."""
+    return next(
+        (a for a in _accounts.values() if all(a[k] and a[k].lower() == v.lower() for k, v in fields.items())),
+        None,
+    )
+
+
+def _find_account_by_keys(access: Any, secret: Any) -> dict[str, Any] | None:
+    return next((a for a in _accounts.values() if a["s3"] == {"access": access, "secret": secret}), None)
+
+
+def _account_values(account: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "email": account["email"],
+        "itemname": account["itemname"],
+        "screenname": account["screenname"],
+        "verified": account["verified"],
+        "locked": False,
+    }
+
+
+def _xauth_success(**values: Any) -> JSONResponse:
+    return JSONResponse({"success": True, "version": 1, "values": values})
+
+
+def _xauth_failure(**values: Any) -> JSONResponse:
+    return JSONResponse({"success": False, "version": 1, "values": values})
+
+
+def _send_mail(to: str, subject: str, body: str) -> None:
+    message = EmailMessage()
+    message["From"] = "Internet Archive (dev mock) <noreply@archive.org>"
+    message["To"] = to
+    message["Subject"] = subject
+    message.set_content(f"{body}\n\n--\nLocal stand-in for an email the Internet Archive sends. The real wording differs.\n")
+    with smtplib.SMTP("localhost", 1025, timeout=5) as smtp:
+        smtp.send_message(message)
+
+
+async def _try_send_mail(to: str, subject: str, body: str) -> None:
+    try:
+        await asyncio.to_thread(_send_mail, to, subject, body)
+    except OSError:
+        logger.exception("Could not deliver %r to mailpit. It said:\n%s", subject, body)
+
+
+async def _xauth_authenticate(body: dict[str, Any]) -> JSONResponse:
+    email, password = _clean_email(body.get("email")), body.get("password")
+    if password in (None, "", _DEV_BAD_PASSWORD):
+        return _xauth_failure(reason="bad_password")
+    if account := _accounts.get(email):
+        if not secrets.compare_digest(_hash_password(password, account["salt"]), account["password_hash"]):
+            return _xauth_failure(reason="bad_password")
+        if not account["verified"]:
+            return _xauth_failure(reason="account_not_verified")
+    else:
+        account = _DEV_ADMIN | {"email": email or _DEV_EMAIL}
+        _admin_aliases[email] = time.monotonic()
+    return _xauth_success(**_account_values(account), token=account["token"], **account["s3"])
+
+
+async def _xauth_info(body: dict[str, Any]) -> JSONResponse:
+    email, itemname = _clean_email(body.get("email")), str(body.get("itemname") or "")
+    account = _accounts.get(email) or (_find_account(itemname=itemname) if itemname else None)
+    if not account:
+        is_alias = time.monotonic() - _admin_aliases.get(email, float("-inf")) < _ADMIN_ALIAS_SECONDS
+        if not (is_alias or (email or itemname or _DEV_EMAIL) in (_DEV_EMAIL, _DEV_ADMIN["itemname"])):
+            # InternetArchiveAccount.get() builds an account from "values"; it has to be empty to read as "no account".
+            return _xauth_failure()
+        account = _DEV_ADMIN
+    return _xauth_success(**_account_values(account), **account["s3"])
+
+
+async def _xauth_issue_otp(body: dict[str, Any]) -> JSONResponse:
+    if email := _clean_email(body.get("email")):
+        await _try_send_mail(email, "Your login code", f"Your login code is: {_DEV_OTP}")
+    return JSONResponse({"success": True, "version": 1})
+
+
+async def _xauth_redeem_otp(body: dict[str, Any]) -> JSONResponse:
+    # xauth("redeem_otp", ..., password=otp) sends the OTP in the "password" field
+    if body.get("password") != _DEV_OTP:
+        return _xauth_failure(reason="invalid_otp")
+    email = _clean_email(body.get("email"))
+    account = _accounts.get(email) or _DEV_ADMIN | {"email": email or _DEV_EMAIL}
+    if not account["verified"]:
+        return _xauth_failure(reason="account_not_verified")
+    return _xauth_success(**_account_values(account), token=account["token"], **account["s3"])
+
+
+async def _xauth_issue_key(body: dict[str, Any]) -> JSONResponse:
+    account = _accounts.get(_clean_email(body.get("email"))) or _DEV_ADMIN
+    return JSONResponse({"success": True, "version": 1, "s3": dict(account["s3"]), "ttl": 3600})
+
+
+async def _xauth_create(body: dict[str, Any]) -> JSONResponse:
+    email, screenname = _clean_email(body.get("email")), str(body.get("screenname") or "")
+    if not email or email == _DEV_EMAIL or email in _accounts:
+        return _xauth_failure(email="unavailable")
+    if not screenname or screenname.lower() == _DEV_SCREENNAME or _find_account(screenname=screenname):
+        return _xauth_failure(screenname="unavailable")
+    if not (password := str(body.get("password") or "")):
+        return _xauth_failure(password="missing")
+
+    salt = secrets.token_hex(16)
+    account = {
+        "email": email,
+        "screenname": screenname,
+        "itemname": "@" + screenname,
+        "verified": False,
+        "salt": salt,
+        "password_hash": _hash_password(password, salt),
+        "activation_token": secrets.token_urlsafe(24),
+        "token": secrets.token_urlsafe(24),
+        "s3": {"access": secrets.token_hex(8), "secret": secrets.token_hex(8)},
+    }
+    _accounts[email] = account
+    _save_accounts()
+    await _try_send_mail(
+        email,
+        "Verify your Internet Archive account",
+        f"Hi {screenname},\n\nFinish creating your account by opening this link:\n\n{_PUBLIC_URL}/account/verify?t={account['activation_token']}",
+    )
+    return _xauth_success(**_account_values(account))
+
+
+async def _xauth_activate(body: dict[str, Any]) -> JSONResponse:
+    if not (token := body.get("token")) or not (account := next((a for a in _accounts.values() if a["activation_token"] == token), None)):
+        return _xauth_failure(reason="invalid_token")
+    account["verified"] = True
+    account["activation_token"] = None
+    _save_accounts()
+    if body.get("welcome-email"):
+        await _try_send_mail(account["email"], "Welcome to the Internet Archive", f"Hi {account['screenname']},\n\nYour account is ready.")
+    return _xauth_success(**_account_values(account), token=account["token"])
+
+
+_XAUTH_OPS = {
+    "authenticate": _xauth_authenticate,
+    "info": _xauth_info,
+    "issue_otp": _xauth_issue_otp,
+    "redeem_otp": _xauth_redeem_otp,
+    "issue_key": _xauth_issue_key,
+    "create": _xauth_create,
+    "activate": _xauth_activate,
+}
 
 
 @app.post("/services/xauthn/")
@@ -91,100 +290,8 @@ async def xauth(op: str, request: Request) -> JSONResponse:
         body = await request.json()
     except ValueError:
         body = {}
-
-    if op == "authenticate":
-        if body.get("password") in (None, "", _DEV_BAD_PASSWORD):
-            return JSONResponse({"success": False, "values": {"reason": "bad_password"}})
-        return JSONResponse(
-            {
-                "success": True,
-                "version": 1,
-                "values": {
-                    "token": _DEV_TOKEN,
-                    "email": body.get("email") or _DEV_EMAIL,
-                    "screenname": _DEV_SCREENNAME,
-                    "itemname": "@" + _DEV_SCREENNAME,
-                    "verified": True,
-                    "locked": False,
-                    "access": _DEV_S3["access"],
-                    "secret": _DEV_S3["secret"],
-                },
-            }
-        )
-
-    if op == "info":
-        return JSONResponse(
-            {
-                "success": True,
-                "version": 1,
-                "values": {
-                    "locked": False,
-                    "email": _DEV_EMAIL,
-                    "itemname": "@" + _DEV_SCREENNAME,
-                    "screenname": _DEV_SCREENNAME,
-                    "verified": True,
-                    "access": _DEV_S3["access"],
-                    "secret": _DEV_S3["secret"],
-                },
-            }
-        )
-
-    if op == "issue_otp":
-        return JSONResponse({"success": True, "version": 1})
-
-    if op == "redeem_otp":
-        # xauth("redeem_otp", ..., password=otp) sends the OTP in the "password" field
-        if body.get("password") == _DEV_OTP:
-            return JSONResponse(
-                {
-                    "success": True,
-                    "version": 1,
-                    "values": {
-                        "email": body.get("email") or _DEV_EMAIL,
-                        "itemname": "@" + _DEV_SCREENNAME,
-                        "screenname": _DEV_SCREENNAME,
-                        "token": _DEV_TOKEN,
-                        "access": _DEV_S3["access"],
-                        "secret": _DEV_S3["secret"],
-                    },
-                }
-            )
-        return JSONResponse({"success": False, "version": 1, "values": {"reason": "invalid_otp"}})
-
-    if op == "issue_key":
-        return JSONResponse({"success": True, "version": 1, "s3": dict(_DEV_S3), "ttl": 3600})
-
-    if op == "create":
-        email = str(body.get("email") or _DEV_EMAIL)
-        screenname = str(body.get("screenname") or _DEV_SCREENNAME)
-        return JSONResponse(
-            {
-                "success": True,
-                "version": 1,
-                "values": {
-                    "email": email,
-                    "screenname": screenname,
-                    "itemname": "@" + screenname,
-                    "verified": False,
-                    "locked": False,
-                },
-            }
-        )
-
-    if op == "activate":
-        return JSONResponse(
-            {
-                "success": True,
-                "version": 1,
-                "values": {
-                    "email": _DEV_EMAIL,
-                    "itemname": "@" + _DEV_SCREENNAME,
-                    "screenname": _DEV_SCREENNAME,
-                    "token": _DEV_TOKEN,
-                },
-            }
-        )
-
+    if handler := _XAUTH_OPS.get(op):
+        return await handler(body)
     logger.warning("xauthn: unhandled op=%s", op)
     return JSONResponse({"success": False, "values": {"reason": f"unknown_op:{op}"}}, status_code=400)
 
@@ -193,22 +300,25 @@ async def xauth(op: str, request: Request) -> JSONResponse:
 # IA S3 auth  (was /internal/fake/s3auth in account.py)
 # GET /services/s3auth/
 #
-# Accepts: Authorization: LOW foo:foo
+# Accepts: Authorization: LOW <access>:<secret>. Keys that don't belong to a
+# signed-up account (foo:foo included) are the seeded admin's.
 # ---------------------------------------------------------------------------
 
 
 @app.get("/services/s3auth/")
 async def s3auth(authorization: Annotated[str | None, Header()] = None) -> JSONResponse:
     if authorization and authorization.startswith("LOW "):
-        credentials = authorization[4:]
-        if ":" in credentials:
+        access, colon, secret = authorization[4:].partition(":")
+        if colon:
+            account = _find_account_by_keys(access, secret) or _DEV_ADMIN
             return JSONResponse(
                 {
                     "authorized": True,
-                    "username": _DEV_SCREENNAME,
-                    "itemname": "@" + _DEV_SCREENNAME,
-                    "email": _DEV_EMAIL,
-                    "screenname": _DEV_SCREENNAME,
+                    # audit_accounts() looks the account up by email using this value.
+                    "username": account["email"],
+                    "itemname": account["itemname"],
+                    "email": account["email"],
+                    "screenname": account["screenname"],
                 }
             )
     return JSONResponse({"authorized": False}, status_code=401)
@@ -395,6 +505,9 @@ async def loans(request: Request) -> JSONResponse:
     action = params.get("action")
     method = params.get("method")
     identifier = params.get("identifier")
+    # s3_loan_api() identifies the patron by their S3 keys, not a userid.
+    if not params.get("userid") and (account := _find_account_by_keys(params.get("access"), params.get("secret"))):
+        params["userid"] = account["itemname"]
     userid = _normalize_userid(params.get("userid"))
 
     async with _loans_lock:
