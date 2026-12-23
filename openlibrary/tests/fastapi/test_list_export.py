@@ -26,6 +26,8 @@ class FakeDoc:
 
 
 class FakeBook(FakeDoc):
+    first_publish_year: int | None = None
+
     def get_publish_year(self):
         return self.data.get("publish_year")
 
@@ -43,7 +45,8 @@ BOOK = FakeBook(
     publish_year=2001,
     authors=[FakeDoc("/authors/OL1A", name="Alice")],
 )
-WORK = FakeBook("/works/OL1W", title="A Work", first_publish_year=1999, authors=[FakeDoc("/authors/OL2A", name="Bob")])
+WORK = FakeBook("/works/OL1W", title="A Work", authors=[FakeDoc("/authors/OL2A", name="Bob")])
+WORK.first_publish_year = 1999
 AUTHOR = FakeDoc("/authors/OL3A", name="Carol", birth_date="1900", death_date="1980")
 
 
@@ -57,7 +60,7 @@ class FakeSite:
 
 @pytest.fixture
 def client(site_page_app):
-    return TestClient(site_page_app(fastapi_lists.router))
+    return TestClient(site_page_app(fastapi_lists.router, fastapi_lists.pages))
 
 
 @pytest.fixture
@@ -81,6 +84,9 @@ def test_a_missing_list_is_404(client, monkeypatch):
     response = client.get("/people/alice/lists/OL1L/My_List/export")
 
     assert response.status_code == 404
+    assert response.headers["content-type"].startswith("text/html")
+    assert "404 - Page Not Found" in response.text
+    assert "/people/alice/lists/OL1L/My_List/export" in response.text
 
 
 def test_the_bare_url_redirects_to_the_readable_url(client, export):
@@ -129,6 +135,8 @@ def test_html_escapes_a_record_title(client, export):
 
     assert "A &amp; B" in response.text
     assert "A & B" not in response.text
+    assert "1999" in response.text
+    assert "First publish date unknown" not in response.text
 
 
 def test_an_unknown_format_is_404(client, export):
@@ -141,11 +149,27 @@ def test_bibtex_has_its_content_type_and_escaped_fields(client, export):
     response = client.get("/people/alice/lists/OL1L/My_List/export?format=bibtex")
 
     assert response.status_code == 200
-    assert response.headers["content-type"] == "application/x-bibtex"
+    assert response.headers["content-type"].startswith("text/html")
+    assert "charset=utf-8" in response.headers["content-type"]
     assert "@Book{OL1M," in response.text
     assert "title: {A \\& B}," in response.text
     assert "author: {Alice}," in response.text
     assert "@Author{OL3A," in response.text
+    assert "first_publish_year: {1999}" in response.text
+
+
+def test_head_export_returns_headers(client, export, monkeypatch):
+    response = client.head("/people/alice/lists/OL1L/My_List/export?format=bibtex")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "charset=utf-8" in response.headers["content-type"]
+    assert response.text == ""
+
+    monkeypatch.setattr(fastapi_lists, "site", MagicMock(get=lambda: FakeSite(None)))
+    missing = client.head("/people/alice/lists/OL1L/My_List/export")
+    assert missing.status_code == 404
+    assert missing.headers["content-type"].startswith("text/html")
 
 
 def test_series_exports_use_the_series_key(client, export, monkeypatch):

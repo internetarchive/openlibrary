@@ -26,7 +26,7 @@
     {% if e.get('publishers') %}
         publisher: {{ ('{' ~ texsafe(e.get('publishers')[0]) ~ '}') | safe }},
     {% endif %}
-    {% set year = e.get('first_publish_year') %}
+    {% set year = e.first_publish_year %}
     {% if year %}
         first_publish_year: {{ ('{' ~ texsafe(year) ~ '}') | safe }}
     {% endif %}

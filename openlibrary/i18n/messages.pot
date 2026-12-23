@@ -605,7 +605,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: notfound.html openlibrary/fastapi/account.py
+#: notfound.html openlibrary/fastapi/account.py openlibrary/fastapi/lists.py
 #, python-format
 msgid "%(path)s is not found"
 msgstr ""

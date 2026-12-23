@@ -453,7 +453,11 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
     """Serve a list's HTML, BibTeX, JSON or YAML export, at its readable URL."""
     lst = site.get().get(key)
     if not lst:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        return SitePage(
+            render_jinja_template("notfound.html.jinja", path=request.url.path),
+            page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
 
     if title != (slug := urlsafe(lst.name or "unnamed")):
         url = request.url.replace(path=f"{key}/{slug}/export")
@@ -480,7 +484,7 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
             bibtex_authors=bibtex_authors,
             texsafe=lambda value: Markup(texsafe(str(value))),
         )
-        return Response(body, media_type="application/x-bibtex")
+        return Response(body, media_type="text/html; charset=utf-8")
 
     body = render_jinja_template(
         "lists/export_as_html.html.jinja",
@@ -494,21 +498,21 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
     return HTMLResponse(body)
 
 
-@router.get("/people/{username}/lists/{list_id}/export")
+@pages.get("/people/{username}/lists/{list_id}/export")
 def people_list_export(request: Request, username: str, list_id: str) -> Response:
     return _list_export(request, f"/people/{username}/lists/{list_id}")
 
 
-@router.get("/people/{username}/lists/{list_id}/{title}/export")
+@pages.get("/people/{username}/lists/{list_id}/{title}/export")
 def people_list_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
     return _list_export(request, f"/people/{username}/lists/{list_id}", title)
 
 
-@router.get("/people/{username}/series/{list_id}/export")
+@pages.get("/people/{username}/series/{list_id}/export")
 def people_series_export(request: Request, username: str, list_id: str) -> Response:
     return _list_export(request, f"/people/{username}/series/{list_id}")
 
 
-@router.get("/people/{username}/series/{list_id}/{title}/export")
+@pages.get("/people/{username}/series/{list_id}/{title}/export")
 def people_series_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
     return _list_export(request, f"/people/{username}/series/{list_id}", title)
