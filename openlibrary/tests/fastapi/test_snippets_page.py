@@ -58,7 +58,7 @@ def test_only_super_librarians_get_the_delete_control(client: TestClient, user: 
 
 
 def test_super_librarians_get_the_delete_control(client: TestClient, super_librarian):
-    assert 'data-can-delete="true"' in client.get("/snippets").text
+    assert 'data-can-delete="true"' in client.get("/snippets", headers={"x-user": "admin"}).text
 
 
 def test_snippets_page_does_not_read_webpy_ctx(client: TestClient, webpy_leftovers: str):
