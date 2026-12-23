@@ -53,6 +53,7 @@ from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortScheme
 from openlibrary.utils.request_context import req_context, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 router = APIRouter()
 pages = APIRouter(route_class=SitePageRoute)
@@ -383,6 +384,9 @@ async def search_subjects_json(
         request_label="SUBJECT_SEARCH_API",
     )
 
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
+
     # Backward compatibility
     raw_resp = response.raw_resp["response"]
     for doc in raw_resp["docs"]:
@@ -429,6 +433,9 @@ async def search_lists_json(
         request_label="LIST_SEARCH_API",
     )
 
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
+
     if params.api == "next":
         # Match search.json
         return {
@@ -471,6 +478,9 @@ async def search_authors_json(
         sort=params.sort,
         request_label="AUTHOR_SEARCH_API",
     )
+
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
 
     # SIGH the public API exposes the key like this :(
     raw_resp = response.raw_resp["response"]
@@ -918,6 +928,9 @@ async def search_lists(
         sort=sort,
         request_label="LIST_SEARCH",
     )
+    # With no message to print, the template would report that no lists matched.
+    if response.num_found is None and not response.error:
+        raise SolrUnavailableError("Solr query failed", solr_select=response.solr_select)
     lists = site.get().get_many([doc["key"] for doc in response.docs])
 
     body = render_jinja_template(
@@ -928,9 +941,9 @@ async def search_lists(
         type_menu=sort_links.menu(list_type, scheme="list_types", param="type", default_sort="all"),
         search_response=response,
         previews=[lst.card(user.key if user else None) for lst in lists],
-        commified_num_found=commify(response.num_found),
+        commified_num_found=commify(response.num_found or 0),
         page=page,
-        total_pages=ceil(response.num_found / limit),
+        total_pages=ceil((response.num_found or 0) / limit),
     )
     return SitePage(body, page=PageMeta(title=lists_search_title(q)))
 

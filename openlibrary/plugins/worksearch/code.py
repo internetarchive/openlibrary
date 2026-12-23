@@ -180,7 +180,7 @@ def get_availability_label(value: str) -> str:
     }.get(value, value)
 
 
-async def _get_readable_count_async(param: dict) -> int:
+async def _get_readable_count_async(param: dict) -> int | None:
     """Count of the current search's results that are readable in-browser, for
     the "Readable Only" toggle sublabel on work_search.html. Mirrors the
     'readable' availability filter (has_fulltext=true) with a rows=0 query.
@@ -575,14 +575,14 @@ class SearchResponse:
     facet_counts: dict[str, list[tuple[str, str, int]]] | None
     sort: str
     docs: list
-    num_found: int
+    num_found: int | None
     solr_select: str
     num_found_exact: bool = True
     """False when Solr stopped counting early, making `num_found` a lower bound."""
     raw_resp: dict = None
     highlighting: dict[str, dict[str, list[str]]] | None = None
-    error: str = None
-    time: float = None
+    error: str | None = None
+    time: float | None = None
     """Seconds to execute the query"""
 
     @staticmethod
@@ -593,13 +593,20 @@ class SearchResponse:
         time: float,
     ) -> SearchResponse:
         if not solr_result or "error" in solr_result:
+            # Solr's error value is a mapping like {"msg": ..., "code": 400, "trace": ...}; keep only the
+            # message: the pages print it, so the trace (internal detail) must not reach a visitor.
+            raw_error = solr_result.get("error") if solr_result else None
+            if isinstance(raw_error, dict):
+                error_message = raw_error.get("msg") or "Solr query failed"
+            else:
+                error_message = raw_error
             return SearchResponse(
                 facet_counts=None,
                 sort=sort,
                 docs=[],
                 num_found=None,
                 solr_select=solr_select,
-                error=(solr_result.get("error") if solr_result else None),
+                error=str(error_message) if error_message is not None else None,
                 time=time,
             )
         else:

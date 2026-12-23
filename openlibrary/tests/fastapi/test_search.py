@@ -1158,3 +1158,13 @@ def test_author_search_passes_query_and_options(fastapi_client, mock_run_solr_qu
 
 def test_author_search_rejects_a_bad_limit(fastapi_client, mock_run_solr_query_async):
     assert fastapi_client.get("/search/authors.json", params={"limit": -1}).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/search/subjects.json", "/search/authors.json", "/search/lists.json", "/search/lists.json?api=next"])
+def test_json_search_is_unavailable_when_solr_fails(fastapi_client, mock_run_solr_query_async, path):
+    """These subscript raw_resp; a failed query must be a 503, not a crash on None."""
+    mock_run_solr_query_async.return_value = SearchResponse.from_solr_result({"error": {"msg": "boom"}}, "", "", 0.0)
+
+    response = fastapi_client.get(path)
+
+    assert response.status_code == 503

@@ -183,15 +183,27 @@ def test_lists_page_no_results(client):
 
 
 def test_lists_page_solr_error(client):
+    """Solr's error is a mapping; the page shows its msg and hides the trace."""
     with ExitStack() as stack:
-        patched_search(stack, _solr_response(error="first problem\nsecond problem"))
+        patched_search(stack, SearchResponse.from_solr_result({"error": {"msg": "first problem\nsecond problem", "trace": "at org.apache.solr"}}, "", "", 0.0))
         response = client.get("/search/lists?q=broken")
 
     assert response.status_code == 200
     html = response.text
     assert "first problem" in html
     assert "second problem" in html
+    assert "org.apache.solr" not in html
     assert "listResults" not in html
+
+
+def test_lists_page_is_unavailable_when_solr_times_out(client):
+    """A timeout has no error message, so the page must not report an empty result."""
+    with ExitStack() as stack:
+        patched_search(stack, SearchResponse.from_solr_result(None, "", "", 0.0))
+        response = client.get("/search/lists?q=broken")
+
+    assert response.status_code == 503
+    assert "directly matched your search" not in response.text
 
 
 def test_lists_page_escapes_query(client):
