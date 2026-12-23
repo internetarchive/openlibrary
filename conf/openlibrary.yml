@@ -17,16 +17,14 @@ coverstore_public_url: http://localhost:7075
 
 admin_password: admin123
 
-infobase_server: infobase:7000
-
 # contents of this file are assigned to config["infobase"]
 # Path can be relative to this file
 infobase_config_file: infobase.yml
 
 ia_access_secret: foobar
 
-memcache_servers:
-    - memcached:11211
+# Local Valkey is shared by the web processes and scripts.
+async_cache_url: redis://valkey:6379/
 
 plugin_worksearch:
     solr_next: true
@@ -47,13 +45,14 @@ logging_config_file: conf/logging.ini
 admin:
     statsd_server: localhost:9090
 
+# The mock service's fake reCAPTCHA accepts any key.
 plugin_recaptcha:
-    public_key: ''
-    private_key: ''
+    public_key: fake
+    private_key: fake
 
 plugin_invisible_recaptcha:
-    public_key: ''
-    private_key: ''
+    public_key: fake
+    private_key: fake
 
 plugin_inside:
     search_endpoint: https://be-api.us.archive.org/fts/v1/search
@@ -93,9 +92,6 @@ sentry_cron_jobs:
     # Dummy endpoint; where sentry logs are sent to
     dsn: 'https://examplePublicKey@o0.ingest.sentry.io/0'
     environment: 'local'
-
-# Observations cache settings:
-observation_cache_duration: 86400
 
 # Proxy configuration.
 # http_proxy is used for all outbound service calls (Amazon Creators API, reCAPTCHA).

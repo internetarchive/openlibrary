@@ -9,7 +9,6 @@ from starlette.datastructures import URL
 
 from openlibrary.plugins.openlibrary import lists as legacy_lists
 from openlibrary.plugins.openlibrary.lists import ListRecord
-from openlibrary.settings import get_settings
 
 
 class TestListRecord:
@@ -657,7 +656,7 @@ class TestUserListsEviction:
         site = Mock()
         with (
             patch.object(legacy_lists.spamcheck, "is_spam", return_value=False),
-            patch.object(legacy_lists.cache.memcache_cache, "delete") as delete,
+            patch.object(legacy_lists.cache.valkey_cache, "delete") as delete,
         ):
             legacy_lists.lists_json.process_new_list(user, {"name": "x", "seeds": []}, site)
         site.save.assert_called_once()
@@ -668,39 +667,22 @@ class TestUserListsEviction:
         fake_site = Mock()
         token = legacy_lists.site.set(fake_site)
         try:
-            with patch.object(legacy_lists.cache.memcache_cache, "delete") as delete:
+            with patch.object(legacy_lists.cache.valkey_cache, "delete") as delete:
                 legacy_lists.lists_delete.process_delete(doc, doc.key)
         finally:
             legacy_lists.site.reset(token)
         fake_site.save.assert_called_once()
         delete.assert_any_call("d/people/alice")
 
-    def test_process_delete_evicts_the_showcase_where_memoize_keeps_it(self, monkeypatch):
-        monkeypatch.setattr(get_settings(), "memoize_to_valkey", True)
-        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+    def test_process_delete_evicts_the_showcase(self):
         doc = Mock(key="/people/alice/lists/OL1L")
         token = legacy_lists.site.set(Mock())
         try:
-            with (
-                patch.object(legacy_lists.cache.memcache_cache, "delete") as memcache_delete,
-                patch.object(legacy_lists.cache.valkey_cache, "delete") as valkey_delete,
-            ):
+            with patch.object(legacy_lists.cache.valkey_cache, "delete") as delete:
                 legacy_lists.lists_delete.process_delete(doc, doc.key)
         finally:
             legacy_lists.site.reset(token)
-        valkey_delete.assert_called_once_with("core.patron_lists./people/alice/lists/OL1L")
-        memcache_delete.assert_called_once_with("d/people/alice")
-
-    def test_evicts_the_users_lists_where_tuple_keys_live(self, monkeypatch):
-        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
-        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
-        with (
-            patch.object(legacy_lists.cache.memcache_cache, "delete") as memcache_delete,
-            patch.object(legacy_lists.cache.valkey_cache, "delete") as valkey_delete,
-        ):
-            legacy_lists.evict_user_lists("/people/alice")
-        valkey_delete.assert_called_once_with("d/people/alice")
-        memcache_delete.assert_not_called()
+        delete.assert_any_call("core.patron_lists./people/alice/lists/OL1L")
 
 
 class TestConvertList:

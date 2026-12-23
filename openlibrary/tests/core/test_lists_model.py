@@ -4,7 +4,8 @@ from typing import cast
 
 import pytest
 
-from openlibrary.core.lists.model import List, Seed, ThingReferenceDict
+from openlibrary.core import infobase_async
+from openlibrary.core.lists.model import List, Seed, ThingReferenceDict, get_work_keys_async
 
 
 def test_seed_with_string():
@@ -132,3 +133,33 @@ class TestListCard:
 
     def test_no_description(self):
         assert self._preview().description_html == ""
+
+
+@pytest.mark.asyncio
+async def test_get_work_keys_async(monkeypatch):
+    docs = {
+        "/people/a/lists/OL1L": {
+            "type": {"key": "/type/list"},
+            "seeds": [
+                {"key": "/works/OL1W"},
+                "subject:fiction",
+                {"key": "/books/OL1M"},
+                {"thing": {"key": "/books/OL2M"}, "notes": "annotated"},
+                {"key": "/authors/OL1A"},
+                {"key": "/books/OL3M"},
+            ],
+        },
+        "/books/OL1M": {"works": [{"key": "/works/OL10W"}]},
+        "/books/OL2M": {"works": [{"key": "/works/OL20W"}]},
+        "/books/OL3M": {},
+        "/people/a/lists/OL2L": {"type": {"key": "/type/redirect"}, "location": "/people/a/lists/OL1L"},
+    }
+
+    async def get_many(keys):
+        return {key: docs[key] for key in keys if key in docs}
+
+    monkeypatch.setattr(infobase_async, "get_many", get_many)
+    assert await get_work_keys_async("/people/a/lists/OL1L", 0, 100) == ["/works/OL1W", "/works/OL10W", "/works/OL20W", "/books/OL3M"]
+    assert await get_work_keys_async("/people/a/lists/OL1L", 1, 2) == ["/works/OL10W", "/works/OL20W"]
+    assert await get_work_keys_async("/people/a/lists/OL2L", 0, 100) == []
+    assert await get_work_keys_async("/people/a/lists/OL9L", 0, 100) == []

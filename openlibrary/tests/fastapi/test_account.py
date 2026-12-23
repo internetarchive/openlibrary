@@ -5,27 +5,34 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import threading
 import time
 from contextlib import nullcontext
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
 
 import pytest
 import requests
 import web
+from fastapi import FastAPI
 
 from infogami import config
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.core.env import get_ol_env
-from openlibrary.fastapi.account import _audit_accounts_sync
+from openlibrary.fastapi.account import _audit_accounts, _audit_accounts_sync
 from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi.testclient import TestClient
 
 _DEFAULT_HEADER = "LOW ak:sk"
 
 
-def _anon_msg(itemname="test-item", expires_in=60):
+def _anon_msg(itemname: str | None = "test-item", expires_in: int = 60) -> str:
     """A message as IA signs it: anonymize:<itemname>:<expiry>, or the legacy form with itemname=None."""
     expiry = int(time.time()) + expires_in
     return f"anonymize:{expiry}" if itemname is None else f"anonymize:{itemname}:{expiry}"
@@ -36,33 +43,32 @@ _CLIENT_IP = "203.0.113.7"
 
 
 @pytest.fixture(autouse=True)
-def _client_ip(fastapi_client):
+def _client_ip(fastapi_client: TestClient):
     """The bare test app has no middleware to set req_context, which get_client_ip reads."""
-    fastapi_client.app.dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
+    # TestClient.app is typed as a bare ASGI app.
+    cast(FastAPI, fastapi_client.app).dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
     yield
-    fastapi_client.app.dependency_overrides.pop(get_client_ip, None)
+    cast(FastAPI, fastapi_client.app).dependency_overrides.pop(get_client_ip, None)
 
 
 def _anonymize_post(
-    client,
+    client: TestClient,
     *,
-    data=None,
-    headers=None,
-    hmac_return_value=True,
-    hmac_side_effect=None,
-    s3auth_result=None,
-    get_by_link_result=_SENTINEL,
-    anonymize_return_value=None,
-    anonymize_side_effect=None,
-    real_hmac=False,
-    get_by_link_side_effect=None,
-):
+    data: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+    hmac_return_value: bool = True,
+    hmac_side_effect: Exception | None = None,
+    s3auth_result: Any = None,
+    get_by_link_result: Any = _SENTINEL,
+    real_hmac: bool = False,
+    get_by_link_side_effect: Exception | None = None,
+) -> tuple[httpx2.Response, Any, MagicMock]:
     if data is None:
         data = {"digest": "d", "msg": _anon_msg()}
     if headers is None:
         headers = {"Authorization": _DEFAULT_HEADER}
 
-    hmac_kw = {}
+    hmac_kw: dict[str, Any] = {}
     if hmac_side_effect is not None:
         hmac_kw["side_effect"] = hmac_side_effect
     else:
@@ -75,8 +81,7 @@ def _anonymize_post(
         mock_account = MagicMock()
         mock_account.username = "testuser"
         mock_account.anonymize = AsyncMock(
-            return_value=anonymize_return_value
-            or {
+            return_value={
                 "new_username": "anonymous-abc123",
                 "booknotes_count": 0,
                 "ratings_count": 0,
@@ -91,9 +96,6 @@ def _anonymize_post(
         mock_account = get_by_link_result
         get_by_link_return = get_by_link_result
 
-    if anonymize_side_effect is not None:
-        mock_account.anonymize.side_effect = anonymize_side_effect
-
     _site_token = site.set(MagicMock())
     _req_token = req_context.set(
         RequestContextVars(
@@ -105,8 +107,8 @@ def _anonymize_post(
         )
     )
     try:
-        s3auth_kw = {"side_effect": s3auth_result} if isinstance(s3auth_result, Exception) else {"return_value": s3auth_result}
-        get_by_link_kw = {"side_effect": get_by_link_side_effect} if get_by_link_side_effect else {"return_value": get_by_link_return}
+        s3auth_kw: dict[str, Any] = {"side_effect": s3auth_result} if isinstance(s3auth_result, Exception) else {"return_value": s3auth_result}
+        get_by_link_kw: dict[str, Any] = {"side_effect": get_by_link_side_effect} if get_by_link_side_effect else {"return_value": get_by_link_return}
         with (
             patch("openlibrary.fastapi.account.HMACToken.verify", **hmac_kw) if not real_hmac else nullcontext(),
             patch("openlibrary.fastapi.account.InternetArchiveAccount.s3auth", **s3auth_kw),
@@ -119,15 +121,14 @@ def _anonymize_post(
                 data=data,
                 headers=headers,
             )
-            response.get_by_link = get_by_link
     finally:
         site.reset(_site_token)
         req_context.reset(_req_token)
 
-    return response, mock_account
+    return response, mock_account, get_by_link
 
 
-def test_login_deletes_pending_action_cookie_on_valid_redirect(fastapi_client):
+def test_login_deletes_pending_action_cookie_on_valid_redirect(fastapi_client: TestClient):
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
         patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
@@ -202,7 +203,7 @@ def test_login_deletes_pending_action_cookie_on_valid_redirect(fastapi_client):
         assert response.headers["Location"] == "/account/books"
 
 
-def test_login_with_s3_form_fields_does_not_422(fastapi_client):
+def test_login_with_s3_form_fields_does_not_422(fastapi_client: TestClient):
     """S3-key login via form fields must work without username/password, like web.py."""
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
@@ -225,7 +226,7 @@ def test_login_with_s3_form_fields_does_not_422(fastapi_client):
         assert kwargs["s3_secret_key"] == "sk"
 
 
-def test_login_with_query_string_params(fastapi_client):
+def test_login_with_query_string_params(fastapi_client: TestClient):
     """openlibrary/api.py logs in via query string params, like web.py's web.input()."""
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
@@ -247,7 +248,7 @@ def test_login_with_query_string_params(fastapi_client):
         assert kwargs["test"] is True
 
 
-def test_login_json_with_s3_keys(fastapi_client):
+def test_login_json_with_s3_keys(fastapi_client: TestClient):
     """JSON login with S3 keys mirrors web.py's account_login_json."""
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
@@ -271,7 +272,7 @@ def test_login_json_with_s3_keys(fastapi_client):
         assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=") for header in set_cookies)
 
 
-def test_login_json_s3_keys_sets_sfw_cookie(fastapi_client):
+def test_login_json_s3_keys_sets_sfw_cookie(fastapi_client: TestClient):
     """JSON S3 login must set the sfw cookie like web.py's account_login_json
     (which looks up the OL account via the audit email)."""
     mock_user = MagicMock()
@@ -301,7 +302,7 @@ def test_login_json_s3_keys_sets_sfw_cookie(fastapi_client):
         assert any(header.startswith("sfw=yes") for header in set_cookies)
 
 
-def test_login_deletes_pd_cookie_without_special_access(fastapi_client):
+def test_login_deletes_pd_cookie_without_special_access(fastapi_client: TestClient):
     """No special access -> pd cookie is deleted (Max-Age=0), like web.py's expires=1."""
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
@@ -321,7 +322,7 @@ def test_login_deletes_pd_cookie_without_special_access(fastapi_client):
         assert "Max-Age=0" in pd_cookie
 
 
-def test_login_sets_pd_cookie_with_special_access(fastapi_client):
+def test_login_sets_pd_cookie_with_special_access(fastapi_client: TestClient):
     """Special access -> pd=1 cookie is set (and persists a year with remember)."""
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
@@ -341,7 +342,7 @@ def test_login_sets_pd_cookie_with_special_access(fastapi_client):
         assert "Max-Age=31536000" in pd_cookie
 
 
-def test_login_json_bad_s3_keys_returns_400(fastapi_client):
+def test_login_json_bad_s3_keys_returns_400(fastapi_client: TestClient):
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
         patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
@@ -360,7 +361,7 @@ def test_login_json_bad_s3_keys_returns_400(fastapi_client):
         mock_gen_code.assert_not_called()
 
 
-def test_login_json_falls_back_to_infogami_login(fastapi_client, monkeypatch):
+def test_login_json_falls_back_to_infogami_login(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     """In local dev, JSON username/password falls back to infogami's login, same as web.py."""
     monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", True)
     mock_site_instance = MagicMock()
@@ -385,7 +386,7 @@ def test_login_json_falls_back_to_infogami_login(fastapi_client, monkeypatch):
     assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=auth_token") for header in set_cookies)
 
 
-def test_login_json_username_password_refused_outside_local_dev(fastapi_client, monkeypatch):
+def test_login_json_username_password_refused_outside_local_dev(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     """Outside local dev, JSON logins without S3 keys never reach infogami's login."""
     monkeypatch.setattr(get_ol_env(), "LOCAL_DEV", False)
     mock_site = MagicMock()
@@ -402,7 +403,31 @@ def test_login_json_username_password_refused_outside_local_dev(fastapi_client, 
     assert not any(c.startswith(f"{LOGIN_COOKIE_NAME}=") for c in response.headers.get_list("set-cookie"))
 
 
-def test_login_missing_username_redirects_to_login_not_422(fastapi_client):
+def test_login_json_route_with_s3_keys(fastapi_client: TestClient):
+    """POST /account/login.json logs in with S3 keys, as web.py's account_login_json did."""
+    with (
+        patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
+        patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
+        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email", return_value=None),
+    ):
+        mock_audit.return_value = {"ol_username": "testuser"}
+        mock_gen_code.return_value = "token"
+
+        response = fastapi_client.post(
+            "/account/login.json",
+            json={"access": "ak", "secret": "sk"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 200
+        _, kwargs = mock_audit.call_args
+        assert kwargs["email"] is None
+        assert kwargs["s3_access_key"] == "ak"
+        assert kwargs["s3_secret_key"] == "sk"
+        set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
+        assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=") for header in set_cookies)
+
+
+def test_login_missing_username_redirects_to_login_not_422(fastapi_client: TestClient):
     """Missing username/password goes through the audit error path (like web.py),
     not a 422 validation error."""
     with (
@@ -422,7 +447,7 @@ def test_login_missing_username_redirects_to_login_not_422(fastapi_client):
         assert kwargs["email"] == ""
 
 
-def test_login_sets_s3_cookie_when_s3_keys_present(fastapi_client):
+def test_login_sets_s3_cookie_when_s3_keys_present(fastapi_client: TestClient):
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
         patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
@@ -446,14 +471,14 @@ def test_login_sets_s3_cookie_when_s3_keys_present(fastapi_client):
         assert any("s3=" in header for header in set_cookies)
 
 
-def test_logout_deletes_s3_cookie(fastapi_client):
+def test_logout_deletes_s3_cookie(fastapi_client: TestClient):
     response = fastapi_client.post("/account/logout", follow_redirects=False)
     assert response.status_code == 303
     set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
     assert any('s3=""' in header or "s3=;" in header for header in set_cookies)
 
 
-def test_logout_clears_vf(fastapi_client):
+def test_logout_clears_vf(fastapi_client: TestClient):
     """vf is checked ahead of the session cookie and must be shed on logout (host-only)."""
     response = fastapi_client.post("/account/logout", follow_redirects=False)
     assert response.status_code == 303
@@ -463,7 +488,7 @@ def test_logout_clears_vf(fastapi_client):
     assert "domain=" not in cleared[0].lower()
 
 
-def test_logout_redirects_to_referer(fastapi_client):
+def test_logout_redirects_to_referer(fastapi_client: TestClient):
     # Same-origin referer (browser sends the full URL) -> back to that path
     response = fastapi_client.post(
         "/account/logout",
@@ -488,7 +513,7 @@ def test_logout_redirects_to_referer(fastapi_client):
     assert response.headers["Location"] == "/"
 
 
-def test_login_error_redirects_to_login_with_flash(fastapi_client):
+def test_login_error_redirects_to_login_with_flash(fastapi_client: TestClient):
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
         patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_email") as mock_get_by_email,
@@ -513,7 +538,7 @@ def test_login_error_redirects_to_login_with_flash(fastapi_client):
         assert "Wrong password" in flash[0]
 
 
-def test_login_without_username_redirects_to_login(fastapi_client):
+def test_login_without_username_redirects_to_login(fastapi_client: TestClient):
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
         patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
@@ -532,7 +557,7 @@ def test_login_without_username_redirects_to_login(fastapi_client):
         mock_gen_code.assert_not_called()
 
 
-def test_login_sets_sfw_and_banner_cookies(fastapi_client):
+def test_login_sets_sfw_and_banner_cookies(fastapi_client: TestClient):
     mock_user = MagicMock()
     mock_user.get_safe_mode.return_value = "yes"
     mock_user.preferences.return_value = {"yrg_banner_pref": "yrg_banner"}
@@ -558,7 +583,7 @@ def test_login_sets_sfw_and_banner_cookies(fastapi_client):
         assert any(header.startswith("yrg_banner=1") for header in set_cookies)
 
 
-def test_login_follow_action_subscribes_and_flashes(fastapi_client):
+def test_login_follow_action_subscribes_and_flashes(fastapi_client: TestClient):
     mock_account = MagicMock()
     mock_account.username = "testuser"
     mock_account.get_user.return_value = None
@@ -588,7 +613,7 @@ def test_login_follow_action_subscribes_and_flashes(fastapi_client):
         assert "following" in flash[0]
 
 
-def test_login_forwards_s3_headers_to_audit(fastapi_client):
+def test_login_forwards_s3_headers_to_audit(fastapi_client: TestClient):
     with (
         patch("openlibrary.fastapi.account.audit_accounts") as mock_audit,
         patch("openlibrary.fastapi.account.generate_login_code_for_user") as mock_gen_code,
@@ -627,7 +652,7 @@ def _record_ctx_ip(result):
     return fake_audit, seen
 
 
-def test_login_sets_client_ip_for_infobase_writes(fastapi_client):
+def test_login_sets_client_ip_for_infobase_writes(fastapi_client: TestClient):
     """audit_accounts can create or activate the OL account; an empty ip made Postgres reject the transaction row."""
     fake_audit, seen = _record_ctx_ip({"ol_username": "testuser"})
     with (
@@ -645,7 +670,7 @@ def test_login_sets_client_ip_for_infobase_writes(fastapi_client):
     assert seen["on_event_loop"] is False
 
 
-def test_login_json_sets_client_ip_for_infobase_writes(fastapi_client):
+def test_login_json_sets_client_ip_for_infobase_writes(fastapi_client: TestClient):
     fake_audit, seen = _record_ctx_ip({"ol_username": "testuser"})
     with (
         patch("openlibrary.fastapi.account.audit_accounts", side_effect=fake_audit),
@@ -666,7 +691,7 @@ def _record_pda_cookie(seen):
     return fake_audit
 
 
-def test_login_passes_the_pda_cookie_to_audit_accounts(fastapi_client):
+def test_login_passes_the_pda_cookie_to_audit_accounts(fastapi_client: TestClient):
     """audit_accounts records a print-disability request from the "pda" cookie; web.py login then flashes and clears it."""
     seen = []
     with (
@@ -693,17 +718,36 @@ def test_audit_accounts_does_not_see_a_previous_requests_cookies_on_the_same_thr
     assert seen == ["bard", None]
 
 
+def test_logins_of_one_patron_run_one_at_a_time():
+    """Concurrent first logins would both create the patron's OL account."""
+    running = []
+
+    def fake_audit(**kwargs):
+        running.append(kwargs["email"])
+        threading.Event().wait(0.05)
+        assert running == [kwargs["email"]]
+        running.remove(kwargs["email"])
+        return {}
+
+    async def two_logins():
+        request = MagicMock(headers={})
+        await asyncio.gather(*(_audit_accounts(request, _CLIENT_IP, email=email, s3_access_key=None) for email in ("Racer@example.com", "racer@example.com")))
+
+    with patch("openlibrary.fastapi.account.audit_accounts", side_effect=fake_audit):
+        asyncio.run(two_logins())
+
+
 class TestAnonymizeAccount:
-    def test_success(self, fastapi_client):
-        resp, mock_account = _anonymize_post(fastapi_client)
+    def test_success(self, fastapi_client: TestClient):
+        resp, mock_account, _ = _anonymize_post(fastapi_client)
 
         assert resp.status_code == 200
         data = resp.json()
         assert data["new_username"] == "anonymous-abc123"
         mock_account.anonymize.assert_awaited_once_with(_CLIENT_IP, test=False)
 
-    def test_success_with_test_mode(self, fastapi_client):
-        resp, mock_account = _anonymize_post(
+    def test_success_with_test_mode(self, fastapi_client: TestClient):
+        resp, mock_account, _ = _anonymize_post(
             fastapi_client,
             data={"test": "true", "digest": "d", "msg": _anon_msg()},
         )
@@ -711,45 +755,45 @@ class TestAnonymizeAccount:
         assert resp.status_code == 200
         mock_account.anonymize.assert_awaited_once_with(_CLIENT_IP, test=True)
 
-    def test_hmac_failure(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, hmac_return_value=False)
+    def test_hmac_failure(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, hmac_return_value=False)
 
         assert resp.status_code == 401
         assert resp.json()["detail"] == "Unauthorized"
 
-    def test_expired_token(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, hmac_side_effect=ExpiredTokenError())
+    def test_expired_token(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, hmac_side_effect=ExpiredTokenError())
 
         assert resp.status_code == 401
         assert resp.json()["detail"] == "Unauthorized"
 
-    def test_missing_key(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, hmac_side_effect=MissingKeyError())
+    def test_missing_key(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, hmac_side_effect=MissingKeyError())
 
         assert resp.status_code == 503
         assert resp.json()["detail"] == "Service Unavailable"
 
-    def test_bad_hmac_format(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, hmac_side_effect=ValueError())
+    def test_bad_hmac_format(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, hmac_side_effect=ValueError())
 
         assert resp.status_code == 400
         assert resp.json()["detail"] == "Bad Request"
 
-    def test_malformed_auth_header(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, headers={"Authorization": "BAD bad_format"})
+    def test_malformed_auth_header(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, headers={"Authorization": "BAD bad_format"})
 
         assert resp.status_code == 400
         assert resp.json()["detail"] == "Malformed Authorization Header"
 
-    def test_missing_auth_header(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, headers={})
+    def test_missing_auth_header(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, headers={})
 
         assert resp.status_code == 400
         assert resp.json()["detail"] == "Malformed Authorization Header"
 
     @pytest.mark.parametrize("code", [401, 403])
-    def test_s3_auth_rejected(self, fastapi_client, code):
-        resp, mock_account = _anonymize_post(fastapi_client, s3auth_result={"error": "bad keys", "code": code})
+    def test_s3_auth_rejected(self, fastapi_client: TestClient, code: int):
+        resp, mock_account, _ = _anonymize_post(fastapi_client, s3auth_result={"error": "bad keys", "code": code})
 
         assert resp.status_code == 401
         mock_account.anonymize.assert_not_awaited()
@@ -766,51 +810,51 @@ class TestAnonymizeAccount:
             requests.Timeout("timed out"),
         ],
     )
-    def test_s3_auth_unavailable(self, fastapi_client, s3auth_result):
-        resp, mock_account = _anonymize_post(fastapi_client, s3auth_result=s3auth_result)
+    def test_s3_auth_unavailable(self, fastapi_client: TestClient, s3auth_result):
+        resp, mock_account, _ = _anonymize_post(fastapi_client, s3auth_result=s3auth_result)
 
         # The keys weren't checked. Not a 404, so IA never mistakes this for "no linked account"
         assert resp.status_code == 502
         mock_account.anonymize.assert_not_awaited()
 
-    def test_account_not_found(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, get_by_link_result=None)
+    def test_account_not_found(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, get_by_link_result=None)
 
         assert resp.status_code == 404
         assert resp.json()["detail"] == "no_linked_account"
 
-    def test_looks_up_the_s3_keys_account(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client)
+    def test_looks_up_the_s3_keys_account(self, fastapi_client: TestClient):
+        resp, _, get_by_link = _anonymize_post(fastapi_client)
 
         assert resp.status_code == 200
-        resp.get_by_link.assert_called_once_with("test-item")
+        get_by_link.assert_called_once_with("test-item")
 
-    def test_lookup_failure_is_not_no_linked_account(self, fastapi_client):
-        resp, _ = _anonymize_post(fastapi_client, get_by_link_side_effect=RuntimeError("store down"))
+    def test_lookup_failure_is_not_no_linked_account(self, fastapi_client: TestClient):
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, get_by_link_side_effect=RuntimeError("store down"))
 
         assert resp.status_code == 500
 
-    def test_signed_itemname_must_match_s3_keys(self, fastapi_client):
-        resp, mock_account = _anonymize_post(fastapi_client, data={"digest": "d", "msg": _anon_msg("someone-else")})
+    def test_signed_itemname_must_match_s3_keys(self, fastapi_client: TestClient):
+        resp, mock_account, get_by_link = _anonymize_post(fastapi_client, data={"digest": "d", "msg": _anon_msg("someone-else")})
 
         assert resp.status_code == 401
         mock_account.anonymize.assert_not_awaited()
-        resp.get_by_link.assert_not_called()
+        get_by_link.assert_not_called()
 
     @pytest.mark.parametrize("itemname", ["test-item", None])
-    def test_s3auth_without_itemname(self, fastapi_client, itemname):
-        resp, _ = _anonymize_post(
+    def test_s3auth_without_itemname(self, fastapi_client: TestClient, itemname: str | None):
+        resp, _, get_by_link = _anonymize_post(
             fastapi_client,
             data={"digest": "d", "msg": _anon_msg(itemname)},
             s3auth_result={"username": "x"},
         )
 
         assert resp.status_code == 401
-        resp.get_by_link.assert_not_called()
+        get_by_link.assert_not_called()
 
-    def test_legacy_msg_without_itemname(self, fastapi_client):
+    def test_legacy_msg_without_itemname(self, fastapi_client: TestClient):
         # Accepted until IA deploys the bound form; the S3 keys alone pick the account
-        resp, mock_account = _anonymize_post(fastapi_client, data={"digest": "d", "msg": _anon_msg(None)})
+        resp, mock_account, _ = _anonymize_post(fastapi_client, data={"digest": "d", "msg": _anon_msg(None)})
 
         assert resp.status_code == 200
         mock_account.anonymize.assert_awaited_once_with(_CLIENT_IP, test=False)
@@ -830,29 +874,29 @@ class TestAnonymizeAccount:
             pytest.param(_anon_msg(expires_in=24 * 60 * 60), id="expiry_a_day_out"),
         ],
     )
-    def test_not_an_anonymize_msg(self, fastapi_client, msg):
-        resp, mock_account = _anonymize_post(fastapi_client, data={"digest": "d", "msg": msg})
+    def test_not_an_anonymize_msg(self, fastapi_client: TestClient, msg):
+        resp, mock_account, _ = _anonymize_post(fastapi_client, data={"digest": "d", "msg": msg})
 
         assert resp.status_code == 400
         mock_account.anonymize.assert_not_awaited()
 
     @pytest.mark.parametrize(("sign_with", "ex_status"), [("test-secret", 200), ("wrong-secret", 401)])
-    def test_real_hmac(self, fastapi_client, monkeypatch, sign_with, ex_status):
+    def test_real_hmac(self, fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, sign_with: str, ex_status: int):
         # HMACToken.verify unmocked, over the bound message as petabox signs it
         monkeypatch.setattr(config, "ia_sync_secret", "test-secret", raising=False)
         msg = _anon_msg()
         digest = hmac.new(sign_with.encode(), msg.encode(), hashlib.sha256).hexdigest()
 
-        resp, _ = _anonymize_post(fastapi_client, data={"digest": digest, "msg": msg}, real_hmac=True)
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, data={"digest": digest, "msg": msg}, real_hmac=True)
 
         assert resp.status_code == ex_status
 
-    def test_internal_error(self, fastapi_client):
+    def test_internal_error(self, fastapi_client: TestClient):
         mock_account = MagicMock()
         mock_account.username = "testuser"
         mock_account.anonymize = AsyncMock(side_effect=RuntimeError("something went wrong"))
 
-        resp, _ = _anonymize_post(fastapi_client, get_by_link_result=mock_account)
+        resp, _, _get_by_link = _anonymize_post(fastapi_client, get_by_link_result=mock_account)
 
         assert resp.status_code == 500
         assert resp.json()["detail"] == "Internal Server Error"

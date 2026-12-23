@@ -96,7 +96,7 @@ CSS custom properties inherit through the Shadow DOM boundary — tokens work in
 1. Create `openlibrary/components/lit/OlMyWidget.js`
 2. Add export to `openlibrary/components/lit/index.js`
 3. Add JSDoc (`@prop`, `@fires`, `@slot`, `@cssprop`, `@csspart`)
-4. Regenerate manifest: `npm run build-assets:lit-manifest` → commit `custom-elements.json`
+4. Regenerate the manifest locally with `npm run build-assets:lit-manifest`. Git ignores the generated `custom-elements.json` file.
 5. Add demo `<section>` to `openlibrary/templates/design.html`
 6. Verify at http://localhost:8080/developers/design
 
@@ -220,7 +220,7 @@ See [i18n](../i18n/i18n.md) for translation patterns in Lit components.
 
 ## Provisioning / Services
 
-Static assets built via webpack, output to `static/build/`. Lit manifest generated separately. Both committed to the repo; no runtime build step.
+Vite builds static assets into `static/build/`. The manifest generator writes `openlibrary/components/lit/custom-elements.json`. Git ignores both outputs. Leave them out of commits.
 
 ---
 

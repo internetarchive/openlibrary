@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-import httpx
+import httpx2
 from markupsafe import Markup
 
 from openlibrary.core.helpers import urlsafe
@@ -159,7 +159,7 @@ async def _series_members_async(olids: Iterable[str], fields: list[str]) -> list
             rows=min(len(olids) * MAX_BOOKS_PER_SERIES, MAX_BOOKS_PER_QUERY),
             request_label="SERIES_BOOKS",
         )
-    except httpx.HTTPError, KeyError, ValueError:
+    except httpx2.HTTPError, KeyError, ValueError:
         logger.warning("Series books lookup failed for %s", olids, exc_info=True)
         return []
     wanted = set(olids)

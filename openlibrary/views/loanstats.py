@@ -8,7 +8,6 @@ from urllib.parse import urlencode
 import web
 
 from infogami.utils import delegate
-from openlibrary.utils.request_context import site
 
 from .. import app
 from ..contribute import initiatives
@@ -19,15 +18,14 @@ from ..core.booknotes import Booknotes
 from ..core.bookshelves import Bookshelves
 from ..core.follows import PubSub
 from ..core.helpers import commify
-from ..core.lending import get_availabilities
 from ..core.observations import Observations
 from ..core.ratings import Ratings
 from ..core.yearly_reading_goals import YearlyReadingGoals
 from ..i18n import gettext as _
 from ..i18n import ungettext
 from ..plugins.admin.code import get_counts
-from ..plugins.worksearch.code import get_solr_works
 from ..utils import dateutil
+from ..utils.async_utils import async_bridge
 from ..utils.request_context import set_context_from_legacy_web_py
 
 LENDING_TYPES = "(libraries|regions|countries|collections|subjects|format)"
@@ -43,7 +41,7 @@ SINCE_DAYS: dict[str, int | None] = {
 }
 
 
-@cache.memoize("memcache", "stats.reading_log_summary", expires=dateutil.HOUR_SECS)
+@cache.memoize("stats.reading_log_summary", expires=dateutil.HOUR_SECS)
 def reading_log_summary():
     # enable to work w/ cached
     if "env" not in web.ctx:
@@ -68,26 +66,20 @@ TRENDING_NOW_LIMIT = 20
 TRENDING_NOW_CACHE_SECS = 10
 
 
-@cache.memoize(
-    "memcache",
-    key=lambda limit=TRENDING_NOW_LIMIT, page=1: cache.build_memcache_key("stats.trending_now", limit=int(limit), page=int(page)),
-    expires=TRENDING_NOW_CACHE_SECS,
-)
-def _cached_get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> list[dict]:
-    rows = Bookshelves.get_recently_logged_books(shelf_ids=DEFAULT_TRENDING_SHELF_IDS, limit=limit, page=page)
-    result = []
-    for row in rows:
-        d = dict(row)
-        if isinstance(d.get("created"), dt.date):
-            d["created"] = d["created"].isoformat()
-        if isinstance(d.get("updated"), dt.date):
-            d["updated"] = d["updated"].isoformat()
-        result.append(d)
-    return result
+async def get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> list[web.storage]:
+    key = cache.build_cache_key("stats.trending_now", limit=int(limit), page=int(page))
+    if (items := (await cache.shared_get_multi([key])).get(key)) is None:
+        rows = await Bookshelves.get_recently_logged_books(shelf_ids=DEFAULT_TRENDING_SHELF_IDS, limit=limit, page=page)
+        # Keep the ISO timestamp format readable by all workers sharing this key.
+        items = []
+        for row in rows:
+            item = dict(row)
+            for field in ("created", "updated"):
+                if isinstance(value := item.get(field), dt.date):
+                    item[field] = value.isoformat()
+            items.append(item)
+        await cache.shared_set_multi({key: items}, expires=TRENDING_NOW_CACHE_SECS)
 
-
-def cached_get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> list[web.storage]:
-    items = _cached_get_trending_now(limit=limit, page=page)
     result = []
     for item in items:
         d = web.storage(item)
@@ -101,6 +93,9 @@ def cached_get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> l
     return result
 
 
+cached_get_trending_now = async_bridge.wrap(get_trending_now)
+
+
 async def get_trending_books(
     since_days=1,
     since_hours=0,
@@ -111,9 +106,9 @@ async def get_trending_books(
     fields: Iterable[str] | None = None,
 ):
     logged_books = (
-        cached_get_trending_now(limit=limit, page=page)
+        await get_trending_now(limit=limit, page=page)
         if (since_days == 0 and since_hours == 0)
-        else Bookshelves.most_logged_books(
+        else await Bookshelves.most_logged_books(
             shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
             since=dateutil.todays_date_minus(days=since_days, hours=since_hours),
             limit=limit,
@@ -127,52 +122,19 @@ async def get_trending_books(
     return [book["work"] for book in logged_books if book.get("work")]
 
 
-@cache.memoize("valkey", "stats.trending", expires=dateutil.HOUR_SECS)
+@cache.memoize("stats.trending", expires=dateutil.HOUR_SECS)
 def cached_get_most_logged_books(
     shelf_ids: list[int] | None = None,
     since_days: int | None = 1,
     limit: int = 20,
     page: int = 1,
 ):
-    return Bookshelves.most_logged_books(
+    return Bookshelves.most_logged_books_sync(
         shelf_ids=shelf_ids,
         since=dateutil.date_n_days_ago(since_days),
         limit=limit,
         page=page,
     )
-
-
-def reading_log_leaderboard(limit: int):
-    # enable to work w/ cached
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        set_context_from_legacy_web_py()
-
-    most_read = Bookshelves.most_logged_books(shelf_ids=[Bookshelves.PRESET_BOOKSHELVES["Already Read"]], limit=limit)
-    most_wanted_all = Bookshelves.most_logged_books(shelf_ids=[Bookshelves.PRESET_BOOKSHELVES["Want to Read"]], limit=limit)
-    most_wanted_month = Bookshelves.most_logged_books(
-        shelf_ids=[Bookshelves.PRESET_BOOKSHELVES["Want to Read"]],
-        limit=limit,
-        since=dateutil.DATE_ONE_MONTH_AGO,
-    )
-    return {
-        "leaderboard": {
-            "most_read": most_read,
-            "most_wanted_all": most_wanted_all,
-            "most_wanted_month": most_wanted_month,
-            "most_rated_all": Ratings.most_rated_books_sync(),
-        }
-    }
-
-
-def get_cached_reading_log_stats(limit: int):
-    @cache.memoize("memcache", "stats.readling_log_leaderboard", expires=dateutil.HOUR_SECS)
-    def cached_reading_log_leaderboard(limit: int):
-        return reading_log_leaderboard(limit)
-
-    stats = reading_log_summary()
-    stats.update(cached_reading_log_leaderboard(limit))
-    return stats
 
 
 class stats(app.view):
@@ -207,44 +169,6 @@ class activity_stream(app.view):
         from openlibrary.fastapi.trending import render_trending  # noqa: PLC0415
 
         return web.template.TemplateResult(__body__=render_trending(mode, page, get_current_user()))
-
-
-class readinglog_stats(app.view):
-    path = "/stats/readinglog"
-
-    def GET(self):
-        MAX_LEADERBOARD_SIZE = 50
-        i = web.input(limit="10", mode="all")
-        limit = min(int(i.limit), MAX_LEADERBOARD_SIZE)
-
-        stats = get_cached_reading_log_stats(limit)
-
-        all_keys = {f"/works/OL{item['work_id']}W" for leaderboard in stats["leaderboard"].values() for item in leaderboard}
-        solr_docs = get_solr_works(all_keys, request_label="LOAN_STATS")
-
-        # Batch-fetch any works Solr missed in a single call instead of
-        # one site.get().get() per work (N+1).
-        miss_keys = [key for key in all_keys if key not in solr_docs]
-        db_works = {w.key: w for w in site.get().get_many(miss_keys)} if miss_keys else {}
-
-        # Fetch works from solr and inject into leaderboard
-        for leaderboard in stats["leaderboard"].values():
-            for item in leaderboard:
-                key = f"/works/OL{item['work_id']}W"
-                if key in solr_docs:
-                    item["work"] = solr_docs[key]
-                else:
-                    item["work"] = db_works.get(key)
-
-        works = [item["work"] for leaderboard in stats["leaderboard"].values() for item in leaderboard]
-
-        availabilities = get_availabilities(works)
-        for leaderboard in stats["leaderboard"].values():
-            for item in leaderboard:
-                if availabilities.get(item["work"]["key"]):
-                    item["availability"] = availabilities.get(item["work"]["key"])
-
-        return app.render_template("stats/readinglog", stats=stats)
 
 
 def format_count(value: int | None) -> str:

@@ -1,12 +1,19 @@
 """Tests for the home page's signed-in section (HomeMember partial)."""
 
+from __future__ import annotations
+
 import asyncio
 import time
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
 import web
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 
 def _home_member():
@@ -45,13 +52,13 @@ def _past(title: str, status: str | None) -> dict:
     )
 
 
-def test_logged_out_renders_nothing(fastapi_client):
+def test_logged_out_renders_nothing(fastapi_client: TestClient):
     response = fastapi_client.get("/partials/HomeMember.json")
     assert response.status_code == 200
     assert response.json() == {"partials": ""}
 
 
-def test_loans_card_lists_loans_then_ready_holds(request_context_fixture):
+def test_loans_card_lists_loans_then_ready_holds(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     cards = _home_member().build_loans(
         loans=[_loan("soon", 1), _loan("later", 9)],
@@ -74,7 +81,7 @@ def test_greeting_name_skips_usernames_and_long_names():
     assert name(SimpleNamespace(key="/people/mek", displayname="x" * 31)) == ""
 
 
-def test_shelves_lead_with_currently_reading_and_show_a_work_once(request_context_fixture):
+def test_shelves_lead_with_currently_reading_and_show_a_work_once(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     shelves = {
         "currently-reading": [web.storage(key="/works/OL1W", title="reading", ia=["r00"]), web.storage(key="/works/OL9W")],
@@ -101,7 +108,7 @@ def test_shelves_lead_with_currently_reading_and_show_a_work_once(request_contex
     assert [_home_member().want_brief(doc, checked=True)["shelf"] for doc in books] == ["reading", "want"]
 
 
-def test_shelves_available_keeps_only_copies_free_now(request_context_fixture):
+def test_shelves_available_keeps_only_copies_free_now(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     docs = [
         web.storage(key="/works/OL1W", title="free", ia=["free00"]),
@@ -126,7 +133,7 @@ def test_shelves_available_keeps_only_copies_free_now(request_context_fixture):
     assert [doc["title"] for doc in free] == ["free", "open"]
 
 
-def test_print_disabled_readers_can_open_print_disabled_copies(request_context_fixture):
+def test_print_disabled_readers_can_open_print_disabled_copies(request_context_fixture: Callable[..., None]):
     """A copy in the print-disabled collection counts as free for a print-disabled reader, lent out or not, and for them only."""
     docs = [
         web.storage(key="/works/OL1W", title="free", ia=["free00"]),
@@ -160,7 +167,7 @@ def test_print_disabled_readers_can_open_print_disabled_copies(request_context_f
     assert shelves() == ["free"]
 
 
-def test_shelves_available_shows_the_shelf_when_availability_cannot_be_read(request_context_fixture):
+def test_shelves_available_shows_the_shelf_when_availability_cannot_be_read(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     docs = [web.storage(key="/works/OL1W", title="one", ia=["one00"]), web.storage(key="/works/OL2W", title="two", ia=["two00"])]
 
@@ -180,7 +187,7 @@ def test_shelves_available_shows_the_shelf_when_availability_cannot_be_read(requ
         assert [doc["title"] for doc in want] == ["one", "two"]
 
 
-def test_shelves_available_prefers_the_shelved_edition_when_it_is_free(request_context_fixture):
+def test_shelves_available_prefers_the_shelved_edition_when_it_is_free(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     docs = [
         # The shelved edition is free: it is the copy offered, even with the work's own copy free too.
@@ -212,7 +219,7 @@ def test_shelves_available_prefers_the_shelved_edition_when_it_is_free(request_c
     assert [_home_member().brief_from_doc(doc)["cover_url"].rsplit("/", 1)[-1] for doc in want] == ["11-M.jpg", "2-M.jpg"]
 
 
-def test_shelves_available_offers_only_copies_the_reader_could_read(request_context_fixture, no_search):
+def test_shelves_available_offers_only_copies_the_reader_could_read(request_context_fixture: Callable[..., None], no_search):
     request_context_fixture(lang="en")
     docs = [
         # The work's own lending copy is a translation, and free. An English edition is free too: that one is offered.
@@ -257,7 +264,7 @@ def test_shelves_available_offers_only_copies_the_reader_could_read(request_cont
     ]
 
 
-def test_readable_editions_asks_for_the_readers_language(request_context_fixture, no_search):
+def test_readable_editions_asks_for_the_readers_language(request_context_fixture: Callable[..., None], no_search):
     request_context_fixture(lang="fr")
     asked = {}
 
@@ -293,7 +300,7 @@ def test_readable_editions_asks_for_the_readers_language(request_context_fixture
                 assert real(docs) is None
 
 
-def test_want_brief_links_to_the_copy_that_was_checked(request_context_fixture):
+def test_want_brief_links_to_the_copy_that_was_checked(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     doc = web.storage(key="/works/OL1W", title="free", ia=["free00"], availability={"status": "open", "identifier": "free00"})
 
@@ -302,7 +309,7 @@ def test_want_brief_links_to_the_copy_that_was_checked(request_context_fixture):
     assert _home_member().want_brief(doc, checked=False)["url"] == "/works/OL1W"
 
 
-def test_availability_gets_one_budget_for_the_section(request_context_fixture):
+def test_availability_gets_one_budget_for_the_section(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     import asyncio  # noqa: PLC0415
 
@@ -323,7 +330,7 @@ def test_availability_gets_one_budget_for_the_section(request_context_fixture):
     assert len(calls) == 1
 
 
-def test_generate_keeps_the_request_context(request_context_fixture):
+def test_generate_keeps_the_request_context(request_context_fixture: Callable[..., None]):
     """Replacing it from the bare web.ctx marks the request a bot, and availability then skips the real check."""
     from openlibrary.plugins.openlibrary import partials  # noqa: PLC0415
     from openlibrary.utils.request_context import req_context  # noqa: PLC0415
@@ -339,7 +346,7 @@ def test_generate_keeps_the_request_context(request_context_fixture):
     assert req_context.get() is before
 
 
-def test_cached_section_is_served_until_the_shelves_change(request_context_fixture):
+def test_cached_section_is_served_until_the_shelves_change(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     home_member = _home_member()
     store: dict = {}
@@ -356,7 +363,7 @@ def test_cached_section_is_served_until_the_shelves_change(request_context_fixtu
 
     version = ["v1"]
     with (
-        patch.object(home_member.cache, "get_memcache", return_value=Memcache()),
+        patch.object(home_member.cache, "shared_cache", return_value=Memcache()),
         patch.object(home_member.Bookshelves, "reading_log_version", side_effect=lambda username: version[0]),
     ):
 
@@ -388,7 +395,7 @@ def test_cached_section_is_served_until_the_shelves_change(request_context_fixtu
         assert get("loans") is None
 
 
-def test_due_dates_count_calendar_days(request_context_fixture):
+def test_due_dates_count_calendar_days(request_context_fixture: Callable[..., None]):
     """A loan due tomorrow night is due tomorrow, though it's more than a day away; one due just after midnight is due tomorrow too."""
     from datetime import datetime  # noqa: PLC0415
 
@@ -410,7 +417,7 @@ def test_due_dates_count_calendar_days(request_context_fixture):
         assert [loan["days_left"] for loan in home_member.get_loans("/people/reader")] == [1, 2]
 
 
-def test_the_card_is_labelled_by_what_it_holds(request_context_fixture):
+def test_the_card_is_labelled_by_what_it_holds(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     from openlibrary.core.jinja import get_jinja_env, render_jinja_template  # noqa: PLC0415
 
@@ -427,7 +434,7 @@ def test_the_card_is_labelled_by_what_it_holds(request_context_fixture):
     assert label(loans=[_loan("borrowed", 5)], past=[_past("returned", "borrow_available")]) == "Your Loans"
 
 
-def test_past_loans_follow_current_ones_once_each_with_what_can_be_done_now(request_context_fixture):
+def test_past_loans_follow_current_ones_once_each_with_what_can_be_done_now(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     cards = _home_member().build_loans(
         loans=[_loan("out", 3)],
@@ -453,13 +460,13 @@ def test_past_loans_follow_current_ones_once_each_with_what_can_be_done_now(requ
     assert {title for title, card in past.items() if card["action"]["access"]} == {"free", "open"}
 
 
-def test_continue_reading_is_primary_even_when_it_links_to_the_book(request_context_fixture):
+def test_continue_reading_is_primary_even_when_it_links_to_the_book(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     [card] = _home_member().build_loans(loans=[_loan("elsewhere", 5) | {"can_read_here": False}], holds=[])
     assert (card["action"]["label"], card["action"]["form"], card["action"]["access"]) == ("Continue reading", None, True)
 
 
-def test_only_borrowing_and_reading_take_the_primary_fill(request_context_fixture):
+def test_only_borrowing_and_reading_take_the_primary_fill(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     from openlibrary.core.jinja import get_jinja_env, render_jinja_template  # noqa: PLC0415
 
@@ -475,7 +482,7 @@ def test_only_borrowing_and_reading_take_the_primary_fill(request_context_fixtur
     assert variants([_past("free", "borrow_available"), _past("lent", "borrow_unavailable")]) == ["primary", "secondary"]
 
 
-def test_a_print_disabled_reader_can_borrow_a_past_loan_that_is_lent_out(request_context_fixture):
+def test_a_print_disabled_reader_can_borrow_a_past_loan_that_is_lent_out(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en", print_disabled=True)
     past = _past("lent", "borrow_unavailable") | {"availability": {"status": "borrow_unavailable", "is_printdisabled": True}}
     [card] = _home_member().build_loans(loans=[], holds=[], past=[past])
@@ -486,7 +493,7 @@ def _history(*identifiers: str) -> dict:
     return {"history": {"items": [{"identifier": ocaid, "updatedate": "2026-11-20 14:03:11"} for ocaid in identifiers]}}
 
 
-def test_past_loans_come_from_the_readers_loan_history(request_context_fixture):
+def test_past_loans_come_from_the_readers_loan_history(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     home_member = _home_member()
     edition = web.storage(
@@ -515,7 +522,7 @@ def test_past_loans_come_from_the_readers_loan_history(request_context_fixture):
     assert home_member.borrowed_label("") == "Borrowed before"
 
 
-def test_a_reader_without_ia_keys_has_no_past_loans(request_context_fixture):
+def test_a_reader_without_ia_keys_has_no_past_loans(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     home_member = _home_member()
     with patch.object(home_member.lending, "s3_loan_api_async") as loan_api:
@@ -523,7 +530,7 @@ def test_a_reader_without_ia_keys_has_no_past_loans(request_context_fixture):
     loan_api.assert_not_called()
 
 
-def test_a_slow_loan_history_is_given_up_on(request_context_fixture):
+def test_a_slow_loan_history_is_given_up_on(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     home_member = _home_member()
 
@@ -542,7 +549,7 @@ def test_a_slow_loan_history_is_given_up_on(request_context_fixture):
 
 
 @pytest.mark.parametrize("failure", [TimeoutError(), Exception("IA down")])
-def test_a_half_missing_only_its_loan_history_is_kept_briefly(request_context_fixture, failure):
+def test_a_half_missing_only_its_loan_history_is_kept_briefly(request_context_fixture: Callable[..., None], failure):
     request_context_fixture(lang="en")
     home_member = _home_member()
     user = SimpleNamespace(key="/people/mek", displayname="Mek K")
@@ -557,7 +564,7 @@ def test_a_half_missing_only_its_loan_history_is_kept_briefly(request_context_fi
     assert member["cache_secs"] == home_member.HISTORY_MISSING_CACHE_SECS
 
 
-def test_generate_keeps_a_half_for_as_long_as_it_says(request_context_fixture):
+def test_generate_keeps_a_half_for_as_long_as_it_says(request_context_fixture: Callable[..., None]):
     from openlibrary.plugins.openlibrary import partials  # noqa: PLC0415
 
     request_context_fixture(lang="en", is_bot=False)
@@ -575,7 +582,7 @@ def test_generate_keeps_a_half_for_as_long_as_it_says(request_context_fixture):
     assert cache_html.call_args.args[-1] == 60
 
 
-def test_each_half_builds_only_its_own_books(request_context_fixture):
+def test_each_half_builds_only_its_own_books(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     home_member = _home_member()
     user = SimpleNamespace(key="/people/mek", displayname="Mek K")
@@ -614,7 +621,7 @@ def test_each_half_builds_only_its_own_books(request_context_fixture):
         assert shelves.call_count == 1
 
 
-def test_a_half_renders_itself_or_nothing(request_context_fixture):
+def test_a_half_renders_itself_or_nothing(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     from openlibrary.core.jinja import get_jinja_env, render_jinja_template  # noqa: PLC0415
 
@@ -642,22 +649,15 @@ def test_a_half_renders_itself_or_nothing(request_context_fixture):
     assert render({"part": "loans", "loans": []}) == ""
 
 
-def test_the_heading_greets_the_reader_by_name(request_context_fixture):
+def test_the_heading_greets_the_reader_by_name(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     from openlibrary.core.jinja import render_jinja_template  # noqa: PLC0415
-    from openlibrary.plugins.openlibrary.home import greet  # noqa: PLC0415
 
-    # The page is cached and shared: the skeleton says "Welcome back" to everyone, before the halves arrive.
-    body = "<main>" + render_jinja_template("home/member_skeleton.html.jinja") + "<h2>Other</h2></main>"
-    assert ">Welcome back</h2>" in body
-    greeted = greet(body, SimpleNamespace(key="/people/mek", displayname="Mek <K>"))
-    assert ">Welcome back, Mek &lt;K&gt;</h2>" in greeted
-    assert "<h2>Other</h2>" in greeted
-    # No name worth greeting by: the page as it is.
-    assert greet(body, SimpleNamespace(key="/people/mek", displayname="mek")) == body
+    assert ">Welcome back</h2>" in render_jinja_template("home/member_skeleton.html.jinja", reader_name="")
+    assert ">Welcome back, Mek &lt;K&gt;</h2>" in render_jinja_template("home/member_skeleton.html.jinja", reader_name="Mek <K>")
 
 
-def test_a_ready_hold_shows_how_long_it_is_kept(request_context_fixture):
+def test_a_ready_hold_shows_how_long_it_is_kept(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     from openlibrary.core.jinja import get_jinja_env, render_jinja_template  # noqa: PLC0415
 
@@ -671,7 +671,7 @@ def test_a_ready_hold_shows_how_long_it_is_kept(request_context_fixture):
         assert "Held for you for 2 more hours." in html
 
 
-def test_labels_count_and_pluralise(request_context_fixture):
+def test_labels_count_and_pluralise(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     home_member = _home_member()
     assert [home_member.due_label(days) for days in (-1, 0, 1, 2)] == ["Due back today", "Due back today", "Due back tomorrow", "Due back in 2 days"]

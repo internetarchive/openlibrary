@@ -1,16 +1,13 @@
 from unittest.mock import Mock
 
-import pytest
-
 from openlibrary.core import cache
-from openlibrary.settings import get_settings
 
 from .. import events
 
 
-class TestMemcacheInvalidater:
+class TestMemoizedEntryInvalidator:
     def test_seed_to_key(self):
-        m = events.MemcacheInvalidater()
+        m = events.MemoizedEntryInvalidator()
         assert m.seed_to_key({"key": "/books/OL1M"}) == "/books/OL1M"
         assert m.seed_to_key("subject:love") == "/subjects/love"
         assert m.seed_to_key("place:san_francisco") == "/subjects/place:san_francisco"
@@ -30,7 +27,7 @@ class TestMemcacheInvalidater:
                 }
             ],
         }
-        m = events.MemcacheInvalidater()
+        m = events.MemoizedEntryInvalidator()
         assert sorted(m.find_lists(changeset)) == [
             "d/books/OL1M",
             "d/people/anand",
@@ -62,7 +59,7 @@ class TestMemcacheInvalidater:
             ],
         }
 
-        m = events.MemcacheInvalidater()
+        m = events.MemoizedEntryInvalidator()
         keys = sorted(set(m.find_lists(changeset)))
         assert keys == [
             "d/authors/OL1A",
@@ -73,7 +70,7 @@ class TestMemcacheInvalidater:
         ]
 
     def test_edition_count_for_doc(self):
-        m = events.MemcacheInvalidater()
+        m = events.MemoizedEntryInvalidator()
 
         assert m.find_edition_counts_for_doc(None) == []
 
@@ -85,7 +82,7 @@ class TestMemcacheInvalidater:
         assert m.find_edition_counts_for_doc(doc) == ["d/works/OL1W"]
 
     def test_find_keys(self):
-        m = events.MemcacheInvalidater()
+        m = events.MemoizedEntryInvalidator()
 
         changeset = {
             "changes": [{"key": "/sandbox", "revision": 1}],
@@ -109,24 +106,9 @@ EDITION_SAVE = {
 }
 
 
-class TestInvalidateMemcache:
-    @pytest.fixture
-    def infobase_memcache(self, monkeypatch):
-        client = Mock()
-        monkeypatch.setattr(events, "get_memcache", lambda: client)
-        return client
-
-    def test_deletes_from_memcached(self, infobase_memcache):
-        cache.valkey_cache.set("d/works/OL1W", {"e": 1})
-        events.invalidate_memcache(EDITION_SAVE)
-        assert sorted(infobase_memcache.delete_multi.call_args.args[0]) == ["d/books/OL1M", "d/works/OL1W"]
-        assert cache.valkey_cache.get("d/works/OL1W") == {"e": 1}
-
-    def test_deletes_from_valkey_when_tuple_keys_live_there(self, monkeypatch, infobase_memcache):
-        monkeypatch.setattr(get_settings(), "memoize_tuple_keys_to_valkey", True)
-        monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
-
-        @cache.memoize(engine="memcache", key=lambda key: ("d" + key, "e"))
+class TestInvalidateMemoizedEntries:
+    def test_deletes_from_valkey(self):
+        @cache.memoize(key=lambda key: ("d" + key, "e"))
         def edition_count(key):
             return edition_count.value
 
@@ -134,12 +116,13 @@ class TestInvalidateMemcache:
         edition_count("/works/OL1W")
         cache.valkey_cache.set("d/works/OL2W", {"e": 5})
 
-        events.invalidate_memcache(EDITION_SAVE)
+        events.invalidate_memoized_entries(EDITION_SAVE)
         edition_count.value = 2
         assert edition_count("/works/OL1W") == 2
         assert cache.valkey_cache.get("d/works/OL2W") == {"e": 5}
-        infobase_memcache.delete_multi.assert_called_once()
 
-    def test_nothing_to_invalidate(self, infobase_memcache):
-        events.invalidate_memcache({"changes": [], "docs": [], "old_docs": []})
-        infobase_memcache.delete_multi.assert_not_called()
+    def test_nothing_to_invalidate(self, monkeypatch):
+        delete = Mock()
+        monkeypatch.setattr(cache.valkey_cache, "delete_multi", delete)
+        events.invalidate_memoized_entries({"changes": [], "docs": [], "old_docs": []})
+        delete.assert_not_called()

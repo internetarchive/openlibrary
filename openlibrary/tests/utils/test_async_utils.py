@@ -1,6 +1,6 @@
 """Regression coverage for cache_per_event_loop.
 
-Sharing one httpx.AsyncClient between AsyncBridge's loop and another loop
+Sharing one httpx2.AsyncClient between AsyncBridge's loop and another loop
 fails once a pooled keep-alive connection faces real read contention. The
 connection binds to the first loop and later reuse raises RuntimeError. These
 tests need a real local HTTP/1.1 server. A mocked transport skips the socket
@@ -13,7 +13,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import httpx
+import httpx2
 import pytest
 
 from openlibrary.utils.async_utils import AsyncBridge, cache_per_event_loop
@@ -46,14 +46,14 @@ def keep_alive_server():
         server.shutdown()
 
 
-async def _burst(client: httpx.AsyncClient, url: str, n: int) -> list[httpx.Response]:
+async def _burst(client: httpx2.AsyncClient, url: str, n: int) -> list[httpx2.Response]:
     return await asyncio.gather(*[client.get(url, timeout=5) for _ in range(n)])
 
 
 @pytest.mark.asyncio
 async def test_sharing_one_async_client_across_loops_fails(keep_alive_server):
     bridge = AsyncBridge()
-    client = httpx.AsyncClient(limits=httpx.Limits(max_connections=2))
+    client = httpx2.AsyncClient(limits=httpx2.Limits(max_connections=2))
     try:
         bridge.run(_burst(client, keep_alive_server, 3))
 
@@ -66,7 +66,7 @@ async def test_sharing_one_async_client_across_loops_fails(keep_alive_server):
 @pytest.mark.asyncio
 async def test_cache_per_event_loop_avoids_cross_loop_reuse(keep_alive_server):
     bridge = AsyncBridge()
-    get_client = cache_per_event_loop(functools.partial(httpx.AsyncClient, limits=httpx.Limits(max_connections=2)))
+    get_client = cache_per_event_loop(functools.partial(httpx2.AsyncClient, limits=httpx2.Limits(max_connections=2)))
 
     async def hit_via_cache():
         return await _burst(get_client(), keep_alive_server, 3)
@@ -78,7 +78,7 @@ async def test_cache_per_event_loop_avoids_cross_loop_reuse(keep_alive_server):
 
 @pytest.mark.asyncio
 async def test_cache_per_event_loop_returns_distinct_values_per_loop():
-    get_client = cache_per_event_loop(httpx.AsyncClient)
+    get_client = cache_per_event_loop(httpx2.AsyncClient)
     bridge = AsyncBridge()
 
     main_client = get_client()

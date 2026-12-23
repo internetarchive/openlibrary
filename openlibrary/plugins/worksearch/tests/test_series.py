@@ -1,6 +1,6 @@
 """A book's series: the chip above its title, and the book page's Series section."""
 
-import httpx
+import httpx2
 import pytest
 import web
 from bs4 import BeautifulSoup
@@ -167,7 +167,7 @@ async def test_no_series_means_no_query(solr):
 
 @pytest.mark.asyncio
 async def test_a_failed_lookup_leaves_the_series_without_totals(solr):
-    solr(error=httpx.ConnectError("down"))
+    solr(error=httpx2.ConnectError("down"))
 
     assert await series.get_series_positions_async(["OL1L"]) == {}
 

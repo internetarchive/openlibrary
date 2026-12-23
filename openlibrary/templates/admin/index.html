@@ -243,9 +243,8 @@ $ _x = ctx.setdefault('usergroup', 'admin')
 
   <div class="clearfix"></div>
 
-  $if counts["visitors"].get_summary(28):
-    <h2>$_("Unique Visitors")</h2>
-    <img alt="$_('Unique visitors IPs per day graph')" src="/cdn/graphite/unique-visitors"/>
+  <h2>$_("Unique Visitors")</h2>
+  <img alt="$_('Unique visitors IPs per day graph')" src="/cdn/graphite/unique-visitors"/>
 
   <h2>$_("Borrows")</h2>
   <img alt="$_('Borrows, last 3 months graph')" src="/cdn/graphite/borrows-3-months"/>

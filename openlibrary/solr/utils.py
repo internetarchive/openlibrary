@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
-import httpx
-from httpx import HTTPError, HTTPStatusError, TimeoutException
+import httpx2
+from httpx2 import HTTPError, HTTPStatusError, TimeoutException
 from pydantic import BaseModel
 
 from openlibrary import config
@@ -21,7 +21,7 @@ logger = logging.getLogger("openlibrary.solr")
 
 solr_base_url = None
 solr_next: bool | None = None
-get_httpx_client = cache_per_event_loop(httpx.AsyncClient)
+get_httpx_client = cache_per_event_loop(httpx2.AsyncClient)
 
 SOLR_UPDATER_STATUS_KEY = "solr-updater-status"
 """Redis key the Solr updater (not solr-next's) saves its progress under after each batch, for ``/search/status.json``."""
@@ -144,7 +144,9 @@ async def solr_update(
     update_request: SolrUpdateRequest,
     skip_id_check=False,
     solr_base_url: str | None = None,
+    raise_on_failure: bool = False,
 ) -> None:
+    """:param raise_on_failure: Raise ``MaxRetriesExceeded`` when every retry fails, instead of only logging it."""
     content = update_request.to_solr_requests_json()
 
     solr_base_url = solr_base_url or get_solr_base_url()
@@ -202,6 +204,8 @@ async def solr_update(
         return await retry.async_call(make_request)
     except MaxRetriesExceeded as e:
         logger.error(f"Max retries exceeded for Solr POST: {e.last_exception}")
+        if raise_on_failure:
+            raise
 
 
 async def solr_insert_documents(
