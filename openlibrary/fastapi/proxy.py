@@ -73,6 +73,10 @@ async def proxy_to_webpy(request: Request) -> Response:
     headers = dict(request.headers)
     headers.pop("host", None)
 
+    # An empty stream is still sent as a chunked body. web.py leaves that unread, so the kernel
+    # resets the connection when web.py closes it, which can cut off the end of the page.
+    has_body = "content-length" in headers or "transfer-encoding" in headers
+
     client = get_async_session()
     # Time until web.py's response headers arrive; the body streams afterwards.
     with server_timing.timed("webpy-proxy") as call:
@@ -81,7 +85,7 @@ async def proxy_to_webpy(request: Request) -> Response:
                 method=request.method,
                 url=url,
                 headers=headers,
-                content=request.stream(),
+                content=request.stream() if has_body else None,
             ),
             stream=True,
         )
