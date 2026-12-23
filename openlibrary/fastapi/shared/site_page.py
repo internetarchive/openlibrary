@@ -188,7 +188,8 @@ class SitePageRoute(APIRoute):
         # FastAPI, unlike Starlette and web.py, doesn't answer HEAD for a GET route; crawlers and uptime checks send it.
         if (methods := kwargs.get("methods")) and "GET" in methods:
             kwargs["methods"] = {*methods, "HEAD"}
-        super().__init__(path, endpoint, dependencies=dependencies, **kwargs | {"include_in_schema": False})
+        kwargs["include_in_schema"] = False
+        super().__init__(path, endpoint, dependencies=dependencies, **kwargs)
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()

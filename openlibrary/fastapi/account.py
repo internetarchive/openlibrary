@@ -8,7 +8,7 @@ import hashlib
 import logging
 import math
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from math import ceil
 from typing import TYPE_CHECKING, Annotated, Any, Final
@@ -402,7 +402,7 @@ def _json_login_error(error: str) -> JSONResponse:
 
 
 @contextmanager
-def _web_ctx_cookies(cookie_header: str) -> Iterator[None]:
+def _web_ctx_cookies(cookie_header: str) -> Generator[None]:
     # web.cookies() parses web.ctx.env once and caches the result in web.ctx, which belongs to the
     # thread. Threadpool threads are reused, so clear the cache or the last request's cookies leak in.
     web.ctx.env = {"HTTP_COOKIE": cookie_header}

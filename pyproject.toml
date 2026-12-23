@@ -63,6 +63,7 @@ dev = [
   "pytest-xdist==3.8.0",
   "pytest==9.2.0",
   "ruff==0.17.6",
+  "ty==1.5.0",
   "WebTest==3.0.7",
 ]
 # Standalone scripts the site doesn't need: uv run --group scripts <script>, or in a container
@@ -84,9 +85,9 @@ required-version = ">=0.11.30"
 # Use `false`: a date or duration there also applies to `uv pip`, breaking installs through IA's mirror.
 # A Renovate security PR for a release that new can't update uv.lock until you do this.
 exclude-newer = "7 days"
-# Temporary, remove after 2026-12-26: production already runs these two releases, so the lock
-# mustn't go back to older ones.
-exclude-newer-package = { soupsieve = false, starlette = false }
+# Temporary, remove after 2026-12-26: production already runs soupsieve and starlette, so the
+# lock mustn't go back to older ones, and ty 1.5.0 is wanted before its wait is over.
+exclude-newer-package = { soupsieve = false, starlette = false, ty = false }
 
 [tool.uv.pip]
 # `uv pip` installs versions that are already pinned, and IA's package mirror has no upload
@@ -117,7 +118,10 @@ exclude = ["vendor/"]
 [[tool.mypy.overrides]]
 module = [
   "infogami.*",
-  "openlibrary.plugins.worksearch.code"
+  "openlibrary.plugins.worksearch.code",
+  # Checked by ty instead, see [tool.ty.src]
+  "openlibrary.asgi_app",
+  "openlibrary.fastapi.*",
 ]
 ignore_errors = true
 
@@ -388,3 +392,7 @@ exclude_rules = "LT01,LT02,LT05,CP01,CP02,CP03,CP04,CP05,AL01,AL02,AL03,AL09,RF0
 
 [tool.sqlfluff.indentation]
 tab_space_size = 4
+
+# Only these paths are checked by ty. mypy covers the rest.
+[tool.ty.src]
+include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/"]
