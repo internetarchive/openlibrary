@@ -4,11 +4,14 @@ import sys
 from unittest.mock import MagicMock
 
 import duckdb
+import pytest
 
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
+import scripts.cdump_duckdb as cdump_module
 from scripts.cdump_duckdb import cdump_query, main
+from scripts.tests.test_dump_tables_duckdb import fake_s3  # noqa: F401 a fixture
 
 
 def doc(key, type_key="/type/work", revision=1, modified="2026-01-02 03:04:05.000001", **extra):
@@ -102,3 +105,32 @@ def test_a_chunked_run_writes_the_same_lines_as_one_chunk(tmp_path, monkeypatch)
 def test_a_document_longer_than_the_default_line_limit_is_read(tmp_path):
     [[*_, body]] = run(tmp_path, [doc("/books/OL1M", "/type/edition", notes="x" * 5_000_000)])
     assert len(body) > 5_000_000
+
+
+def test_a_run_that_failed_resumes_after_its_last_saved_chunk(tmp_path, monkeypatch, fake_s3):  # noqa: F811
+    monkeypatch.setenv("OL_DUCKDB_CHUNK_ROWS", "2")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "x")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
+    source = tmp_path / "data.txt.gz"
+    source.write_bytes(gzip.compress("".join(f"{i}\t1\t{escape(doc(f'/works/OL{i}W', revision=i))}\n" for i in range(1, 8)).encode()))
+    target = "s3://bucket/runs/x/ol_cdump.txt.gz"
+    queried = []
+    real = cdump_query
+
+    def flaky(path, upto):
+        queried.append(1)
+        if len(queried) == 3:
+            raise duckdb.Error("the pod went away")
+        return real(path, upto)
+
+    monkeypatch.setattr(cdump_module, "cdump_query", flaky)
+    with pytest.raises(duckdb.Error, match="went away"):
+        main("2026-06-15", str(source), target, None, 0, False)
+    assert not (fake_s3 / "bucket/runs/x/ol_cdump.txt.gz").exists()
+
+    queried.clear()
+    monkeypatch.setattr(cdump_module, "cdump_query", lambda path, upto: queried.append(1) or real(path, upto))
+    assert main("2026-06-15", str(source), target, None, 0, False) == 0
+    assert len(queried) == 2  # chunks 2 and 3 of 4; 0 and 1 were saved
+    assert len(gzip.decompress((fake_s3 / "bucket/runs/x/ol_cdump.txt.gz").read_bytes()).splitlines()) == 7
+    assert not (fake_s3 / "bucket/runs/x/ol_cdump.txt.gz.parts").exists()
