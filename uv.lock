@@ -1022,13 +1022,6 @@ dev = [
     { name = "ty" },
     { name = "webtest" },
 ]
-mockservices = [
-    { name = "fastapi" },
-    { name = "httpx2" },
-    { name = "python-multipart" },
-    { name = "uvicorn" },
-    { name = "watchfiles" },
-]
 monitoring = [
     { name = "py-spy" },
 ]
@@ -1101,13 +1094,6 @@ dev = [
     { name = "ruff", specifier = "==0.17.6" },
     { name = "ty", specifier = "==1.5.0" },
     { name = "webtest", specifier = "==3.0.7" },
-]
-mockservices = [
-    { name = "fastapi" },
-    { name = "httpx2" },
-    { name = "python-multipart" },
-    { name = "uvicorn" },
-    { name = "watchfiles" },
 ]
 monitoring = [{ name = "py-spy", specifier = "==0.4.2" }]
 scripts = [

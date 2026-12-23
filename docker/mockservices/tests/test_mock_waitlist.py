@@ -1,26 +1,19 @@
-import importlib.util
-from pathlib import Path
+from hashlib import md5
 from uuid import uuid4
 
+import httpx2
 import pytest
-from fastapi.testclient import TestClient
-
-MOCKSERVICES_MAIN = Path(__file__).parents[1] / "main.py"
-
-
-def _load_mock_app():
-    spec = importlib.util.spec_from_file_location("ol_mockservices_waitlist_main", MOCKSERVICES_MAIN)
-    if spec is None or spec.loader is None:
-        pytest.fail(f"could not load {MOCKSERVICES_MAIN}")
-
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.app
 
 
 @pytest.fixture(scope="module")
-def client():
-    return TestClient(_load_mock_app())
+def client(mock_url):
+    with httpx2.Client(base_url=mock_url) as client:
+        yield client
+
+
+def _new_book():
+    """An identifier nobody is waiting for yet. In availability.go, only kind 3 starts with a queue."""
+    return next(book for book in (f"waitlist-{uuid4().hex}" for _ in range(100)) if int(md5(book.encode()).hexdigest(), 16) % 8 != 3)
 
 
 def _query(client, identifier=None, userid=None):
@@ -36,7 +29,7 @@ def _query(client, identifier=None, userid=None):
 
 
 def test_s3_join_and_leave_waitlist(client):
-    identifier = f"waitlist-action-{uuid4().hex}"
+    identifier = _new_book()
 
     join_response = client.post(
         "/services/loans/loan/",
@@ -66,7 +59,7 @@ def test_s3_join_and_leave_waitlist(client):
 
 
 def test_waitlist_method_queries_preserve_fifo_and_exact_user_ids(client):
-    identifier = f"waitlist-method-{uuid4().hex}"
+    identifier = _new_book()
     first_user = "@waitlist_first"
     second_user = "@waitlist_second"
 
@@ -113,7 +106,7 @@ def test_waitlist_method_queries_preserve_fifo_and_exact_user_ids(client):
 
 
 def test_duplicate_join_keeps_place_and_rejoining_after_leave_goes_to_back(client):
-    identifier = f"waitlist-duplicate-{uuid4().hex}"
+    identifier = _new_book()
     first_user = "@waitlist_first"
     second_user = "@waitlist_second"
 
@@ -161,8 +154,8 @@ def test_duplicate_join_keeps_place_and_rejoining_after_leave_goes_to_back(clien
 def test_waitlist_query_by_user_returns_all_books_without_duplicates(client):
     userid = "@waitlist_account"
     identifiers = [
-        f"waitlist-account-a-{uuid4().hex}",
-        f"waitlist-account-b-{uuid4().hex}",
+        _new_book(),
+        _new_book(),
     ]
 
     for identifier in identifiers:

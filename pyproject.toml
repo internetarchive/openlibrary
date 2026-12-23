@@ -77,15 +77,6 @@ scripts = [
 monitoring = [
   "py-spy==0.4.2",
 ]
-# All that docker/mockservices/Dockerfile installs. No versions, so they can't differ from the site's.
-# Plain uvicorn: [standard] adds uvloop and others the mock doesn't need. watchfiles is for --reload.
-mockservices = [
-  "fastapi",
-  "httpx2",
-  "python-multipart",
-  "uvicorn",
-  "watchfiles",
-]
 
 [tool.uv]
 # An older uv can't parse `exclude-newer = false` below: it drops all of these settings with only a
