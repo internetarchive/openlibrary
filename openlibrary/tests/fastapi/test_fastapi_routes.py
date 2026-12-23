@@ -1,5 +1,5 @@
 import re
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 import yaml
@@ -25,7 +25,7 @@ def test_route_files_are_current():
         pytest.fail(f"Stale route files: {', '.join(stale)}. To update them, run:\n\n    {REGENERATE}\n", pytrace=False)
 
 
-def test_fails_when_an_excluded_route_is_gone(monkeypatch):
+def test_fails_when_an_excluded_route_is_gone(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PATHS", {"/no-such-route"})
     with pytest.raises(SystemExit, match="/no-such-route"):
         render_routes_yaml(build_app())
@@ -38,7 +38,7 @@ def _app_with(router: APIRouter) -> FastAPI:
 
 
 @pytest.fixture
-def no_exclusions(monkeypatch):
+def no_exclusions(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PATHS", set())
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PREFIXES", ())
 
@@ -82,6 +82,8 @@ def test_nonblocking_rejects_a_sync_endpoint():
         nonblocking(sync_endpoint)
 
 
+# No `from __future__ import annotations` in this file: FastAPI resolves Depends() from
+# annotations, and these must evaluate in local scope (the deps below are local functions).
 def test_nonblocking_rejects_sync_dependencies(no_exclusions):
     def blocking_dep():
         return 1
@@ -113,7 +115,7 @@ def test_webpy_health_check_stays_on_webpy():
         ("/cdn/archive.org/{filename}", ["/cdn/archive.org/a.js"], ["/cdn/archiveXorg/a.js", "/cdn/archive.org/a/b.js"]),
     ],
 )
-def test_haproxy_path_regex(path, matches, misses):
+def test_haproxy_path_regex(path: str, matches: list[Any], misses: list[Any]):
     regex = haproxy_path_regex(path)
     assert all(re.fullmatch(regex, p) for p in matches)
     assert not any(re.fullmatch(regex, p) for p in misses)

@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from openlibrary.config import LOGIN_COOKIE_NAME
-from openlibrary.core import stats
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import set_flash_cookie
 from openlibrary.plugins.upstream.borrow import (
@@ -79,7 +78,6 @@ async def borrow(
         )
     except httpx2.HTTPError:
         logger.exception("archive.org lending call failed during %s of %s", params.action, key)
-        stats.increment("ol.loans.iaUnavailable")
         result = BorrowRedirect(key, flash=("error", ia_unavailable_message()))
 
     match result:

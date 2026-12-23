@@ -1,0 +1,11 @@
+{# An icon from the sprite. Docs: /developers/design/icons. Templates call it as the global `icon()`, no import needed.
+   `extra_class` is for the call site's own positioning and state hooks; size belongs in `size`.
+   `slot` targets a named slot when the icon lives inside a shadow-DOM component (e.g. ol-button's icon-start). #}
+{% macro icon(name, size="md", label="", extra_class="", slot="") -%}
+    <svg class="ol-icon ol-icon--{{ size }}{% if extra_class %} {{ extra_class }}{% endif %}"
+         focusable="false"
+         {% if slot %} slot="{{ slot }}"{% endif %}
+         {% if label %} role="img" aria-label="{{ label }}"{% else %} aria-hidden="true"{% endif %}>
+        <use href="{{ icon_sprite_url() }}#icon-{{ name }}"></use>
+    </svg>
+{%- endmacro %}

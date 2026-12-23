@@ -20,6 +20,8 @@
 
 **Dev setup:** `make git && docker compose up` → http://localhost:8080
 
+**Python dependencies:** `pyproject.toml`, locked in `uv.lock`. Change them with `uv add "<package>==<version>"` and commit both files.
+
 ### Key Commands
 
 **Before committing**, run pre-commit on your changed files (requires Python 3.14 on host — `brew install python@3.14`):
@@ -45,7 +47,7 @@ make test-py                # Python tests
 
 # Run a subset of Python tests by specifying a path:
 make test-py-uv PYTEST_ARGS="openlibrary/tests/fastapi/"
-# Or directly: uv run --with-requirements requirements_test.txt pytest openlibrary/tests/fastapi/
+# Or directly: uv run pytest openlibrary/tests/fastapi/
 
 npm run test:js             # JS tests
 npm run test:js:browser     # JS component tests in real Chromium (browser mode)
@@ -58,6 +60,7 @@ npm run watch               # Dev mode with hot reload
 ### Code Style
 
 - **Python:** Ruff for linting and `ruff format` for formatting, line length 162, double quotes
+- **Type checking:** ty (`uv run ty check`, or `ty server` in your editor) covers `openlibrary/fastapi/`, `openlibrary/tests/fastapi/` and `asgi_app.py`. mypy covers the rest.
 - **Lint suppressions:** scope them to one line with `# noqa: <CODE>`; never add a file, or a code, to `per-file-ignores` in `pyproject.toml`
 - **JS:** oxlint + oxfmt (ESLint for Vue files only), single quotes, no jQuery in new code
 - **CSS:** Stylelint — no hex/named colors, use variables

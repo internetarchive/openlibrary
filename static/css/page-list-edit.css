@@ -32,10 +32,7 @@
   justify-content: center;
 }
 
-/*
-  These should ideally be unrendered at the template level, but the .multi-input-autocomplete
-  with jsdef makes it tricky, so easier to hide here for now.
-*/
+/* These should ideally be unrendered at the template level, but it's easier to hide here for now. */
 #list-edit.list-edit--list .le__position,
 #list-edit.list-edit--series .le__notes,
 #list-edit.list-edit--series .mia__reorder,

@@ -25,7 +25,6 @@ ia_access_secret: foobar
 
 # Local Valkey is shared by the web processes and scripts.
 async_cache_url: redis://valkey:6379/
-infobase_cache_to_valkey: true
 
 plugin_worksearch:
     solr_next: true

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import importlib.metadata
 import os
 import signal
@@ -12,6 +14,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pytest
 
 _REAL_SLEEP = time.sleep
 WORKERS = 4
@@ -177,7 +183,7 @@ prometheus_multiprocess.expose(app)
                 process.wait()
 
 
-def test_gunicorn_worker_recycling_preserves_prometheus_totals(tmp_path, monkeypatch):
+def test_gunicorn_worker_recycling_preserves_prometheus_totals(tmp_path, monkeypatch: pytest.MonkeyPatch):
     # The repository's autouse no_sleep fixture blocks sleeps, but this test
     # needs real timing while polling a separate Gunicorn process.
     monkeypatch.setattr(time, "sleep", _REAL_SLEEP)
