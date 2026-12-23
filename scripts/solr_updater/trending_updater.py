@@ -116,6 +116,11 @@ async def update(store: str, solr: Solr, now: datetime, metrics: JobMetrics, dry
     if changes:
         response = await solr.update_in_place_async(changes, commit=True, _timeout=SOLR_TIMEOUT)
         if "error" in response:
+            # A work merged away since it was looked up is gone from Solr, and Solr rejects the whole update over it
+            works = await works_of(solr, [str(change["key"]) for change in changes])
+            changes = [change for change in changes if change["key"] in works]
+            response = await solr.update_in_place_async(changes, commit=True, _timeout=SOLR_TIMEOUT)
+        if "error" in response:
             raise RuntimeError(f"Solr rejected the update: {response['error']}")
     metrics.inc("updated", len(changes))
 
