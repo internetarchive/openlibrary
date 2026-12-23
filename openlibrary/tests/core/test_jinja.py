@@ -256,8 +256,7 @@ class TestGetJinjaEnv:
         assert callable(env.globals["_"])
 
     def test_has_icon_global(self):
-        """Should expose the icon macro as a global, since Jinja has no
-        ``macros`` namespace."""
+        """Should expose the icon macro as a global, so templates need no import."""
         env = get_jinja_env()
         assert "icon" in env.globals
         assert callable(env.globals["icon"])
@@ -339,8 +338,6 @@ class TestGetJinjaEnv:
 
         request_context_fixture(lang="en")
         env = get_jinja_env()
-        # The icon global calls a Templetor macro, which isn't loaded in tests.
-        monkeypatch.setitem(env.globals, "icon", lambda *a, **kw: "")
         tpl = env.get_template("AffiliateLinks.html.jinja")
         output = tpl.render(
             stores=[AffiliateStore(key="teststore", analytics_key="TestStore", name="Test Store", link="https://example.com/book")],
@@ -522,6 +519,7 @@ SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str
     ("FormatExpiry.html.jinja", "format_expiry"): {"expiry_utc": "2026-12-05T00:00:00Z", "expiry_display": "December 5, 2026"},
     ("FulltextHit.html.jinja", "fulltext_hit"): _sample_fulltext_hit,
     ("LoanStatus.html.jinja", "loan_status"): _sample_loan_status,
+    ("icon.html.jinja", "icon"): {"name": "search", "label": "Search", "extra_class": "x", "slot": "icon-start"},
     ("NotInLibrary.html.jinja", "not_in_library"): {},
     ("PreviewSearchInside.html.jinja", "preview_search_inside"): {"ocaid": "abook00"},
     ("ReadButton.html.jinja", "read_button"): _sample_read_button,
@@ -539,6 +537,34 @@ SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str
     ("TruncateString.html.jinja", "truncate_string"): {"s": "A long title", "n": 5},
     ("book_providers/read_button.html.jinja", "provider_read_button"): _sample_provider_read_button,
 }
+
+
+def test_icon_macro():
+    env = get_jinja_env()
+    html = env.from_string('a{{ icon("search") }}b').render()
+    # Icons sit inline in text, so whitespace around the svg would show
+    assert html.startswith("a<svg ")
+    assert html.endswith("</svg>b")
+    svg = BeautifulSoup(html, "lxml").svg
+    assert svg.attrs == {"class": ["ol-icon", "ol-icon--md"], "focusable": "false", "aria-hidden": "true"}
+    assert svg.use["href"] == f"{env.globals['icon_sprite_url']()}#icon-search"
+
+
+def test_icon_macro_with_every_option():
+    html = str(get_jinja_env().globals["icon"]("x", size="sm", label='"Close" <it>', extra_class="extra", slot="icon-end"))
+    assert BeautifulSoup(html, "lxml").svg.attrs == {
+        "class": ["ol-icon", "ol-icon--sm", "extra"],
+        "focusable": "false",
+        "slot": "icon-end",
+        "role": "img",
+        "aria-label": '"Close" <it>',
+    }
+
+
+def test_templetor_icon_macro_matches_the_jinja_one():
+    macro.load_macros("openlibrary", lazy=True)
+    kwargs = {"size": "sm", "label": '"Close"', "extra_class": "extra", "slot": "icon-end"}
+    assert str(macro.macrostore["icon"]("x", **kwargs)).strip() == str(get_jinja_env().globals["icon"]("x", **kwargs))
 
 
 def test_every_sampled_macro_renders_valid_html(request_context_fixture, subtests):

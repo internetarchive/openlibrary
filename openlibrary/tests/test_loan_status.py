@@ -7,7 +7,6 @@ from unittest.mock import MagicMock
 import pytest
 from bs4 import BeautifulSoup
 
-from infogami.utils import macro
 from openlibrary.book_providers import Acquisition, ProviderReadButton
 from openlibrary.core.jinja import render_jinja_macro
 from openlibrary.plugins.upstream import loan_status
@@ -17,8 +16,6 @@ from openlibrary.plugins.upstream.loan_status import Cta, LoanStatus, _cta
 @pytest.fixture(autouse=True)
 def env(render_template, request_context_fixture):
     request_context_fixture(lang="en")
-    # The templates' icon() renders through the Templetor icon macro.
-    macro.load_macros("openlibrary", lazy=True)
 
 
 class WaitingUser:
