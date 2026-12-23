@@ -16,7 +16,7 @@ OSP_ARGS=$(if $(OSP_DUMP),--osp-dump $(OSP_DUMP_LOCATION))
 all: git frontend i18n
 
 frontend: node_modules icons
-	# Regenerate the Custom Elements Manifest (committed; consumed by /developers/design)
+	# Regenerate the gitignored Custom Elements Manifest used by /developers/design.
 	npx cem analyze
 	node scripts/vite/build.mjs
 
@@ -32,7 +32,7 @@ js: node_modules
 	node scripts/vite/build.mjs --only js
 
 components: node_modules icons
-	# Regenerate the Custom Elements Manifest (committed; consumed by /developers/design)
+	# Regenerate the gitignored Custom Elements Manifest used by /developers/design.
 	npx cem analyze
 	node scripts/vite/build.mjs --only components
 
