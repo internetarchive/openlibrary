@@ -330,12 +330,16 @@ describe('ol-cover-manager choosing and removing', () => {
         row().querySelector('.text-action.danger').click();
         await el.updateComplete;
         expect(row().querySelector('input').disabled).toBe(true);
+        expect(row().querySelector('.removed-tag').textContent).toBe('Removed');
+        // The count is for screen readers, which don't get the tag.
         expect(status(el)).toBe('1 image will be removed.');
+        expect(q(el, '.status .visually-hidden').textContent).toContain('1 image will be removed.');
         expect(q(el, '.reason')).toBeNull();
         expect(saveButton(el).disabled).toBe(false);
         row().querySelector('.text-action:not(.danger)').click();
         await el.updateComplete;
         expect(row().querySelector('input').disabled).toBe(false);
+        expect(row().querySelector('.removed-tag')).toBeNull();
         expect(saveButton(el).disabled).toBe(true);
     });
 });
@@ -591,7 +595,7 @@ describe('ol-cover-manager adding', () => {
         el._addFiles([file('small.png', 'image/png')]);
         await vi.waitFor(() => expect(el._added[0].width).toBe(300));
         await el.updateComplete;
-        expect(q(el, '.slot.new .small-image').textContent).toContain('This image is small');
+        expect(q(el, '.compare > .small-image').textContent).toContain('This image is small');
 
         el._selected = 'img:11';
         el._data.items.find(item => item.id === 'img:11').width = 1000;
@@ -642,7 +646,7 @@ describe('ol-cover-manager saving', () => {
         el._remove(STATE.items[3]);
         await el.updateComplete;
         await chooseReason(el, 'wrong');
-        expect(status(el)).toBe('1 new image will be added. 1 image will be removed.');
+        expect(status(el)).toBe('1 image will be removed. 1 new image will be added.');
 
         const saved = vi.fn();
         el.addEventListener('ol-cover-manager-save', e => saved(e.detail));

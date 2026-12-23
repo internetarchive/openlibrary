@@ -288,7 +288,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: diff.html
+#: diff.html lit/OlCoverManager.js
 msgid "Removed"
 msgstr ""
 
