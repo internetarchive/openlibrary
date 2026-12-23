@@ -1026,7 +1026,8 @@ mockservices = [
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "python-multipart" },
-    { name = "uvicorn", extra = ["standard"] },
+    { name = "uvicorn" },
+    { name = "watchfiles" },
 ]
 scripts = [
     { name = "mwparserfromhell" },
@@ -1102,7 +1103,8 @@ mockservices = [
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "python-multipart" },
-    { name = "uvicorn", extras = ["standard"] },
+    { name = "uvicorn" },
+    { name = "watchfiles" },
 ]
 scripts = [
     { name = "mwparserfromhell", specifier = "==0.7.2" },
