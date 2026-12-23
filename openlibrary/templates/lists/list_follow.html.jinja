@@ -1,10 +1,7 @@
 {# List cards for the book page "Lists" carousel.
    `cards` is built by BookPageListsPartial.get_list_card(): all DB lookups happen there. #}
 {% from "lists/list_count.html.jinja" import list_count %}
-{% macro render_follow_button(owner_username, is_subscribed) %}
-    {{ render_templetor_template("follow/follow", owner_username, following=is_subscribed, request_path="/people/" + owner_username, link_track="ListCardCarousel|Follow") }}
-{% endmacro %}
-{% macro list_card(card) %}
+{% macro list_card(card, current_user_key) %}
     {% set cached_info = card.showcase %}
     {% set owner = card.owner %}
     <div class="list-follow-card">
@@ -43,7 +40,9 @@
                 <div class="list-follow-card__follow-button">
                     {% if not card.own_list %}
                         {% if card.is_public %}
-                            {{ render_follow_button(owner_username, card.is_subscribed) }}
+                            {% with publisher=owner_username, fid="", following=card.is_subscribed, request_path="/people/" ~ owner_username, link_track="ListCardCarousel|Follow" %}
+                                {% include "follow/follow.html.jinja" %}
+                            {% endwith %}
                         {% else %}
                             <div title="{{ _('This patron has not enabled following') }}">
                                 <button class="list-follow-card__private-button">

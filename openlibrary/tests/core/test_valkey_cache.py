@@ -1,3 +1,4 @@
+import asyncio
 import functools
 import json
 import threading
@@ -88,7 +89,7 @@ class TestValkeyCache:
         assert cache.valkey_cache.get("k") is None
         assert cache.valkey_cache.delete("k") is False
 
-        @cache.memoize(engine="valkey", key="square")
+        @cache.memoize(key="square")
         @counted
         def square(x):
             return x * x
@@ -108,7 +109,7 @@ class TestValkeyCache:
 
 class TestMemoizeValkeyEngine:
     def test_caches_in_valkey(self):
-        @cache.memoize(engine="valkey", key="square", expires=60)
+        @cache.memoize(key="square", expires=60)
         @counted
         def square(x):
             return x * x
@@ -119,7 +120,7 @@ class TestMemoizeValkeyEngine:
         assert in_valkey("square-4") == 16
 
     def test_a_hit_is_a_fresh_copy(self):
-        @cache.memoize(engine="valkey", key="rows")
+        @cache.memoize(key="rows")
         def rows():
             return [{"key": "/works/OL1W"}]
 
@@ -127,7 +128,7 @@ class TestMemoizeValkeyEngine:
         assert rows() == [{"key": "/works/OL1W"}]
 
     def test_none_is_not_cached(self):
-        @cache.memoize(engine="valkey", key="nothing")
+        @cache.memoize(key="nothing")
         @counted
         def nothing():
             return None
@@ -137,7 +138,7 @@ class TestMemoizeValkeyEngine:
         assert nothing.__wrapped__.calls == 2
 
     def test_cacheable(self):
-        @cache.memoize(engine="valkey", key="f", cacheable=lambda key, value: value > 0)
+        @cache.memoize(key="f", cacheable=lambda key, value: value > 0)
         def f(x):
             return x
 
@@ -147,7 +148,7 @@ class TestMemoizeValkeyEngine:
         assert in_valkey("f-1") == 1
 
     def test_called_on_the_bridge_thread_computes_each_time(self):
-        @cache.memoize(engine="valkey", key="square")
+        @cache.memoize(key="square")
         @counted
         def square(x):
             return x * x
@@ -171,7 +172,7 @@ class TestAsyncMemoize:
             return await square(x)
 
         counting.calls = 0
-        return cache.memoize(engine="valkey", key="asquare", expires=60, **kwargs)(counting)
+        return cache.memoize(key="asquare", expires=60, **kwargs)(counting)
 
     @pytest.mark.asyncio
     async def test_caches_in_valkey_on_a_running_loop(self, monkeypatch):
@@ -192,6 +193,18 @@ class TestAsyncMemoize:
         assert asquare.__wrapped__.calls == 1
         assert in_valkey("asquare-3") == 9
         assert 0 < async_bridge.run(cache.valkey_cache.backend.get_expire("asquare-3")) <= 60
+
+    @pytest.mark.asyncio
+    async def test_the_serving_loop_awaits_valkey_without_a_thread(self, monkeypatch):
+        monkeypatch.setattr(async_cache, "_valkey_loop", asyncio.get_running_loop())
+        monkeypatch.setattr(asyncio, "to_thread", lambda *a, **kw: pytest.fail("used a worker thread"))
+        asquare = self.make(cacheable=lambda key, value: value != 4)
+        assert (await asquare(3), await asquare(3)) == (9, 9)
+        assert (await asquare(2), await asquare(2)) == (4, 4)
+        assert asquare.__wrapped__.calls == 3
+        assert in_valkey("asquare-3") == 9
+        assert in_valkey("asquare-2") is None
+        assert 0 < await cache.valkey_cache.serving_backend.get_expire("asquare-3") <= 60
 
     def test_caches_in_valkey_when_run_on_the_bridge_loop(self, caplog):
         asquare = self.make()
@@ -237,13 +250,13 @@ class TestAsyncMemoize:
 
 class TestMemoizeCache:
     def test_a_delete_through_it_invalidates_the_entry(self):
-        @cache.memoize(engine="valkey", key="defs")
+        @cache.memoize(key="defs")
         @counted
         def defs():
             return ["a"]
 
         defs()
-        cache.memoize_cache("valkey").delete("defs")
+        cache.shared_cache().delete("defs")
         defs()
         assert defs.__wrapped__.calls == 2
 
@@ -374,12 +387,12 @@ class TestBackgroundMemoizeValkey:
 
 class TestMemoizeTupleKeys:
     def test_tuple_keys_share_one_valkey_entry_per_first_part(self):
-        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "e"))
+        @cache.memoize(key=lambda x: ("d" + x, "e"))
         @counted
         def edition_count(x):
             return 0
 
-        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "l"))
+        @cache.memoize(key=lambda x: ("d" + x, "l"))
         def lists(x):
             return ["/people/a/lists/OL1L"]
 
@@ -393,7 +406,7 @@ class TestMemoizeTupleKeys:
         # The shape of Thing._get_history_preview's value.
         preview = {"initial": [{"revision": 1, "created": "2026-01-01T00:00:00", "author": None, "changes": "[]"}], "recent": []}
 
-        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "h"))
+        @cache.memoize(key=lambda x: ("d" + x, "h"))
         def history(x):
             return preview
 
@@ -402,7 +415,7 @@ class TestMemoizeTupleKeys:
         assert in_valkey("d/works/OL1W") == {"h": preview}
 
     def test_expires_applies_to_the_entry(self):
-        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "default-cover-id"), expires=60)
+        @cache.memoize(key=lambda x: ("d" + x, "default-cover-id"), expires=60)
         def cover_id(x):
             return 7
 
@@ -411,21 +424,21 @@ class TestMemoizeTupleKeys:
 
     @pytest.mark.asyncio
     async def test_async_functions_share_tuple_entries(self):
-        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "e"))
+        @cache.memoize(key=lambda x: ("d" + x, "e"))
         async def edition_count(x):
             return 3
 
         await edition_count("/works/OL1W")
         assert in_valkey("d/works/OL1W") == {"e": 3}
 
-    def test_a_delete_through_memoize_cache_invalidates_the_entry(self):
-        @cache.memoize(engine="valkey", key=lambda x: ("d" + x, "l"))
+    def test_a_delete_through_shared_cache_invalidates_the_entry(self):
+        @cache.memoize(key=lambda x: ("d" + x, "l"))
         @counted
         def lists(x):
             return []
 
         lists("/people/a")
-        cache.memoize_cache("valkey").delete("d/people/a")
+        cache.shared_cache().delete("d/people/a")
         lists("/people/a")
         assert lists.__wrapped__.calls == 2
 

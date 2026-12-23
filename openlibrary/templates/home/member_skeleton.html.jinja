@@ -4,13 +4,12 @@
   `.home-now__loans`, at the row's height, and the row narrows to make room (home-member.css).
   home-member.js fetches the two halves (home/member.html.jinja) and puts each in place of its placeholder as
   it arrives, or takes the placeholder away when that half has nothing to show.
-  The heading is not part of the skeleton: it shows at once. The page is cached and shared, so it says
-  "Welcome back" here, and home.greet() puts the reader's name in it as the page is served.
+  The heading is not part of the skeleton: it shows at once. `reader_name` is home_member.greeting_name().
   Signed out it is not displayed (home-member.css).
 #}
 <section class="home-now home-now--skeleton" aria-labelledby="home-now-title">
     <div class="home-now__head">
-        <h2 class="home-now__title" id="home-now-title">{{ _("Welcome back") }}</h2>
+        <h2 class="home-now__title" id="home-now-title">{% if reader_name %}{{ _("Welcome back, %(name)s", name=reader_name) }}{% else %}{{ _("Welcome back") }}{% endif %}</h2>
     </div>
     <span class="shift home-now__loading">{{ _("Loading your books") }}</span>
     <div class="home-now__body">

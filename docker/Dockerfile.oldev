@@ -8,16 +8,36 @@ ARG HTTPS_PROXY
 
 WORKDIR /openlibrary
 
-COPY --chown=openlibrary:openlibrary requirements*.txt ./
 USER root
-# olbase has no node: it only ships the built frontend
-COPY scripts/install_nodejs.sh ./
-RUN ./install_nodejs.sh && rm ./install_nodejs.sh
+# olbase has no node: it only ships the built frontend. Copied from the image olbase's
+# assets stage builds with, so it comes through the registry mirror, not apt, which
+# testing can't reach. Both images are Debian trixie; node also needs libatomic,
+# which olbase lacks.
+COPY --from=node:26-slim /usr/local/bin/node /usr/local/bin/
+COPY --from=node:26-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+COPY --from=node:26-slim /usr/lib/*-linux-gnu/libatomic.so.1 /usr/local/lib/
+RUN ldconfig \
+ && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-RUN uv pip install -r requirements_test.txt
-
-# For i18n scripts, which run as root (to modify the host filesystem) and need these packages.
-RUN uv pip install $(grep -E 'webpy\.git|web\.py==|multipart==|Babel==' requirements.txt)
+# Adds the test and lint tools, and any dependency newer than the olbase this builds on.
+# Exported and installed with `uv pip`, not `uv sync`: IA's hosts build this through a package
+# mirror, and `uv sync` downloads from the URLs written in uv.lock.
+# No cache mount: it would hide the git dependencies olbase keeps in uv's cache.
+RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv export --frozen --no-emit-project -o /tmp/requirements.txt \
+ && uv pip install -r /tmp/requirements.txt \
+ && uv cache prune --ci \
+ && rm /tmp/requirements.txt \
+# So ol-install-missing-deps.sh, running as openlibrary, can install and upgrade packages (owning
+# the directories is enough to replace any file), and reuse the git dependencies in uv's cache
+# instead of fetching them from GitHub. The test lets this build on an olbase that has no venv.
+ && { [ ! -d /opt/venv ] || find /opt/venv -type d -exec chown openlibrary:openlibrary {} +; } \
+ && mv /root/.cache/uv /opt/uv-cache \
+ && chown -R openlibrary:openlibrary /opt/uv-cache
+ENV UV_CACHE_DIR=/opt/uv-cache
+ENV OL_INSTALL_DEPS_ON_START=1
 USER openlibrary
 
 COPY --chown=openlibrary:openlibrary package*.json ./

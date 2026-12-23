@@ -127,7 +127,6 @@ $if provider_unauthorized:
                           </div>
                           <div class="smallest lightgreen sansserif waitrank">
                               $if status == "waiting":
-                                  $ wsize = book.get_waitinglist_size()
                                   $ pos = record.get_position()
                                   $if pos == 1:
                                       $_("You are the next person to receive this book.")

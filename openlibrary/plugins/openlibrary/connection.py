@@ -10,7 +10,7 @@ import web
 
 from infogami import config
 from infogami.infobase import client
-from openlibrary.core import ia, infobase_cache
+from openlibrary.core import ia, infobase_cache, legacy_docs
 from openlibrary.settings import get_settings
 
 logger = logging.getLogger("openlibrary")
@@ -395,24 +395,6 @@ class DocumentCacheMiddleware(ConnectionMiddleware):
 class MigrationMiddleware(ConnectionMiddleware):
     """Temporary middleware to handle upstream to www migration."""
 
-    def _process_key(self, key):
-        mapping = (
-            "/l/",
-            "/languages/",
-            "/a/",
-            "/authors/",
-            "/b/",
-            "/books/",
-            "/user/",
-            "/people/",
-        )
-
-        if "/" in key and key.split("/")[1] in ["a", "b", "l", "user"]:
-            for old, new in web.group(mapping, 2):
-                if key.startswith(old):
-                    return new + key[len(old) :]
-        return key
-
     def exists(self, key):
         try:
             ConnectionMiddleware.get(self, "openlibrary.org", {"key": key})
@@ -420,43 +402,17 @@ class MigrationMiddleware(ConnectionMiddleware):
         except client.ClientException:
             return False
 
-    def _process(self, data):
-        if isinstance(data, list):
-            return [self._process(d) for d in data]
-        elif isinstance(data, dict):
-            if "key" in data:
-                data["key"] = self._process_key(data["key"])
-            return {k: self._process(v) for k, v in data.items()}
-        else:
-            return data
-
     def get(self, sitename, data):
         if web.ctx.get("path") == "/api/get" and "key" in data:
-            data["key"] = self._process_key(data["key"])
+            data["key"] = legacy_docs.process_key(data["key"])
 
         response = ConnectionMiddleware.get(self, sitename, data)
         if response:
             data = json.loads(response)
-            data = self._process(data)
-            data = data and self.fix_doc(data)
+            data = legacy_docs.process_data(data)
+            data = data and legacy_docs.fix_doc(data)
             response = json.dumps(data)
         return response
-
-    def fix_doc(self, doc):
-        type = doc.get("type", {}).get("key")
-
-        if type == "/type/work":
-            if doc.get("authors"):
-                # some record got empty author records because of an error
-                # temporary hack to fix
-                doc["authors"] = [a for a in doc["authors"] if "author" in a and "key" in a["author"]]
-        elif type == "/type/edition" and "title_prefix" in doc:
-            # get rid of title_prefix.
-            title = doc["title_prefix"].strip() + " " + doc.get("title", "")
-            doc["title"] = title.strip()
-            del doc["title_prefix"]
-
-        return doc
 
     def fix_broken_redirect(self, key):
         """Some work/edition records references to redirected author records
@@ -475,14 +431,14 @@ class MigrationMiddleware(ConnectionMiddleware):
         response = ConnectionMiddleware.get_many(self, sitename, data)
         if response:
             data = json.loads(response)
-            data = self._process(data)
-            data = {key: self.fix_doc(doc) for key, doc in data.items()}
+            data = legacy_docs.process_data(data)
+            data = {key: legacy_docs.fix_doc(doc) for key, doc in data.items()}
             response = json.dumps(data)
         return response
 
 
 @functools.cache
-def _update_infobase_config():
+def update_infobase_config():
     """Updates infobase config when this function is called for the first time.
 
     From next time onwards, it doesn't do anything because this function is memoized.
@@ -498,7 +454,7 @@ def _update_infobase_config():
 
 def OLConnection() -> client.Connection | ConnectionMiddleware:
     """Create an in-process connection to Open Library's Infobase."""
-    _update_infobase_config()
+    update_infobase_config()
     conn: client.Connection | ConnectionMiddleware = cast(
         client.LocalConnection,
         client.connect(type="local", **web.config.db_parameters),

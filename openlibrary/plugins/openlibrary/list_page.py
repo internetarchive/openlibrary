@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from math import ceil
 from typing import TYPE_CHECKING, Literal
 
-import httpx
+import httpx2
 import web
 
 import openlibrary.core.helpers as h
@@ -144,7 +144,7 @@ def _list_summary(book_keys: list[str]) -> dict[str, dict]:
         return {}
     try:
         docs = get_solr().get_many(book_keys, fields=["key", "ebook_access"])
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         logger.warning("List page: book summary unavailable", exc_info=True)
         return {}
     return {doc["key"]: doc for doc in docs}
@@ -297,7 +297,7 @@ def _author_work_counts(keys: list[str]) -> dict[str, int]:
         return {}
     try:
         docs = get_solr().get_many(keys, fields=["key", "work_count"])
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         logger.warning("List page: author work counts unavailable", exc_info=True)
         return {}
     return {doc["key"]: doc["work_count"] for doc in docs if doc.get("work_count")}

@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -190,7 +191,7 @@ def write_tsv(path: str, rows: Iterator[tuple[str, str, str]]) -> None:
 def system_memory() -> int:
     """Linux-specific.  Returns system memory in MB."""
     try:
-        x = os.popen("cat /proc/meminfo | grep MemTotal | sed 's/[^0-9]//g'").read()
+        x = subprocess.check_output("cat /proc/meminfo | grep MemTotal | sed 's/[^0-9]//g'", shell=True, text=True)
         # proc gives memory in KB, converting it to MB
         return int(x) // 1024
     except OSError:

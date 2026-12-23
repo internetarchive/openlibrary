@@ -1,4 +1,5 @@
 import { _, fmt } from '../i18n.js';
+import { loadNewAvailability } from '../load-availability.js';
 
 const DEFAULT_LENGTH = 3;
 const LS_RESULTS_LENGTH_KEY = 'editions-table.resultsLength';
@@ -6,6 +7,10 @@ const initialized = new WeakSet();
 
 function foldSearch(text) {
     return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+function sortKeys(row) {
+    return Array.from(row.cells, cell => cell.dataset.sort ?? '');
 }
 
 export function initEditionsTable() {
@@ -19,7 +24,7 @@ export function initEditionsTable() {
         const isbns = row.cells[0].dataset.isbns ?? '';
         return {
             element: row,
-            sort: Array.from(row.cells, cell => cell.dataset.sort ?? ''),
+            sort: sortKeys(row),
             search: foldSearch([row.textContent, isbns, isbns.replaceAll('-', '')].join(' ').replace(/\s+/g, ' '))
         };
     });
@@ -121,6 +126,16 @@ export function initEditionsTable() {
         });
     }
 
+    // Ask about every row before render() takes the other pages' rows out of the document.
+    loadNewAvailability(table).then(() => {
+        const changed = rows.filter(row => String(row.sort) !== String(sortKeys(row.element)));
+        if (!changed.length) return;
+        changed.forEach(row => {
+            row.sort = sortKeys(row.element);
+        });
+        updateSort();
+        render();
+    });
     updateSort();
     render();
 }

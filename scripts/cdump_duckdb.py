@@ -1,0 +1,155 @@
+#!/usr/bin/env python
+"""Generates the monthly complete dump (cdump) with DuckDB and compares it with the one oldump.py wrote.
+
+    cdump_duckdb.py <yyyy-mm-dd or empty for yesterday> <data table dump> <cdump to write> [<reference cdump>] [--max-lines N] [--compare-only]
+
+The data table dump is the gzip file `copy data to stdout` made. The cdump holds one line per revision of
+each document, as `type, key, revision, timestamp, json` separated by tabs, with the same changes to the documents as
+openlibrary/data/dump.py makes. The paths are local or s3:// URLs. The run fails if more than OL_DUCKDB_MAX_DIFF_RATIO
+(default 0) of the lines differ from the reference, which is the cdump oldump.py made from the same data table dump.
+DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
+
+from openlibrary.utils.job_metrics import JobMetrics
+from scripts.drain_pageviews import connect
+from scripts.dump_tables import parse_date, rclone_command, remote
+from scripts.dump_tables_duckdb import DIALECTS, compare, finished_chunks, judge, limit_resources, publish, publish_saved, read_chunks, save_chunk, show
+
+# Postgres's text format escapes backslash, newline, carriage return and tab; the backslash is
+# swapped out first so that an escaped backslash followed by `n` is not read as an escaped newline.
+UNESCAPE = r"""replace(replace(replace(replace(replace(doc, '\\', chr(1)), '\n', chr(10)), '\r', chr(13)), '\t', chr(9)), chr(1), '\')"""
+
+# The old key prefixes become the current ones in every "key" of a document, and
+# datetimes get a T where the database has a space. The documents are written
+# with ", " and ": " separators and each "key" is followed by its value, so these patterns cannot match inside a string,
+# where the quotes are escaped.
+REWRITES = (
+    ('"key": "/l/', '"key": "/languages/'),
+    ('"key": "/a/', '"key": "/authors/'),
+    ('"key": "/b/', '"key": "/books/'),
+    ('"key": "/user/', '"key": "/people/'),
+)
+DATETIME_SPACE = (
+    ('("type": "/type/datetime", "value": "[^" ]*) ', r"\1T"),
+    ('("value": "[^" ]*) ([^"]*", "type": "/type/datetime")', r"\1T\2"),
+)
+
+OBSOLETE = r"^(/b/|/scan|/old/)"
+
+
+def read_data(path: str) -> str:
+    """Returns SQL for the data table dump's documents, with their text unescaped."""
+    columns = "{'thing_id': 'VARCHAR', 'revision': 'VARCHAR', 'doc': 'VARCHAR'}"
+    source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
+    return f"SELECT {UNESCAPE} AS doc FROM ({source})"
+
+
+def cdump_query(path: str, upto: str) -> str:
+    """Returns SQL for the cdump's lines."""
+    # The documents carry the row's `id` at the top level, which the cdump leaves out. It sits first, last or between keys.
+    rewritten = """CASE WHEN id IS NULL THEN doc
+        ELSE replace(replace(doc, ', "id": ' || id, ''), '{"id": ' || id || ', ', '{') END"""
+    for pattern, replacement in (*REWRITES, *DATETIME_SPACE):
+        rewritten = f"regexp_replace({rewritten}, '{pattern}', '{replacement}', 'g')"
+    key = """CASE
+        WHEN k LIKE '/l/%' THEN '/languages/' || k[4:]
+        WHEN k LIKE '/a/%' THEN '/authors/' || k[4:]
+        WHEN k LIKE '/b/%' THEN '/books/' || k[4:]
+        WHEN k LIKE '/user/%' THEN '/people/' || k[7:]
+        ELSE k END"""
+    return f"""
+        WITH docs AS (
+          SELECT doc,
+            json_extract(doc, '$.id')::VARCHAR AS id,
+            json_extract_string(doc, '$.key') AS k,
+            json_extract_string(doc, '$.type.key') AS type,
+            json_extract(doc, '$.revision')::BIGINT AS revision,
+            replace(json_extract_string(doc, '$.last_modified.value'), ' ', 'T') AS timestamp
+          FROM ({read_data(path)})
+        ), keyed AS (SELECT *, {key} AS key FROM docs)
+        SELECT type, key, revision, timestamp, {rewritten}
+        FROM keyed
+        WHERE (key NOT LIKE '/people/%' OR regexp_matches(key, '^/people/[^/]+/lists/OL[0-9]+L$'))
+          AND key NOT LIKE '/admin/%'
+          AND NOT regexp_matches(key, '{OBSOLETE}')
+          AND key LIKE '/%'
+          AND timestamp < '{upto}Z'"""
+
+
+def main(upto: str, data: str, target: str, reference: str | None, max_lines: int, compare_only: bool) -> int:
+    con = connect(next((path for path in (data, target, reference or "") if path.startswith("s3://")), data))
+    limit_resources(con)
+    fails = False
+    with JobMetrics("monthly-data-dumps-duckdb") as metrics:
+        metrics.summary(date=upto)
+        if not compare_only:
+            started = time.monotonic()
+            options, null = DIALECTS["cdump"]
+            spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
+            if spill:
+                Path(spill).mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=spill) as work:
+                parts = Path(work, "parts")
+                parts.mkdir()
+                chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
+                if data.startswith("s3://"):
+                    # Streaming it from the bucket takes hours at the pace DuckDB reads, and the connection is cut at about 17 minutes
+                    command, env = rclone_command("copyto", remote(data), str(Path(work, "data.txt.gz")))
+                    subprocess.run(command, env=env, check=True)
+                    data = str(Path(work, "data.txt.gz"))
+                # An s3:// target keeps each chunk's output under <target>.parts-<chunk rows> as it goes, so a run that fails is picked up again from
+                # its last chunk; chunks of another size are other rows
+                saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
+                done = finished_chunks(saved) if saved else set()
+                # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
+                chunks = 0
+                for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines, skip=done)):
+                    chunks = number + 1
+                    if chunk is None:
+                        continue
+                    con.sql(cdump_query(str(chunk), upto)).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
+                    if saved:
+                        save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
+                        shutil.rmtree(parts / f"{number:06d}")
+                if saved:
+                    publish_saved(chunks, saved, target)
+                else:
+                    publish(sorted(parts.glob("*/*")), target)
+            metrics.set("write_seconds", round(time.monotonic() - started, 1), table="cdump")
+        if reference:
+            started = time.monotonic()
+            old_rows, new_rows, only_old, only_new, sample_old, sample_new = compare(con, "cdump", reference, target)
+            metrics.set("compare_seconds", round(time.monotonic() - started, 1), table="cdump")
+            metrics.set("rows", new_rows, table="cdump")
+            verdict, fails = judge(old_rows, new_rows, only_old, only_new, float(os.environ.get("OL_DUCKDB_MAX_DIFF_RATIO", "0")))
+            print(f"cdump: {new_rows} lines, oldump.py's {old_rows} lines: {verdict}")
+            if only_old or only_new:
+                metrics.set("differing_rows", max(only_old, only_new), table="cdump")
+                print(f"  only in oldump.py's: {only_old}, first 5: {show(sample_old)}\n  only in duckdb's: {only_new}, first 5: {show(sample_new)}")
+        metrics.set("failed_tables", int(fails))
+    return int(fails)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("date", type=parse_date, help="the cdump keeps revisions made before the end of this day; empty means yesterday")
+    parser.add_argument("data")
+    parser.add_argument("target")
+    parser.add_argument("reference", nargs="?", help="the cdump oldump.py wrote from the same data table dump, to compare with; without it nothing is compared")
+    parser.add_argument("--max-lines", type=int, default=0, help="read only the first N lines of the data table dump")
+    parser.add_argument("--compare-only", action="store_true", help="compare the cdump already at <target> without writing it")
+    args = parser.parse_args()
+    if not args.target.startswith("s3://"):
+        Path(args.target).parent.mkdir(parents=True, exist_ok=True)
+    sys.exit(main(args.date.isoformat(), args.data, args.target, args.reference, args.max_lines, args.compare_only))

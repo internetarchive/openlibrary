@@ -1,12 +1,10 @@
-{# /search body. For the FastAPI endpoint (openlibrary/fastapi/work_search.py) and temporarily
-   the web.py handler (openlibrary/plugins/worksearch/code.py) until ops routes /search there in
-   production. Both render this file through render_work_search_body() in
-   openlibrary/plugins/worksearch/code.py, so the two pages can't drift.
+{# /search body. For the FastAPI endpoint (openlibrary/fastapi/work_search.py), rendered
+   through render_work_search_body() in openlibrary/plugins/worksearch/code.py.
 
    Besides q/q_param/search_response/param/page/rows/readable_count/author_suggestions,
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
    quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
-   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None from web.py and for non-librarians),
+   is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None for non-librarians),
    passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.
 #}
@@ -188,7 +186,7 @@
                     <a class="adminOnly"
                        href="{{ search_response.solr_select }}"
                        target="_blank"
-                       rel="noopener noreferrer">{{ _('Searching solr took %(count)s seconds', count="%.2f" % search_response.time) }}</a>
+                       rel="noopener noreferrer">{{ _('Searching %(engine)s took %(count)s seconds', engine=search_response.engine, count="%.2f" % search_response.time) }}</a>
                 </div>
             {% endif %}
         {% endif %}

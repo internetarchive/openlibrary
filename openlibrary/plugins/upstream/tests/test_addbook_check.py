@@ -19,7 +19,7 @@ class TestCheckTemplate:
             id_value="9780000000000",
             web_book_url="https://example.com/moby",
             authors=[],
-            author_names=[author],
+            author_names=[] if author is None else [author],
         )
         matches = [web.storage(key="/works/OL1W", title="Moby Dick", cover_url="", authors=[], edition_count=2, first_publish_year=1851)]
         return BeautifulSoup(str(render_template("books/check", d, matches, recaptcha=recaptcha)), "lxml")
@@ -37,7 +37,7 @@ class TestCheckTemplate:
         assert form.find(class_="g-recaptcha") is None
 
     def test_captcha_renders_inside_the_form_above_the_matches(self, render_template):
-        soup = self.render(render_template, recaptcha=web.storage(public_key="pk"))
+        soup = self.render(render_template, recaptcha=web.storage(public_key="pk", script_url="https://captcha.example/api.js"))
         form = soup.find("form", id="addbook")
         assert "hidden" not in form["class"]
         assert form.find(class_="g-recaptcha")["data-sitekey"] == "pk"
@@ -49,3 +49,9 @@ class TestCheckTemplate:
         instruct = self.render(render_template, title=payload, author=payload).find("p", class_="instruct")
         assert instruct.find("img") is None
         assert [b.get_text() for b in instruct.find_all("b")] == [payload, payload]
+
+    def test_renders_without_an_author(self, render_template):
+        soup = self.render(render_template, author=None)
+        assert [bold.get_text() for bold in soup.find("p", class_="instruct").find_all("b")] == ["Moby Dick", ""]
+        form = soup.find("form", id="addbook")
+        assert not [el for el in form.find_all("input") if el["name"].startswith(("authors--", "author_names--"))]

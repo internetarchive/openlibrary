@@ -1,8 +1,14 @@
 """Tests for GET /observations.json (FastAPI)."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 SAMPLE_METRICS = {
     "OL27482W": {
@@ -32,18 +38,18 @@ def mock_get_metrics():
 
 
 class TestPublicObservations:
-    def test_no_olids_returns_empty(self, fastapi_client, mock_get_metrics):
+    def test_no_olids_returns_empty(self, fastapi_client: TestClient, mock_get_metrics):
         response = fastapi_client.get("/observations.json")
         assert response.json() == {"observations": {}}
         mock_get_metrics.assert_not_called()
 
-    def test_single_olid(self, fastapi_client, mock_get_metrics):
+    def test_single_olid(self, fastapi_client: TestClient, mock_get_metrics):
         response = fastapi_client.get("/observations.json?olid=OL27482W")
         data = response.json()
         assert data["observations"]["OL27482W"] == SAMPLE_METRICS["OL27482W"]
         mock_get_metrics.assert_awaited_once_with("OL27482W")
 
-    def test_multiple_olids(self, fastapi_client, mock_get_metrics):
+    def test_multiple_olids(self, fastapi_client: TestClient, mock_get_metrics):
         response = fastapi_client.get("/observations.json?olid=OL27482W&olid=OL24204W")
         observations = response.json()["observations"]
         assert observations["OL27482W"] == SAMPLE_METRICS["OL27482W"]
