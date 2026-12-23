@@ -1,61 +1,45 @@
 """
-End-to-end tests against the live mockservices container.
-
-Requires the mockservices container to be up and reachable. Starting `web`
-also starts `mockservices` (see compose.override.yaml's `depends_on`):
-
-    OL_MOUNT_DIR=$(pwd) docker compose up -d web
-
-Run from a container on the `webnet` docker network (e.g. `home`), which
-can reach mockservices directly by service name:
-
-    docker compose run --rm home pytest docker/mockservices/tests/test_e2e.py -v
+Tests of the mock's endpoints. conftest.py says how to run them.
 
 Each test hits mockservices with the exact wire format the real OL client
 code sends (see openlibrary/accounts/model.py, openlibrary/core/lending.py),
 not just what's convenient to construct.
 """
 
-import importlib.util
-import os
-import pathlib
+import socket
+import time
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 
 import pytest
 import requests
 
-MOCKSERVICES_URL = os.environ.get("MOCKSERVICES_URL", "http://mockservices:8090")
-MOCKSERVICES_MAIN = pathlib.Path(__file__).parents[1] / "main.py"
-
-
-def _availability_variants():
-    """Read the variant table from main.py by path (it is not an installed
-    package) so the coverage assertion tracks the table instead of hardcoding a
-    count that goes stale the moment a variant is added."""
-    spec = importlib.util.spec_from_file_location("ol_mockservices_main", MOCKSERVICES_MAIN)
-    if spec is None or spec.loader is None:  # pragma: no cover - defensive
-        pytest.fail(f"could not load {MOCKSERVICES_MAIN}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.AVAILABILITY_VARIANTS
-
-
-def _get(path, **kwargs):
-    return requests.get(f"{MOCKSERVICES_URL}{path}", timeout=5, **kwargs)
-
-
-def _post(path, **kwargs):
-    return requests.post(f"{MOCKSERVICES_URL}{path}", timeout=5, **kwargs)
+# One (status, browse, borrow, waitlist) per variant in availability.go. A missing one is a
+# button state that can't be previewed in dev.
+AVAILABILITY_VARIANTS = {
+    ("open", None, None, None),
+    ("borrow_available", True, True, None),
+    ("borrow_available", False, True, None),
+    ("borrow_unavailable", False, False, True),
+    ("borrow_unavailable", False, False, False),
+    ("preview_only", None, None, None),
+    ("printdisabled", None, None, None),
+    ("error", None, None, None),
+}
 
 
 @pytest.fixture(scope="module", autouse=True)
-def _require_mockservices():
-    try:
-        resp = _get("/health")
-    except requests.ConnectionError:
-        pytest.skip(f"mockservices not reachable at {MOCKSERVICES_URL} — is docker compose up?")
-    if resp.status_code != 200:
-        pytest.skip("mockservices did not report healthy")
+def _use_mock(mock_url):
+    global MOCK_URL
+    MOCK_URL = mock_url
+
+
+def _get(path, **kwargs):
+    return requests.get(f"{MOCK_URL}{path}", timeout=5, **kwargs)
+
+
+def _post(path, **kwargs):
+    return requests.post(f"{MOCK_URL}{path}", timeout=5, **kwargs)
 
 
 def test_health():
@@ -138,22 +122,6 @@ class TestXauthn:
         assert body["success"] is True
         assert body["s3"]["access"]
         assert body["s3"]["secret"]
-
-    def test_create(self):
-        resp = _post(
-            "/services/xauthn/",
-            params={"op": "create"},
-            json={"email": "new@example.com", "screenname": "newbie", "password": "test"},
-        )
-        body = resp.json()
-        assert body["success"] is True
-        assert body["values"]["screenname"] == "newbie"
-
-    def test_activate(self):
-        resp = _post("/services/xauthn/", params={"op": "activate"}, json={"token": "abc"})
-        body = resp.json()
-        assert body["success"] is True
-        assert body["values"]["token"]
 
     def test_unknown_op_returns_400(self):
         resp = _post("/services/xauthn/", params={"op": "bogus"}, json={})
@@ -285,8 +253,7 @@ class TestAvailability:
                     st.get("available_to_waitlist"),
                 )
             )
-        expected = len(_availability_variants())
-        assert len(seen) == expected, f"expected all {expected} variants to be reachable, saw {len(seen)}"
+        assert seen == AVAILABILITY_VARIANTS
 
     def test_browse_and_borrow_ctas_are_both_reachable(self):
         """user_can_borrow_edition_async() checks available_to_browse before
@@ -378,13 +345,15 @@ class TestLoanChangesFeed:
         assert resp.status_code == 422
 
 
-# ---------------------------------------------------------------------------
-# Matomo mock — the parts that need a live container.
-#
-# Everything else about this endpoint is covered by test_matomo_inprocess.py,
-# which serves the same app on a loopback port and therefore also runs in CI.
-# Only keep tests here that genuinely require the deployed container.
-# ---------------------------------------------------------------------------
+def test_a_client_that_stops_reading_does_not_block_others(mock_url):
+    address = urlsplit(mock_url)
+    with socket.socket() as stalled:
+        # A small buffer, so the unread responses fill it and the mock has to wait
+        stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        stalled.connect((address.hostname, address.port))
+        stalled.sendall(b"GET /services/loans/loan/?action=changes HTTP/1.1\r\nHost: mock\r\n\r\n" * 50)
+        time.sleep(0.5)
+        assert _post("/services/loans/loan/", json={"method": "loan.query"}).status_code == 200
 
 
 class TestMatomoMock:

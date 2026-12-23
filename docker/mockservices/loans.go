@@ -1,0 +1,236 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+const timeFormat = "2006-01-02 15:04:05"
+
+type loan struct {
+	Key        string  `json:"_key"`
+	ID         int     `json:"id"`
+	Identifier string  `json:"identifier"`
+	UserID     string  `json:"userid"`
+	OLKey      *string `json:"ol_key"`
+	Format     string  `json:"format"`
+	ResourceID string  `json:"resource_id"`
+	LoanedAt   float64 `json:"loaned_at"`
+	Created    string  `json:"created"`
+	Until      string  `json:"until"`
+	Expiry     string  `json:"expiry"`
+	Fulfilled  bool    `json:"fulfilled"`
+	LoanLink   string  `json:"loan_link"`
+	Book       string  `json:"book"`
+}
+
+type historyRecord struct {
+	Identifier string `json:"identifier"`
+	UpdateDate string `json:"updatedate"`
+	LoanID     string `json:"loan_id"`
+}
+
+type waitlistEntry struct {
+	Identifier string `json:"identifier"`
+	UserID     string `json:"userid"`
+	Since      string `json:"since"`
+	Status     string `json:"status"`
+	Position   int    `json:"position"`
+	Size       int    `json:"wl_size"`
+}
+
+// store holds all loan state, including the changes feed. Lock mu to use any of it.
+var store = struct {
+	mu          sync.Mutex
+	lastLoanUID int
+	active      map[string][]loan          // by user, oldest first
+	history     map[string][]historyRecord // by user, newest first
+	waiting     map[string][]waitlistEntry // by book, in queue order
+	waitingFor  []string                   // the keys of waiting, oldest first
+	changes     []loanEvent                // oldest first
+}{
+	active:  map[string][]loan{},
+	history: map[string][]historyRecord{},
+	waiting: map[string][]waitlistEntry{},
+}
+
+func nextLoanUID() int {
+	store.lastLoanUID++
+	return store.lastLoanUID
+}
+
+func loanUUID(uid int) string {
+	return fmt.Sprintf("a1000001-0001-4000-8000-%012x", uid)
+}
+
+// loans mocks the POST side of IA's loans API, which serves both s3_loan_api
+// (`action`) and ia_lending_api (`method`) in core/lending.py.
+func loans(w http.ResponseWriter, r *http.Request) {
+	params := requestParams(r)
+	// s3_loan_api() identifies the patron by their S3 keys, not a userid
+	if textOr(params, "userid", "") == "" {
+		if a, ok := accountByKeys(textOr(params, "access", ""), textOr(params, "secret", "")); ok {
+			params["userid"] = a.itemname()
+		}
+	}
+	respond(w, 200, loansResponse(params))
+}
+
+// loansResponse is separate from loans so that store.mu isn't held while writing to a
+// client, which could be slow and block everyone else.
+func loansResponse(params object) object {
+	action, _ := text(params, "action")
+	method, _ := text(params, "method")
+	identifier, hasIdentifier := text(params, "identifier")
+	rawUserID, hasUserID := text(params, "userid")
+	userID := normalizeUserID(rawUserID)
+	// The S3 waitlist requests have no userid. Any given one is kept exactly as sent.
+	waitlistUserID := textOr(params, "userid", admin.itemname())
+
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	switch {
+	case action == "availability" && identifier != "":
+		return object{"status": "ok", "lending_status": availabilityOf(identifier)}
+
+	case method == "loan.query":
+		result := []loan{}
+		for _, l := range store.active[userID] {
+			if identifier == "" || l.Identifier == identifier {
+				result = append(result, l)
+			}
+		}
+		return object{"result": result}
+
+	case method == "waitinglist.query":
+		books := store.waitingFor
+		if hasIdentifier {
+			books = []string{identifier}
+		}
+		result := []waitlistEntry{}
+		for _, book := range books {
+			for i, entry := range store.waiting[book] {
+				// Exact match: normalizing would make the account page's separate
+				// @username and ol:username queries return duplicates.
+				if !hasUserID || entry.UserID == rawUserID {
+					entry.Position, entry.Size = i+1, len(store.waiting[book])
+					result = append(result, entry)
+				}
+			}
+		}
+		return object{"result": result}
+
+	case (action == "join_waitlist" || method == "waitinglist.join") && identifier != "":
+		joinWaitlist(identifier, waitlistUserID)
+		return object{"status": "ok"}
+
+	case (action == "leave_waitlist" || method == "waitinglist.leave") && identifier != "":
+		leaveWaitlist(identifier, waitlistUserID)
+		return object{"status": "ok"}
+
+	case (action == "borrow_book" || action == "browse_book") && identifier != "":
+		// IA's real periods. Patrons see the expiry, so browse can't claim 14 days.
+		period := 14 * 24 * time.Hour
+		if action == "browse_book" {
+			period = time.Hour
+		}
+		// "success" is archive.org's answer to a new loan; the loan is extra, for tests.
+		return object{"success": true, "status": "ok", "result": object{"loan": borrow(identifier, userID, period)}}
+
+	case action == "return_loan" && identifier != "":
+		store.active[userID] = slices.DeleteFunc(store.active[userID], func(l loan) bool { return l.Identifier == identifier })
+		recordHistory(identifier, userID, nextLoanUID(), time.Now().UTC())
+		return object{"status": "ok"}
+
+	case action == "user_borrow_history":
+		limit, limitErr := intOr(textOr(params, "limit", ""), 25)
+		offset, offsetErr := intOr(textOr(params, "offset", ""), 0)
+		if limitErr != nil || offsetErr != nil {
+			limit, offset = 25, 0
+		}
+		return object{"history": object{"items": page(store.history[userID], offset, limit)}}
+
+	default:
+		return object{}
+	}
+}
+
+func normalizeUserID(userID string) string {
+	if userID == "" {
+		return admin.itemname()
+	}
+	if username, isOL := strings.CutPrefix(userID, "ol:"); isOL {
+		return "@" + username
+	}
+	return "@" + strings.TrimPrefix(userID, "@")
+}
+
+func borrow(identifier, userID string, period time.Duration) loan {
+	now := time.Now().UTC()
+	until := now.Add(period).Format(timeFormat)
+	uid := nextLoanUID()
+	newLoan := loan{
+		Key:        fmt.Sprintf("/loans/%d", uid),
+		ID:         uid,
+		Identifier: identifier,
+		UserID:     userID,
+		Format:     "bookreader",
+		ResourceID: identifier,
+		LoanedAt:   float64(now.UnixMicro()) / 1e6,
+		Created:    now.Format(timeFormat),
+		Until:      until,
+		Expiry:     until,
+		Fulfilled:  true,
+		LoanLink:   "/stream/" + identifier,
+		Book:       "/books/ia:" + identifier,
+	}
+	active := store.active[userID]
+	if i := slices.IndexFunc(active, func(l loan) bool { return l.Identifier == identifier }); i >= 0 {
+		active[i] = newLoan
+	} else {
+		store.active[userID] = append(active, newLoan)
+	}
+	recordHistory(identifier, userID, uid, now)
+	return newLoan
+}
+
+// recordHistory puts a book at the top of the user's history, dropping its older record.
+func recordHistory(identifier, userID string, uid int, when time.Time) {
+	record := historyRecord{Identifier: identifier, UpdateDate: when.Format(timeFormat), LoanID: loanUUID(uid)}
+	older := slices.DeleteFunc(store.history[userID], func(h historyRecord) bool { return h.Identifier == identifier })
+	store.history[userID] = slices.Insert(older, 0, record)
+}
+
+func joinWaitlist(identifier, userID string) {
+	queue := store.waiting[identifier]
+	if slices.ContainsFunc(queue, func(e waitlistEntry) bool { return e.UserID == userID }) {
+		return
+	}
+	if len(queue) == 0 {
+		store.waitingFor = append(store.waitingFor, identifier)
+	}
+	since := time.Now().UTC().Format(timeFormat)
+	store.waiting[identifier] = append(queue, waitlistEntry{Identifier: identifier, UserID: userID, Since: since, Status: "waiting"})
+}
+
+func leaveWaitlist(identifier, userID string) {
+	remaining := slices.DeleteFunc(store.waiting[identifier], func(e waitlistEntry) bool { return e.UserID == userID })
+	if len(remaining) > 0 {
+		store.waiting[identifier] = remaining
+		return
+	}
+	delete(store.waiting, identifier)
+	store.waitingFor = slices.DeleteFunc(store.waitingFor, func(book string) bool { return book == identifier })
+}
+
+// page returns up to limit items from offset, and an empty list rather than nil past the end.
+func page[T any](items []T, offset, limit int) []T {
+	start := min(max(offset, 0), len(items))
+	end := min(start+max(limit, 0), len(items))
+	return append([]T{}, items[start:end]...)
+}

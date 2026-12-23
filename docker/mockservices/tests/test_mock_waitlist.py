@@ -1,26 +1,13 @@
-import importlib.util
-from pathlib import Path
 from uuid import uuid4
 
+import httpx2
 import pytest
-from fastapi.testclient import TestClient
-
-MOCKSERVICES_MAIN = Path(__file__).parents[1] / "main.py"
-
-
-def _load_mock_app():
-    spec = importlib.util.spec_from_file_location("ol_mockservices_waitlist_main", MOCKSERVICES_MAIN)
-    if spec is None or spec.loader is None:
-        pytest.fail(f"could not load {MOCKSERVICES_MAIN}")
-
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.app
 
 
 @pytest.fixture(scope="module")
-def client():
-    return TestClient(_load_mock_app())
+def client(mock_url):
+    with httpx2.Client(base_url=mock_url) as client:
+        yield client
 
 
 def _query(client, identifier=None, userid=None):

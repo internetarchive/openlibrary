@@ -202,17 +202,25 @@ services:
 
   mockservices:
     build:
-      context: .
-      dockerfile: docker/mockservices/Dockerfile
+      context: docker/mockservices
+    # Its code is only in the image, so `up` has to rebuild it after an edit
+    pull_policy: build
     networks:
       - webnet
     volumes:
-      - ./docker/mockservices:/app
+      # Signed-up accounts and captured email. `docker compose down -v` clears
+      # them together with the database that holds the matching patrons.
+      - ol-mockservices:/data
+    environment:
+      - MOCK_ACCOUNTS_FILE=/data/accounts.json
+      - MP_DATABASE=/data/mailpit.db
+      # Base of the links in mock emails
+      - OL_PUBLIC_URL=${OL_PUBLIC_URL:-http://localhost:${FAST_WEB_PORT:-8080}}
     ports:
       # mailpit web UI — browse captured email at http://localhost:8025
       - ${MOCKSERVICES_PORT:-8025}:8025
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=2)"]
+      test: ["CMD", "/mockservices", "-healthcheck"]
       interval: 10s
       # Probe every 500ms while starting so `web` (depends_on: service_healthy)
       # isn't held back by a full healthcheck interval; then fall back to `interval`.
@@ -226,3 +234,4 @@ volumes:
   ol-build:
   ol-nodemodules:
   ol-postgres:
+  ol-mockservices:
