@@ -64,12 +64,17 @@ def make_pd_org_query() -> list:
         return []
     params = "q=collection:print_disability_access&fl[]=identifier,title&rows=1000&page=1&output=json"
     url = f"https://{base_url}/advancedsearch.php?{params}"
-    with server_timing.timed("ia-pd-orgs") as call:
-        response = requests.get(url, timeout=5)
-        call.failed = response.status_code >= 500
-    response.raise_for_status()
-    if not (org_list := response.json().get("response", {}).get("docs")):
-        raise ValueError("archive.org returned no print disability organizations")
+    # Logged here because background_memoize refreshes on a thread, where no caller sees the exception.
+    try:
+        with server_timing.timed("ia-pd-orgs") as call:
+            response = requests.get(url, timeout=5)
+            call.failed = response.status_code >= 500
+        response.raise_for_status()
+        if not (org_list := response.json().get("response", {}).get("docs")):
+            raise ValueError("archive.org returned no print disability organizations")
+    except requests.RequestException, ValueError:
+        logger.exception("Could not fetch the print disability organizations from archive.org.")
+        raise
     return sorted(org_list, key=lambda org: org.get("title", "").lower())
 
 
@@ -78,7 +83,6 @@ def cached_pd_org_query() -> list:
     try:
         return mc()
     except requests.RequestException, ValueError:
-        logger.exception("Could not fetch the print disability organizations from archive.org.")
         return []
 
 
