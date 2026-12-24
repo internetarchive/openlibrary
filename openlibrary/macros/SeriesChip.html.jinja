@@ -1,0 +1,25 @@
+{# A book's place in a series, as one link to the series. `series` is a SeriesEdge.
+   On the series' own page (show_name false) the chip gives only the place, and is left out when there is none. #}
+{% macro series_chip(series) %}
+    {% if series.show_name or series.position %}
+        <a class="series-chip" href="{{ series.url }}">
+            {%- if not series.show_name -%}
+                {%- if series.number and series.shown_total -%}
+                    {{ _('#%(position)s of %(total)s', position=series.number, total=series.shown_total) }}
+                {%- elif series.number -%}
+                    #{{ series.number }}
+                {%- else -%}
+                    {{ series.position }}
+                {%- endif -%}
+            {%- elif series.number and series.shown_total -%}
+                {{ _('#%(position)s of %(total)s in %(series)s', position=series.number, total=series.shown_total, series=series.name) }}
+            {%- elif series.number -%}
+                {{ _('#%(position)s in %(series)s', position=series.number, series=series.name) }}
+            {%- elif series.position -%}
+                {{ _('%(series)s: %(position)s', series=series.name, position=series.position) }}
+            {%- else -%}
+                {{ series.name }}
+            {%- endif -%}
+        </a>
+    {% endif %}
+{% endmacro %}
