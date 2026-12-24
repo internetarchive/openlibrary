@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from infogami.utils.app import media_types, parse_accept
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.models import Edition
 from openlibrary.core.shell.request import PageMeta
@@ -22,14 +23,42 @@ logger = logging.getLogger(__name__)
 
 pages = APIRouter(route_class=SitePageRoute)
 
+#: Encodings infogami recognizes as path suffixes, preserved by web.py's isbn_lookup on redirect.
+ENCODINGS = ("json", "rdf", "opds", "marcxml", "yml")
 
-def _lookup(request: Request, isbn: str, user: ShellUser | None, *, json_suffix: bool) -> Response:
+
+def _redirect_encoding(request: Request) -> str | None:
+    """Match infogami's find_encoding(): Accept wins on GET, Content-Type on other methods, else the path suffix."""
+    if request.method == "GET":
+        if (accept := request.headers.get("accept")) and (encoding := media_types.get(parse_accept(accept)[0]["media_type"])):
+            return encoding
+    elif (content_type := request.headers.get("content-type")) and (encoding := media_types.get(content_type)):
+        return encoding
+    for encoding in ENCODINGS:
+        if request.url.path.endswith("." + encoding):
+            return encoding
+    return None
+
+
+def _lookup(request: Request, isbn: str, user: ShellUser | None) -> Response:
+    # Strip the suffix before canonicalizing, even when the chosen encoding came from a header.
+    for encoding in ENCODINGS:
+        if isbn.endswith("." + encoding):
+            isbn = isbn[: -len(encoding) - 1]
+            break
+
+    ext = ""
+    if (redirect_encoding := _redirect_encoding(request)) and request.url.path.endswith("." + redirect_encoding):
+        ext = "." + redirect_encoding
+
     if not isbn.upper().startswith("B"):
         isbn = canonical(isbn)
 
     high_priority = request.query_params.get("high_priority") == "true"
-    ext = ".json" if json_suffix else ""
-    if query := remove_high_priority(request.url.query):
+    query = request.url.query
+    if "high_priority" in query:
+        query = remove_high_priority(query)
+    if query:
         ext += "?" + query
 
     try:
@@ -44,21 +73,11 @@ def _lookup(request: Request, isbn: str, user: ShellUser | None, *, json_suffix:
     return SitePage(body, page=PageMeta(title=_("%(path)s is not found", path=path)), status_code=status.HTTP_404_NOT_FOUND)
 
 
-@pages.get("/isbn/{isbn:path}.json")
-def isbn_json(request: Request, isbn: str, user: CurrentUserDep) -> Response:
-    return _lookup(request, isbn, user, json_suffix=True)
-
-
 @pages.get("/isbn/{isbn:path}")
 def isbn(request: Request, isbn: str, user: CurrentUserDep) -> Response:
-    return _lookup(request, isbn, user, json_suffix=False)
-
-
-@pages.get("/ISBN/{isbn:path}.json")
-def isbn_upper_json(request: Request, isbn: str, user: CurrentUserDep) -> Response:
-    return _lookup(request, isbn, user, json_suffix=True)
+    return _lookup(request, isbn, user)
 
 
 @pages.get("/ISBN/{isbn:path}")
 def isbn_upper(request: Request, isbn: str, user: CurrentUserDep) -> Response:
-    return _lookup(request, isbn, user, json_suffix=False)
+    return _lookup(request, isbn, user)

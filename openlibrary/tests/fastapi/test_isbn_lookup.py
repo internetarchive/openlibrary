@@ -27,11 +27,60 @@ def test_an_isbn_redirects_to_the_edition(isbn_client):
     assert response.headers["location"] == "/books/OL1M"
 
 
-def test_the_json_suffix_is_preserved(isbn_client):
-    response = isbn_client.get("/isbn/9780306406157.json", follow_redirects=False)
+@pytest.mark.parametrize("encoding", fastapi_isbn.ENCODINGS)
+def test_the_encoding_suffix_is_preserved(isbn_client, monkeypatch, encoding):
+    seen = []
+
+    def fake_from_isbn(isbn_or_asin, high_priority=False, allow_import=False):
+        seen.append(isbn_or_asin)
+        return SimpleNamespace(key="/books/OL1M")
+
+    monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", fake_from_isbn)
+
+    response = isbn_client.get(f"/isbn/9780306406157.{encoding}", follow_redirects=False)
+
+    assert response.status_code == 302
+    assert seen == ["9780306406157"]
+    assert response.headers["location"] == f"/books/OL1M.{encoding}"
+
+
+@pytest.mark.parametrize(
+    ("path", "headers", "expected"),
+    [
+        ("/isbn/9780306406157.rdf", {"accept": "application/json"}, "/books/OL1M"),
+        ("/isbn/9780306406157.json", {"accept": "application/json"}, "/books/OL1M.json"),
+        ("/isbn/9780306406157", {"accept": "application/json"}, "/books/OL1M"),
+        ("/isbn/9780306406157.rdf", {"accept": "text/html, application/json;q=0.9"}, "/books/OL1M.rdf"),
+        ("/isbn/9780306406157.json", {"accept": "text/html, application/json;q=0.9"}, "/books/OL1M.json"),
+    ],
+)
+def test_the_accept_header_follows_infogami_encoding(isbn_client, path, headers, expected):
+    response = isbn_client.get(path, headers=headers, follow_redirects=False)
+
+    assert response.status_code == 302
+    assert response.headers["location"] == expected
+
+
+def test_head_ignores_the_accept_header(isbn_client):
+    response = isbn_client.head("/isbn/9780306406157.json", headers={"accept": "application/json"}, follow_redirects=False)
 
     assert response.status_code == 302
     assert response.headers["location"] == "/books/OL1M.json"
+
+
+def test_suffix_is_stripped_before_canonicalization_when_accept_wins(isbn_client, monkeypatch):
+    seen = []
+
+    def fake_from_isbn(isbn_or_asin, high_priority=False, allow_import=False):
+        seen.append(isbn_or_asin)
+        return SimpleNamespace(key="/books/OL1M")
+
+    monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", fake_from_isbn)
+
+    response = isbn_client.get("/isbn/9780306406157.marcxml", headers={"accept": "application/json"}, follow_redirects=False)
+
+    assert seen == ["9780306406157"]
+    assert response.headers["location"] == "/books/OL1M"
 
 
 def test_the_uppercase_route_works(isbn_client):
@@ -46,6 +95,14 @@ def test_query_params_are_preserved_without_high_priority(isbn_client):
 
     assert response.status_code == 302
     assert response.headers["location"] == "/books/OL1M?v=1"
+
+
+@pytest.mark.parametrize("query", ["x=", "v=1&x=", "flag", "x=.json"])
+def test_blank_query_params_are_preserved(isbn_client, query):
+    response = isbn_client.get(f"/isbn/9780306406157?{query}", follow_redirects=False)
+
+    assert response.status_code == 302
+    assert response.headers["location"] == f"/books/OL1M?{query}"
 
 
 def test_the_isbn_is_canonicalized(isbn_client, monkeypatch):
