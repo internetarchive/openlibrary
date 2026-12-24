@@ -30,11 +30,12 @@ function swapIn(borrowedTemplate, replacement) {
 
 /**
  * @param {DocumentFragment} fragment the borrowed call to action
- * @param {string} [expiry] when the loan ends, in UTC, as archive.org writes it ("2026-12-24 04:27:39")
+ * @param {string | null} [expiry] when the loan ends, in UTC, as archive.org writes it ("2026-12-24 04:27:39")
  */
 function addExpiry(fragment, expiry) {
-    const when = expiry && new Date(`${expiry.replace(' ', 'T')}Z`);
-    if (isNaN(when)) return;
+    // An unfulfilled loan has no expiry yet.
+    if (!expiry) return;
+    const when = new Date(`${expiry.replace(' ', 'T')}Z`);
     const line = document.createElement('div');
     line.className = 'local-date-time';
     const time = document.createElement('time');

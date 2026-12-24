@@ -45,6 +45,15 @@ describe('initMyLoan', () => {
         expect(document.querySelector('.preview-btn')).not.toBeNull();
     });
 
+    test('shows Read and Return for a loan with no expiry yet', async () => {
+        mount();
+        respond({ loans: [{ ocaid: 'a00', expiry: null }], waiting: [] });
+        await initMyLoan();
+
+        expect(ctas()).toEqual(['Read']);
+        expect(document.querySelector('.return-form time')).toBeNull();
+    });
+
     test('drops the "unavailable" banner and marks the page borrowed for a book the reader has out', async () => {
         mount();
         document.body.insertAdjacentHTML('afterbegin', '<div class="nav-bar-banner"><ol-banner>Unavailable</ol-banner></div>');
