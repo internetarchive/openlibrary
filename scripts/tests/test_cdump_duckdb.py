@@ -29,6 +29,38 @@ def run(tmp_path, docs, upto="2026-06-15"):
     return [[str(column) for column in row] for row in duckdb.connect().sql(cdump_query(str(path), upto)).fetchall()]
 
 
+def run_parquet(tmp_path, docs, upto="2026-06-15", max_lines=0):
+    directory = tmp_path / "data"
+    directory.mkdir()
+    con = duckdb.connect()
+    con.execute("CREATE TABLE data (thing_id BIGINT, revision BIGINT, data VARCHAR)")
+    con.executemany("INSERT INTO data VALUES (?, 1, ?)", list(enumerate(docs)))
+    con.execute(f"COPY data TO '{directory}/part-00000.parquet' (FORMAT parquet)")
+    return [[str(column) for column in row] for row in con.sql(cdump_query(f"{directory}/", upto, max_lines)).fetchall()]
+
+
+def test_parquet_input_gives_the_same_lines_as_the_gzip_dump(tmp_path):
+    docs = [
+        doc("/a/OL1A", "/type/author", name="x", created={"value": "2020-01-02 03:04:05.5", "type": "/type/datetime"}),
+        doc("/works/OL1W", notes='say "key": "/a/OL1A"\nand a \\ backslash\tand a tab'),
+        doc("/admin/x"),
+    ]
+    assert sorted(run_parquet(tmp_path, docs)) == sorted(run(tmp_path, docs))
+
+
+def test_main_writes_the_cdump_from_parquet(tmp_path):
+    docs = [doc("/works/OL1W"), doc("/works/OL2W", revision=2), doc("/admin/x")]
+    run_parquet(tmp_path, docs)
+    target = tmp_path / "ol_cdump.txt.gz"
+    assert main("2026-06-15", f"{tmp_path / 'data'}/", str(target), None, 0, False) == 0
+    assert sorted(line.split("\t")[1] for line in gzip.decompress(target.read_bytes()).decode().splitlines()) == ["/works/OL1W", "/works/OL2W"]
+
+
+def test_parquet_input_stops_at_max_lines(tmp_path):
+    docs = [doc(f"/works/OL{n}W") for n in range(5)]
+    assert len(run_parquet(tmp_path, docs, max_lines=2)) == 2
+
+
 def test_old_prefixes_and_datetimes_are_rewritten(tmp_path):
     old = doc(
         "/a/OL1A",
