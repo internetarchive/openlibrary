@@ -42,15 +42,20 @@ for SERVER in $SERVERS; do
             docker compose --profile ol-www1 up -d --no-deps --force-recreate web_haproxy
         " || HAPROXY_CHECK_FAILED=1
     fi
-    # The same for covers_nginx, whose image is pinned: without this it keeps the config and olsystem folders of the
-    # deploy it started in, and the next deploy deletes those.
-    if [[ "$PROFILE" == ol-covers1 && "$DOCKER_COMPOSE_COMMAND" == up* ]]; then
+    # The same for nginx, whose image is pinned: without this it keeps the config and olsystem folders of the deploy it
+    # started in, and the next deploy deletes those.
+    case "$PROFILE" in
+        ol-www1) NGINX_SERVICE=web_nginx ;;
+        ol-covers1) NGINX_SERVICE=covers_nginx ;;
+        *) NGINX_SERVICE="" ;;
+    esac
+    if [[ -n "$NGINX_SERVICE" && "$DOCKER_COMPOSE_COMMAND" == up* ]]; then
         ssh $SERVER "
             set -e
             export COMPOSE_FILE=$PRODUCTION HOSTNAME=\$(host $SERVER | cut -d ' ' -f 1)
             cd /opt/openlibrary
-            docker compose --profile ol-covers1 run --rm --no-deps -T covers_nginx nginx -t
-            docker compose --profile ol-covers1 up -d --no-deps --force-recreate covers_nginx
+            docker compose --profile $PROFILE run --rm --no-deps -T $NGINX_SERVICE nginx -t
+            docker compose --profile $PROFILE up -d --no-deps --force-recreate $NGINX_SERVICE
         " || NGINX_CHECK_FAILED=1
     fi
 done
@@ -59,7 +64,7 @@ if [[ "$HAPROXY_CHECK_FAILED" == 1 ]]; then
     echo "web_haproxy's config check or recreate failed (see above), so it may still run the previous deploy's config and FastAPI routes." >&2
 fi
 if [[ "$NGINX_CHECK_FAILED" == 1 ]]; then
-    echo "covers_nginx's config check or recreate failed (see above), so it may still run the previous deploy's config." >&2
+    echo "nginx's config check or recreate failed on ol-www1 or ol-covers1 (see above), so it may still run the previous deploy's config." >&2
 fi
 if [[ "$HAPROXY_CHECK_FAILED" == 1 || "$NGINX_CHECK_FAILED" == 1 ]]; then
     exit 1
