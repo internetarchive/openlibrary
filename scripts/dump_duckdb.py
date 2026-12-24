@@ -44,15 +44,15 @@ MIN_SHARDS, MAX_SHARDS = 8, 512
 
 
 def input_bytes(path: str) -> int:
-    """Returns the size of a local path or an s3:// URL, or 0 if it can't be read."""
+    """Returns the size of a local path or an s3:// URL; raises if it can't be read, since a guess would pick the wrong number of shards."""
     if not path.startswith("s3://"):
-        return Path(path).stat().st_size if Path(path).exists() else 0
+        return Path(path).stat().st_size
     command, env = rclone_command("size", "--json", remote(path))
-    listing = subprocess.run(command, env=env, check=False, capture_output=True)
+    listing = subprocess.run(command, env=env, check=True, capture_output=True)
     try:
         return int(json.loads(listing.stdout)["bytes"])
-    except ValueError, KeyError, TypeError:
-        return 0
+    except (ValueError, KeyError, TypeError) as e:
+        raise RuntimeError(f"could not read the size of {path} from rclone: {listing.stdout[:200]!r}") from e
 
 
 def shard_count(cdump_bytes: int) -> int:
