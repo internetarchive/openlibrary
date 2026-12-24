@@ -71,22 +71,10 @@ def name(bucket: str | None, upto: str) -> str:
     return f"ol_dump_{upto}.txt.gz" if bucket is None else f"ol_dump_{bucket}_{upto}.txt.gz"
 
 
-def latest_revisions(con: duckdb.DuckDBPyConnection, data: str, upto: str) -> None:
-    """Makes the table `latest` of the (thing_id, revision) of each key's latest revision among the cdump's rows."""
-    con.execute(
-        f"""CREATE TABLE latest AS
-        WITH kept AS (SELECT thing_id, revision, key FROM read_parquet('{data}part-*.parquet') WHERE {wanted(upto)})
-        SELECT thing_id, revision FROM kept SEMI JOIN (SELECT key, max(revision) AS revision FROM kept GROUP BY key) USING (key, revision)"""
-    )
-
-
 def join_files(sources: list[str], target: str) -> None:
     """Writes the files, joined end to end, to the target; local paths or s3:// URLs."""
     if not target.startswith("s3://"):
-        with open(target, "wb") as out:
-            for source in sources:
-                with open(source, "rb") as part:
-                    shutil.copyfileobj(part, out)
+        publish([Path(source) for source in sources], target)
         return
     command, env = rclone_command("rcat", remote(target))
     with subprocess.Popen(command, stdin=subprocess.PIPE, env=env) as rcat:
@@ -99,18 +87,6 @@ def join_files(sources: list[str], target: str) -> None:
         raise duckdb.Error(f"rclone rcat {target} exited {rcat.returncode}")
 
 
-def publish_bucket(chunks: int, prefix: str, target: str) -> None:
-    """Joins what the chunks stored under an s3:// prefix into the target, which is an empty gzip file if there is nothing."""
-    command, env = rclone_command("lsf", "--recursive", "--files-only", remote(prefix))
-    listing = subprocess.run(command, env=env, check=True, capture_output=True, text=True).stdout.split()
-    if any(not name.endswith(".done") for name in listing):
-        publish_saved(chunks, prefix, target)
-    else:
-        write_empty_gzip(target)
-        command, env = rclone_command("purge", remote(prefix))
-        subprocess.run(command, env=env, check=False)
-
-
 def write_from_parquet(con: duckdb.DuckDBPyConnection, upto: str, data: str, store: str, metrics: JobMetrics) -> None:
     """Writes the dump's files from the Parquet files in `data`, one file at a time."""
     started = time.monotonic()
@@ -118,7 +94,11 @@ def write_from_parquet(con: duckdb.DuckDBPyConnection, upto: str, data: str, sto
     if spill:
         Path(spill).mkdir(parents=True, exist_ok=True)
     files = parquet_files(con, data)
-    latest_revisions(con, data, upto)
+    con.execute(
+        f"""CREATE TABLE latest AS
+        WITH kept AS (SELECT thing_id, revision, key FROM read_parquet('{data}part-*.parquet') WHERE {wanted(upto)})
+        SELECT thing_id, revision FROM kept SEMI JOIN (SELECT key, max(revision) AS revision FROM kept GROUP BY key) USING (key, revision)"""
+    )
     metrics.set("write_seconds", round(time.monotonic() - started, 1), table="latest")
     started = time.monotonic()
     # An s3:// store keeps each file's output under <store>/ol_dump.parts/<type>/ as it goes, so a run that fails is picked up again
@@ -149,7 +129,15 @@ def write_from_parquet(con: duckdb.DuckDBPyConnection, upto: str, data: str, sto
         for kind in BUCKETS:
             file_name = f"{store}/{name(kind, upto)}"
             if saved:
-                publish_bucket(len(files), f"{saved}/{kind}", file_name)
+                prefix = f"{saved}/{kind}"
+                command, env = rclone_command("lsf", "--recursive", "--files-only", remote(prefix))
+                listing = subprocess.run(command, env=env, check=True, capture_output=True, text=True).stdout.split()
+                if any(not entry.endswith(".done") for entry in listing):
+                    publish_saved(len(files), prefix, file_name)
+                else:
+                    write_empty_gzip(file_name)
+                    command, env = rclone_command("purge", remote(prefix))
+                    subprocess.run(command, env=env, check=False)
             elif pieces := sorted(parts.glob(f"*/bucket={kind}/*")):
                 publish(pieces, file_name)
             else:
@@ -165,7 +153,6 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
     limit_resources(con)
     columns = "{'type': 'VARCHAR', 'key': 'VARCHAR', 'revision': 'BIGINT', 'timestamp': 'VARCHAR', 'doc': 'VARCHAR'}"
     source = f"read_csv('{cdump}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
-    bucket = BUCKET_SQL
     failed = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
         metrics.summary(date=upto)
@@ -193,7 +180,7 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
                         continue
                     con.execute(
                         f"""COPY (
-                          SELECT type, key, revision, timestamp, doc, {bucket} AS bucket FROM read_parquet('{shuffled}/shard={shard}/*.parquet')
+                          SELECT type, key, revision, timestamp, doc, {BUCKET_SQL} AS bucket FROM read_parquet('{shuffled}/shard={shard}/*.parquet')
                           QUALIFY rank() OVER (PARTITION BY key ORDER BY revision DESC) = 1
                         ) TO '{parts}' (FORMAT csv, DELIMITER '\t', QUOTE '', ESCAPE '', HEADER false, COMPRESSION gzip, PARTITION_BY (bucket),
                           APPEND, FILENAME_PATTERN 'shard{shard}_{{uuid}}')"""
