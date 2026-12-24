@@ -30,6 +30,7 @@ from openlibrary.i18n import ungettext
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils.dateutil import DAY_SECS, MINUTE_SECS
 from openlibrary.utils.request_context import site as request_site
+from openlibrary.utils.request_context import web_ctx_ip
 
 logger = logging.getLogger("openlibrary.contribute.initiatives")
 
@@ -314,6 +315,9 @@ def create(site, definition: dict, editions: list[list] | None, by: str) -> Init
     if not (initiative := from_definition(doc)):
         raise ValueError("Not a definition Tasks can run")
     if editions is not None:
+        # A create that failed after this write leaves its list behind under a slug nothing uses, and the store won't write over it.
+        if site.store.get(initiative.store_key):
+            del site.store[initiative.store_key]
         freeze(site, initiative, editions)
     change(site, slug, definition, by, "create", rev="")
     return initiative
@@ -561,11 +565,14 @@ def build_gaps_in_thread(initiative: Initiative) -> list[list]:
     site = create_site()
     token = request_site.set(site)
     try:
-        gaps = build_gaps(initiative, site)
-        if gaps and not initiative.start:
-            record_start(initiative, site, gaps)
-        elif gaps:
-            record_reached(initiative, site, gaps)
+        # The store stamps a write with web.ctx.ip, which this thread doesn't have: without one the list is never
+        # frozen and the start is never recorded.
+        with web_ctx_ip():
+            gaps = build_gaps(initiative, site)
+            if gaps and not initiative.start:
+                record_start(initiative, site, gaps)
+            elif gaps:
+                record_reached(initiative, site, gaps)
         return gaps
     finally:
         request_site.reset(token)
