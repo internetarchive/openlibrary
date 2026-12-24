@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   docker:
-    if: github.repository_owner == 'internetarchive'
+    if: github.repository_owner == 'internetarchive' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -31,8 +31,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # <nginx version>.<run number>, e.g. 1.30.9.12: every build gets its own tag, so a pinned
-      # tag never changes. All dots, as Renovate won't update between tags whose -suffix differs.
+      # <nginx version>.<run number>.<attempt>, e.g. 1.30.9.12.1: every build gets its own tag,
+      # so a pinned tag never changes. All dots, as Renovate won't update between tags whose -suffix differs.
       - name: Choose the tag
         id: tag
         run: |
@@ -41,8 +41,8 @@ jobs:
             echo "::error::Couldn't read one nginx version from docker/Dockerfile.olnginx, got '$version'"
             exit 1
           fi
-          echo "image=openlibrary/olnginx:$version.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "\`openlibrary/olnginx:$version.$GITHUB_RUN_NUMBER\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "image=openlibrary/olnginx:$version.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "\`openlibrary/olnginx:$version.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
