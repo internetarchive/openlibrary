@@ -13,27 +13,81 @@ To serve a stale value while one caller refreshes it, use ``cache.early``. It do
 nothing is cached, so if every pod computing a new key at once would be a problem, stack a locked cache under it::
 
     @cache.early(ttl="7d", early_ttl="1d")
-    @cache(ttl="1m", lock=True, lock_check_interval=0.2)
+    @cache(ttl="1m", lock=True)
     async def get_thing(thing_id: str) -> dict: ...
 
-The lower one runs only when ``early`` calls through, so cache hits don't lock. Its ``ttl`` is how long waiters can
-read the result, and how long the lock lasts if its holder dies, so keep it longer than the call takes and far
-shorter than ``early_ttl``, or a refresh returns the old value. Without ``lock_check_interval`` waiters poll Valkey
-continuously. Raise on failure rather than returning a placeholder, which would be cached.
+The lower one runs only when ``early`` calls through, so ``early``'s hits don't lock. Its ``ttl`` is how long waiters
+can read the result, so keep it longer than the call takes and far shorter than ``early_ttl``, or a refresh returns
+the old value. Raise on failure rather than returning a placeholder, which would be cached.
+
+``lock=True`` only saves work: a caller that can't get the lock within ``LOCK_WAIT_SECONDS`` goes ahead without it,
+so the function may run more than once at a time. Where that would be wrong, use ``cache.lock()``, which waits as long
+as it takes, and keep its ``expire`` short: a lock outlives a holder that dies or never sees Valkey's reply.
 """
 
 import asyncio
+import functools
+import logging
+from contextlib import AsyncExitStack
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from cashews import Cache
+from cashews.decorators import thunder_protection
+from cashews.key import get_cache_key, get_cache_key_template
 
 from openlibrary.utils import server_timing
 
-cache = Cache()
+logger = logging.getLogger("openlibrary.async_cache")
+
+# Longer than a locked call normally takes, or waiters repeat work that was about to finish.
+LOCK_WAIT_SECONDS = 7
+# How long a lock nobody released can hold others up. If a call takes longer, a second caller may start.
+LOCK_LEASE_SECONDS = 15
+
+
+class BoundedLockCache(Cache):
+    """A cashews cache whose ``lock=True`` returns a cached value without the lock, and can't block callers for long.
+
+    cashews waits for that lock without limit, takes it even to read a value that is already cached, and lets it live
+    as long as the value. One unreleased lock then hangs every caller for the whole ``ttl``.
+    """
+
+    def __call__(self, ttl, *args: Any, lock: bool = False, lock_check_interval: float = 0.2, **kwargs: Any):
+        cached = super().__call__(ttl, *args, **kwargs)
+        if not lock:
+            return cached
+        key = kwargs.get("key")
+
+        def decorate(func):
+            call_cached = cached(func)
+            value_key_template = get_cache_key_template(func, key=key, prefix=kwargs.get("prefix", ""))
+            lock_key_template = get_cache_key_template(func, key=key, prefix="lock")
+
+            # One waiter per process and key, however many requests want the value.
+            @thunder_protection(key=key)
+            @functools.wraps(func)
+            async def call_locked(*args, **kwargs):
+                if await self.exists(get_cache_key(func, value_key_template, args, kwargs)):
+                    return await call_cached(*args, **kwargs)
+                lock_key = get_cache_key(func, lock_key_template, args, kwargs)
+                async with AsyncExitStack() as held:
+                    try:
+                        async with asyncio.timeout(LOCK_WAIT_SECONDS):
+                            await held.enter_async_context(self.lock(lock_key, expire=LOCK_LEASE_SECONDS, check_interval=lock_check_interval))
+                    except TimeoutError:
+                        logger.warning("Waited %ss for %s; going ahead without it", LOCK_WAIT_SECONDS, lock_key)
+                    return await call_cached(*args, **kwargs)
+
+            return call_locked
+
+        return decorate
+
+
+cache = BoundedLockCache()
 cache.setup("mem://")
 
-local_cache = Cache()
+local_cache = BoundedLockCache()
 local_cache.setup("mem://")
 
 # Each applies unless the URL's query string sets it.
