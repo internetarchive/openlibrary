@@ -189,7 +189,7 @@ if __name__ == "__main__":
     parser.add_argument("data")
     parser.add_argument("target")
     parser.add_argument("reference", nargs="?", help="the cdump oldump.py wrote from the same data table dump, to compare with; without it nothing is compared")
-    parser.add_argument("--max-lines", type=int, default=0, help="read only the first N lines of the data table dump")
+    parser.add_argument("--max-lines", type=int, default=0, help="read only the first N lines of the data table dump (of Parquet files, of the first file)")
     parser.add_argument("--compare-only", action="store_true", help="compare the cdump already at <target> without writing it")
     args = parser.parse_args()
     if not args.target.startswith("s3://"):

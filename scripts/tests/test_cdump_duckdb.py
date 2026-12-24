@@ -75,6 +75,13 @@ def test_main_reads_each_parquet_file_in_turn(tmp_path):
     assert keys == [f"/works/OL{n}W" for n in range(7)]
 
 
+def test_main_with_max_lines_reads_only_the_first_parquet_file(tmp_path):
+    write_parquet_files(tmp_path / "data", [doc(f"/works/OL{n}W") for n in range(7)], 3)
+    target = tmp_path / "ol_cdump.txt.gz"
+    assert main("2026-06-15", f"{tmp_path / 'data'}/", str(target), None, 2, False) == 0
+    assert len(gzip.decompress(target.read_bytes()).decode().splitlines()) == 2
+
+
 def test_a_parquet_run_that_failed_resumes_after_its_last_saved_file(tmp_path, monkeypatch, fake_s3):  # noqa: F811
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "x")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
