@@ -45,6 +45,15 @@ describe('initMyLoan', () => {
         expect(document.querySelector('.preview-btn')).not.toBeNull();
     });
 
+    test('keeps keyboard focus on the button it replaces', async () => {
+        mount();
+        document.querySelector('#cta .cta-btn').focus();
+        respond({ loans: [{ ocaid: 'a00' }], waiting: [] });
+        await initMyLoan();
+
+        expect(document.activeElement.textContent).toBe('Read');
+    });
+
     test('shows Read and Return for a loan with no expiry yet', async () => {
         mount();
         respond({ loans: [{ ocaid: 'a00', expiry: null }], waiting: [] });
