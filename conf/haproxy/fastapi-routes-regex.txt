@@ -17,8 +17,8 @@
 ^GET /cdn/archive\.org/[^/]+$
 ^GET /cdn/graphite/[^/]+$
 ^GET /cdn/snippets/[^/]+$
-^GET /lists/[^/]+/[^/]+/export$
 ^GET /download_options/ia/[^/]+\.json$
+^GET /lists/[^/]+/[^/]+/export$
 ^GET /lists/[^/]+/editions\.json$
 ^GET /lists/[^/]+/export$
 ^GET /lists/[^/]+/seeds\.json$
@@ -65,9 +65,17 @@
 ^GET /works/OL[^/]+W/ratings\.json$
 ^GET /works/[^/]+/covers\.json$
 ^HEAD /books/[^/]+/[^/]+/borrow$
+^HEAD /lists/[^/]+/[^/]+/export$
+^HEAD /lists/[^/]+/export$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
+^HEAD /people/[^/]+/lists/[^/]+/[^/]+/export$
+^HEAD /people/[^/]+/lists/[^/]+/export$
+^HEAD /people/[^/]+/series/[^/]+/[^/]+/export$
+^HEAD /people/[^/]+/series/[^/]+/export$
 ^HEAD /publishers/[^/]+$
+^HEAD /series/[^/]+/[^/]+/export$
+^HEAD /series/[^/]+/export$
 ^HEAD /show-marc/.+$
 ^HEAD /show-records/.+:[^/]+:[^/]+$
 ^HEAD /show-records/amazon:[^/]+$

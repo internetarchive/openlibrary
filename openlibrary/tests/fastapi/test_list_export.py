@@ -26,6 +26,11 @@ class FakeDoc:
 
 
 class FakeBook(FakeDoc):
+    def __init__(self, key: str, first_publish_year=None, **data):
+        super().__init__(key, **data)
+        # Like a real Work: a property backed by Solr, not a key of the document.
+        self.first_publish_year = first_publish_year
+
     def get_publish_year(self):
         return self.data.get("publish_year")
 
@@ -57,7 +62,7 @@ class FakeSite:
 
 @pytest.fixture
 def client(site_page_app):
-    return TestClient(site_page_app(fastapi_lists.router))
+    return TestClient(site_page_app(fastapi_lists.exports))
 
 
 @pytest.fixture
@@ -81,6 +86,8 @@ def test_a_missing_list_is_404(client, monkeypatch):
     response = client.get("/people/alice/lists/OL1L/My_List/export")
 
     assert response.status_code == 404
+    assert response.headers["content-type"].startswith("text/html")
+    assert "404 - Page Not Found" in response.text
 
 
 def test_the_bare_url_redirects_to_the_readable_url(client, export):
@@ -129,6 +136,7 @@ def test_html_links_the_records_at_the_site_root(client, export):
     assert "<title>My List - Editions</title>" in response.text
     assert 'href="http://testserver/books/OL1M"' in response.text
     assert 'href="http://testserver/authors/OL1A"' in response.text
+    assert "1999" in response.text
 
 
 def test_html_escapes_a_record_title(client, export):
@@ -148,10 +156,11 @@ def test_bibtex_has_its_content_type_and_escaped_fields(client, export):
     response = client.get("/people/alice/lists/OL1L/My_List/export?format=bibtex")
 
     assert response.status_code == 200
-    assert response.headers["content-type"] == "application/x-bibtex"
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
     assert "@Book{OL1M," in response.text
     assert "title: {A \\& B}," in response.text
     assert "author: {Alice}," in response.text
+    assert "first_publish_year: {1999}" in response.text
     assert "@Author{OL3A," in response.text
 
 
@@ -163,3 +172,25 @@ def test_series_exports_use_the_series_key(client, export, monkeypatch):
 
     assert response.status_code == 200
     assert export.call_args.args[0] is fake_site.lst
+
+
+def test_head_is_answered_like_get(client, export):
+    response = client.head("/people/alice/lists/OL1L/My_List/export")
+
+    assert response.status_code == 200
+    assert response.text == ""
+
+
+@pytest.mark.parametrize("export_format", ["html", "bibtex"])
+def test_a_flagged_request_is_challenged_for_the_formats_people_read(client, export, export_format):
+    response = client.get(f"/people/alice/lists/OL1L/My_List/export?format={export_format}", headers={"x-ol-verify-human": "1"}, follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/verify_human?next=")
+
+
+@pytest.mark.parametrize("export_format", ["json", "yaml"])
+def test_a_flagged_request_is_not_challenged_for_json_and_yaml(client, export, export_format):
+    response = client.get(f"/people/alice/lists/OL1L/My_List/export?format={export_format}", headers={"x-ol-verify-human": "1"}, follow_redirects=False)
+
+    assert response.status_code == 200

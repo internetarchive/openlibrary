@@ -55,8 +55,8 @@
                     </h3>
                     by {{ render_authors(book) }}
                     <div class="published">
-                        {% if book.get('first_publish_year') %}
-                            {{ book.get("first_publish_year") }}
+                        {% if book.first_publish_year %}
+                            {{ book.first_publish_year }}
                         {% else %}
                             <em>{{ _("First publish date unknown") }}</em>
                         {% endif %}

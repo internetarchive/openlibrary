@@ -39,6 +39,16 @@ router = APIRouter(tags=["lists"])
 pages = APIRouter(route_class=SitePageRoute)
 
 
+class ExportRoute(SitePageRoute):
+    """Export routes, which serve the JSON and YAML formats too: only the formats a browser or crawler reads are checked for a human."""
+
+    def needs_human_check(self, request: Request) -> bool:
+        return request.query_params.get("format", "html") in ("html", "bibtex")
+
+
+exports = APIRouter(route_class=ExportRoute)
+
+
 def _http_error_from_infobase(e: client.ClientException, detail: str | None = None) -> HTTPException:
     """Turn an Infobase ClientException into an HTTPException with the same status.
 
@@ -449,11 +459,19 @@ def _book_export_authors(book) -> list:
     return (works[0].get_authors() if works else book.get_authors()) or []
 
 
+def _export_not_found(request: Request) -> SitePage:
+    return SitePage(
+        render_jinja_template("lists/export_notfound.html.jinja", path=request.url.path),
+        page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
+        status_code=status.HTTP_404_NOT_FOUND,
+    )
+
+
 def _list_export(request: Request, key: str, title: str = "") -> Response:
     """Serve a list's HTML, BibTeX, JSON or YAML export, at its readable URL."""
     lst = site.get().get(key)
     if not lst:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        return _export_not_found(request)
 
     if title != (slug := urlsafe(lst.name or "unnamed")):
         url = request.url.replace(path=f"{key}/{slug}/export")
@@ -465,7 +483,7 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
     if export_format == "yaml":
         return Response(formats.dump_yaml(get_list_exports(lst, raw=True)), media_type="application/yaml")
     if export_format not in ("html", "bibtex"):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        return _export_not_found(request)
 
     data = get_list_exports(lst)
     authors_by_book = {book.key: _book_export_authors(book) for book in data["editions"] + data["works"]}
@@ -480,7 +498,7 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
             bibtex_authors=bibtex_authors,
             texsafe=lambda value: Markup(texsafe(str(value))),
         )
-        return Response(body, media_type="application/x-bibtex")
+        return Response(body, media_type="text/html; charset=utf-8")
 
     body = render_jinja_template(
         "lists/export_as_html.html.jinja",
@@ -494,41 +512,41 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
     return HTMLResponse(body)
 
 
-@router.get("/people/{username}/lists/{list_id}/export")
+@exports.get("/people/{username}/lists/{list_id}/export")
 def people_list_export(request: Request, username: str, list_id: str) -> Response:
     return _list_export(request, f"/people/{username}/lists/{list_id}")
 
 
-@router.get("/people/{username}/lists/{list_id}/{title}/export")
+@exports.get("/people/{username}/lists/{list_id}/{title}/export")
 def people_list_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
     return _list_export(request, f"/people/{username}/lists/{list_id}", title)
 
 
-@router.get("/people/{username}/series/{list_id}/export")
+@exports.get("/people/{username}/series/{list_id}/export")
 def people_series_export(request: Request, username: str, list_id: str) -> Response:
     return _list_export(request, f"/people/{username}/series/{list_id}")
 
 
-@router.get("/people/{username}/series/{list_id}/{title}/export")
+@exports.get("/people/{username}/series/{list_id}/{title}/export")
 def people_series_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
     return _list_export(request, f"/people/{username}/series/{list_id}", title)
 
 
-@router.get("/lists/{list_id}/export")
+@exports.get("/lists/{list_id}/export")
 def list_export(request: Request, list_id: str) -> Response:
     return _list_export(request, f"/lists/{list_id}")
 
 
-@router.get("/lists/{list_id}/{title}/export")
+@exports.get("/lists/{list_id}/{title}/export")
 def list_export_with_title(request: Request, list_id: str, title: str) -> Response:
     return _list_export(request, f"/lists/{list_id}", title)
 
 
-@router.get("/series/{list_id}/export")
+@exports.get("/series/{list_id}/export")
 def series_export(request: Request, list_id: str) -> Response:
     return _list_export(request, f"/series/{list_id}")
 
 
-@router.get("/series/{list_id}/{title}/export")
+@exports.get("/series/{list_id}/{title}/export")
 def series_export_with_title(request: Request, list_id: str, title: str) -> Response:
     return _list_export(request, f"/series/{list_id}", title)

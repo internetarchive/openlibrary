@@ -16,8 +16,14 @@ fastapiRoutes:
     - GET HEAD /explore
     - GET HEAD /languages
     - GET HEAD /lists
+    - GET HEAD /lists/{list_id}/export
+    - GET HEAD /lists/{list_id}/{title}/export
     - GET HEAD /people/{username}/followers
     - GET HEAD /people/{username}/following
+    - GET HEAD /people/{username}/lists/{list_id}/export
+    - GET HEAD /people/{username}/lists/{list_id}/{title}/export
+    - GET HEAD /people/{username}/series/{list_id}/export
+    - GET HEAD /people/{username}/series/{list_id}/{title}/export
     - GET HEAD /publishers
     - GET HEAD /publishers/{name}
     - GET HEAD /recentchanges
@@ -28,6 +34,8 @@ fastapiRoutes:
     - GET HEAD /search/lists
     - GET HEAD /search/publishers
     - GET HEAD /search/subjects
+    - GET HEAD /series/{list_id}/export
+    - GET HEAD /series/{list_id}/{title}/export
     - GET HEAD /show-marc/{param:path}
     - GET HEAD /show-records/amazon:{asin}
     - GET HEAD /show-records/bwb:{isbn}
@@ -97,8 +105,6 @@ fastapiRoutes:
     - GET /internal/account/migration
     - GET /lists/{list_id}.json
     - POST /lists/{list_id}/delete.json
-    - GET /lists/{list_id}/export
-    - GET /lists/{list_id}/{title}/export
     - GET /lists/{olid}/editions.json
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
@@ -122,13 +128,9 @@ fastapiRoutes:
     - GET POST /people/{username}/lists.json
     - GET /people/{username}/lists/{list_id}.json
     - POST /people/{username}/lists/{list_id}/delete.json
-    - GET /people/{username}/lists/{list_id}/export
-    - GET /people/{username}/lists/{list_id}/{title}/export
     - GET /people/{username}/lists/{olid}/editions.json
     - GET POST /people/{username}/lists/{olid}/seeds.json
     - GET /people/{username}/lists/{olid}/subjects.json
-    - GET /people/{username}/series/{list_id}/export
-    - GET /people/{username}/series/{list_id}/{title}/export
     - GET POST /people/{username}/series/{olid}/seeds.json
     - GET /prices.json
     - GET /publishers/{key:path}.json
@@ -142,8 +144,6 @@ fastapiRoutes:
     - GET /search/lists.json
     - GET POST /search/status.json
     - GET /series/{list_id}.json
-    - GET /series/{list_id}/export
-    - GET /series/{list_id}/{title}/export
     - GET /series/{olid}/editions.json
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
