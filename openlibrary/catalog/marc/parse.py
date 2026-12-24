@@ -301,7 +301,7 @@ def read_title(rec: MarcBase) -> dict[str, Any]:
     contents = fields[0].get_contents("ach")
     linkages = fields[0].get_contents("6")
     bnps = fields[0].get_subfield_values("bnps")
-    ret: dict[str, Any] = {}    
+    ret: dict[str, Any] = {}
     title = alternate = None
     if "6" in linkages:
         alternate = rec.get_linkage(fields_tag, linkages["6"][0])
