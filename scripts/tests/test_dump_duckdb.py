@@ -7,11 +7,23 @@ import pytest
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.dump_duckdb import BUCKETS, main, name
+from scripts.dump_duckdb import BUCKETS, MAX_SHARDS, MIN_SHARDS, input_bytes, main, name, shard_count
 
 
 def lines(path):
     return gzip.decompress(path.read_bytes()).decode().splitlines()
+
+
+def test_shard_count_follows_the_size_of_the_cdump_within_limits():
+    assert shard_count(0) == MIN_SHARDS
+    assert shard_count(53_000_000_000) == 67
+    assert shard_count(10**15) == MAX_SHARDS
+
+
+def test_input_bytes_of_a_local_file_and_of_a_missing_one(tmp_path):
+    (tmp_path / "x").write_bytes(b"12345")
+    assert input_bytes(str(tmp_path / "x")) == 5
+    assert input_bytes(str(tmp_path / "missing")) == 0
 
 
 def test_names():

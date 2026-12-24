@@ -10,13 +10,15 @@ stores are local paths or s3:// URLs; the reference store holds the files oldump
 and --compare-only compares files already in <store> without writing them. A file
 whose lines differ from its reference by more than OL_DUCKDB_MAX_DIFF_RATIO (default 0) of them fails the run.
 DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes.
-OL_DUCKDB_SHARDS (default 64) is how many pieces the cdump is cut into by the hash of the key to find each key's latest revision; a
-piece's memory and disk grow with the cdump divided by this, so a cdump that outgrows the pod needs more shards.
+OL_DUCKDB_SHARDS is how many pieces the cdump is cut into by the hash of the key to find each key's latest revision; a piece's memory
+and disk grow with the cdump divided by this. Unset, it is the size of the cdump over 800 MB, at least 8 and at most 512.
 """
 
 import argparse
+import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -27,12 +29,33 @@ import duckdb
 
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
-from scripts.dump_tables import parse_date
+from scripts.dump_tables import parse_date, rclone_command, remote
 from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, show, write_empty_gzip
 
 # The dump's per-type files; documents of every other type go in "other"
 TYPES = ("edition", "author", "work", "redirect", "delete", "list")
 BUCKETS = [f"{t}s" for t in TYPES] + ["other"]
+
+
+SHARD_BYTES = 800_000_000
+MIN_SHARDS, MAX_SHARDS = 8, 512
+
+
+def input_bytes(path: str) -> int:
+    """Returns the size of a local path or an s3:// URL, or 0 if it can't be read."""
+    if not path.startswith("s3://"):
+        return Path(path).stat().st_size if Path(path).exists() else 0
+    command, env = rclone_command("size", "--json", remote(path))
+    listing = subprocess.run(command, env=env, check=False, capture_output=True)
+    try:
+        return int(json.loads(listing.stdout)["bytes"])
+    except ValueError, KeyError, TypeError:
+        return 0
+
+
+def shard_count(cdump_bytes: int) -> int:
+    """Returns how many shards keep one under SHARD_BYTES of the gzip cdump, within MIN_SHARDS and MAX_SHARDS."""
+    return min(MAX_SHARDS, max(MIN_SHARDS, -(-cdump_bytes // SHARD_BYTES)))
 
 
 def name(bucket: str | None, upto: str) -> str:
@@ -56,7 +79,7 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
             spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
             if spill:
                 Path(spill).mkdir(parents=True, exist_ok=True)
-            shards = int(os.environ.get("OL_DUCKDB_SHARDS", "64"))
+            shards = int(os.environ.get("OL_DUCKDB_SHARDS") or shard_count(input_bytes(cdump)))
             with tempfile.TemporaryDirectory(dir=spill) as work:
                 shuffled, parts = Path(work, "shuffled"), Path(work, "parts")
                 # The cdump holds every revision of every document and does not fit in memory or on the pod's disk as one table, so
