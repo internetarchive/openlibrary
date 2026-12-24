@@ -343,6 +343,25 @@ copy_to_servers() {
     run_server_jobs
 }
 
+# Prints the commands that put /opt/$1_new live on a server as /opt/$1, and keep the folder it replaces as /opt/$1_previous.
+# After a deploy that stopped before the restart, containers still use _previous and none use the live folder. Then the
+# live folder is the one to delete. mountinfo shows the folders in use by their current names, and //deleted ones.
+swap_commands() {
+    cat <<EOF
+        in_use() { sudo grep -hsE " /opt/\$1(/[^ ]*)? " /proc/[0-9]*/mountinfo | grep -qv //deleted; }
+        set -e
+        sudo chown -R root:staff /opt/$1_new
+        sudo chmod -R g+rwX /opt/$1_new
+        if in_use $1_previous && ! in_use $1; then
+            sudo rm -rf /opt/$1
+        elif [ -d /opt/$1 ]; then
+            sudo rm -rf /opt/$1_previous || true
+            sudo mv /opt/$1 /opt/$1_previous
+        fi
+        sudo mv /opt/$1_new /opt/$1
+EOF
+}
+
 deploy_olsystem() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
@@ -362,7 +381,6 @@ deploy_olsystem() {
     CLONE_URL=${CLONE_URL:-"git@github.com:internetarchive/olsystem.git"}
     REPO=${REPO:-"olsystem"}
     REPO_NEW="${REPO}_new"
-    REPO_PREVIOUS="${REPO}_previous"
 
     echo ""
     check_for_local_changes "/opt/$REPO"
@@ -392,17 +410,7 @@ deploy_olsystem() {
     for SERVER in $FQDNS; do
         echo -n "   $SERVER ... "
 
-        if OUTPUT=$(ssh $SERVER "
-            set -e
-            sudo chown -R root:staff /opt/$REPO_NEW
-            sudo chmod -R g+rwX /opt/$REPO_NEW
-
-            sudo rm -rf /opt/$REPO_PREVIOUS || true
-            if [ -d /opt/$REPO ]; then
-                sudo mv /opt/$REPO /opt/$REPO_PREVIOUS
-            fi
-            sudo mv /opt/$REPO_NEW /opt/$REPO
-        "); then
+        if OUTPUT=$(ssh $SERVER "$(swap_commands "$REPO")"); then
             echo "$(green ✓)"
         else
             echo "$(yellow ⚠)"
@@ -646,19 +654,9 @@ deploy_openlibrary() {
     for SERVER in $FQDNS; do
         echo -n "   $SERVER ... "
 
-        # Fix file ownership, back up the current copy to openlibrary_previous, swap in the
-        # new one, then make it into a git repo so local mods are easy to track.
+        # Make it into a git repo so local mods are easy to track.
         if OUTPUT=$(ssh $SERVER "
-            set -e
-            sudo chown -R root:staff /opt/openlibrary_new
-            sudo chmod -R g+rwX /opt/openlibrary_new
-
-            sudo rm -rf /opt/openlibrary_previous || true
-            if [ -d /opt/openlibrary ]; then
-                sudo mv /opt/openlibrary /opt/openlibrary_previous
-            fi
-            sudo mv /opt/openlibrary_new /opt/openlibrary
-
+            $(swap_commands openlibrary)
             cd /opt/openlibrary
             sudo git init 2>&1 > /dev/null
             sudo git add . > /dev/null
@@ -1128,9 +1126,8 @@ nginx_service_for() {
 #
 # This MUST use `run --rm`, not `exec`. A bind mount is resolved to an inode when
 # the container starts, and deploy_olsystem does not update /opt/olsystem in
-# place -- it does `mv /opt/olsystem /opt/olsystem_previous` followed by
-# `mv /opt/olsystem_new /opt/olsystem`. The running container keeps the old
-# inode, which is now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
+# place -- it moves a new folder there (see swap_commands). The running container
+# keeps the old inode, now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
 # parses the PREVIOUS ruleset, passes, and the crash still arrives at restart.
 # Being visible live is a property of editing a file inside a mounted directory,
 # not of directory mounts as such: `mv` orphans a directory mount for exactly the
