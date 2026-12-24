@@ -13,6 +13,7 @@ from infogami import config  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from openlibrary.core import admin, async_cache, cache, env
 from openlibrary.core.helpers import commify
+from openlibrary.core.infobase_async import latest_data_of_type
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_genres
 from openlibrary.plugins.upstream.utils import (
@@ -341,18 +342,38 @@ async def get_featured_tile_covers() -> list[int] | None:
     return [doc["cover_i"] for doc in results.get("docs", []) if doc.get("cover_i")][:GENRE_TILE_COVERS]
 
 
-def get_genre_tiles(featured_covers: list[int] | None) -> list[dict]:
-    """Tiles for home/browse_stacks.html.jinja in the reader's language, Featured first. A genre without picked covers gets no tile.
+@async_cache.local_cache.early(ttl="1d", early_ttl="1h", condition=NOT_NONE)
+@async_cache.local_cache(ttl="1m", lock=True, lock_check_interval=0.05)
+async def get_marc_codes() -> dict[str, str] | None:
+    """ISO 639-1 code -> MARC code, as convert_iso_to_marc() maps them, or None if the languages can't be read."""
+    try:
+        async with asyncio.timeout(3):
+            languages = await latest_data_of_type("/type/language")
+    except Exception:
+        logger.exception("Could not read the languages; showing every subgenre")
+        return None
+    codes: dict[str, str] = {}
+    for language in languages:
+        iso_codes = (language.get("identifiers") or {}).get("iso_639_1")
+        if iso_codes and language.get("code") and not language.get("deprecated"):
+            codes.setdefault(iso_codes[0], language["code"])
+    return codes
+
+
+async def get_shelf_marc() -> str | None:
+    """home_genres.language_marc() for the reader's language, without blocking the event loop."""
+    codes = await get_marc_codes()
+    return home_genres.shelf_marc((codes or {}).get(get_request_lang()))
+
+
+def get_genre_tiles(featured_covers: list[int] | None, marc: str | None) -> list[dict]:
+    """Tiles for home/browse_stacks.html.jinja, Featured first. A genre without picked covers gets no tile.
 
     :param featured_covers: the Featured tile's live covers; without any (Solr is down, or a dev index has no trending data) it uses picked ones
+    :param marc: the language to show subgenres for, from get_shelf_marc()
     """
     picked = home_genres.load_tile_covers()
     covers = {**picked, home_genres.FEATURED["slug"]: featured_covers or picked.get(home_genres.FEATURED["slug"], [])}
-    try:
-        marc = home_genres.language_marc(get_request_lang())
-    except Exception:
-        logger.exception("Could not read the languages; showing every subgenre")
-        marc = None
     return [
         {
             **genre,

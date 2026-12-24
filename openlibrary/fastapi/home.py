@@ -17,6 +17,7 @@ from openlibrary.plugins.openlibrary.home import (
     get_genre_tiles,
     get_library_counts,
     get_library_stats,
+    get_shelf_marc,
 )
 from openlibrary.plugins.openlibrary.home_member import greeting_name
 
@@ -33,11 +34,11 @@ OPEN_GRAPH = {
 
 @pages.get("/")
 async def home_page(user: CurrentUserDep) -> SitePage:
-    featured_covers, library_counts, blog_posts = await asyncio.gather(get_featured_tile_covers(), get_library_counts(), get_blog_posts())
+    featured_covers, library_counts, blog_posts, marc = await asyncio.gather(get_featured_tile_covers(), get_library_counts(), get_blog_posts(), get_shelf_marc())
     body = render_jinja_template(
         "home/index.html.jinja",
         reader_name=greeting_name(user),
-        genres=get_genre_tiles(featured_covers),
+        genres=get_genre_tiles(featured_covers, marc),
         stats=get_library_stats(library_counts),
         blog_posts=blog_posts or [],
     )
