@@ -37,6 +37,8 @@ TYPES = ("edition", "author", "work", "redirect", "delete", "list")
 BUCKETS = [f"{t}s" for t in TYPES] + ["other"]
 
 
+# Chosen to give the 64 shards that worked for the 53 GB cdump of 2026-12-21 (about 830 MB each), not measured: more shards also mean more
+# open writers in the first pass, so how far this scales is not known
 SHARD_BYTES = 800_000_000
 MIN_SHARDS, MAX_SHARDS = 8, 512
 
