@@ -126,6 +126,8 @@ module = [
   # Checked by ty instead, see [tool.ty.src]
   "openlibrary.asgi_app",
   "openlibrary.fastapi.*",
+  "openlibrary.plugins.books.dynlinks",
+  "openlibrary.plugins.books.readlinks",
   "openlibrary.tests.fastapi.*",
 ]
 ignore_errors = true
@@ -399,7 +401,7 @@ tab_space_size = 4
 
 # Only these paths are checked by ty. mypy covers the rest.
 [tool.ty.src]
-include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/", "openlibrary/tests/fastapi/", "openlibrary/contribute/", "scripts/"]
+include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/", "openlibrary/tests/fastapi/", "openlibrary/contribute/", "openlibrary/plugins/books/dynlinks.py", "openlibrary/plugins/books/readlinks.py", "scripts/"]
 # TODO: affiliate_server keeps state on the web module; move it to module variables first
 exclude = ["scripts/affiliate_server.py", "scripts/**/tests/"]
 

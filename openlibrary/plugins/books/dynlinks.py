@@ -183,7 +183,7 @@ def _with_iso_timestamps(doc: dict[str, Any]) -> dict[str, Any]:
     """Some 2008 timestamps are stored without their leading zeros: ``18:00:31.26397`` for ``18:00:31.026397``."""
     for field in ("created", "last_modified"):
         if timestamp := doc.get(field):
-            timestamp["value"] = datetime(*map(int, re.split(r"[-T:. ]", timestamp["value"]))).isoformat()  # type: ignore[arg-type]
+            timestamp["value"] = datetime(*map(int, re.split(r"[-T:. ]", timestamp["value"]))).isoformat()  # ty: ignore[invalid-argument-type]
     return doc
 
 
