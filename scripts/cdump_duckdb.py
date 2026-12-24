@@ -140,9 +140,10 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                     # One file is one chunk (about 3M rows), so the memory DuckDB needs does not grow with the table, a failure
                     # names its file, and the files already done are not made again
                     files = parquet_files(con, data)
+                    files = files[:1] if max_lines else files
                     saved = f"{target}.parts-parquet" if target.startswith("s3://") else None
                     done = finished_chunks(saved) if saved else set()
-                    chunk_files = [None if number in done else file for number, file in enumerate(files[:1] if max_lines else files)]
+                    chunk_files = [None if number in done else file for number, file in enumerate(files)]
                 else:
                     chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
                     if data.startswith("s3://"):
@@ -168,7 +169,7 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                 if is_parquet(data):
                     # One file keeps only a few of DuckDB's threads busy, so several are made at once; each needs the same memory as one alone
                     todo = [(number, chunk) for number, chunk in enumerate(chunk_files) if chunk is not None]
-                    chunks = len(files[:1] if max_lines else files)
+                    chunks = len(files)
                     with ThreadPoolExecutor(int(os.environ.get("OL_DUCKDB_FILES_AT_ONCE", "3"))) as pool:
                         for future in [pool.submit(write_chunk, con.cursor(), number, chunk) for number, chunk in todo]:
                             future.result()
