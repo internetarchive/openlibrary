@@ -132,6 +132,8 @@ class WorkSeries:
     edge: SeriesEdge
     books: list[SeriesBook]
     work_key: str
+    # False when Solr has more books than `books` holds, so its length is not the series' size.
+    complete: bool = True
 
     @property
     def current_index(self) -> int:
@@ -144,14 +146,16 @@ class WorkSeries:
         return any(book.key != self.work_key for book in self.books)
 
 
-async def _series_members_async(olids: Iterable[str], fields: list[str]) -> list[tuple[str, str, Any]]:
-    """(series OLID, position, Solr doc) for every book of these series, from one Solr query.
+async def _series_members_async(olids: Iterable[str], fields: list[str]) -> tuple[list[tuple[str, str, Any]], bool]:
+    """(series OLID, position, Solr doc) for the books of these series, from one Solr query, and whether that is all of them.
 
+    The books left out of a partial answer could be in any of the series, and the rest can still run
+    unbroken from 1, so no total can be counted from it.
     A failed query yields nothing: a page then shows its series without their books or totals rather than not at all.
     """
     olids = sorted({olid for olid in olids if re.fullmatch(r"OL\d+L", olid)})
     if not olids:
-        return []
+        return [], True
     try:
         result = await get_solr().select_async(
             f"series_key:({' OR '.join(olids)})",
@@ -161,7 +165,7 @@ async def _series_members_async(olids: Iterable[str], fields: list[str]) -> list
         )
     except httpx2.HTTPError, KeyError, ValueError:
         logger.warning("Series books lookup failed for %s", olids, exc_info=True)
-        return []
+        return [], True
     wanted = set(olids)
     members = []
     for doc in result["docs"]:
@@ -169,13 +173,20 @@ async def _series_members_async(olids: Iterable[str], fields: list[str]) -> list
         for index, olid in enumerate(doc.get("series_key") or []):
             if olid in wanted:
                 members.append((olid, positions[index] if index < len(positions) else "", doc))
-    return members
+    return members, result.num_found <= len(result.docs)
 
 
 async def get_series_positions_async(olids: Iterable[str]) -> dict[str, list[str]]:
-    """The positions of each series' books; a series Solr has no books for is left out."""
+    """The positions of each series' books.
+
+    A series Solr has no books for is left out, and so is every series when the query fails or
+    matches more books than it returns: the chips then show a book's place without the series' total.
+    """
+    members, complete = await _series_members_async(olids, ["key"])
+    if not complete:
+        return {}
     positions: dict[str, list[str]] = {}
-    for olid, position, _doc in await _series_members_async(olids, ["key"]):
+    for olid, position, _doc in members:
         positions.setdefault(olid, []).append(position)
     return positions
 
@@ -195,10 +206,11 @@ def _sort_key(book: SeriesBook) -> tuple[int, float, float, str]:
     return (1, 0, 0, book.key)
 
 
-async def get_series_books_async(olids: Iterable[str]) -> dict[str, list[SeriesBook]]:
-    """The books of each series, in reading order; a series Solr has no books for is left out."""
+async def get_series_books_async(olids: Iterable[str]) -> tuple[dict[str, list[SeriesBook]], bool]:
+    """The books of each series, in reading order, and whether that is all of them; a series Solr has no books for is left out."""
+    members, complete = await _series_members_async(olids, ["key", "title", "subtitle", "cover_i", "author_name"])
     books: dict[str, list[SeriesBook]] = {}
-    for olid, position, doc in await _series_members_async(olids, ["key", "title", "subtitle", "cover_i", "author_name"]):
+    for olid, position, doc in members:
         books.setdefault(olid, []).append(
             SeriesBook(
                 key=doc["key"],
@@ -209,7 +221,7 @@ async def get_series_books_async(olids: Iterable[str]) -> dict[str, list[SeriesB
                 subtitle=doc.get("subtitle"),
             )
         )
-    return {olid: sorted(series_books, key=_sort_key) for olid, series_books in books.items()}
+    return {olid: sorted(series_books, key=_sort_key) for olid, series_books in books.items()}, complete
 
 
 get_series_books = async_bridge.wrap(get_series_books_async)
@@ -242,11 +254,11 @@ def get_work_series(work: Work | None) -> list[WorkSeries]:
     edges = [edge for edge in (work and work.get("series")) or [] if edge.get("series") and edge["series"].get("key")]
     if not work or not edges:
         return []
-    books = get_series_books(series_olid(edge["series"]["key"]) for edge in edges)
+    books, complete = get_series_books(series_olid(edge["series"]["key"]) for edge in edges)
     series = []
     for edge in edges:
         olid = series_olid(edge["series"]["key"])
         series_books = books.get(olid, [])
-        total = series_total(book.position for book in series_books)
-        series.append(WorkSeries(SeriesEdge(olid, edge["series"].get("name") or olid, edge.get("position"), total), series_books, work.key))
+        total = series_total(book.position for book in series_books) if complete else None
+        series.append(WorkSeries(SeriesEdge(olid, edge["series"].get("name") or olid, edge.get("position"), total), series_books, work.key, complete))
     return series

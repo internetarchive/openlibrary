@@ -17,8 +17,9 @@ def book(position: str, key: str = "", **kwargs) -> SeriesBook:
 
 
 class FakeSolr:
-    def __init__(self, docs=None, error=None):
+    def __init__(self, docs=None, error=None, num_found=None):
         self.docs = docs or []
+        self.num_found = len(self.docs) if num_found is None else num_found
         self.error = error
         self.queries: list[str] = []
 
@@ -26,13 +27,13 @@ class FakeSolr:
         self.queries.append(query)
         if self.error:
             raise self.error
-        return web.storage(docs=[web.storage(doc) for doc in self.docs])
+        return web.storage(num_found=self.num_found, docs=[web.storage(doc) for doc in self.docs])
 
 
 @pytest.fixture
 def solr(monkeypatch):
-    def install(docs=None, error=None) -> FakeSolr:
-        fake = FakeSolr(docs, error)
+    def install(docs=None, error=None, num_found=None) -> FakeSolr:
+        fake = FakeSolr(docs, error, num_found)
         monkeypatch.setattr(series, "get_solr", lambda: fake)
         return fake
 
@@ -121,7 +122,9 @@ async def test_one_query_fetches_the_books_of_every_series_in_reading_order(solr
         ]
     )
 
-    books = await series.get_series_books_async(["OL1L", "OL2L"])
+    books, complete = await series.get_series_books_async(["OL1L", "OL2L"])
+
+    assert complete
 
     assert fake.queries == ["series_key:(OL1L OR OL2L)"]
     assert [(b.key, b.position) for b in books["OL1L"]] == [("/works/OL1W", "1"), ("/works/OL2W", "2")]
@@ -170,6 +173,29 @@ async def test_a_failed_lookup_leaves_the_series_without_totals(solr):
     solr(error=httpx2.ConnectError("down"))
 
     assert await series.get_series_positions_async(["OL1L"]) == {}
+
+
+@pytest.mark.asyncio
+async def test_a_series_with_more_books_than_the_query_returns_has_no_total(solr):
+    docs = [{"key": f"/works/OL{n}W", "series_key": ["OL1L"], "series_position": [str(n)]} for n in range(1, 101)]
+
+    solr(docs, num_found=100)
+    assert await series.get_series_totals_async(docs[:1]) == {"OL1L": 100}
+
+    solr(docs, num_found=101)
+    assert await series.get_series_totals_async(docs[:1]) == {}
+
+
+def test_a_series_with_more_books_than_the_query_returns_still_lists_them_without_a_count(solr, english):
+    solr([{"key": f"/works/OL{n}W", "title": f"Book {n}", "series_key": ["OL1L"], "series_position": [str(n)]} for n in (1, 2)], num_found=3)
+    work = web.storage(key="/works/OL1W", series=[{"series": web.storage(key="/series/OL1L", name="Crime Classics"), "position": "1"}])
+
+    [crime_classics] = series.get_work_series(work)
+    section = BeautifulSoup(render_jinja_template("books/series.html.jinja", work_series=[crime_classics]), "lxml")
+
+    assert crime_classics.edge.total is None
+    assert len(section.select(".work-series__book")) == 2
+    assert section.select_one(".work-series__count") is None
 
 
 @pytest.mark.asyncio
