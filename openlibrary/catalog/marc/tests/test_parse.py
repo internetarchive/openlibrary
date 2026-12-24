@@ -14,6 +14,7 @@ from openlibrary.catalog.marc.parse import (
     read_description,
     read_edition,
     read_notes,
+    read_title,
 )
 
 collection_tag = "{http://www.loc.gov/MARC21/slim}collection"
@@ -375,3 +376,21 @@ class TestReadDescription:
         )
         assert read_description(rec) == "A summary."
         assert read_notes(rec) == "Review: A review."
+
+    def test_read_title_740_linked_880(self):
+        rec = marc_520("""
+            <datafield tag="740" ind1="0" ind2=" ">
+                <subfield code="6">880-01</subfield>
+                <subfield code="a">Sample title</subfield>
+            </datafield>
+
+            <datafield tag="880" ind1="0" ind2=" ">
+                <subfield code="6">740-01/$1</subfield>
+                <subfield code="a">Примерно заглавие</subfield>
+            </datafield>
+        """)
+
+        assert read_title(rec) == {
+            "title": "Примерно заглавие",
+            "other_titles": ["Sample title"],
+        }
