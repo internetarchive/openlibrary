@@ -182,8 +182,26 @@ def test_the_book_page_leaves_a_readers_own_loan_to_the_browser():
     assert "Read" in borrowed.get_text()
     assert waiting.select_one("form.leave-waitlist") is not None
     assert waiting.select_one(".waitinglist-message").get_text(strip=True) == ""
-    assert waiting.select_one("a.cta-btn--borrow")["href"] == "/borrow/ia/abook00?ref=ol"
+    assert waiting.select_one(".cta-dropper a.cta-btn--borrow")["href"] == "/borrow/ia/abook00?ref=ol"
     assert soup.select_one("template[data-ol-my-loan-end]") is not None
+
+
+def test_my_loan_js_replaces_the_availability_templates_too():
+    """my-loan.js replaces everything from the first my-loan template to data-ol-my-loan-end, so a button
+    load-availability.js may still swap in has to sit between them."""
+    status = LoanStatus.build(
+        _edition(is_lendable=True, available_to_borrow=True, from_ebook_access=True), user=MagicMock(), lending_state="borrowable", is_book_page=True
+    )
+
+    templates = [t.attrs for t in _render(status).find_all("template") if t.find_parent("template") is None]
+
+    assert [next(k for k in t if k.startswith("data-ol-")) for t in templates] == [
+        "data-ol-my-loan",
+        "data-ol-my-loan",
+        *["data-ol-load-availability"] * (len(templates) - 3),
+        "data-ol-my-loan-end",
+    ]
+    assert len(templates) > 3
 
 
 @pytest.mark.parametrize(
