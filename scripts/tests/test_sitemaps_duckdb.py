@@ -83,6 +83,14 @@ def test_the_sitemaps_from_parquet_list_the_urls_sitemap_py_makes_from_the_dump(
     assert "<loc>https://openlibrary.org/works/OL1W/New_title</loc>" in gzip.decompress((new / "sitemap_works_0000.xml.gz").read_bytes()).decode()
 
 
+def test_the_index_dates_each_file_by_its_newest_url(tmp_path):
+    out = tmp_path / "out"
+    assert main(UPTO, parquet_data(tmp_path, DOCS), str(out), None, 0) == 0
+    index = gzip.decompress((out / "siteindex.xml.gz").read_bytes()).decode()
+    assert "sitemap_works_0000.xml.gz</loc>\n        <lastmod>2026-02-01T00:00:00.5Z</lastmod>" in index
+    assert "sitemap_works_0002.xml.gz</loc>\n        <lastmod>2025-05-05T05:05:05Z</lastmod>" in index
+
+
 def test_compare_reports_files_and_urls_that_differ(tmp_path):
     data = parquet_data(tmp_path, DOCS)
     one, two = tmp_path / "one", tmp_path / "two"

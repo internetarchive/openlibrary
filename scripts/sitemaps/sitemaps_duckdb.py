@@ -21,7 +21,6 @@ import time
 from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -55,7 +54,7 @@ def slug(title: str) -> str:
 
 
 def sitemap_rows(files: str, upto: str) -> str:
-    """Returns SQL for each URL's (sortkey, number, entry), in the order the sitemap files hold them."""
+    """Returns SQL for each URL's (sortkey, entry, lastmod), in the order the sitemap files hold them."""
     name = "CASE WHEN latest.type = '/type/author' THEN json_extract_string(data, '$.name') ELSE json_extract_string(data, '$.title') END"
     return f"""
         WITH kept AS (
@@ -74,11 +73,11 @@ def sitemap_rows(files: str, upto: str) -> str:
           '{ENTRY_START}        <loc>https://openlibrary.org' || key || '/' || slug || '</loc>
         <lastmod>' || timestamp || 'Z</lastmod>
     </url>
-' AS entry
+' AS entry, timestamp AS lastmod
         FROM numbered ORDER BY sortkey, number"""
 
 
-def batches(cursor: duckdb.DuckDBPyConnection) -> Iterator[tuple[str, str]]:
+def batches(cursor: duckdb.DuckDBPyConnection) -> Iterator[tuple[str, str, str]]:
     while rows := cursor.fetchmany(100_000):
         yield from rows
 
@@ -88,27 +87,29 @@ def write_file(path: Path, text: str) -> None:
         f.write(text)
 
 
-def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> int:
-    """Writes a file for each sortkey of the cursor's rows, and returns how many; the gzip work is spread over threads."""
+def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> dict[str, str]:
+    """Writes a file for each sortkey of the cursor's rows, and returns the newest lastmod in each; the gzip work is spread over threads."""
     pending: deque = deque()
-    count = 0
+    newest = {}
     with ThreadPoolExecutor(4) as pool:
         for sortkey, group in itertools.groupby(batches(cursor), key=lambda row: row[0]):
-            text = HEADER + "".join(entry for _, entry in group) + FOOTER
+            rows = list(group)
+            text = HEADER + "".join(entry for _, entry, _ in rows) + FOOTER
+            newest[sortkey] = max(lastmod for _, _, lastmod in rows)
             pending.append(pool.submit(write_file, directory / f"sitemap_{sortkey}.xml.gz", text))
-            count += 1
             if len(pending) > 32:
                 pending.popleft().result()
         for future in pending:
             future.result()
-    return count
+    return newest
 
 
-def write_siteindex(directory: Path) -> None:
-    timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+def write_siteindex(directory: Path, newest: dict[str, str]) -> None:
+    """Lists the files, each with the newest lastmod of its URLs, so that crawlers can tell which ones changed."""
     entries = "".join(
-        f"    <sitemap>\n        <loc>https://openlibrary.org/static/sitemaps/{path.name}</loc>\n        <lastmod>{timestamp}</lastmod>\n    </sitemap>\n"
-        for path in sorted(directory.glob("sitemap_*.xml.gz"))
+        f"    <sitemap>\n        <loc>https://openlibrary.org/static/sitemaps/sitemap_{sortkey}.xml.gz</loc>\n"
+        f"        <lastmod>{lastmod}Z</lastmod>\n    </sitemap>\n"
+        for sortkey, lastmod in sorted(newest.items())
     )
     header = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     write_file(directory / "siteindex.xml.gz", f"{header}{entries}</sitemapindex>\n")
@@ -122,7 +123,7 @@ def urls(path: Path) -> list[str]:
 
 
 def compare(new: Path, reference: Path) -> list[str]:
-    """Returns what differs between the sitemap files of two directories; siteindex.xml.gz only by the files it lists."""
+    """Returns what differs between the sitemap files of two directories."""
     names = {path.name for path in new.glob("sitemap_*.xml.gz")}
     problems = [f"{name}: not in both" for name in sorted(names ^ {path.name for path in reference.glob("sitemap_*.xml.gz")})]
     problems += [f"{name}: the URLs differ" for name in sorted(names) if (reference / name).exists() and urls(new / name) != urls(reference / name)]
@@ -142,8 +143,9 @@ def main(upto: str, data: str, target: str, reference: str | None, max_files: in
         started = time.monotonic()
         directory = Path(work, "sitemaps") if target.startswith("s3://") else Path(target)
         directory.mkdir(parents=True, exist_ok=True)
-        count = write_sitemaps(con.execute(sitemap_rows(repr(files), upto)), directory)
-        write_siteindex(directory)
+        newest = write_sitemaps(con.execute(sitemap_rows(repr(files), upto)), directory)
+        count = len(newest)
+        write_siteindex(directory, newest)
         metrics.set("write_seconds", round(time.monotonic() - started, 1), table="sitemaps")
         metrics.set("rows", count, table="sitemaps")
         print(f"{count} sitemap files", flush=True)
