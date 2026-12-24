@@ -25,25 +25,18 @@ def client(site_page_app) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-class FakeList:
-    """A list that only knows how to preview itself (see `List.card`)."""
-
-    def __init__(self, key: str, name: str):
-        self.key = key
-        self.name = name
-
-    def card(self, current_user_key: str | None = None) -> ListPreview:
-        return ListPreview(
-            key=self.key,
-            name=self.name,
-            cover_url="/static/images/icons/avatar_book-sm.png",
-            owner_key="/people/jane",
-            owner_name="Jane",
-            is_owner=current_user_key == "/people/jane",
-            item_count=2,
-            modified="2 days ago",
-            description_html="<p>About <em>dogs</em></p>",
-        )
+def _card(key: str, name: str) -> ListPreview:
+    return ListPreview(
+        key=key,
+        name=name,
+        cover_url="/static/images/icons/avatar_book-sm.png",
+        owner_key="/people/jane",
+        owner_name="Jane",
+        is_owner=False,
+        item_count=2,
+        modified="2 days ago",
+        description_html="<p>About <em>dogs</em></p>",
+    )
 
 
 def _solr_response(*keys, error: str = "", num_found: int | None = None) -> SearchResponse:
@@ -59,15 +52,13 @@ def _solr_response(*keys, error: str = "", num_found: int | None = None) -> Sear
     )
 
 
-def patched_search(stack: ExitStack, response: SearchResponse, lists: list | None = None) -> tuple[MagicMock, MagicMock]:
-    """Patch solr and the request-scoped site that resolves the list docs; return both mocks."""
-    current_site = MagicMock()
-    current_site.get_many.return_value = lists if lists is not None else []
+def patched_search(stack: ExitStack, response: SearchResponse, cards: list[ListPreview] | None = None) -> tuple[MagicMock, MagicMock]:
+    """Patch solr and the loading of the lists' cards; return both mocks."""
     solr_mock = stack.enter_context(patch("openlibrary.fastapi.search.run_solr_query_async", autospec=True))
-    site_mock = stack.enter_context(patch("openlibrary.fastapi.search.site"))
+    cards_mock = stack.enter_context(patch("openlibrary.fastapi.search.get_list_cards", autospec=True))
     solr_mock.return_value = response
-    site_mock.get.return_value = current_site
-    return solr_mock, current_site
+    cards_mock.return_value = cards or []
+    return solr_mock, cards_mock
 
 
 def test_lists_page_without_query(client):
@@ -93,7 +84,7 @@ def test_lists_page_browses_a_type_without_query(client):
         solr_mock, _ = patched_search(
             stack,
             _solr_response("/series/OL1L", "/series/OL2L", num_found=2),
-            lists=[FakeList("/series/OL1L", "Oz"), FakeList("/series/OL2L", "Narnia")],
+            cards=[_card("/series/OL1L", "Oz"), _card("/series/OL2L", "Narnia")],
         )
         response = client.get("/search/lists?type=series")
 
@@ -117,10 +108,10 @@ def test_lists_page_title_leads_with_the_query(client):
 
 def test_lists_page_results(client):
     with ExitStack() as stack:
-        _, current_site = patched_search(
+        _, cards_mock = patched_search(
             stack,
             _solr_response("/people/jane/lists/OL1L", "/people/jane/lists/OL2L", num_found=45),
-            lists=[FakeList("/people/jane/lists/OL1L", "Dogs"), FakeList("/people/jane/lists/OL2L", "More dogs")],
+            cards=[_card("/people/jane/lists/OL1L", "Dogs"), _card("/people/jane/lists/OL2L", "More dogs")],
         )
         response = client.get("/search/lists?q=dogs")
 
@@ -139,7 +130,7 @@ def test_lists_page_results(client):
     # One page per 20 results
     assert 'total-pages="3"' in html
     assert 'current-page="1"' in html
-    current_site.get_many.assert_called_once_with(["/people/jane/lists/OL1L", "/people/jane/lists/OL2L"])
+    cards_mock.assert_awaited_once_with(["/people/jane/lists/OL1L", "/people/jane/lists/OL2L"], None)
 
 
 def test_lists_page_respects_page_param(client):
