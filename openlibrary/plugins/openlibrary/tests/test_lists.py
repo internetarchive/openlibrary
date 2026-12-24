@@ -179,17 +179,9 @@ def test_seed_key_to_seed_type(seed, expected, error_match):
         assert legacy_lists.seed_key_to_seed_type(seed) == expected
 
 
-class FakePreviewList:
-    def __init__(self, key):
-        self.key = key
-
-    def preview(self):
-        return {"key": self.key}
-
-
 class FakeListsDoc:
     def __init__(self, count):
-        self._lists = [FakePreviewList(f"/people/alice/lists/OL{index}L") for index in range(count)]
+        self._lists = [SimpleNamespace(key=f"/people/alice/lists/OL{index}L") for index in range(count)]
 
     def get_lists(self, limit=50, offset=0):
         return self._lists[offset : offset + limit]
@@ -256,8 +248,12 @@ def test_get_lists_data_uses_lists_json_path_for_pagination_links():
     mock_site = Mock()
     mock_site.get.return_value = doc
 
-    with patch("openlibrary.plugins.openlibrary.lists.site") as mock_site_context:
+    with (
+        patch("openlibrary.plugins.openlibrary.lists.site") as mock_site_context,
+        patch("openlibrary.plugins.openlibrary.lists.get_list_summaries", autospec=True) as mock_summaries,
+    ):
         mock_site_context.get.return_value = mock_site
+        mock_summaries.side_effect = lambda keys: [{"url": key} for key in keys]
 
         data = legacy_lists.lists_json.get_lists_data(
             "/people/alice",
@@ -268,6 +264,7 @@ def test_get_lists_data_uses_lists_json_path_for_pagination_links():
 
     assert data["links"]["self"] == "/people/alice"
     assert data["links"]["next"] == "/people/alice/lists.json?limit=50&offset=50"
+    assert [entry["url"] for entry in data["entries"]] == [f"/people/alice/lists/OL{index}L" for index in range(50)]
 
 
 def _make_seed(key, type_, document=None):

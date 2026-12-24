@@ -54,6 +54,29 @@ async def test_a_list_matches_any_of_its_values(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_referrers_groups_one_querys_rows_by_the_key_they_refer_to(monkeypatch):
+    monkeypatch.setitem(infobase_async._type_ids, "/type/work", 1)
+    monkeypatch.setitem(infobase_async._property_ids, (1, "series.series"), 7)
+    asked = []
+
+    async def fetch_all(sql, params):
+        asked.append(params)
+        return [
+            {"target": target, "key": key} for target, key in [("/series/OL1L", "/works/OL1W"), ("/series/OL2L", "/works/OL1W"), ("/series/OL1L", "/works/OL2W")]
+        ]
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+
+    keys = ["/series/OL1L", "/series/OL2L", "/series/OL3L"]
+    assert await infobase_async.get_referrers(keys, "/type/work", "series.series", 100) == {
+        "/series/OL1L": ["/works/OL1W", "/works/OL2W"],
+        "/series/OL2L": ["/works/OL1W"],
+    }
+    assert await infobase_async.get_referrers([], "/type/work", "series.series", 100) == {}
+    assert asked == [{"keys": keys, "key_id": 7, "type_id": 1, "limit": 100}]
+
+
+@pytest.mark.asyncio
 async def test_get_revisions_reads_them_all_in_one_query(monkeypatch):
     calls = []
 

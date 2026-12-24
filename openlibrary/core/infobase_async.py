@@ -20,6 +20,7 @@ import functools
 import json
 import re
 from collections.abc import Iterable
+from datetime import datetime
 from typing import Any
 
 from openlibrary.core import infobase_cache, legacy_docs
@@ -128,6 +129,30 @@ async def get_many(keys: Iterable[str]) -> dict[str, dict[str, Any]]:
         )
         found |= {row["key"]: row["data"] for row in rows}
     return {key: legacy_docs.normalize(key, json.loads(doc)) for key, doc in found.items()}
+
+
+async def get_last_modified(keys: Iterable[str]) -> dict[str, datetime]:
+    """When each thing that exists was last saved, by key, without loading its document."""
+    rows = await fetch_all("SELECT key, last_modified FROM thing WHERE key = ANY(%(keys)s)", {"keys": list(keys)})
+    return {row["key"]: row["last_modified"] for row in rows}
+
+
+async def get_referrers(keys: Iterable[str], type_key: str, name: str, limit: int) -> dict[str, list[str]]:
+    """For each of ``keys``, the keys of up to ``limit`` things of one type whose property ``name`` refers to it. A nested
+    property's name is dotted, like ``series.series``. Keys that nothing refers to are left out."""
+    if not (keys := list(keys)) or (type_id := await _type_id(type_key)) is None or (key_id := await _property_id(type_id, name)) is None:
+        return {}
+    rows = await fetch_all(
+        "SELECT target.key AS target, referrer.key FROM thing target CROSS JOIN LATERAL ("
+        f"SELECT thing.key FROM {_schema().find_table(type_key, 'ref', name)} AS d JOIN thing ON thing.id = d.thing_id "
+        "WHERE d.value = target.id AND d.key_id = %(key_id)s AND thing.type = %(type_id)s LIMIT %(limit)s"
+        ") AS referrer WHERE target.key = ANY(%(keys)s)",
+        {"keys": keys, "key_id": key_id, "type_id": type_id, "limit": limit},
+    )
+    referrers: dict[str, list[str]] = {}
+    for row in rows:
+        referrers.setdefault(row["target"], []).append(row["key"])
+    return referrers
 
 
 async def get_revisions(pairs: Iterable[tuple[str, int]]) -> dict[tuple[str, int], dict[str, Any]]:

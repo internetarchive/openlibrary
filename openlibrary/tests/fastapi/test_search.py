@@ -1086,11 +1086,7 @@ def test_availability_matches(availability, wanted, expected):
 
 
 class TestSearchListsEndpoint:
-    """Tests for /search/lists.json.
-
-    The legacy response shape resolves list documents through the request-scoped
-    site. These cover that path, which had no test coverage before.
-    """
+    """Tests for /search/lists.json."""
 
     @staticmethod
     def _solr_response(*keys):
@@ -1103,25 +1099,21 @@ class TestSearchListsEndpoint:
             raw_resp={"response": {"start": 0}},
         )
 
-    def test_legacy_shape_resolves_lists_via_request_scoped_site(self, fastapi_client):
-        """The old shape must read the request's own site, not a module-level one."""
-        preview = {"url": "/people/jane/lists/OL1L", "full_url": "https://openlibrary.org/people/jane/lists/OL1L"}
-        current_site = MagicMock()
-        current_site.get_many.return_value = [MagicMock(preview=lambda: preview)]
+    def test_legacy_shape_summarizes_the_lists(self, fastapi_client):
+        preview = {"url": "/people/jane/lists/OL1L", "seed_count": 2}
 
         with (
             patch("openlibrary.fastapi.search.run_solr_query_async", autospec=True) as mock_solr,
-            patch("openlibrary.fastapi.search.site") as mock_site_context,
+            patch("openlibrary.fastapi.search.get_list_summaries", autospec=True) as mock_summaries,
         ):
             mock_solr.return_value = self._solr_response("/people/jane/lists/OL1L")
-            mock_site_context.get.return_value = current_site
+            mock_summaries.return_value = [preview]
 
             response = fastapi_client.get("/search/lists.json?q=dogs")
 
         assert response.status_code == 200
         assert response.json() == {"start": 0, "docs": [preview]}
-        mock_site_context.get.assert_called_once_with()
-        current_site.get_many.assert_called_once_with(["/people/jane/lists/OL1L"])
+        mock_summaries.assert_awaited_once_with(["/people/jane/lists/OL1L"])
 
     def test_next_api_shape_does_not_resolve_lists(self, fastapi_client):
         """`api=next` returns raw solr docs and must not touch the site at all."""

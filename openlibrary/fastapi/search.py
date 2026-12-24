@@ -26,6 +26,7 @@ from openlibrary.core.fulltext import fulltext_search_async, resolve_language
 from openlibrary.core.helpers import commify, urlsafe
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async
+from openlibrary.core.lists.model import get_list_summaries
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import (
     Pagination,
@@ -446,10 +447,9 @@ async def search_lists_json(
         }
     else:
         # Default to the old API shape for a while, then we'll flip
-        lists = site.get().get_many([doc["key"] for doc in response.docs])
         return {
             "start": response.raw_resp["response"].get("start", params.offset or 0),
-            "docs": [lst.preview() for lst in lists],
+            "docs": await get_list_summaries([doc["key"] for doc in response.docs]),
         }
 
 
