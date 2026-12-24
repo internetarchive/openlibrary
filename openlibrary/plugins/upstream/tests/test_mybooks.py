@@ -433,7 +433,7 @@ def _render_reading_log(
 ) -> MagicMock:
     """Renders a shelf where `requested` is the sort asked for and `used` the one the shelf came back in."""
     monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults | params, sort=requested))
-    monkeypatch.setattr(mybooks, "add_availability", lambda docs, mode: docs)
+    monkeypatch.setattr(mybooks, "add_ebook_access_availability", lambda docs: docs)
     monkeypatch.setattr(mybooks, "get_internet_archive_id", lambda key: "")
     monkeypatch.setattr(mybooks, "render", MagicMock())
     mb = MagicMock(key="want-to-read", is_my_page=owners_page, counts={"want-to-read": shelf_count})
@@ -564,3 +564,42 @@ class TestReadinglogYearly:
     def test_the_owner_of_a_private_log_sees_the_page(self, page):
         page(is_my_page=True, is_public=False)
         assert mybooks.readinglog_yearly().GET("someone", "2024") == "rendered"
+
+
+class TestAvailabilityComesFromSolr:
+    """My Books pages never wait on archive.org for availability; load-availability.js checks in the browser."""
+
+    @pytest.fixture(autouse=True)
+    def no_archive_org(self, monkeypatch):
+        monkeypatch.setattr("openlibrary.core.lending.get_availability_async", MagicMock(side_effect=AssertionError("asked archive.org")))
+        monkeypatch.setattr(mybooks, "render", MagicMock())
+
+    def test_a_shelf_takes_availability_from_ebook_access(self, monkeypatch):
+        monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults))
+        monkeypatch.setattr(mybooks, "get_internet_archive_id", lambda key: "")
+        work = web.storage(key="/works/OL1W", title="Lent", ia=["lentscan"], ebook_access="borrowable")
+        # The row lends the logged edition, so its availability is the edition's, not the work's.
+        logged = web.storage(key="/books/OL2M", ia=["printdisabledscan"], ebook_access="printdisabled")
+        with_logged_edition = web.storage(key="/works/OL2W", title="Logged", ia=["lentscan"], ebook_access="borrowable", editions=[logged])
+        mb = MagicMock(key="want-to-read", is_my_page=False, counts={"want-to-read": 2})
+        mb.readlog.get_works.return_value = MagicMock(docs=[work, with_logged_edition], total_results=2, ratings=[], sort="created desc")
+
+        mybooks.mybooks_readinglog().render_template(mb)
+
+        assert work.availability["identifier"] == "lentscan"
+        assert work.availability["status"] == "borrow_available"
+        assert work.availability["from_ebook_access"]
+        assert logged.availability["identifier"] == "printdisabledscan"
+        assert not logged.availability["is_lendable"]
+
+    def test_the_overview_carousels_take_availability_from_ebook_access(self):
+        edition = web.storage(key="/books/OL1M", ia=["editionscan"], ebook_access="borrowable")
+        with_edition = web.storage(key="/works/OL1W", title="Lent", editions=[edition])
+        without = web.storage(key="/works/OL2W", title="Open", ia=["openscan"], ebook_access="public")
+        mb = MagicMock(me=None, is_public=True)
+        mb.readlog.get_works.side_effect = lambda shelf, limit: MagicMock(docs=[with_edition, without] if shelf == "want-to-read" else [])
+
+        mybooks.mybooks_home().render_template(mb)
+
+        assert edition.availability["identifier"] == "editionscan"
+        assert without.availability["status"] == "open"

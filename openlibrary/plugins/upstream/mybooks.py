@@ -5,7 +5,7 @@ import re
 import urllib.parse
 from datetime import datetime
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal, cast
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import web
 from web.template import TemplateResult
@@ -22,7 +22,7 @@ from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
+from openlibrary.core.lending import add_ebook_access_availability, edition_or_work, get_loan_history_data, get_loans_of_user
 from openlibrary.core.models import LoggedBooksData, User
 from openlibrary.core.observations import Observations, convert_observation_ids
 from openlibrary.core.reading_state import ReadingState, get_reading_state, get_reading_state_sync
@@ -179,17 +179,7 @@ class mybooks_home(delegate.page):
             already_read = mb.readlog.get_works("already-read", limit=6)
             stopped_reading = mb.readlog.get_works("stopped-reading", limit=6)
             works = want_to_read.docs + currently_reading.docs + already_read.docs + stopped_reading.docs
-
-            def get_edition(solr_doc: web.Storage | dict) -> dict | None:
-                editions_raw = cast(dict | list[dict], solr_doc.get("editions"))
-                if isinstance(editions_raw, dict):
-                    editions = editions_raw.get("docs", [])
-                else:
-                    editions = editions_raw or []
-
-                return editions[0] if editions else None
-
-            add_availability([get_edition(doc) or doc for doc in works if doc.get("title")])
+            add_ebook_access_availability([edition_or_work(doc) for doc in works if doc.get("title")])
 
             docs |= {"want-to-read": want_to_read, "currently-reading": currently_reading, "already-read": already_read, "stopped-reading": stopped_reading}
 
@@ -385,7 +375,8 @@ class mybooks_readinglog(delegate.page):
             sort_order = None
         elif logged_book_data.sort != READING_LOG_SORTS.get(sort_order):
             sort_order = "desc"
-        docs = add_availability(logged_book_data.docs, mode="openlibrary_work")
+        docs = logged_book_data.docs
+        add_ebook_access_availability([edition_or_work(doc) for doc in docs])
         doc_count = logged_book_data.total_results
 
         # Add ratings to "already-read" items.

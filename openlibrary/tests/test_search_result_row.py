@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from markupsafe import Markup
 
 from infogami.utils import macro
+from openlibrary.book_providers import EbookAccess
 from openlibrary.core import lending
 from openlibrary.core.jinja import get_jinja_env, render_jinja_macro
 from openlibrary.plugins.upstream.models import Author, Edition, Work
@@ -336,7 +337,7 @@ def no_io(request_context_fixture, monkeypatch):
     token = request_site.set(_NoSite())
     monkeypatch.setattr(web.ctx, "site", _NoSite(), raising=False)
     monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("a row looked the reader up"))
-    for name in ("get_availability", "get_availability_async", "add_availability", "add_availability_async"):
+    for name in ("get_availability", "get_availability_async", "add_availability_async"):
         monkeypatch.setattr(lending, name, lambda *a, **k: pytest.fail("a row looked availability up"))
     monkeypatch.setattr(requests.Session, "request", lambda *a, **k: pytest.fail("a row made an HTTP request"))
     monkeypatch.setattr(httpx.Client, "send", lambda *a, **k: pytest.fail("a row made an HTTP request"))
@@ -385,3 +386,23 @@ def test_a_row_looks_nothing_up(no_io, make_doc):
     html = render_jinja_macro("SearchResultsWork.html.jinja", "search_result", row=row)
 
     assert html.count('<li class="searchResultItem') == 1
+
+
+def test_a_shelf_row_lets_the_browser_check_its_solr_availability(render_row):
+    """A shelf or carousel row built from Solr's ebook_access carries the placeholders load-availability.js swaps in."""
+    doc = web.storage(key="/works/OL1W", title="A Book", editions=[web.storage(key="/books/OL2M", title="A Book", ia=["lentscan"], ebook_access="borrowable")])
+    lending.add_ebook_access_availability([lending.edition_or_work(doc)])
+
+    item = BeautifulSoup(render_row(doc, cta=True), "lxml").select_one("li.searchResultItem")
+
+    assert {t["data-ol-availability"] for t in item.select('template[data-ol-load-availability="lentscan"]')} == {"waitlist", "checkedout"}
+
+
+def test_a_list_rows_edition_lets_the_browser_check_its_solr_availability(render_row):
+    """A list's edition seed is a database record; its availability comes in beside it."""
+    edition = _infogami_edition(1)
+    availability = lending.get_ebook_access_availability("edition1", EbookAccess.BORROWABLE)
+
+    item = BeautifulSoup(render_row(edition, cta=True, availability=availability), "lxml").select_one("li.searchResultItem")
+
+    assert item.select('template[data-ol-load-availability="edition1"]')
