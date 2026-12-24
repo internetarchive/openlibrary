@@ -377,6 +377,8 @@ class TestReadDescription:
         assert read_description(rec) == "A summary."
         assert read_notes(rec) == "Review: A review."
 
+
+class TestReadTitle:
     def test_read_title_740_linked_880(self):
         rec = marc_520("""
             <datafield tag="740" ind1="0" ind2=" ">
