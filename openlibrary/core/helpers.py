@@ -227,8 +227,9 @@ def _get_safepath_re():
     delims = '<>#%"'
     unwise = "{}|\\^[]`"
     space = " \n\r"
+    control = "".join(chr(i) for i in range(0x20)) + "\x7f"
 
-    unsafe = reserved + delims + unwise + space
+    unsafe = reserved + delims + unwise + space + control
     pattern = "[%s]+" % "".join(re.escape(c) for c in unsafe)
     return re.compile(pattern)
 

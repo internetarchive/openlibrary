@@ -1,7 +1,7 @@
 from typing import Annotated, Any, Final, TypeVar
 
 from annotated_types import MinLen
-from pydantic import BaseModel, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ValidationError, model_validator
 
 from openlibrary.catalog.add_book import (
     SUSPECT_AUTHOR_NAMES,
@@ -11,8 +11,15 @@ from openlibrary.catalog.add_book import (
 
 T = TypeVar("T")
 
+
+def _reject_null_bytes(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("must not contain null bytes")
+    return value
+
+
 NonEmptyList = Annotated[list[T], MinLen(1)]
-NonEmptyStr = Annotated[str, MinLen(1)]
+NonEmptyStr = Annotated[str, MinLen(1), AfterValidator(_reject_null_bytes)]
 
 STRONG_IDENTIFIERS: Final = {"isbn_10", "isbn_13", "lccn"}
 

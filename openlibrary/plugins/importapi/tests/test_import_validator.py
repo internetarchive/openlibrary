@@ -52,6 +52,14 @@ def test_cannot_validate_with_empty_string_values(field):
         validator.validate(invalid_values)
 
 
+def test_cannot_validate_title_with_null_bytes():
+    """Ensure titles containing null bytes are rejected."""
+    invalid_values = complete_values.copy()
+    invalid_values["title"] = "Some Book\x00"
+    with pytest.raises(ValidationError):
+        validator.validate(invalid_values)
+
+
 @pytest.mark.parametrize("field", ["source_records", "authors"])
 def test_cannot_validate_with_with_empty_lists(field):
     """Ensure list values will not validate if they are empty."""
