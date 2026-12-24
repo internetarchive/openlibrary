@@ -84,7 +84,7 @@ async with asyncio.timeout(10) as waiting, async_cache.cache.lock(f"thing:{thing
 ## Variations
 
 - **The source rarely fails, or is cheap to retry**: use `early` alone and let the function raise. Exceptions aren't cached, so while the source is down and a refresh is due, requests keep retrying it. When nothing is cached, every process asks the source at once and every request waits.
-- **Read on nearly every page view**: add `@async_cache.local_cache.early(...)` on top to skip the trip to Valkey, as the home page does. Don't add it just in case Valkey goes down.
+- **Read on nearly every page view, or large and read often**: add `@async_cache.local_cache.early(..., condition=NOT_NONE)` on top to skip the trip to Valkey. Check the size with `len(pickle.dumps(value))`: the language counts are about 1 MB, which took about 100 ms to read on every request. Don't add it just in case Valkey goes down.
 
 ## Rules
 

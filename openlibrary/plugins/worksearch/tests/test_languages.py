@@ -104,12 +104,14 @@ async def summary_sources():
     async def counts(solr_type, ebook_access=None):
         return [("/languages/fre", 2)] if ebook_access else [("/languages/eng", 10), ("/languages/fre", 5), ("/languages/xyz", 1)]
 
+    await async_cache.local_cache.clear()
     await async_cache.cache.clear()
     with (
         patch.object(languages, "get_all_language_counts", AsyncMock(side_effect=counts)) as fetch_counts,
         patch.object(languages, "latest_data_of_type", AsyncMock(return_value=LANGUAGE_DATA)) as fetch_data,
     ):
         yield fetch_counts, fetch_data
+    await async_cache.local_cache.clear()
     await async_cache.cache.clear()
 
 
@@ -173,6 +175,7 @@ class TestSolrTrouble:
         fetch_counts.side_effect = [[], RuntimeError("solr down")]
 
         for _ in range(10):
+            await async_cache.local_cache.clear()
             assert await languages.get_language_summary() == summary
             await _finish_refreshes()
 
