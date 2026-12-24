@@ -46,6 +46,15 @@ def part_name(prefix: str, index: int) -> str:
     return f"{prefix}/part-{index:05d}.parquet"
 
 
+def pending_ranges(ranges: list[tuple[int, int | None]], prefix: str, written: set[str]) -> list[tuple[int, int, int | None]]:
+    """Returns the (file number, first page, end) of the ranges whose file is not among the `written` paths.
+
+    Files are told apart by name, so it does not matter how the listing spells the prefix.
+    """
+    names = {path.rsplit("/", 1)[-1] for path in written}
+    return [(i, first, end) for i, (first, end) in enumerate(ranges) if part_name(prefix, i).rsplit("/", 1)[-1] not in names]
+
+
 def write_range(con: duckdb.DuckDBPyConnection, db: str, first: int, end: int | None, target: str) -> None:
     # postgres_query sends the query to Postgres as it is; a WHERE on the attached table is checked after DuckDB has read the rows
     upper = f" AND ctid < ''({end},0)''::tid" if end is not None else ""
@@ -64,7 +73,7 @@ def main(prefix: str, pages_limit: int) -> None:
     pages = con.execute(f"SELECT * FROM postgres_query('{db}', 'SELECT pg_relation_size(''data'') / 8192')").fetchall()[0][0]
     ranges = page_ranges(min(pages, pages_limit) if pages_limit else pages, open_ended=not pages_limit)
     done = {file for (file,) in con.execute("SELECT file FROM glob(?)", [f"{prefix}/part-*.parquet"]).fetchall()}
-    todo = [(i, first, end) for i, (first, end) in enumerate(ranges) if part_name(prefix, i) not in done]
+    todo = pending_ranges(ranges, prefix, done)
     print(f"{pages} pages in {len(ranges)} files, {len(ranges) - len(todo)} already written, {readers} readers", flush=True)
     started = time.monotonic()
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
