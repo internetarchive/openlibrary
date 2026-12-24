@@ -40,19 +40,13 @@ flowchart TD
     solr -- Works --> save([Save in Valkey for 30 days, and serve])
 ```
 
-| Cached value | What happens |
-|---|---|
-| Newer than `early_ttl` | Served from Valkey. |
-| Older than `early_ttl` | Everyone gets the old value at once. One request starts one refresh in the background. If it fails, the next try is 5 to 10 minutes later. |
-| None | One process asks the source, and the requests already in that process wait for it. Everyone else gets `None` at once until the answer is saved. If it fails, everyone gets `None` until the next try, 5 to 10 minutes later. |
-
 ## Until the first value is in Valkey
 
 **Most requests get `None` until the first answer is saved**, so the caller must have something to show without it: leave that part of the page out, or raise `SolrUnavailableError` for a 503.
 
-This happens on the first deploy, when you change the function's name or key, after Valkey is emptied, and when nobody asked for the value for the whole `ttl`. It doesn't happen on ordinary deploys.
+This happens on the first deploy, when you change the function's name or key, after Valkey is emptied, and when no refresh has succeeded for the whole `ttl`. It doesn't happen on ordinary deploys.
 
-If the process doing the first lookup dies, the next try is 5 to 10 minutes later too.
+Requests already in the process that asks the source wait for its answer. If the attempt fails, or that process dies, the next try is 5 to 10 minutes later.
 
 ## Never use `lock=True` on a cached function
 
@@ -97,4 +91,3 @@ async with asyncio.timeout(10) as waiting, async_cache.cache.lock(f"thing:{thing
 - The arguments are part of the key. Anything the value depends on, such as the reader's language, must be an argument. Better still, cache the data for every language and pick one afterwards.
 - If the function takes arguments, `action` must accept them: `action=lambda *args, **kwargs: None`. Each set of arguments has its own limit.
 - Cached values outlive a deploy. If you change a value's shape, change the function's name, which means starting from an empty cache.
-- Don't cache half an answer. If one of several calls fails, return `None`.

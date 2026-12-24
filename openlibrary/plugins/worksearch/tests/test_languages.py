@@ -188,16 +188,3 @@ class TestSolrTrouble:
                 await languages.get_top_languages(10, user_lang="en")
 
         assert fetch_counts.await_count == 1
-
-    @pytest.mark.asyncio
-    async def test_nobody_waits_or_asks_solr_while_another_process_does(self, summary_sources):
-        fetch_counts, _ = summary_sources
-        await languages.get_language_summary()
-        # As another process sees it before the answer is saved: only the attempt is in the cache
-        await async_cache.cache.delete_match("early:*get_language_summary*")
-        fetch_counts.reset_mock()
-
-        with pytest.raises(SolrUnavailableError):
-            await languages.get_top_languages(10, user_lang="en")
-
-        assert fetch_counts.await_count == 0

@@ -85,8 +85,8 @@ async def get_language_names() -> dict[str, tuple[str | None, dict[str, str]]]:
 
 async def get_languages_without_counts(user_lang: str) -> list[web.storage]:
     """Every language by name, for when Solr can't count them."""
-    languages = [web.storage(name=translations.get(user_lang) or name or key, key=key) for key, (name, translations) in (await get_language_names()).items()]
-    collator = _get_collator(user_lang or "en")
+    languages = [web.storage(name=translations.get(user_lang) or name, key=key) for key, (name, translations) in (await get_language_names()).items()]
+    collator = _get_collator(user_lang)
     return sorted(languages, key=lambda lang: collator.getSortKey(lang.name))
 
 
