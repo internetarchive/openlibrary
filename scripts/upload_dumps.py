@@ -21,35 +21,26 @@ from pathlib import Path
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 
-from scripts.dump_tables import parse_date, rclone_command, remote
-
-DUMP_TABLE_FILES = (
-    "ol_dump_reading-log_{date}.txt.gz",
-    "ol_dump_ratings_{date}.txt.gz",
-    "ol_dump_covers_metadata_{date}.txt.gz",
-    "ol_dump_wikidata_{date}.txt.gz",
-)
+from scripts.dump_tables import SMALL_TABLES, TABLES, parse_date, rclone_command, remote
 
 
 def listing(prefix: str) -> dict[str, int]:
     """Returns the size of each file directly under an s3:// prefix, by name."""
     command, env = rclone_command("lsjson", "--files-only", remote(prefix))
     result = subprocess.run(command, env=env, check=True, capture_output=True)
-    return {entry["Name"]: int(entry["Size"]) for entry in json.loads(result.stdout)}
+    return {entry["Name"]: entry["Size"] for entry in json.loads(result.stdout)}
 
 
-def plan(date: str, run_files: dict[str, int], duckdb_files: dict[str, int], target: str) -> dict[str, dict]:
+def plan(date: str, run_files: dict[str, int], duckdb_files: dict[str, int], test: bool) -> dict[str, dict]:
     """Returns each item to make: its metadata and its files as (name in the item, source key, size)."""
-    if target not in ("test", "real"):
-        raise ValueError(f"target is test or real, not {target!r}")
-    prefix = "test_" if target == "test" else ""
-    metadata = {"collection": "test_collection" if target == "test" else "ol_exports", "year": date[:4], "format": "Data"}
+    prefix = "test_" if test else ""
+    metadata = {"collection": "test_collection" if test else "ol_exports", "year": date[:4], "format": "Data"}
     dump_files = []
     for name, size in sorted(duckdb_files.items()):
         if name.startswith("ol_dump") and name.endswith(f"_{date}.txt.gz"):
             dump_files.append((name, f"duckdb/{name}", size))
-    for template in DUMP_TABLE_FILES:
-        name = template.format(date=date)
+    for table in SMALL_TABLES:
+        name = TABLES[table][1].format(date=date)
         if name in run_files:
             dump_files.append((name, name, run_files[name]))
     items = {}
@@ -94,7 +85,7 @@ def upload_item(identifier: str, item: dict, run: str) -> None:
 
 
 def main(date: str, run: str, target: str, upload: bool) -> int:
-    items = plan(date, listing(run), listing(f"{run}/duckdb"), target)
+    items = plan(date, listing(run), listing(f"{run}/duckdb"), target == "test")
     if not items:
         print(f"no dump files for {date} under {run}", file=sys.stderr)
         return 1
