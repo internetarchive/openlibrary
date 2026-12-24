@@ -20,6 +20,7 @@ SERVER_NAMES=${SERVERS:-"ol-home0 ol-www1 ol-covers1"}
 SERVERS=$(echo $SERVER_NAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
 
 HAPROXY_CHECK_FAILED=0
+NGINX_CHECK_FAILED=0
 for SERVER in $SERVERS; do
     echo "$SERVER ..."
     PROFILE=$(echo $SERVER | cut -f1 -d '.')
@@ -41,9 +42,25 @@ for SERVER in $SERVERS; do
             docker compose --profile ol-www1 up -d --no-deps --force-recreate web_haproxy
         " || HAPROXY_CHECK_FAILED=1
     fi
+    # The same for covers_nginx, whose image is pinned: without this it keeps the config and olsystem folders of the
+    # deploy it started in, and the next deploy deletes those.
+    if [[ "$PROFILE" == ol-covers1 && "$DOCKER_COMPOSE_COMMAND" == up* ]]; then
+        ssh $SERVER "
+            set -e
+            export COMPOSE_FILE=$PRODUCTION HOSTNAME=\$(host $SERVER | cut -d ' ' -f 1)
+            cd /opt/openlibrary
+            docker compose --profile ol-covers1 run --rm --no-deps -T covers_nginx nginx -t
+            docker compose --profile ol-covers1 up -d --no-deps --force-recreate covers_nginx
+        " || NGINX_CHECK_FAILED=1
+    fi
 done
 
 if [[ "$HAPROXY_CHECK_FAILED" == 1 ]]; then
     echo "web_haproxy's config check or recreate failed (see above), so it may still run the previous deploy's config and FastAPI routes." >&2
+fi
+if [[ "$NGINX_CHECK_FAILED" == 1 ]]; then
+    echo "covers_nginx's config check or recreate failed (see above), so it may still run the previous deploy's config." >&2
+fi
+if [[ "$HAPROXY_CHECK_FAILED" == 1 || "$NGINX_CHECK_FAILED" == 1 ]]; then
     exit 1
 fi

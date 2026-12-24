@@ -117,9 +117,8 @@ services:
 
   covers_nginx:
     profiles: ["ol-covers1"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    user: root
-    command: docker/ol-nginx-start.sh
+    # Built by .github/workflows/olnginx.yaml, which has the tags
+    image: openlibrary/olnginx:1.30.9.1.1
     environment:
       - CRONTAB_FILES=/etc/cron.d/archive-webserver-logs /etc/cron.d/certbot
       - NGINX_DOMAIN=covers.openlibrary.org

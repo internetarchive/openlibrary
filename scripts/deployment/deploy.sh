@@ -1140,10 +1140,10 @@ nginx_service_for() {
 # Never pass --service-ports here: it republishes the service's ports and fails
 # with "port is already allocated" against the live container on :80/:443.
 #
-# This depends on the nginx services declaring `command:` and not `entrypoint:`
-# (compose.production.yaml:132, 222, 260). `run ... nginx -t` overrides `command`,
-# so the test runs directly. Were that key `entrypoint:`, the start script would
-# run instead with `nginx -t` as ignored arguments, sail past its own check,
+# This depends on nginx being started by a command and not an `entrypoint:`: web_nginx's
+# `command:` in compose.production.yaml, and the CMD in docker/Dockerfile.olnginx for
+# covers_nginx. `run ... nginx -t` overrides either one, so the test runs directly.
+# Were the start script an entrypoint, it would run instead with `nginx -t` as ignored arguments, sail past its own check,
 # reach `nginx -g "daemon off;"` and block forever -- a hung deploy holding a
 # --rm container open. Converting command -> entrypoint looks like a harmless
 # refactor and would silently break this gate.
