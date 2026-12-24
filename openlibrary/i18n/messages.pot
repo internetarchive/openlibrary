@@ -8299,7 +8299,7 @@ msgid "Choose the new cover"
 msgstr ""
 
 #: contribute/parts.html.jinja
-msgid "Check its license"
+msgid "See it on Wikimedia Commons"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -15748,27 +15748,7 @@ msgid "Can you find a photo of this author?"
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
-msgid "Search Wikimedia Commons and Wikipedia for the author. Many authors share a name, so check the dates and the books against this record before you save a photo and upload it here."
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "Use a photo that is free to share: one from Wikimedia Commons, one in the public domain, or one you took yourself."
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "A photo of someone else with the same name."
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "A press, publisher or news photo. Those are usually under copyright, even when they're easy to find."
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "A book cover, a logo or a signature in place of the author."
-msgstr ""
-
-#: openlibrary/contribute/field_guides.py
-msgid "This is this author, and the photo is free to share."
+msgid "Search Wikimedia Commons and Wikipedia for the author. A photo from their publisher's site or their own works too. Many authors share a name, so check the dates and the books against this record before you save a photo and upload it here."
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
@@ -17646,10 +17626,6 @@ msgstr ""
 #: openlibrary/plugins/openlibrary/contribute.py
 #, python-format
 msgid "%(first)s and %(second)s"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
-msgid "Check that it's this author, and tick the box to say so."
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py

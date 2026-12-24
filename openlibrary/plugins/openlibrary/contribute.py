@@ -858,7 +858,7 @@ def photo_suggestion(author) -> dict | None:
         "title": _("Photo from Wikimedia Commons"),
         "meta": _("Named on this author's Wikidata item"),
         "remote": True,
-        # The file's own page, with its license and what it shows.
+        # The file's own page, which says who it shows.
         "page_url": url.replace("/Special:FilePath/", "/File:"),
     }
 
@@ -1197,8 +1197,6 @@ class contribute_task(delegate.page):
         picked = ""
         try:
             if field_guide.confirm and not i.confirmed:
-                if fld in tasks.AUTHOR_FIELDS:
-                    raise save.InvalidAnswer(_("Check that it's this author, and tick the box to say so."))
                 raise save.InvalidAnswer(_("Check that it matches this edition, and tick the box to say so."))
             if fld == "photos":
                 save.save_photo(edition, i.file, suggested=i.get("cover_choice") == "suggested", initiative=initiative.slug)

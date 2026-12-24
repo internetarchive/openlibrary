@@ -39,7 +39,7 @@ ISFDB_BY_TITLE = "https://www.isfdb.org/cgi-bin/se.cgi?arg={title}&type=Fiction+
 LOC_RECORD = "https://lccn.loc.gov/{lccn}"
 # Genre tags and subjects that mark a work as ISFDB's kind of book, as word stems (see ``tags._words``).
 SPECULATIVE_PHRASES = (["science", "fiction"], ["sci", "fi"], ["speculative", "fiction"], ["fantasy"])
-# Where a photo of an author that is free to reuse is most likely to be, searched on the author's name.
+# Where a photo of an author is most likely to be, searched on the author's name.
 COMMONS_SEARCH = "https://commons.wikimedia.org/w/index.php?search={q}&title=Special:MediaSearch&type=image"
 WIKIPEDIA_SEARCH = "https://en.wikipedia.org/w/index.php?search={q}"
 WIKIDATA_ITEM = "https://www.wikidata.org/wiki/{qid}"
@@ -124,19 +124,10 @@ def get_field_guides() -> dict[str, FieldGuide]:
             action=_("Add a photo"),
             question=_("Can you find a photo of this author?"),
             how=_(
-                "Search Wikimedia Commons and Wikipedia for the author. Many authors share a name, so check the dates and the books "
-                "against this record before you save a photo and upload it here."
+                "Search Wikimedia Commons and Wikipedia for the author. A photo from their publisher's site or their own works too. "
+                "Many authors share a name, so check the dates and the books against this record before you save a photo and upload it here."
             ),
-            notes=[
-                GuidelineNote(_("Use a photo that is free to share: one from Wikimedia Commons, one in the public domain, or one you took yourself.")),
-            ],
-            traps=[
-                _("A photo of someone else with the same name."),
-                _("A press, publisher or news photo. Those are usually under copyright, even when they're easy to find."),
-                _("A book cover, a logo or a signature in place of the author."),
-            ],
             input_type="file",
-            confirm=_("This is this author, and the photo is free to share."),
             not_found=_("I couldn't find one"),
         ),
         "languages": FieldGuide(
