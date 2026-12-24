@@ -431,3 +431,22 @@ class Test_format_book_data:
             works=[{"key": "/works/OL1W"}],
         )
         assert format_book_data(book)["authors"] == [{"key": "/authors/OL2A", "name": "A2"}]
+
+
+@pytest.mark.asyncio
+async def test_a_blog_failure_is_served_while_the_feed_is_retried(monkeypatch):
+    await async_cache.cache.clear()
+    await async_cache.local_cache.clear()
+    retried = asyncio.Event()
+
+    async def hang(url):
+        retried.set()
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(home, "get_blog_client", lambda: AsyncMock(get=hang))
+    an_hour_ago = dt.datetime.now(dt.UTC) - dt.timedelta(hours=1)
+    await async_cache.cache.set("early:v2:home.blog_posts.latest_attempt", [an_hour_ago, None], expire=60)
+
+    async with asyncio.timeout(1):
+        assert await home.get_blog_posts() is None
+        await retried.wait()

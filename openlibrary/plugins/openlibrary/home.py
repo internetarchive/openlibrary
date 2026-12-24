@@ -33,8 +33,7 @@ logger = logging.getLogger("openlibrary.home")
 # value while one caller refreshes it. The locked cache under it lets one caller fetch at a time, and remembers a
 # failure (None) for its ttl, which NOT_NONE keeps from replacing the good value.
 #
-# local_cache on top answers nearly every page view, failures included. Without it, while a source is down with no good
-# value left, every page view takes the shared lock just to read the remembered failure, and pods queue for it 200ms at a time.
+# local_cache on top answers nearly every page view, failures included, without asking Valkey.
 #
 # A cold cache holds up the page for as long as its slowest input, hence the timeouts.
 BLOG_FEED_URL = "https://blog.openlibrary.org/feed/"
@@ -45,7 +44,8 @@ get_blog_client = cache_per_event_loop(lambda: server_timing.timed_async_client(
 
 @async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
-@async_cache.cache(ttl="1h", lock=True, lock_check_interval=0.2)
+# Keeps a failure too: while the feed can't be read, readers get the last failure at once and one caller an hour retries.
+@async_cache.cache.early(ttl="1d", early_ttl="1h", key="home.blog_posts.latest_attempt")
 async def get_blog_posts() -> list[dict] | None:
     """The latest posts on the Open Library blog, newest first, or None if it can't be read."""
     try:

@@ -114,12 +114,13 @@ def test_concurrent_readers_are_each_greeted_by_their_own_name(
 
 def test_orphaned_cache_lock_does_not_hang_the_page(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch, sources: dict[str, AsyncMock]):
     monkeypatch.setattr(async_cache, "LOCK_WAIT_SECONDS", 0.1, raising=False)
-    monkeypatch.setattr(home, "get_blog_posts", home_plugin.get_blog_posts)
-    monkeypatch.setattr(home_plugin, "get_blog_client", lambda: AsyncMock(get=AsyncMock(side_effect=ConnectionError("blog down"))))
+    monkeypatch.setattr(home, "get_featured_tile_covers", home_plugin.get_featured_tile_covers)
+    monkeypatch.setattr(home_plugin, "work_search_async", AsyncMock(return_value={"docs": []}))
 
     async def request_page() -> int:
         await async_cache.cache.clear()
-        await async_cache.cache.set_lock(f"lock:{home_plugin.__name__}:get_blog_posts", "a holder that died", expire=3600)
+        await async_cache.local_cache.clear()
+        await async_cache.cache.set_lock(f"lock:{home_plugin.__name__}:get_featured_tile_covers", "a holder that died", expire=3600)
         transport = httpx2.ASGITransport(app=site_page_app(home.pages))
         async with asyncio.timeout(5), httpx2.AsyncClient(transport=transport, base_url="http://testserver") as http:
             return (await http.get("/")).status_code
