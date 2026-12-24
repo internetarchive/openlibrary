@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import isbn as fastapi_isbn
 
 
@@ -96,6 +97,34 @@ def test_an_unknown_isbn_is_a_404_page(isbn_client, monkeypatch):
     assert response.status_code == 404
     assert "404 - Page Not Found" in response.text
     assert "/isbn/9780306406157 does not exist." in response.text
+
+
+def test_an_unknown_isbn_404_shares_the_user_with_the_shell(isbn_client, monkeypatch):
+    loads = []
+
+    def fake_load_shell_user():
+        loads.append(1)
+        return ShellUser(key="/people/bob", created=None, ia_id=None, is_librarian=False, is_super_librarian=False, open_merges_count=0)
+
+    monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", fake_load_shell_user)
+    monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", lambda **kwargs: None)
+
+    response = isbn_client.get("/isbn/9780306406157", headers={"x-user": "bob"})
+
+    assert response.status_code == 404
+    assert 'data-user-key="/people/bob"' in response.text
+    assert len(loads) == 1
+
+
+def test_an_anonymous_unknown_isbn_404_looks_up_the_user_once(isbn_client, monkeypatch):
+    loads = []
+    monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: loads.append(1))
+    monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", lambda **kwargs: None)
+
+    response = isbn_client.get("/isbn/9780306406157")
+
+    assert response.status_code == 404
+    assert len(loads) == 1
 
 
 def test_a_lookup_error_keeps_the_webpy_response(isbn_client, monkeypatch):

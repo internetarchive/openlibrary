@@ -4,7 +4,7 @@
 </div>
 <div id="contentBody">
     <p>{{ _("%(path)s does not exist.", path=path) }}</p>
-    {% if user and user.is_admin() and create %}
+    {% if create and user and user.is_admin() %}
         <p><a class="adminOnly" href="?m=edit">{{ _("Create it?") }}</a></p>
     {% endif %}
     {% if page_list_html %}
