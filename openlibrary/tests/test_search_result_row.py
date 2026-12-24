@@ -388,14 +388,25 @@ def test_a_row_looks_nothing_up(no_io, make_doc):
     assert html.count('<li class="searchResultItem') == 1
 
 
-def test_a_shelf_row_lets_the_browser_check_its_solr_availability(render_row):
-    """A shelf or carousel row built from Solr's ebook_access carries the placeholders load-availability.js swaps in."""
+def test_a_row_lets_the_browser_check_its_editions_solr_availability(render_row):
+    """A list or carousel row built from Solr's ebook_access carries the placeholders load-availability.js swaps in."""
     doc = web.storage(key="/works/OL1W", title="A Book", editions=[web.storage(key="/books/OL2M", title="A Book", ia=["lentscan"], ebook_access="borrowable")])
     lending.add_ebook_access_availability([lending.edition_or_work(doc)])
 
     item = BeautifulSoup(render_row(doc, cta=True), "lxml").select_one("li.searchResultItem")
 
     assert {t["data-ol-availability"] for t in item.select('template[data-ol-load-availability="lentscan"]')} == {"waitlist", "checkedout"}
+
+
+def test_a_shelf_row_offers_the_works_best_scan_for_an_unlendable_shelved_edition(render_row):
+    shelved = web.storage(key="/books/OL2M", title="A Book", ia=["printdisabledscan"], ebook_access="printdisabled")
+    doc = web.storage(key="/works/OL1W", title="A Book", ia=["bestscan", "printdisabledscan"], ebook_access="borrowable", editions=[shelved])
+    lending.add_ebook_access_availability([doc])
+
+    item = BeautifulSoup(render_row(doc, cta=True), "lxml").select_one("li.searchResultItem")
+
+    assert item.select_one('a[href^="/borrow/ia/bestscan"]')
+    assert item.select('template[data-ol-load-availability="bestscan"]')
 
 
 def test_a_list_rows_edition_lets_the_browser_check_its_solr_availability(render_row):

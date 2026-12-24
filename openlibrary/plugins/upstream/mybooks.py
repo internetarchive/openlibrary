@@ -380,8 +380,8 @@ class mybooks_readinglog(delegate.page):
             sort_order = None
         elif logged_book_data.sort != READING_LOG_SORTS.get(sort_order):
             sort_order = "desc"
-        docs = logged_book_data.docs
-        add_ebook_access_availability([edition_or_work(doc) for doc in docs])
+        # The work's, not the shelved edition's: a shelved edition with no lendable scan still offers the work's best one.
+        docs = add_ebook_access_availability(logged_book_data.docs)
         doc_count = logged_book_data.total_results
 
         # Add ratings to "already-read" items.

@@ -575,23 +575,20 @@ class TestAvailabilityComesFromSolr:
             monkeypatch.setattr(f"openlibrary.core.lending.{name}", MagicMock(side_effect=AssertionError("asked archive.org")))
         monkeypatch.setattr(mybooks, "render", MagicMock())
 
-    def test_a_shelf_takes_availability_from_ebook_access(self, monkeypatch):
+    def test_a_shelf_offers_the_works_best_scan(self, monkeypatch):
         monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults))
         monkeypatch.setattr(mybooks, "get_internet_archive_id", lambda key: "")
-        work = web.storage(key="/works/OL1W", title="Lent", ia=["lentscan"], ebook_access="borrowable")
-        # The row lends the logged edition, so its availability is the edition's, not the work's.
-        logged = web.storage(key="/books/OL2M", ia=["printdisabledscan"], ebook_access="printdisabled")
-        with_logged_edition = web.storage(key="/works/OL2W", title="Logged", ia=["lentscan"], ebook_access="borrowable", editions=[logged])
-        mb = MagicMock(key="want-to-read", is_my_page=False, counts={"want-to-read": 2})
-        mb.readlog.get_works.return_value = MagicMock(docs=[work, with_logged_edition], total_results=2, ratings=[], sort="created desc")
+        shelved = web.storage(key="/books/OL2M", ia=["printdisabledscan"], ebook_access="printdisabled")
+        work = web.storage(key="/works/OL1W", title="Lent", ia=["bestscan", "printdisabledscan"], ebook_access="borrowable", editions=[shelved])
+        mb = MagicMock(key="want-to-read", is_my_page=False, counts={"want-to-read": 1})
+        mb.readlog.get_works.return_value = MagicMock(docs=[work], total_results=1, ratings=[], sort="created desc")
 
         mybooks.mybooks_readinglog().render_template(mb)
 
-        assert work.availability["identifier"] == "lentscan"
+        assert work.availability["identifier"] == "bestscan"
         assert work.availability["status"] == "borrow_available"
         assert work.availability["from_ebook_access"]
-        assert logged.availability["identifier"] == "printdisabledscan"
-        assert not logged.availability["is_lendable"]
+        assert "availability" not in shelved
 
     def test_the_overview_carousels_take_availability_from_ebook_access(self):
         edition = web.storage(key="/books/OL1M", ia=["editionscan"], ebook_access="borrowable")
