@@ -1,0 +1,65 @@
+name: olnginx
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/olnginx.yaml
+      - docker/Dockerfile.olnginx
+      - docker/ol-nginx-start.sh
+      - openlibrary/utils/bot_user_agents.txt
+      - scripts/obfi.sh
+      - static/status-500.html
+  schedule:
+    - cron: '00 17 * * 2'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: olnginx
+  cancel-in-progress: false
+
+jobs:
+  docker:
+    if: github.repository_owner == 'internetarchive' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # <nginx version>.<run number>.<attempt>, e.g. 1.30.9.12.1: every build gets its own tag,
+      # so a pinned tag never changes. All dots, as Renovate won't update between tags whose -suffix differs.
+      - name: Choose the tag
+        id: tag
+        run: |
+          version=$(sed -nE 's/^FROM nginx:([0-9.]+)-.*/\1/p' docker/Dockerfile.olnginx)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Couldn't read one nginx version from docker/Dockerfile.olnginx, got '$version'"
+            exit 1
+          fi
+          echo "image=openlibrary/olnginx:$version.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "\`openlibrary/olnginx:$version.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # No cache, so each build picks up Debian's security updates.
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: "."
+          file: "./docker/Dockerfile.olnginx"
+          platforms: linux/amd64
+          tags: ${{ steps.tag.outputs.image }}
+          push: true
+          no-cache: true
