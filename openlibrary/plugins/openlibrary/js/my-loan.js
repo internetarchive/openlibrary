@@ -10,6 +10,7 @@
  * @module my-loan
  */
 import { _, fmt } from './i18n.js';
+import { initReturnForms } from './return-form';
 
 /**
  * @param {HTMLTemplateElement} borrowedTemplate the first of the group
@@ -87,6 +88,7 @@ export async function initMyLoan() {
         if (loans.has(ocaid)) {
             const fragment = borrowedTemplate.content.cloneNode(true);
             addExpiry(fragment, loans.get(ocaid).expiry);
+            initReturnForms(fragment.querySelectorAll('form.return-form'));
             swapIn(borrowedTemplate, fragment);
             showPageAsBorrowed();
         } else if (waiting.has(ocaid)) {

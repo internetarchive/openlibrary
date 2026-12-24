@@ -54,6 +54,18 @@ describe('initMyLoan', () => {
         expect(document.activeElement.textContent).toBe('Read');
     });
 
+    test('asks before returning the book, like the server-rendered Return button', async () => {
+        mount();
+        respond({ loans: [{ ocaid: 'a00' }], waiting: [] });
+        await initMyLoan();
+        window.confirm = vi.fn(() => false);
+        const submit = new Event('submit', { cancelable: true });
+        document.querySelector('.return-form').dispatchEvent(submit);
+
+        expect(window.confirm).toHaveBeenCalled();
+        expect(submit.defaultPrevented).toBe(true);
+    });
+
     test('shows Read and Return for a loan with no expiry yet', async () => {
         mount();
         respond({ loans: [{ ocaid: 'a00', expiry: null }], waiting: [] });
