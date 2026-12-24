@@ -214,6 +214,13 @@ class Mock:
         self.calls.append(call)
 
 
+def monkeypatch_docs(monkeypatch, *docs: dict):
+    async def get_many(keys):
+        return {doc["key"]: dict(doc) for doc in docs if doc["key"] in keys}
+
+    monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
+
+
 def monkeypatch_ol(monkeypatch, solr_overrides: list[dict] | None = None):
     mock = Mock()
     mock.setup_call("isbn_", "1234567890", _return="/books/OL1M")
@@ -221,14 +228,11 @@ def monkeypatch_ol(monkeypatch, solr_overrides: list[dict] | None = None):
     mock.setup_call("ocaid", "ia-bar", _return="/books/OL2M")
     monkeypatch.setattr(dynlinks, "ol_query", mock.awaited)
 
-    mock = Mock()
-    mock.setup_call(["/books/OL1M"], _return=[{"key": "/books/OL1M", "title": "foo"}])
-    mock.setup_call(
-        ["/books/OL2M"],
-        _return=[{"key": "/books/OL2M", "title": "bar", "ocaid": "ia-bar"}],
+    monkeypatch_docs(
+        monkeypatch,
+        {"key": "/books/OL1M", "title": "foo"},
+        {"key": "/books/OL2M", "title": "bar", "ocaid": "ia-bar"},
     )
-    mock.default = []
-    monkeypatch.setattr(dynlinks, "ol_get_many", mock.awaited)
 
     monkeypatch_solr(monkeypatch, solr_overrides)
 
@@ -350,9 +354,7 @@ async def test_process_result_for_details(monkeypatch):
         "type": {"key": "/type/author"},
         "name": "Mark Twain",
     }
-    mock = Mock()
-    mock.setup_call(["/authors/OL1A"], _return=[OL1A])
-    monkeypatch.setattr(dynlinks, "ol_get_many", mock.awaited)
+    monkeypatch_docs(monkeypatch, OL1A)
 
     result: dict[str, dynlinks.OpenLibraryEditionWithPreview] = {
         "isbn:1234567890": {
@@ -480,7 +482,7 @@ async def test_isbnx(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_ol_get_many_as_dict_reads_the_revision_asked_for(monkeypatch):
+async def test_get_edition_docs_reads_the_revision_asked_for(monkeypatch):
     queries = []
 
     async def get_many(keys):
@@ -493,7 +495,7 @@ async def test_ol_get_many_as_dict_reads_the_revision_asked_for(monkeypatch):
     monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
     monkeypatch.setattr(dynlinks.infobase_async, "get_revisions", get_revisions)
 
-    assert await dynlinks.ol_get_many_as_dict(iter(["/books/OL1M@2", "/books/OL1M@x", "/books/OL1M@9"])) == {
+    assert await dynlinks.get_edition_docs(iter(["/books/OL1M@2", "/books/OL1M@x", "/books/OL1M@9"])) == {
         "/books/OL1M@2": {"key": "/books/OL1M", "title": "second"},
         "/books/OL1M@x": {"key": "/books/OL1M", "title": "latest"},
         "/books/OL1M@9": None,
@@ -502,14 +504,14 @@ async def test_ol_get_many_as_dict_reads_the_revision_asked_for(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_ol_get_many_pads_short_microseconds(monkeypatch):
+async def test_docs_pad_short_microseconds(monkeypatch):
     async def get_many(keys):
         return {key: {"key": key, "last_modified": {"type": "/type/datetime", "value": "2008-08-20T18:00:31.26397"}} for key in keys}
 
     monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
 
-    [doc] = await dynlinks.ol_get_many(["/authors/OL1A"])
-    assert doc["last_modified"] == {"type": "/type/datetime", "value": "2008-08-20T18:00:31.026397"}
+    docs = await dynlinks.get_author_docs(["/authors/OL1A"])
+    assert docs["/authors/OL1A"]["last_modified"] == {"type": "/type/datetime", "value": "2008-08-20T18:00:31.026397"}
 
 
 @pytest.mark.asyncio
