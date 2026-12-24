@@ -29,6 +29,7 @@ def main(rows: int, readers: list[int], directory: str) -> None:
     print(f"rows: {rows or 'all'}, DuckDB's memory limit: {memory}")
     for count in readers:
         target = Path(directory, f"readers-{count}")
+        target.parent.mkdir(parents=True, exist_ok=True)
         con.execute(f"SET threads = {count}")
         con.execute(f"SET pg_connection_limit = {count}")
         limit = f"LIMIT {rows}" if rows else ""
