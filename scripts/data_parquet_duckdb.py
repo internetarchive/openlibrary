@@ -21,10 +21,10 @@ from scripts.dump_tables_duckdb import attach, limit_resources
 
 
 def write_slice(con: duckdb.DuckDBPyConnection, db: str, low: int, high: int, target: Path) -> None:
-    con.execute(
-        f"""COPY (SELECT thing_id, revision, data FROM {db}.public.data WHERE thing_id >= {low} AND thing_id < {high})
-        TO '{target}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 122880)"""
-    )
+    # postgres_query sends the query to Postgres as it is, so its index finds the range; a WHERE on the attached table is
+    # checked after DuckDB has read the rows, and every reader would read the whole table
+    query = f"SELECT thing_id, revision, data FROM data WHERE thing_id >= {low} AND thing_id < {high}"
+    con.execute(f"COPY (SELECT * FROM postgres_query('{db}', '{query}')) TO '{target}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 122880)")
 
 
 def main(first: int, ids: int, readers: list[int], directory: str) -> None:
