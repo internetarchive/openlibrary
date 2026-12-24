@@ -88,7 +88,12 @@ class mybooks_home(delegate.page):
         docs: dict[str, Any] = {"loans": [], "want-to-read": [], "currently-reading": [], "already-read": [], "stopped-reading": []}
 
         if mb.me:
-            myloans = get_loans_of_user(mb.me.key)
+            try:
+                myloans = get_loans_of_user(mb.me.key)
+            except Exception:
+                # Like the loan history below: My Books still renders if archive.org is unreachable.
+                logger.exception("Failed to fetch loans for %s; rendering without them", mb.me.key)
+                myloans = []
 
             # Dictionary mapping dedup_key -> (book, timestamp, is_active)
             merged_books: dict[str, tuple[Any, float, bool]] = {}

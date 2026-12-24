@@ -603,3 +603,15 @@ class TestAvailabilityComesFromSolr:
 
         assert edition.availability["identifier"] == "editionscan"
         assert without.availability["status"] == "open"
+
+
+def test_my_books_renders_without_loans_when_archive_org_fails(monkeypatch):
+    monkeypatch.setattr(mybooks, "get_loans_of_user", MagicMock(side_effect=TimeoutError("archive.org")))
+    monkeypatch.setattr(mybooks, "render", MagicMock())
+    mb = MagicMock(is_my_page=False)
+    mb.readlog.get_works.return_value = MagicMock(docs=[])
+
+    mybooks.mybooks_home().render_template(mb)
+
+    (_, docs), _ = mybooks.render["account/mybooks"].call_args
+    assert docs["loans"].docs == []
