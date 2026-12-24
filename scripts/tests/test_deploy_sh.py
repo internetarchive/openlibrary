@@ -1,7 +1,7 @@
 """Tests for deploy.sh's nexus warm and server access check.
 
 Each test sources deploy.sh's functions (everything above its CLI dispatch) with gh, curl,
-jq and ssh replaced by shell functions, so nothing touches the network or a server.
+jq, uv and ssh replaced by shell functions, so nothing touches the network or a server.
 """
 
 import os
@@ -24,6 +24,7 @@ PRELUDE = rf"""
 gh() {{ return 1; }}  # as if not logged in, so github_api uses curl
 curl() {{ echo "$CURL_ANSWER"; }}
 jq() {{ cat > /dev/null; echo "$JQ_ANSWER"; }}
+uv() {{ :; }}
 source "$DEPLOY_FUNCS"
 ssh() {{ echo "$*" >> "$SSH_LOG"; }}  # after the source, which defines its own ssh
 rm -rf "$DEPLOY_DIR"; DEPLOY_DIR=$(mktemp -d)  # the source made one; the EXIT trap deletes this one

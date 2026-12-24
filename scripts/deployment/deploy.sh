@@ -38,7 +38,7 @@ trap cleanup_on_exit EXIT
 
 # Reuse one connection per server for 5 minutes: every ssh goes through IA's ssh gateway,
 # so each new connection costs two handshakes. ssh fails if the socket's path is 104
-# bytes or longer. Exported for restart_servers.sh and are_servers_in_sync.sh.
+# bytes or longer. Exported for restart_servers.py and are_servers_in_sync.sh.
 # Skipped on MSYS2/Cygwin (e.g. Git Bash), whose ssh can't pass file descriptors over the
 # control socket, so every multiplexed session fails with "failed to receive fd 0 from client".
 case "$OSTYPE" in
@@ -304,6 +304,11 @@ check_for_local_changes() {
 preflight_checks() {
     echo ""
     echo "Pre-flight checks..."
+    # Downloads the Python it needs now, rather than at the restart
+    if ! uv sync -q --script "$SCRIPT_DIR/restart_servers.py"; then
+        echo "$(red "[Error] The restart needs a working uv: https://docs.astral.sh/uv/getting-started/installation/")"
+        return 1
+    fi
     local name
     for name in ${SERVERS:-$ALL_HOSTNAMES}; do
         queue_server_job "$name" access "sudo usermod -a -G docker \"\$USER\""
@@ -1147,7 +1152,7 @@ nginx_service_for() {
 # `run` also sidesteps an `exec` edge case -- `exec` against a container that
 # happens to be down exits non-zero and would fail an otherwise healthy deploy.
 #
-# OLIMAGE is passed through for the same reason restart_servers.sh passes it: an
+# OLIMAGE is passed through for the same reason restart_servers.py passes it: an
 # operator who exports OLIMAGE=<tag> for a deploy gets it honoured at restart, so
 # the gate has to resolve the same tag or it parses the config against one nginx
 # build while a different one serves it. Unset is the normal case and still
@@ -1292,7 +1297,7 @@ recreate_services() {
     echo "$(bold "[Now] Restarting services, keep an eye on sentry/grafana")"
     echo "- Sentry: https://sentry.archive.org/organizations/ia-ux/issues/?project=7&statsPeriod=1d"
     echo "- Grafana: https://grafana.us.archive.org/d/000000176/open-library-dev?orgId=1&refresh=1m&from=now-6h&to=now"
-    time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.sh"
+    time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.py"
 }
 
 # Kubernetes (us-west-1-p01): see scripts/deployment/deploy_k8s.py.
