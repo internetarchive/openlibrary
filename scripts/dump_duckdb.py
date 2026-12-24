@@ -14,6 +14,7 @@ DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py des
 
 import argparse
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -50,20 +51,32 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
         metrics.summary(date=upto)
         if not compare_only:
             started = time.monotonic()
-            # The cdump holds every revision of every document and does not fit in memory or on the pod's disk, so the
-            # first read keeps only each key's latest revision and the second read writes the documents that have it.
-            con.execute(f"CREATE TEMP TABLE newest AS SELECT key, max(revision) AS revision FROM {source} GROUP BY key")
-            metrics.set("write_seconds", round(time.monotonic() - started, 1), table="newest")
-            started = time.monotonic()
             spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
             if spill:
                 Path(spill).mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=spill) as parts:
+            shards = int(os.environ.get("OL_DUCKDB_SHARDS", "64"))
+            with tempfile.TemporaryDirectory(dir=spill) as work:
+                shuffled, parts = Path(work, "shuffled"), Path(work, "parts")
+                # The cdump holds every revision of every document and does not fit in memory or on the pod's disk as one table, so
+                # it is read once and cut by the hash of the key into shards, and each shard, which holds all of its keys' revisions,
+                # is cut down to the latest ones on its own. A bigger cdump takes more shards, not more memory or disk for a shard.
                 con.execute(
-                    f"""COPY (
-                      SELECT c.*, {bucket} AS bucket FROM {source} c SEMI JOIN newest n ON c.key = n.key AND c.revision = n.revision
-                    ) TO '{parts}' (FORMAT csv, DELIMITER '\t', QUOTE '', ESCAPE '', HEADER false, COMPRESSION gzip, PARTITION_BY (bucket))"""
+                    f"""COPY (SELECT type, key, revision, timestamp, doc, hash(key) % {shards} AS shard FROM {source})
+                    TO '{shuffled}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (shard))"""
                 )
+                metrics.set("write_seconds", round(time.monotonic() - started, 1), table="shuffled")
+                started = time.monotonic()
+                for shard in range(shards):
+                    if not list(shuffled.glob(f"shard={shard}/*.parquet")):
+                        continue
+                    con.execute(
+                        f"""COPY (
+                          SELECT type, key, revision, timestamp, doc, {bucket} AS bucket FROM read_parquet('{shuffled}/shard={shard}/*.parquet')
+                          QUALIFY rank() OVER (PARTITION BY key ORDER BY revision DESC) = 1
+                        ) TO '{parts}' (FORMAT csv, DELIMITER '\t', QUOTE '', ESCAPE '', HEADER false, COMPRESSION gzip, PARTITION_BY (bucket),
+                          APPEND, FILENAME_PATTERN 'shard{shard}_{{uuid}}')"""
+                    )
+                    shutil.rmtree(shuffled / f"shard={shard}")
                 metrics.set("write_seconds", round(time.monotonic() - started, 1), table="partitioned")
                 for i, kind in enumerate([None, *BUCKETS]):
                     started = time.monotonic()
