@@ -277,13 +277,16 @@ class TestPrepareBookPageLendingState:
         mock_gt.assert_not_called()
         assert context.lending_state == "open"
 
-    def test_active_loan_returns_borrowed(self):
+    def test_the_readers_own_loan_is_left_to_the_browser(self):
+        """my-loan.js shows a held loan after the page renders, so the page never waits on archive.org for it."""
         page = make_direct_page({"status": "borrow_available", "is_lendable": True, "available_to_borrow": True})
         user = logged_in_user(loan={"expiry": "2030-01-01", "resource_type": "bookreader"})
         context, mock_gt, mock_get_user = self._run(page, user=user)
         mock_gt.assert_not_called()
         mock_get_user.assert_not_called()
-        assert context.lending_state == "borrowed"
+        user.get_loan_for.assert_not_called()
+        user.get_user_waiting_loans.assert_not_called()
+        assert context.lending_state == "borrowable"
 
     def test_printdisabled_user_returns_printdisabled(self):
         context, mock_gt, mock_get_user = self._run(
@@ -295,20 +298,14 @@ class TestPrepareBookPageLendingState:
         mock_get_user.assert_not_called()
         assert context.lending_state == "printdisabled"
 
-    @pytest.mark.parametrize(
-        ("user", "expect_check"),
-        [
-            (object(), True),
-            (None, False),
-        ],
-    )
-    def test_resolved_user_is_passed_to_get_lending_state(self, user, expect_check):
+    @pytest.mark.parametrize("user", [object(), None])
+    def test_resolved_user_is_passed_to_get_lending_state(self, user):
         page = make_direct_page({"status": "open", "is_readable": True})
         with patch.object(lending, "get_lending_state", return_value="open") as mock_gls, patch.object(code, "_fill_slots", return_value={}):
             code.prepare_book_page(page, {}, user=user)
         mock_gls.assert_called_once()
         assert mock_gls.call_args.kwargs["user"] is user
-        assert mock_gls.call_args.kwargs["check_loan_status"] is expect_check
+        assert "check_loan_status" not in mock_gls.call_args.kwargs
 
 
 class TestLoanStatusNoLongerDoesNetworkIO:
@@ -452,6 +449,7 @@ class TestIntegratedBookPageRendering:
             return 0
 
         monkeypatch.setattr("openlibrary.core.observations.fetch_val", fake_fetch_observation_count)
+        monkeypatch.setattr(upstream_models.Work, "_solr_data", {})
 
     def test_work_page_renders_open_lending_state_after_groundtruth_fallback(self, monkeypatch, mock_site, render_template, request_context_fixture):
         request_context_fixture(lang="en")

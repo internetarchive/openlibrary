@@ -1,7 +1,7 @@
 """`/search`: the books search page.
 
-The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the same values
-web.py's handler passes, so both servers render the same page while both serve the path.
+The page body is built in ``openlibrary/plugins/worksearch/code.py`` from the values the
+route passes.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from openlibrary.plugins.worksearch.code import (
     search_param,
     search_q_list,
 )
+from openlibrary.plugins.worksearch.series import get_series_totals_async
 from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import req_context
 
@@ -40,7 +41,7 @@ pages = APIRouter(route_class=SitePageRoute)
 
 
 def search_input(request: Request) -> dict[str, Any]:
-    """The request's params as web.py's handler reads them.
+    """The request's params.
 
     A repeated param of ``SEARCH_LIST_PARAMS`` keeps all its values; any other keeps its
     last, as ``web.input()``'s list defaults do.
@@ -84,6 +85,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     # One reading-state lookup for the page, awaited rather than bridged: the sync version
     # waits on async_bridge's loop thread and stalls this worker for the round trip.
     reading_states = await get_reading_states_async(user, works)
+    series_totals = await get_series_totals_async(works)
 
     # ShellUser.is_librarian is librarian-or-higher, the same check the dashboard, the
     # Solr editions toggle and the row extras need. Only super-librarians or admins
@@ -118,6 +120,7 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             debug_fulltext=bool(params.get("debug_fulltext")),
             # Librarians are the ones who notice when an edit is slow to reach search.
             search_status=await search_status() if is_librarian else None,
+            series_totals=series_totals,
         )
     )
     return SitePage(body, page=PageMeta(bodyclass=("search-page",)))

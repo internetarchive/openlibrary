@@ -17,7 +17,7 @@ from typing import Final
 from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit, urlunsplit  # type: ignore[attr-defined]
 from urllib.parse import urlencode as real_urlencode
 
-import httpx
+import httpx2
 from cashews import Cache
 
 from openlibrary.utils.async_utils import cache_per_event_loop
@@ -49,6 +49,14 @@ ALLOWED_COVER_URLS: Final = (
     # Standard Ebooks feed covers, e.g.
     # https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg
     r"^https?://standardebooks\.org/ebooks/[^?#]+/downloads/cover(-thumbnail)?\.jpg$",
+    # DOAB (Directory of Open Access Books; feed-harvested) cover bitstreams, in the
+    # direct form openlibrary/bookworm/adapters/doab.py builds and checks against this entry, e.g.
+    # https://directory.doabooks.org/bitstream/handle/20.500.12854/62823/Pieruccini_cover_rotomail.jpg?sequence=1
+    # Images only; no encoded "/" or "\" in the filename; \Z so a trailing newline can't slip past "$".
+    (
+        r"^https://directory\.doabooks\.org/bitstream/handle/20\.500\.12854/[0-9]+(?:\.[0-9]+)?/"
+        r"(?:[^?#/\\%\s]|%(?!2[fF]|5[cC])[0-9A-Fa-f]{2})+\.(?i:jpe?g|png|gif|webp)(?:(?i:%3f)[0-9A-Za-z._-]*)?\?sequence=[0-9]+\Z"
+    ),
 )
 
 
@@ -56,7 +64,7 @@ ALLOWED_COVER_URLS: Final = (
 # whichever loop first contends for them. See cache_per_event_loop.
 get_async_session = cache_per_event_loop(
     functools.partial(
-        httpx.AsyncClient,
+        httpx2.AsyncClient,
         headers={"User-Agent": COVERSTORE_USER_AGENT},
         timeout=10,
         follow_redirects=True,
@@ -216,7 +224,7 @@ async def ol_things(key: str, value: str) -> list[str]:
         )
         result = resp.json()
         return result["result"]
-    except httpx.RequestError:
+    except httpx2.RequestError:
         traceback.print_exc()
         return []
 
@@ -232,7 +240,7 @@ async def ol_get(olkey: str) -> dict | None:
     try:
         resp = await get_async_session().get(f"{get_ol_url()}/{olkey}.json")
         return resp.json()
-    except httpx.RequestError:
+    except httpx2.RequestError:
         return None
 
 

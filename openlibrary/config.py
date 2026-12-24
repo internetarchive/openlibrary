@@ -49,12 +49,6 @@ def load_config(config_file):
         assert config_file in ("conf/openlibrary.yml", None)
     load_infogami_config(config_file)
 
-    # infogami.load_config() forwards smtp_server to web.config but not
-    # smtp_port, so web.sendmail() can't be routed to a non-default SMTP
-    # port (e.g. mailpit in local dev).
-    if config.get("smtp_port"):
-        web.config.smtp_port = config.smtp_port
-
     # This sets web.config.db_parameters
     server.update_config(config.infobase)
 
@@ -73,6 +67,12 @@ def load_infogami_config(config_file: str | None) -> None:
     config.plugin_modules = PLUGIN_MODULES
     setup_infobase_config(config_file)
     copy_settings_to_infogami_config(load_settings(config_file))
+
+    # infogami.load_config() forwards smtp_server to web.config but not
+    # smtp_port, so web.sendmail() can't be routed to a non-default SMTP
+    # port (e.g. mailpit in local dev).
+    if smtp_port := config.get("smtp_port"):
+        web.config.smtp_port = smtp_port
 
 
 def _load_empty_infogami_config() -> None:

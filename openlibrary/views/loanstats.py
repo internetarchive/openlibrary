@@ -25,6 +25,7 @@ from ..i18n import gettext as _
 from ..i18n import ungettext
 from ..plugins.admin.code import get_counts
 from ..utils import dateutil
+from ..utils.async_utils import async_bridge
 from ..utils.request_context import set_context_from_legacy_web_py
 
 LENDING_TYPES = "(libraries|regions|countries|collections|subjects|format)"
@@ -40,7 +41,7 @@ SINCE_DAYS: dict[str, int | None] = {
 }
 
 
-@cache.memoize("memcache", "stats.reading_log_summary", expires=dateutil.HOUR_SECS)
+@cache.memoize("stats.reading_log_summary", expires=dateutil.HOUR_SECS)
 def reading_log_summary():
     # enable to work w/ cached
     if "env" not in web.ctx:
@@ -65,26 +66,20 @@ TRENDING_NOW_LIMIT = 20
 TRENDING_NOW_CACHE_SECS = 10
 
 
-@cache.memoize(
-    "memcache",
-    key=lambda limit=TRENDING_NOW_LIMIT, page=1: cache.build_memcache_key("stats.trending_now", limit=int(limit), page=int(page)),
-    expires=TRENDING_NOW_CACHE_SECS,
-)
-def _cached_get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> list[dict]:
-    rows = Bookshelves.get_recently_logged_books(shelf_ids=DEFAULT_TRENDING_SHELF_IDS, limit=limit, page=page)
-    result = []
-    for row in rows:
-        d = dict(row)
-        if isinstance(d.get("created"), dt.date):
-            d["created"] = d["created"].isoformat()
-        if isinstance(d.get("updated"), dt.date):
-            d["updated"] = d["updated"].isoformat()
-        result.append(d)
-    return result
+async def get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> list[web.storage]:
+    key = cache.build_cache_key("stats.trending_now", limit=int(limit), page=int(page))
+    if (items := (await cache.shared_get_multi([key])).get(key)) is None:
+        rows = await Bookshelves.get_recently_logged_books(shelf_ids=DEFAULT_TRENDING_SHELF_IDS, limit=limit, page=page)
+        # Keep the ISO timestamp format readable by all workers sharing this key.
+        items = []
+        for row in rows:
+            item = dict(row)
+            for field in ("created", "updated"):
+                if isinstance(value := item.get(field), dt.date):
+                    item[field] = value.isoformat()
+            items.append(item)
+        await cache.shared_set_multi({key: items}, expires=TRENDING_NOW_CACHE_SECS)
 
-
-def cached_get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> list[web.storage]:
-    items = _cached_get_trending_now(limit=limit, page=page)
     result = []
     for item in items:
         d = web.storage(item)
@@ -98,6 +93,9 @@ def cached_get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> l
     return result
 
 
+cached_get_trending_now = async_bridge.wrap(get_trending_now)
+
+
 async def get_trending_books(
     since_days=1,
     since_hours=0,
@@ -108,9 +106,9 @@ async def get_trending_books(
     fields: Iterable[str] | None = None,
 ):
     logged_books = (
-        cached_get_trending_now(limit=limit, page=page)
+        await get_trending_now(limit=limit, page=page)
         if (since_days == 0 and since_hours == 0)
-        else Bookshelves.most_logged_books(
+        else await Bookshelves.most_logged_books(
             shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
             since=dateutil.todays_date_minus(days=since_days, hours=since_hours),
             limit=limit,
@@ -124,14 +122,14 @@ async def get_trending_books(
     return [book["work"] for book in logged_books if book.get("work")]
 
 
-@cache.memoize("valkey", "stats.trending", expires=dateutil.HOUR_SECS)
+@cache.memoize("stats.trending", expires=dateutil.HOUR_SECS)
 def cached_get_most_logged_books(
     shelf_ids: list[int] | None = None,
     since_days: int | None = 1,
     limit: int = 20,
     page: int = 1,
 ):
-    return Bookshelves.most_logged_books(
+    return Bookshelves.most_logged_books_sync(
         shelf_ids=shelf_ids,
         since=dateutil.date_n_days_ago(since_days),
         limit=limit,

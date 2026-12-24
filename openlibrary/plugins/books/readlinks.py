@@ -3,19 +3,19 @@ Bibliographic API, but also includes information about loans and other
 editions of the same work that might be available.
 """
 
+import asyncio
+import itertools
 import re
 import sys
 from collections.abc import Iterable
 from collections.abc import Set as AbstractSet
 
 import web
-from fastapi.concurrency import run_in_threadpool
 
 from infogami.utils import stats
 from infogami.utils.delegate import register_exception
-from openlibrary.core import helpers, ia, lending
+from openlibrary.core import helpers, ia, infobase_async, lending
 from openlibrary.plugins.books import dynlinks
-from openlibrary.utils.request_context import site
 
 
 def key_to_olid(key):
@@ -31,6 +31,28 @@ async def get_solr_fields_for_works(
 
     docs = await get_solr().get_many_async(wkeys, fields=["key", field], request_label="READ_API")
     return {doc["key"]: doc.get(field, [])[:clip_limit] for doc in docs}
+
+
+async def get_ia_metadata_concurrently(iaids: Iterable[str], max_in_flight: int = 6) -> dict[str, dict]:
+    """Map each archive.org identifier to its ``ia.get_metadata_async`` result."""
+    # A work can have hundreds of scans; the cap keeps one request from sending archive.org hundreds of requests at once.
+    limit = asyncio.Semaphore(max_in_flight)
+
+    async def fetch(iaid: str) -> dict:
+        async with limit:
+            return await ia.get_metadata_async(iaid)
+
+    unique_iaids = list(dict.fromkeys(iaids))
+    return dict(zip(unique_iaids, await asyncio.gather(*(fetch(iaid) for iaid in unique_iaids)), strict=True))
+
+
+async def find_editions_by_ocaid(ocaids: Iterable[str]) -> list[str]:
+    """Keys of the editions with any of these ocaids, lowest OLID first."""
+    keys = []
+    # things() returns at most 1000 keys, so leave room for ocaids that several editions share.
+    for batch in itertools.batched(dict.fromkeys(ocaids), 500, strict=False):
+        keys += await infobase_async.things({"type": "/type/edition", "ocaid": list(batch), "limit": 1000})
+    return sorted(keys, key=lambda key: (len(key), key))
 
 
 class ReadProcessor:
@@ -61,7 +83,7 @@ class ReadProcessor:
         if (status.startswith("restricted") or status == "checked out") and not self.options.get("show_all_items"):
             return None
 
-        edition = self.iaid_to_ed.get(iaid)
+        edition = self.iaid_to_ed[iaid]
         ekey = edition.get("key", "")
 
         if status == "full access":
@@ -218,11 +240,11 @@ class ReadProcessor:
 
         self.docs = await dynlinks.add_availability(await dynlinks.query_docs(bib_keys))
         if not self.options.get("no_details"):
-            self.detailss = dynlinks.process_result_for_details(self.docs, self.base_url)
+            self.detailss = await dynlinks.process_result_for_details(self.docs, self.base_url)
         else:
             self.detailss = {}
         dp = dynlinks.DataProcessor(await dynlinks.get_checked_out_ocaids(self.docs.values()), self.base_url)
-        self.datas = dp.process(self.docs)
+        self.datas = await dp.process(self.docs)
         self.works = dp.works
 
         # XXX control costs below with iaid_limit - note that this may result
@@ -230,30 +252,14 @@ class ReadProcessor:
         # Note that it's available thru above works/docs
         self.wkey_to_iaids = await get_solr_fields_for_works("ia", self.works, 500)
         iaids = [value for sublist in self.wkey_to_iaids.values() for value in sublist]
-        # ia.get_metadata makes blocking memcache and archive.org calls, so run them in a worker thread, not on the event loop.
-        self.iaid_to_meta = await run_in_threadpool(lambda: {iaid: ia.get_metadata(iaid) for iaid in iaids})
+        self.iaid_to_meta = await get_ia_metadata_concurrently(iaids)
         lendable_iaids = [iaid for iaid, meta in self.iaid_to_meta.items() if meta and "inlibrary" in meta.get("collection", [])]
         self.checked_out_ocaids = await lending.get_checked_out_async(lendable_iaids)
 
-        def lookup_iaids(iaids):
-            step = 10
-            if len(iaids) > step and not self.options.get("debug_things"):
-                result = []
-                while iaids:
-                    result += lookup_iaids(iaids[:step])
-                    iaids = iaids[step:]
-                return result
-            query = {
-                "type": "/type/edition",
-                "ocaid": iaids,
-            }
-            result = site.get().things(query)
-            return result
+        ekeys = await find_editions_by_ocaid(iaids)
 
-        ekeys = lookup_iaids(iaids)
-
-        # If returned order were reliable, I could skip the below.
-        eds = dynlinks.ol_get_many_as_dict(ekeys)
+        # A scan that several editions share goes to the last one here, the highest OLID.
+        eds = await dynlinks.get_edition_docs(ekeys)
         self.iaid_to_ed = {
             ocaid: ed
             for ed in eds.values()

@@ -30,6 +30,7 @@ from openlibrary.i18n import ungettext
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils.dateutil import DAY_SECS, MINUTE_SECS
 from openlibrary.utils.request_context import site as request_site
+from openlibrary.utils.request_context import web_ctx_ip
 
 logger = logging.getLogger("openlibrary.contribute.initiatives")
 
@@ -235,7 +236,7 @@ def read_definitions(site) -> list[dict]:
     return site.store.values(type=DEFINITION_TYPE, limit=1000)
 
 
-@cache.memoize(engine="memcache", key="contribute.definitions", expires=DEFINITIONS_TTL)
+@cache.memoize(key="contribute.definitions", expires=DEFINITIONS_TTL)
 def cached_definitions() -> list[dict]:
     """The definition docs as every request reads them: a change shows within ``DEFINITIONS_TTL``."""
     return read_definitions(request_site.get())
@@ -277,7 +278,7 @@ def change(site, slug: str, changes: dict, by: str, action: str, rev: str) -> No
     except ClientException as e:
         # The store checks the revision again as it writes, which catches a change made since the read above.
         raise Conflict(slug) from e
-    cache.memoize_cache("memcache").delete("contribute.definitions")
+    cache.shared_cache().delete("contribute.definitions")
 
 
 def freeze(site, initiative: Initiative, editions: list[list]) -> None:
@@ -314,6 +315,9 @@ def create(site, definition: dict, editions: list[list] | None, by: str) -> Init
     if not (initiative := from_definition(doc)):
         raise ValueError("Not a definition Tasks can run")
     if editions is not None:
+        # A create that failed after this write leaves its list behind under a slug nothing uses, and the store won't write over it.
+        if site.store.get(initiative.store_key):
+            del site.store[initiative.store_key]
         freeze(site, initiative, editions)
     change(site, slug, definition, by, "create", rev="")
     return initiative
@@ -324,7 +328,7 @@ def delete(site, initiative: Initiative) -> None:
     for key in (definition_key(initiative.slug), initiative.store_key):
         if site.store.get(key):
             del site.store[key]
-    cache.memoize_cache("memcache").delete("contribute.definitions")
+    cache.shared_cache().delete("contribute.definitions")
     mc = cache.shared_cache()
     for key in (gaps_key(initiative.slug), pool.lock_key(gaps_key(initiative.slug)), started_key(initiative.slug)):
         mc.delete(key)
@@ -561,11 +565,14 @@ def build_gaps_in_thread(initiative: Initiative) -> list[list]:
     site = create_site()
     token = request_site.set(site)
     try:
-        gaps = build_gaps(initiative, site)
-        if gaps and not initiative.start:
-            record_start(initiative, site, gaps)
-        elif gaps:
-            record_reached(initiative, site, gaps)
+        # The store stamps a write with web.ctx.ip, which this thread doesn't have: without one the list is never
+        # frozen and the start is never recorded.
+        with web_ctx_ip():
+            gaps = build_gaps(initiative, site)
+            if gaps and not initiative.start:
+                record_start(initiative, site, gaps)
+            elif gaps:
+                record_reached(initiative, site, gaps)
         return gaps
     finally:
         request_site.reset(token)
@@ -601,7 +608,7 @@ def record_start(initiative: Initiative, site, gaps: list[list]) -> None:
         # Someone changed the definition as this wrote; the next build tries again.
         logger.info("Could not record where %s started", initiative.slug)
         return
-    cache.memoize_cache("memcache").delete("contribute.definitions")
+    cache.shared_cache().delete("contribute.definitions")
 
 
 def first_counted_reach(initiative: Initiative, site) -> datetime | None:
@@ -633,7 +640,7 @@ def record_reached(initiative: Initiative, site, gaps: list[list]) -> None:
     except ClientException:
         logger.info("Could not record when %s reached its goal", initiative.slug)
         return
-    cache.memoize_cache("memcache").delete("contribute.definitions")
+    cache.shared_cache().delete("contribute.definitions")
 
 
 def get_gaps(initiative: Initiative) -> list[list] | None:
@@ -708,7 +715,7 @@ def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str 
     they said so when that wasn't a Tasks page, as on a save.
     """
     key = f"{NOT_FOUND_TYPE}-{edition_key.rsplit('/', maxsplit=1)[-1]}-{fld}"
-    doc = site.store.get(key) or {"type": NOT_FOUND_TYPE, "edition": edition_key, "field": fld, "people": []}
+    doc: dict = site.store.get(key) or {"type": NOT_FOUND_TYPE, "edition": edition_key, "field": fld, "people": []}
     changed = user_key not in doc["people"]
     if changed:
         doc["people"] = [*doc["people"], user_key]

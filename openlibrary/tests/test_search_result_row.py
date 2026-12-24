@@ -1,13 +1,19 @@
 """The search result row, rendered through its Templetor wrapper and Jinja template."""
 
+import httpx
 import pytest
+import requests
 import web
 from bs4 import BeautifulSoup
 from markupsafe import Markup
 
 from infogami.utils import macro
-from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core import lending
+from openlibrary.core.jinja import get_jinja_env, render_jinja_macro
+from openlibrary.plugins.upstream.models import Author, Edition, Work
+from openlibrary.plugins.worksearch import results
 from openlibrary.plugins.worksearch.results import build_search_result_row
+from openlibrary.utils.request_context import site as request_site
 
 
 @pytest.fixture
@@ -114,14 +120,69 @@ def test_series_without_a_position_and_caller_html_slots(render_row):
 
     item = soup.select_one("li.searchResultItem")
     assert item["data-seed"] == "OL1M"
-    series = item.select_one(".bookseries a")
+    series = item.select_one(".bookseries a.series-chip")
     assert series["href"] == "/series/OL1S/Discworld"
-    assert series.get_text() == "Discworld"
-    assert item.select_one(".bookseries__position") is None
+    assert series.get_text(strip=True) == "Discworld"
     assert item.select_one(".decorations button").get_text() == "Remove"
     assert item.select_one(".details .meta").get_text() == "Added"
     assert item.select_one(".stars").get_text() == "5"
     assert item.select_one(".list-books__note em").get_text() == "note"
+
+
+def test_the_series_chip_gets_its_total_from_the_page(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L"],
+        series_name=["Discworld"],
+        series_position=["3"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    with_total = BeautifulSoup(render_row(doc, series_totals={"OL1L": 41}), "lxml")
+    without = BeautifulSoup(render_row(doc), "lxml")
+
+    assert " ".join(with_total.select_one(".series-chip").get_text().split()) == "#3 of 41 in Discworld"
+    assert " ".join(without.select_one(".series-chip").get_text().split()) == "#3 in Discworld"
+    series = with_total.select_one('.bookseries [itemprop="isPartOf"]')
+    assert series.select_one('meta[itemprop="name"]')["content"] == "Discworld"
+    assert series.select_one('link[itemprop="url"]')["href"] == "/series/OL1L/Discworld"
+
+
+def test_a_book_in_several_series_gets_a_chip_for_each(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L", "OL2L"],
+        series_name=["Land of Oz", "The Oz Famous Forty"],
+        series_position=["1", "1"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    soup = BeautifulSoup(render_row(doc, series_totals={"OL1L": 14}), "lxml")
+
+    chips = [" ".join(chip.get_text().split()) for chip in soup.select(".bookseries .series-chip")]
+    assert chips == ["#1 of 14 in Land of Oz", "#1 in The Oz Famous Forty"]
+    assert len(soup.select('.bookseries [itemprop="isPartOf"]')) == 2
+
+
+def test_on_a_series_page_only_that_series_chip_drops_its_name(render_row):
+    doc = web.storage(
+        key="/works/OL1W",
+        title="A Book",
+        series_key=["OL1L", "OL2L"],
+        series_name=["Land of Oz", "The Oz Famous Forty"],
+        series_position=["1", "1"],
+        editions={"docs": [{"key": "/books/OL1M", "title": "A Book"}]},
+        availability={},
+    )
+
+    soup = BeautifulSoup(render_row(doc, series_totals={"OL1L": 14}, page_series="OL1L"), "lxml")
+
+    chips = [" ".join(chip.get_text().split()) for chip in soup.select(".bookseries .series-chip")]
+    assert chips == ["#1 of 14", "#1 in The Oz Famous Forty"]
 
 
 def test_a_call_block_adds_a_row_beneath_the_result(render_row):
@@ -178,3 +239,149 @@ def test_the_shelf_button_carries_the_readers_state(render_row, monkeypatch, lay
     assert (button.find_parent(class_="bookcover") is not None) is on_cover
     assert button["user-key"] == "/people/reader"
     assert (button["shelf"], button["rating"]) == ("2", "4")
+
+
+def _solr_doc(**edition) -> web.storage:
+    return web.storage(key="/works/OL1W", title="A Book", editions=[web.storage(key="/books/OL2M", title="A Book", **edition)], availability={})
+
+
+def test_learn_more_opens_the_edition_the_row_shows(render_row):
+    item = BeautifulSoup(render_row(_solr_doc(), cta=True), "lxml").select_one("li.searchResultItem")
+
+    learn_more = item.select_one('[data-ol-link-track="CTAClick|LearnMore"]')
+    assert learn_more["href"] == item.select_one(".booktitle a")["href"] == "/works/OL1W/A_Book?edition=key%3A/books/OL2M"
+
+
+@pytest.fixture
+def languages(monkeypatch):
+    names = {
+        "/languages/eng": "English",
+        "/languages/tur": "Turkish",
+        "/languages/fre": "French",
+        "/languages/ger": "German",
+        "/languages/und": "Undetermined",
+    }
+    monkeypatch.setattr(results, "convert_iso_to_marc", {"en": "eng", "fr": "fre"}.get)
+    monkeypatch.setattr(results, "get_language", names.get)
+    monkeypatch.setattr(results, "get_language_name", lambda key, user_lang: names[key])
+
+
+@pytest.mark.parametrize(
+    ("lang", "edition", "language_filter", "expected"),
+    [
+        ("en", {"ebook_access": "borrowable", "language": ["tur"]}, [], "Turkish"),
+        ("en", {"ebook_access": "public", "language": ["tur", "fre", "ger"]}, [], "Turkish, French, …"),
+        ("en", {"ebook_access": "borrowable", "language": ["tur", "eng"]}, [], None),
+        ("fr", {"ebook_access": "borrowable", "language": ["eng"]}, [], "English"),
+        ("en", {"ebook_access": "printdisabled", "language": ["tur"]}, [], None),
+        ("en", {"ebook_access": "no_ebook", "language": ["tur"]}, [], None),
+        ("en", {"ebook_access": "borrowable"}, [], None),
+        ("en", {"ebook_access": "borrowable", "language": ["und"]}, [], None),
+        ("en", {"ebook_access": "borrowable", "language": ["xyz"]}, [], None),
+        ("en", {"ebook_access": "borrowable", "language": ["tur"]}, ["tur"], None),
+        ("en", {"ebook_access": "borrowable", "language": ["eng"]}, ["eng", "tur"], "English"),
+        ("en", {"ebook_access": "borrowable", "language": ["tur"]}, None, None),
+    ],
+)
+def test_names_the_language_of_a_readable_copy(request_context_fixture, languages, lang, edition, language_filter, expected):
+    request_context_fixture(lang=lang)
+
+    row = build_search_result_row(_solr_doc(**edition), user=None, cta=False, language_filter=language_filter)
+
+    assert row.readable_languages == expected
+
+
+def test_a_print_disabled_reader_can_read_print_disabled_copies(request_context_fixture, languages):
+    request_context_fixture(lang="en", print_disabled=True)
+
+    row = build_search_result_row(_solr_doc(ebook_access="printdisabled", language=["tur"]), user=None, cta=False, language_filter=[])
+
+    assert row.readable_languages == "Turkish"
+
+
+def test_the_language_label_sits_by_the_button(request_context_fixture, languages):
+    request_context_fixture(lang="en")
+    row = build_search_result_row(_solr_doc(ebook_access="borrowable", language=["tur"]), user=None, language_filter=[])
+    template = get_jinja_env().from_string('{% from "SearchResultsWork.html.jinja" import search_result %}{{ search_result(row) }}')
+
+    label = BeautifulSoup(template.render(row=row), "lxml").select_one(".searchResultItemCTA .searchResultItemCTA__language")
+
+    assert label.get_text() == "Readable in Turkish"
+
+
+class _NoSite:
+    """A site that fails the test on any request: rows must be built from data already loaded."""
+
+    def __getattr__(self, name):
+        pytest.fail(f"a row used the site: {name}")
+
+    def _get_backreferences(self, thing):
+        # As on Open Library, where only works and authors have backreferences: reading a missing field
+        # of one loads its type document, while an edition's missing field costs nothing.
+        if thing.type.key in ("/type/work", "/type/author"):
+            pytest.fail(f"a row queried {thing.key}'s backreferences")
+        return {}
+
+
+class _Reader(web.storage):
+    def is_printdisabled(self):
+        return False
+
+
+@pytest.fixture
+def no_io(request_context_fixture, monkeypatch):
+    """Fail on the reader, site, availability or network lookups a row could make."""
+    request_context_fixture(lang="en")
+    macro.load_macros("openlibrary", lazy=True)
+    token = request_site.set(_NoSite())
+    monkeypatch.setattr(web.ctx, "site", _NoSite(), raising=False)
+    monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("a row looked the reader up"))
+    for name in ("get_availability", "get_availability_async", "add_availability", "add_availability_async"):
+        monkeypatch.setattr(lending, name, lambda *a, **k: pytest.fail("a row looked availability up"))
+    monkeypatch.setattr(requests.Session, "request", lambda *a, **k: pytest.fail("a row made an HTTP request"))
+    monkeypatch.setattr(httpx.Client, "send", lambda *a, **k: pytest.fail("a row made an HTTP request"))
+    monkeypatch.setattr(httpx.AsyncClient, "send", lambda *a, **k: pytest.fail("a row made an HTTP request"))
+    yield
+    request_site.reset(token)
+
+
+def _solr_work(i: int) -> web.storage:
+    return web.storage(
+        key=f"/works/OL{i}W",
+        title=f"Work {i}",
+        author_name=["Jane Doe"],
+        author_key=["OL1A"],
+        editions={"docs": [{"key": f"/books/OL{i}M", "title": f"Work {i}", "ia": [f"work{i}"]}]},
+        availability={"status": "borrow_available", "is_lendable": True, "available_to_borrow": True, "identifier": f"work{i}"},
+    )
+
+
+def _infogami_work(i: int) -> Work:
+    site = _NoSite()
+    author = Author(site, "/authors/OL1A", {"key": "/authors/OL1A", "type": web.storage(key="/type/author"), "name": "Jane Doe"})
+    data = {"key": f"/works/OL{i}W", "type": web.storage(key="/type/work"), "title": f"Work {i}", "authors": [web.storage(author=author)]}
+    return Work(site, f"/works/OL{i}W", data)
+
+
+def _infogami_edition(i: int) -> Edition:
+    """A full-text hit's edition, with its work and authors loaded as `preload_works_and_authors` leaves them."""
+    data = {
+        "key": f"/books/OL{i}M",
+        "type": web.storage(key="/type/edition"),
+        "title": f"Edition {i}",
+        "ocaid": f"edition{i}",
+        "works": [_infogami_work(i)],
+        "authors": [],
+    }
+    return Edition(_NoSite(), f"/books/OL{i}M", data)
+
+
+@pytest.mark.parametrize("make_doc", [_solr_work, _infogami_edition])
+def test_a_row_looks_nothing_up(no_io, make_doc):
+    """The page does the lookups once; building and rendering a row adds none."""
+    reader = _Reader(key="/people/reader")
+    row = build_search_result_row(make_doc(1), user=reader, include_dropper=True, reading_states={}, seq_index=1, show_title_year=True)
+
+    html = render_jinja_macro("SearchResultsWork.html.jinja", "search_result", row=row)
+
+    assert html.count('<li class="searchResultItem') == 1

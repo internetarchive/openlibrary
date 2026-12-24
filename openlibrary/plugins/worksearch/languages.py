@@ -1,24 +1,29 @@
 """Language pages"""
 
-import asyncio
 import functools
 import logging
 from dataclasses import dataclass
-from typing import Any, Literal, override
+from typing import TYPE_CHECKING, Any, Literal, override
 
 import web
-from icu import Collator, Locale
+from cashews import NOT_NONE
 
 from openlibrary.core import async_cache
 from openlibrary.core.infobase_async import latest_data_of_type
+from openlibrary.utils.solr import SolrUnavailableError
 
 from . import search, subjects
+
+if TYPE_CHECKING:
+    from icu import Collator
 
 logger = logging.getLogger("openlibrary.worksearch")
 
 
 @functools.cache
 def _get_collator(lang: str) -> Collator:
+    from icu import Collator, Locale
+
     collator = Collator.createInstance(Locale(lang))
     collator.setStrength(Collator.PRIMARY)
     return collator
@@ -29,7 +34,8 @@ async def get_top_languages(
     user_lang: str,
     sort: Literal["count", "name", "ebook_edition_count"] = "count",
 ) -> list[web.storage]:
-    summary = await get_language_summary()
+    if (summary := await get_language_summary()) is None:
+        raise SolrUnavailableError("No language counts are cached yet")
     available_edition_counts = dict(summary["ebook"])
     results = []
     for lang_key, count in summary["work"]:
@@ -52,23 +58,38 @@ async def get_top_languages(
     return results[:limit]
 
 
-# Kept in each process, not Valkey: only a few processes serve it, so each recomputing hourly costs Solr
-# little. Once an hour old it is refreshed in the background while requests keep getting the cached value,
-# so the Solr queries never run for every request at once (#14427).
-@async_cache.local_cache.early(ttl="2h", early_ttl="1h")
-async def get_language_summary() -> dict[str, Any]:
-    """The language counts, and each language's ``(name, {ui_lang: translated_name})``, read without memcache or infobase."""
-    work_counts, ebook_counts, languages = await asyncio.gather(
-        get_all_language_counts("work"),
-        get_all_language_counts("edition", ebook_access="borrowable"),
-        latest_data_of_type("/type/language"),
-    )
-    names = {
+# The counts take Solr up to 40 seconds and barely change. See docs/core/caching.md for how this caching works.
+# With every translated name the value is about 1 MB, so each process keeps a copy instead of reading it on every request.
+@async_cache.local_cache.early(ttl="1d", early_ttl="1h", condition=NOT_NONE)
+@async_cache.cache.early(ttl="30d", early_ttl="1d", condition=NOT_NONE)
+@async_cache.cache.rate_limit(limit=1, period="5m", action=lambda: None)
+async def get_language_summary() -> dict[str, Any] | None:
+    """The language counts, and each language's ``(name, {ui_lang: translated_name})``, or None if there are none yet."""
+    try:
+        # One at a time: each makes Solr count its whole index.
+        work_counts = await get_all_language_counts("work")
+        ebook_counts = await get_all_language_counts("edition", ebook_access="borrowable")
+        names = await get_language_names()
+    except Exception:
+        logger.exception("Could not count the languages")
+        return None
+    return {"work": work_counts, "ebook": ebook_counts, "names": names}
+
+
+async def get_language_names() -> dict[str, tuple[str | None, dict[str, str]]]:
+    """Each language's ``(name, {ui_lang: translated_name})`` by key, from the database."""
+    return {
         lang["key"]: (lang.get("name"), {ui_lang: values[0] for ui_lang, values in (lang.get("name_translated") or {}).items() if values})
-        for lang in languages
+        for lang in await latest_data_of_type("/type/language")
         if not lang.get("deprecated")
     }
-    return {"work": work_counts, "ebook": ebook_counts, "names": names}
+
+
+async def get_languages_without_counts(user_lang: str) -> list[web.storage]:
+    """Every language by name, for when Solr can't count them."""
+    languages = [web.storage(name=translations.get(user_lang) or name, key=key) for key, (name, translations) in (await get_language_names()).items()]
+    collator = _get_collator(user_lang)
+    return sorted(languages, key=lambda lang: collator.getSortKey(lang.name))
 
 
 async def get_all_language_counts(
@@ -86,7 +107,7 @@ async def get_all_language_counts(
         # There should be <500
         # See https://openlibrary.org/query.json?type=/type/language&limit=1000
         facet_limit=1_000,
-        _timeout=30,  # This query can be rather slow
+        _timeout=60,  # This query can be rather slow
         _pass_time_allowed=False,  # Let this long-running query complete solr-side
         request_label="LANGUAGE_COUNTS",
     )

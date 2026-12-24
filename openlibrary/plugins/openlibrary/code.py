@@ -39,7 +39,6 @@ if not hasattr(infogami.config, "features"):
     infogami.config.features = []  # type: ignore[attr-defined]
 
 
-import openlibrary.core.stats
 from infogami.core.db import ValidationException
 from infogami.infobase import client
 from infogami.utils import delegate, features, i18n, macro, template
@@ -55,7 +54,6 @@ from openlibrary.accounts import get_current_user
 from openlibrary.core.lending import get_availability
 from openlibrary.core.models import Edition
 from openlibrary.plugins.openlibrary import processors
-from openlibrary.plugins.openlibrary.stats import increment_error_count
 from openlibrary.utils import csp
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10
 from openlibrary.utils.sentry import get_sentry
@@ -117,12 +115,10 @@ schema.register_schema()
 
 from openlibrary.core import models
 
-models.register_models()
 models.register_types()
 
 import openlibrary.core.lists.model as list_models
 
-list_models.register_models()
 list_models.register_types()
 
 # Remove movefiles install hook. openlibrary manages its own files.
@@ -260,41 +256,6 @@ class routes(delegate.page):
             indent=4,
             separators=(",", ": "),
         )
-
-
-class team(delegate.page):
-    path = "/about/team"
-
-    def GET(self):
-        # Local imports: this handler is temporary and goes with the Templetor template.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-
-        context.setdefault("cssfile", "team")
-        body = render_jinja_template("about/index.html.jinja")
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("The Open Library Team")))
-
-
-class snippets(delegate.page):
-    path = "/snippets"
-
-    def GET(self):
-        # Local imports: this handler is temporary; FastAPI serves the same page.
-        from markupsafe import escape
-
-        from infogami.utils.context import context
-
-        context.setdefault("cssfile", "snippets")
-        user = get_current_user()
-        body = render_jinja_template(
-            "snippets.html.jinja",
-            can_delete=bool(user and user.is_super_librarian_or_higher()),
-            covers_host=get_coverstore_public_url(),
-        )
-        # web.py's layout reads the title off the result, already escaped, as from Templetor's $var.
-        return web.template.TemplateResult(__body__=body, title=escape(_("Snippets")))
 
 
 class addbook(delegate.page):
@@ -1154,11 +1115,6 @@ def internalerror():
 
     exception_type, exception_value, _ = sys.exc_info()
 
-    # TODO: move this stats stuff to plugins\openlibrary\stats.py
-    # Can't have sub-metrics, so can't add more info
-    openlibrary.core.stats.increment("ol.internal-errors")
-    increment_error_count("ol.internal-errors-segmented")
-
     # TODO: move this to plugins\openlibrary\sentry.py
     from openlibrary.plugins.openlibrary.sentry import sentry
 
@@ -1207,6 +1163,7 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "id": {"code": "id", "localized": _("Indonesian"), "native": "Bahasa Indonesia"},
         "ca": {"code": "ca", "localized": _("Catalan"), "native": "Català"},
         "cs": {"code": "cs", "localized": _("Czech"), "native": "Čeština"},
+        "da": {"code": "da", "localized": _("Danish"), "native": "Dansk"},
         "de": {"code": "de", "localized": _("German"), "native": "Deutsch"},
         "en": {"code": "en", "localized": _("English"), "native": "English"},
         "es": {"code": "es", "localized": _("Spanish"), "native": "Español"},
@@ -1222,16 +1179,19 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "sq": {"code": "sq", "localized": _("Albanian"), "native": "Shqip"},
         "sl": {"code": "sl", "localized": _("Slovenian"), "native": "Slovenščina"},
         "sv": {"code": "sv", "localized": _("Swedish"), "native": "Svenska"},
+        "vi": {"code": "vi", "localized": _("Vietnamese"), "native": "Tiếng Việt"},
         "tr": {"code": "tr", "localized": _("Turkish"), "native": "Türkçe"},
         "ru": {"code": "ru", "localized": _("Russian"), "native": "Русский"},
         "uk": {"code": "uk", "localized": _("Ukrainian"), "native": "Українська"},
         "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
         "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
         "mr": {"code": "mr", "localized": _("Marathi"), "native": "मराठी"},
+        "ne": {"code": "ne", "localized": _("Nepali"), "native": "नेपाली"},
         "bn": {"code": "bn", "localized": _("Bengali"), "native": "বাংলা"},
         "as": {"code": "as", "localized": _("Assamese"), "native": "অসমীয়া"},
         "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
         "kn": {"code": "kn", "localized": _("Kannada"), "native": "ಕನ್ನಡ"},
+        "my": {"code": "my", "localized": _("Burmese"), "native": "မြန်မာ"},
         "zh": {"code": "zh", "localized": _("Chinese"), "native": "中文"},
         "ja": {"code": "ja", "localized": _("Japanese"), "native": "日本語"},
         "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
@@ -1263,6 +1223,7 @@ def setup_template_globals():
     from openlibrary.core.source_records import get_source_html, get_source_record
     from openlibrary.plugins.upstream.loan_status import LoanStatus
     from openlibrary.plugins.worksearch.results import build_search_result_row
+    from openlibrary.plugins.worksearch.series import get_series_totals, get_work_series
 
     web.template.Template.globals.update(
         {
@@ -1282,6 +1243,8 @@ def setup_template_globals():
             "get_book_provider_by_name": get_book_provider_by_name,
             "LoanStatus": LoanStatus,
             "build_search_result_row": build_search_result_row,
+            "get_work_series": get_work_series,
+            "get_series_totals": get_series_totals,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
             "render_jinja_macro": render_jinja_macro,
@@ -1313,7 +1276,6 @@ def setup_context_defaults():
 def setup():
     from openlibrary.plugins.importapi import import_ui
     from openlibrary.plugins.openlibrary import (
-        authors,
         contribute,
         design,
         events,
@@ -1336,10 +1298,8 @@ def setup():
     home.setup()
     design.setup()
     contribute.setup()
-    stats.setup()
     events.setup()
     status.setup()
-    authors.setup()
     partials.setup()
     import_ui.setup()
 

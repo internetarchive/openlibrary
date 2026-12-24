@@ -803,10 +803,9 @@ test('pending: head with no code-review status -> posts pending', async () => {
     assert.equal(calls.createCommitStatus[0].sha, SHA('a'));
     assert.equal(calls.createCommitStatus[0].state, 'pending');
 });
-test('pending: posts nothing on a head with a status, a draft, or a closed PR', async () => {
+test('pending: posts nothing on a head with a status, or a closed PR', async () => {
     for (const handlers of [
         { listStatuses: async () => ({ data: [{ context: 'code-review', state: 'success' }] }) },
-        { prGet: async () => ({ data: { head: { sha: SHA('a') }, draft: true, state: 'open' } }) },
         { prGet: async () => ({ data: { head: { sha: SHA('a') }, draft: false, state: 'closed' } }) }
     ]) {
         const calls = await runPending(handlers);

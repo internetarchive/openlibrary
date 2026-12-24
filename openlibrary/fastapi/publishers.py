@@ -36,17 +36,14 @@ async def publisher_json(
 
 @pages.get("/publishers")
 async def publishers_index() -> SitePage:
-    # TODO: Retire the web.py `index` handler (it still serves /publishers in
-    # production) once production routes /publishers here.
     return SitePage(render_jinja_template("publishers/index.html.jinja"))
 
 
 @pages.get("/publishers/{name}")
 async def publisher_page(name: str) -> SitePage:
-    # TODO: Retire the web.py `publishers` handler (it still serves
-    # /publishers/<name> in production) once production routes it here.
     key = f"/publishers/{name.replace('_', ' ')}"
-    page = await get_subject_async(key, details=True, request_label="SUBJECT_ENGINE_PAGE")
+    # The page shows counts and facets but no works (its carousel runs its own query), so fetch none.
+    page = await get_subject_async(key, details=True, limit=0, request_label="SUBJECT_ENGINE_PAGE")
 
     if not page or page.work_count == 0:
         body = render_jinja_template("publishers/notfound.html.jinja", key=key)

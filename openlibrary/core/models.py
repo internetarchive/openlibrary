@@ -42,7 +42,7 @@ from openlibrary.utils.request_context import get_print_disabled, site, visitor
 from ..accounts import OpenLibraryAccount  # noqa: F401 side effects may be needed
 from ..plugins.upstream.utils import get_coverstore_public_url, get_coverstore_url
 from . import cache, waitinglist
-from .ia import get_metadata
+from .ia import get_metadata, is_access_restricted
 from .waitinglist import WaitingLoan
 
 if TYPE_CHECKING:
@@ -144,7 +144,7 @@ class Thing(client.Thing):
 
         return history
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "h"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "h"), expires=DATA_ENTRY_EXPIRES)
     def _get_history_preview(self) -> dict[str, list[dict]]:
         h = {}
         if self.revision < 5:
@@ -163,8 +163,7 @@ class Thing(client.Thing):
             v.created = v.created.isoformat()
             v.author = v.author and v.author.key
 
-            # XXX-Anand: hack to avoid too big data to be stored in memcache.
-            # v.changes is not used and it contrinutes to memcache bloat in a big way.
+            # Omit unused change data to keep cached history entries small.
             v.changes = "[]"
         return versions
 
@@ -226,7 +225,7 @@ class Thing(client.Thing):
             lists = safesort(lists, reverse=True, key=lambda list: list.last_modified)
         return lists
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=50, offset=0)
 
@@ -234,14 +233,16 @@ class Thing(client.Thing):
         q = {
             "type": "/type/list",
             "seeds": {"key": self.key},
-            "limit": limit,
-            "offset": offset,
+            "limit": 1000,  # the most Infobase returns
         }
-        return self._site.things(q)
+        # Infobase returns one key per index row, and a list can have a leftover duplicate row.
+        # It also pages over those rows, so drop the duplicates before paging.
+        keys = dict.fromkeys(self._site.things(q))
+        return list(keys)[offset : offset + limit]
 
     def _get_d(self) -> dict:
-        """Returns the data that goes into memcache as d/$self.key.
-        Used to measure the memcache usage.
+        """Returns the data that goes into the cache as d/$self.key.
+        Used to measure cache usage.
         """
         return {
             "h": self._get_history_preview(),
@@ -328,8 +329,7 @@ class Edition(Thing):
         return self.get_ia_meta_fields().get("collection", [])
 
     def is_access_restricted(self) -> bool:
-        collections = self.get_ia_collections()
-        return bool(collections) and ("printdisabled" in collections or self.get_ia_meta_fields().get("access-restricted") is True)
+        return is_access_restricted(self.get_ia_meta_fields())
 
     def is_in_private_collection(self) -> bool:
         """Private collections are lendable books that should not be
@@ -359,29 +359,6 @@ class Edition(Thing):
             return []
         loan = lending.get_loan(self.ocaid)
         return [loan] if loan else []
-
-    def get_ia_download_link(self, suffix):
-        """Returns IA download link for given suffix.
-        The suffix is usually one of '.pdf', '.epub', '.mobi', '_djvu.txt'
-        """
-        if self.ocaid:
-            metadata = self.get_ia_meta_fields()
-            # The _filenames field is set by ia.get_metadata function
-            filenames = metadata.get("_filenames")
-            if filenames:
-                filename = next((f for f in filenames if f.endswith(suffix)), None)
-            else:
-                # filenames is not in cache.
-                # This is required only until all the memcache entries expire
-                filename = self.ocaid + suffix
-
-            if filename is None and self.is_ia_scan():
-                # IA scans will have all the required suffixes.
-                # Sometimes they are generated on the fly.
-                filename = self.ocaid + suffix
-
-            if filename:
-                return f"https://archive.org/download/{self.ocaid}/{filename}"
 
     @staticmethod
     def get_isbn_or_asin(isbn_or_asin: str) -> tuple[str, str]:
@@ -465,11 +442,6 @@ class Edition(Thing):
         else:
             return None
 
-    def is_ia_scan(self):
-        metadata = self.get_ia_meta_fields()
-        # all IA scans will have scanningcenter field set
-        return bool(metadata.get("scanningcenter"))
-
     def make_work_from_orphaned_edition(self):
         """
         Create a dummy work from an orphaned_edition.
@@ -545,7 +517,7 @@ class Work(Thing):
     __str__ = __repr__
 
     @functools.cached_property
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "e"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "e"), expires=DATA_ENTRY_EXPIRES)
     def edition_count(self):
         return self._site._request("/count_editions_by_work", data={"key": self.key})
 
@@ -626,8 +598,8 @@ class Work(Thing):
             }
 
     def _get_d(self):
-        """Returns the data that goes into memcache as d/$self.key.
-        Used to measure the memcache usage.
+        """Returns the data that goes into the cache as d/$self.key.
+        Used to measure cache usage.
         """
         return {
             "h": self._get_history_preview(),
@@ -656,10 +628,6 @@ class Work(Thing):
             return [self._make_subject_link(s, "time:") for s in self.subject_times]
         else:
             return []
-
-    def get_primary_series(self) -> WorkSeriesEdgeDB | None:
-        series = self.series or []
-        return series[0] if series else None
 
     def find_series_edge(self, series_key: str) -> WorkSeriesEdgeDB | None:
         series = self.series or []
@@ -1042,7 +1010,6 @@ class User(Thing):
 
     @classmethod
     @cache.memoize(
-        engine="memcache",
         key=lambda cls, username: f"user-avatar-{username}",
         expires=24 * 3600,
         cacheable=lambda key, value: not value.endswith("/None"),
@@ -1054,7 +1021,7 @@ class User(Thing):
 
         return f"https://archive.org/services/img/{itemname}"
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
+    @cache.memoize(key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=100, offset=0)
 
@@ -1125,6 +1092,11 @@ class User(Thing):
         for loan in loans:
             if ocaid == loan["ocaid"]:
                 return loan
+
+    async def has_borrowed_async(self, book) -> bool:
+        """Returns True if this user has borrowed given book, reading the loans afresh."""
+        loans = await lending.get_loans_of_user_async(self.key)
+        return any(loan["ocaid"] == book.ocaid for loan in loans)
 
     def get_waiting_loan_for(self, ocaid):
         """

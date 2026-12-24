@@ -2,23 +2,28 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 from infogami.infobase.client import ClientException
 from openlibrary.core.auth import ExpiredTokenError, MissingKeyError
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi.testclient import TestClient
+
 
 def _link_post(
-    client,
+    client: TestClient,
     *,
-    data=None,
-    hmac_return_value=True,
-    hmac_side_effect=None,
-    edition_exists=True,
-    edition_data=None,
-    save_side_effect=None,
-):
+    data: dict[str, str] | None = None,
+    hmac_return_value: bool = True,
+    hmac_side_effect: Exception | None = None,
+    edition_exists: bool = True,
+    edition_data: dict[str, str] | None = None,
+    save_side_effect: Exception | None = None,
+) -> tuple[httpx2.Response, MagicMock, MagicMock]:
     """POST to /api/link with standardized mocks.
 
     Sets up fake site, edition, and HMACToken mocks so tests only
@@ -27,7 +32,7 @@ def _link_post(
     if data is None:
         data = {"digest": "d", "msg": "ocaid123|OL123M|9999999999"}
 
-    hmac_kw = {}
+    hmac_kw: dict[str, Any] = {}
     if hmac_side_effect is not None:
         hmac_kw["side_effect"] = hmac_side_effect
     else:
@@ -73,7 +78,7 @@ def _link_post(
 class TestLinkIAOL:
     """Test the FastAPI /api/link endpoint."""
 
-    def test_success(self, fastapi_client):
+    def test_success(self, fastapi_client: TestClient):
         resp, edition, fake_site = _link_post(fastapi_client)
 
         assert resp.status_code == 200
@@ -89,7 +94,7 @@ class TestLinkIAOL:
             action="edit-edition-ocaid",
         )
 
-    def test_success_with_custom_ocaid(self, fastapi_client):
+    def test_success_with_custom_ocaid(self, fastapi_client: TestClient):
         edition_data = {"key": "/books/OL456M", "title": "Another Book"}
         resp, _edition, fake_site = _link_post(
             fastapi_client,
@@ -105,42 +110,42 @@ class TestLinkIAOL:
             action="edit-edition-ocaid",
         )
 
-    def test_hmac_failure(self, fastapi_client):
+    def test_hmac_failure(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, hmac_return_value=False)
         assert resp.status_code == 401
 
-    def test_expired_token(self, fastapi_client):
+    def test_expired_token(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, hmac_side_effect=ExpiredTokenError())
         assert resp.status_code == 401
 
-    def test_missing_config_key(self, fastapi_client):
+    def test_missing_config_key(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, hmac_side_effect=ValueError())
         assert resp.status_code == 401
 
-    def test_missing_key_error(self, fastapi_client):
+    def test_missing_key_error(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, hmac_side_effect=MissingKeyError())
         assert resp.status_code == 503
 
-    def test_malformed_msg_one_part(self, fastapi_client):
+    def test_malformed_msg_one_part(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, data={"digest": "d", "msg": "onlyone"})
         assert resp.status_code == 400
         assert resp.json()["detail"] == "Invalid inputs"
 
-    def test_malformed_msg_two_parts(self, fastapi_client):
+    def test_malformed_msg_two_parts(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, data={"digest": "d", "msg": "part1|part2"})
         assert resp.status_code == 400
         assert resp.json()["detail"] == "Invalid inputs"
 
-    def test_empty_parts(self, fastapi_client):
+    def test_empty_parts(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, data={"digest": "d", "msg": "||"})
         assert resp.status_code == 400
         assert resp.json()["detail"] == "Invalid inputs"
 
-    def test_edition_not_found(self, fastapi_client):
+    def test_edition_not_found(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(fastapi_client, edition_exists=False)
         assert resp.status_code == 404
 
-    def test_save_failure(self, fastapi_client):
+    def test_save_failure(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(
             fastapi_client,
             save_side_effect=ClientException("500 Internal Server Error", "Save failed"),

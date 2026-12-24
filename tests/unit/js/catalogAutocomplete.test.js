@@ -48,19 +48,6 @@ function options() {
 
 beforeEach(() => {
     vi.useFakeTimers();
-    const render = item => `<span class="preview">${item.name}</span>`;
-    for (const name of [
-        'render_language_autocomplete_item',
-        'render_author_autocomplete_item',
-        'render_work_autocomplete_item',
-        'render_lazy_work_preview',
-        'render_subject_autocomplete_item'
-    ]) {
-        vi.stubGlobal(name, render);
-    }
-    for (const name of ['render_language_field', 'render_author', 'render_work_field']) {
-        vi.stubGlobal(name, () => '');
-    }
 });
 
 afterEach(() => {
@@ -108,7 +95,7 @@ test('does not block saving for unpicked text in a hidden translated-from block'
 test('submits existing and new author values', async () => {
     const name = 'author_names--0';
     const key = 'authors--0--author--key';
-    const form = mount('author', row(name, key), { name_path: 'author_names', dict_path: 'authors' });
+    const form = mount('author', row(name, key), { dict_path: 'authors' });
     results({ key: '/authors/OL1A', name: 'Jane Austen' });
     initAuthorMultiInputAutocomplete();
     const input = form.querySelector('.ac-input__visible');
@@ -137,7 +124,7 @@ test('moves a row to the entered position and renumbers the fields', () => {
             )
         )
         .join('');
-    const form = mount('author', rows, { name_path: 'authors', dict_path: 'work--authors' });
+    const form = mount('author', rows, { dict_path: 'work--authors' });
     vi.stubGlobal('prompt', () => '1');
     initAuthorMultiInputAutocomplete();
     form.querySelectorAll('.mia__move')[2].click();
@@ -176,9 +163,12 @@ test('changes the parent work and copy options only when a suggestion is selecte
 
 test('adds and removes a seed with its selected preview and key', async () => {
     const key = 'seeds--0--key';
-    const form = mount('seeds', '<button type="button" class="mia__add">Add</button>');
-    vi.stubGlobal('render_seed_field', index => row(`seed_names--${index}`, `seeds--${index}--key`));
-    results({ key: '/works/OL4W', name: 'A Work' });
+    const form = mount(
+        'seeds',
+        `<button type="button" class="mia__add">Add</button>
+        <template class="mia__template">${row('seed_names--0', 'seeds--0--key')}</template>`
+    );
+    results({ key: '/works/OL4W', name: 'A Work', full_title: 'A Work' });
     initSeedsMultiInputAutocomplete();
     form.querySelector('.mia__add').click();
     const input = form.querySelector('.ac-input__visible');
@@ -186,10 +176,31 @@ test('adds and removes a seed with its selected preview and key', async () => {
     expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(false);
     options()[0].click();
     expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
-    expect(form.querySelector('.ac-input__preview .preview').textContent).toBe('A Work');
+    expect(form.querySelector('.ac-input__preview .title').textContent).toBe('A Work');
     expect(new FormData(form).get(key)).toBe('/works/OL4W');
     form.querySelector('.mia__remove').click();
     expect(new FormData(form).has(key)).toBe(false);
+});
+
+test('numbers each added row after the ones before it', () => {
+    const blank = row('languages--0', 'edition--languages--0--key');
+    const form = mount(
+        'language',
+        `${row('languages--0', 'edition--languages--0--key', 'English', '/languages/eng')}
+        <a class="mia__add">Add</a>
+        <template class="mia__template">${blank}</template>`
+    );
+    initLanguageMultiInputAutocomplete();
+    form.querySelector('.mia__add').click();
+    form.querySelector('.mia__add').click();
+    expect([...new FormData(form)]).toEqual([
+        ['languages--0', 'English'],
+        ['edition--languages--0--key', '/languages/eng'],
+        ['languages--1', ''],
+        ['edition--languages--1--key', ''],
+        ['languages--2', ''],
+        ['edition--languages--2--key', '']
+    ]);
 });
 
 test('keeps quoted commas and deduplicates CSV values', async () => {

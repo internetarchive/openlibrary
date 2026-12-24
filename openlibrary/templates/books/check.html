@@ -8,7 +8,7 @@ $var title: $_("Add a book")
 <div id="contentHead">
     <h1>$_("Add a Book")</h1>
     <p class="instruct">
-        $:_("One moment... It looks like we already have <em>some potential matches</em> for <b>%(title)s</b> by <b>%(author)s</b>.", title=websafe(d.title), author=websafe(d.author_names[0]))
+        $:_("One moment... It looks like we already have <em>some potential matches</em> for <b>%(title)s</b> by <b>%(author)s</b>.", title=websafe(d.title), author=websafe(d.author_names[0] if d.author_names else ""))
         <br/><br/>
         $_("Rather than creating a duplicate record, please click through the result you think best matches your book.")
     </p>
@@ -18,7 +18,7 @@ $var title: $_("Add a book")
     $# Only the captcha is visible; picking a book below submits the form, so solve it first.
     <form method="POST" id="addbook" class="olform addbook1$cond(not recaptcha, ' hidden')" name="edit">
         $if recaptcha:
-            $:render_template("recaptcha", recaptcha.public_key, error=None)
+            $:render_template("recaptcha", recaptcha, error=None)
             <p id="recaptcha-needed" class="invalid" role="alert" aria-live="polite" aria-atomic="true" hidden>$_("Please complete the reCAPTCHA above before choosing a book.")</p>
         <input type="hidden" id="work" name="work" value="none-of-these"/>
         <input type="hidden" name="book_title" value="$d.title"/>
