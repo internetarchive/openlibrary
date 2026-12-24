@@ -1,4 +1,4 @@
-"""Open Library Tasks at /tasks: books missing a field, and one page to fill each.
+"""Open Library Tasks at /tasks: books missing a field, and one page to fill each. A project about authors lists authors instead.
 
 Answers save straight to the record as normal edits, so they show in its history and revert like any other.
 Books come from initiatives, fixed lists with their own fields; a request names one with ``initiative=slug``.
@@ -16,7 +16,7 @@ from infogami.utils import delegate
 from infogami.utils.view import query_param, render_template
 from openlibrary import accounts
 from openlibrary.contribute import book_page, feed, initiatives, pitch, save, supply, tasks
-from openlibrary.contribute.field_guides import AMAZON_COVER, book_tip, build_link_outs, get_field_guides, is_speculative
+from openlibrary.contribute.field_guides import AMAZON_COVER, book_tip, build_author_link_outs, build_link_outs, get_field_guides, is_speculative
 from openlibrary.contribute.rows import TaskSummary, dump_book, dump_rows
 from openlibrary.contribute.tasks import field_values, work_of
 from openlibrary.core import admin, helpers
@@ -35,6 +35,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.upstream import spamcheck
 from openlibrary.plugins.upstream.utils import markdown_excerpt
+from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils.request_context import site
 
 LIST_SIZE = 25
@@ -65,6 +66,7 @@ def get_filters() -> dict[str, tuple[str, tuple[str, ...]]]:
     """The rail's filters by ``task`` query value: a label and the fields it covers."""
     return {
         "covers": (_("Cover"), ("covers",)),
+        "photos": (_("Photo"), ("photos",)),
         "languages": (_("Language"), ("languages",)),
         "number_of_pages": (_("Page count"), ("number_of_pages",)),
         "publishers": (_("Publisher"), ("publishers",)),
@@ -80,6 +82,7 @@ def get_filter_headings() -> dict[str, str]:
     """The dashboard's heading per filter: a whole phrase, so each language can case and order it."""
     return {
         "covers": _("Books missing a cover"),
+        "photos": _("Authors missing a photo"),
         "languages": _("Books missing a language"),
         "number_of_pages": _("Books missing a page count"),
         "publishers": _("Books missing a publisher"),
@@ -186,8 +189,8 @@ def build_sibling_rows(fld: str, others: list, limit: int = 10) -> list[dict]:
 
 
 def format_field_value(edition, fld: str) -> str:
-    """The field's current value as the receipt shows it. A cover is shown as the image instead."""
-    if fld == "covers":
+    """The field's current value as the receipt shows it. A cover or photo is shown as the image instead."""
+    if fld in tasks.IMAGE_FIELDS:
         return ""
     if fld in tasks.WORK_FIELDS:
         work = work_of(edition)
@@ -360,6 +363,8 @@ def build_evidence(edition) -> str:
 
 def build_scope(fld: str, edition_line: str) -> str:
     """What an answer covers, for under the question: this one edition, named when the record can name it, or the whole work."""
+    if fld in tasks.AUTHOR_FIELDS:
+        return _("The photo shows on this author's page and beside their books.")
     if fld in tasks.WORK_FIELDS:
         return _("Your answer applies to every edition of this book, not just this one.")
     if edition_line:
@@ -396,6 +401,7 @@ def build_book_header(edition, readers: int | None = None) -> dict:
             seen.add(a.key)
             author_names.append(a.name)
     return {
+        "kind": "book",
         "key": edition.key,
         "olid": edition.key.split("/")[-1],
         "edit_url": edition.url(suffix="/edit"),
@@ -410,6 +416,43 @@ def build_book_header(edition, readers: int | None = None) -> dict:
         "work_key": work.key if work else None,
         "readers": readers,
     }
+
+
+def format_life(author) -> str:
+    """An author's dates as the record gives them: "1903 - 1950" as their page writes it, or the one it has."""
+    born, died = str(author.get("birth_date") or "").strip(), str(author.get("death_date") or "").strip()
+    if born and died:
+        return _("%(born)s - %(died)s", born=born, died=died)
+    return _("Born %(date)s", date=born) if born else _("Died %(date)s", date=died) if died else ""
+
+
+def build_author_header(author, readers: int | None = None) -> dict:
+    """An author in the shape of ``build_book_header``, so the same card and page show either: the name as the title,
+    their dates as the byline, the photo as the cover."""
+    return {
+        "kind": "author",
+        "key": author.key,
+        "olid": author.key.split("/")[-1],
+        "edit_url": author.url(suffix="/edit"),
+        "title": author.get("name") or "",
+        "authors": format_life(author),
+        "cover_url": author.get_photo_url("M") or None,
+        "scan_url": "",
+        "edition_line": "",
+        "isbn13": None,
+        "edition_count": None,
+        "work_key": None,
+        "readers": readers,
+    }
+
+
+def build_header(record, readers: int | None = None) -> dict:
+    return build_author_header(record, readers) if tasks.is_author(record) else build_book_header(record, readers)
+
+
+def record_image_url(record) -> str:
+    """The record's own image: an author's photo, an edition's cover."""
+    return (record.get_photo_url("M") if tasks.is_author(record) else record.get_cover_url("M")) or ""
 
 
 def build_task_url(task: tasks.Task, back: str = "", initiative: str = "", surprise: bool = False) -> str:
@@ -450,10 +493,10 @@ def build_task_rows(task: str, initiative: initiatives.Initiative, fields: tuple
         if len(rows) == LIST_SIZE:
             break
         # The shared gaps can lag the database; a field filled since the last rebuild is no longer a task.
-        if ts := [t for t in tasks.tasks_for_edition(cand.edition) if t.field in fields and t.field not in cand.not_found]:
+        if ts := [t for t in tasks.tasks_for(cand.edition) if t.field in fields and t.field not in cand.not_found]:
             rows.append(
                 {
-                    "book": build_book_header(cand.edition, cand.readers),
+                    "book": build_header(cand.edition, cand.readers),
                     "tasks": [build_task_summary(t, field_guides, task, slug) | {"weight": tasks.impact(cand.readers, t)} for t in ts],
                 }
             )
@@ -757,7 +800,7 @@ class contribute_one(delegate.page):
         slug = initiative_param(initiative)
         task = normalize_filter(query_param("task", ""))
         require_login(build_dashboard_url(task, base=self.path, initiative=slug))
-        exclude = f"/books/{query_param('exclude', '')}"
+        exclude = tasks.key_of(query_param("exclude", ""))
         fld = query_param("field", "")
 
         def open_tasks(narrow: tuple[str, ...] | None = None) -> list[dict]:
@@ -780,6 +823,85 @@ def get_sibling_editions(edition) -> list:
     return [e for e in work.get_sorted_editions(keys=[edition.key]) if e.key != edition.key]
 
 
+AUTHOR_WORKS_SHOWN = 5
+
+
+def author_work_titles(author) -> list[str]:
+    """The author's most-read works, the quickest way to tell them from someone else with the same name."""
+    olid = author.key.split("/")[-1]
+    result = get_solr().select(
+        f"type:work AND author_key:{olid}", fields=["title"], rows=AUTHOR_WORKS_SHOWN, sort="readinglog_count desc", request_label="CONTRIBUTE_TASK"
+    )
+    return [d["title"] for d in result.docs if d.get("title")]
+
+
+def build_author_field_rows(author, fld: str) -> list[dict]:
+    """The author's record as the task page shows it: what tells this person from another of the same name, then the blank.
+
+    Their dates are the card's byline already.
+    """
+    rows = [
+        (_("Also known as"), ", ".join(str(n) for n in author.get("alternate_names") or [])),
+        (_("Works"), ", ".join(author_work_titles(author))),
+    ]
+    out = [{"label": label, "value": value, "ask": False} for label, value in rows if value]
+    out.append({"label": get_field_guides()[fld].label, "value": "", "ask": True})
+    return out
+
+
+def photo_suggestion(author) -> dict | None:
+    """The photo the author's Wikidata item names, offered next to uploading one. The server copies it on save, so the page only shows it."""
+    if not (url := save.wikidata_photo_url(author)):
+        return None
+    return {
+        "url": f"{url}?width=360",
+        "title": _("Photo from Wikimedia Commons"),
+        "meta": _("Named on this author's Wikidata item"),
+        "remote": True,
+        # The file's own page, which says who it shows.
+        "page_url": url.replace("/Special:FilePath/", "/File:"),
+    }
+
+
+def build_author_task_context(author, task: tasks.Task, back: str, initiative: str = "", surprise: bool = False, error: str = "", project: str = "") -> dict:
+    """``build_task_context`` for an author's photo: a cover task's page, with what the record says about the person in place of the edition's details."""
+    field_guide = get_field_guides()[task.field]
+    header = build_author_header(author)
+    return {
+        "book": header,
+        "task": {"key": task.key, "field": task.field, "url": build_task_url(task, back, initiative, surprise)},
+        "initiative": initiative,
+        "project": project or initiative,
+        "is_identifier": False,
+        "is_cover": True,
+        "cover_suggestion": photo_suggestion(author),
+        "field_guide": field_guide,
+        "scope": build_scope(task.field, ""),
+        "link_outs": build_author_link_outs(header["title"], str((author.get("remote_ids") or {}).get("wikidata") or "")),
+        "book_tip": "",
+        "links_by_title": False,
+        "siblings": [],
+        "sibling_total": 0,
+        "tally": {"values": [], "more": 0, "unfilled": 0},
+        "suggestions": [],
+        "record_fields": build_author_field_rows(author, task.field),
+        "evidence": markdown_excerpt(text_of(author.get("bio")), max_length=600),
+        "choices": [],
+        "many": None,
+        "companion": None,
+        "not_found_label": field_guide.not_found or _("I couldn't find it"),
+        "list_url": build_dashboard_url(back, initiative=initiative),
+        "skip_url": build_next_url(back, task, saved=False, initiative=initiative, surprise=surprise),
+        "languages": [],
+        "error": error,
+        "shared": None,
+        "value": "",
+        "note": "",
+        "note_max": initiatives.NOTE_MAX,
+        "receipt": None,
+    }
+
+
 def build_task_context(
     edition,
     task: tasks.Task,
@@ -793,6 +915,8 @@ def build_task_context(
     project: str = "",
     shared: dict | None = None,
 ) -> dict:
+    if tasks.is_author(edition):
+        return build_author_task_context(edition, task, back, initiative, surprise, error, project)
     field_guide = get_field_guides()[task.field]
     others = get_sibling_editions(edition) if field_guide.show_siblings else []
     siblings = build_sibling_rows(task.field, others)
@@ -816,7 +940,12 @@ def build_task_context(
         "is_identifier": task.field in save.NORMALIZERS,
         "is_cover": task.field == "covers",
         # Offered as one of the cover choices, next to uploading one.
-        "cover_suggestion": {"url": AMAZON_COVER.format(isbn10=isbn10), "isbn10": isbn10}
+        "cover_suggestion": {
+            "url": AMAZON_COVER.format(isbn10=isbn10),
+            "isbn10": isbn10,
+            "title": _("Cover from Amazon"),
+            "meta": _("Found by ISBN %(isbn)s", isbn=isbn10),
+        }
         if task.field == "covers" and (isbn10 := edition.get_isbn10())
         else None,
         "field_guide": field_guide,
@@ -958,7 +1087,7 @@ def build_shared_isbn(e: save.SharedIsbn, limit: int = 3) -> dict:
     return {"isbn": e.isbn, "editions": editions, "more": max(0, len(e.others) - limit)}
 
 
-TASK_PATH = rf"/tasks/task/(OL\d+M)/({'|'.join(tasks.POINTS)})"
+TASK_PATH = rf"/tasks/task/(OL\d+[MA])/({'|'.join(tasks.POINTS)})"
 
 
 def get_back_filter() -> str:
@@ -971,26 +1100,28 @@ def build_receipt(saved: str, picked: str = "") -> dict | None:
     None when the field is still empty, as there's nothing saved to show. A cover has no text value; the image is its value.
     """
     olid, _sep, fld = saved.partition("/")
-    if fld not in get_field_guides() or not (edition := site.get().get(f"/books/{olid}")):
+    if fld not in get_field_guides() or not (edition := site.get().get(tasks.key_of(olid))):
         return None
     field_label, value = describe_saved(edition, fld, picked)
-    cover_url = edition.get_cover_url("M")
-    if not value and not (fld == "covers" and cover_url):
+    cover_url = record_image_url(edition)
+    if not value and not (fld in tasks.IMAGE_FIELDS and cover_url):
         return None
     return {
+        "kind": "author" if tasks.is_author(edition) else "book",
         "field_label": field_label,
-        "title": edition.title,
+        "title": edition.get("name") if tasks.is_author(edition) else edition.title,
         "value": value,
         "url": edition.url(),
         "cover_url": cover_url,
     }
 
 
-def get_edition_or_404(olid: str):
-    edition = site.get().get(f"/books/{olid}")
-    if not edition or edition.type.key != "/type/edition":
+def get_record_or_404(olid: str, fld: str):
+    """The edition or author a task's URL names. A merged or deleted one is gone, and so is a field asked of the wrong kind of record."""
+    record = site.get().get(tasks.key_of(olid))
+    if not record or record.type.key != ("/type/author" if olid.endswith("A") else "/type/edition") or (fld in tasks.AUTHOR_FIELDS) != tasks.is_author(record):
         raise web.notfound()
-    return edition
+    return record
 
 
 def render_nothing_page(edition, fld: str, back: str, initiative: str = ""):
@@ -998,7 +1129,7 @@ def render_nothing_page(edition, fld: str, back: str, initiative: str = ""):
     return render_contribute(
         "contribute/nothing.html.jinja",
         _("Nothing to fill in here"),
-        book=dump_book(build_book_header(edition)),
+        book=dump_book(build_header(edition)),
         field_label=label,
         on_work=fld in tasks.WORK_FIELDS,
         list_url=build_dashboard_url(back, initiative=initiative),
@@ -1030,7 +1161,7 @@ class contribute_task(delegate.page):
     def GET(self, olid, fld):
         require_login(f"/tasks/task/{olid}/{fld}")
         back = get_back_filter()
-        edition = get_edition_or_404(olid)
+        edition = get_record_or_404(olid, fld)
         initiative = get_task_initiative(query_param("initiative", ""), edition.key, fld)
         slug = initiative_param(initiative)
         if not (task := tasks.task_for(edition, fld)):
@@ -1053,7 +1184,7 @@ class contribute_task(delegate.page):
         initiative = initiatives.get(i.project or i.initiative, hidden=True) or initiatives.headline()
         slug = initiative_param(initiative)
         surprise = bool(i.surprise)
-        edition = get_edition_or_404(olid)
+        edition = get_record_or_404(olid, fld)
         if not (task := tasks.task_for(edition, fld)):
             return render_nothing_page(edition, fld, back, slug)
         if i.then == "notfound" or (is_choice_list(fld) and i.value == UNSURE):
@@ -1067,7 +1198,9 @@ class contribute_task(delegate.page):
         try:
             if field_guide.confirm and not i.confirmed:
                 raise save.InvalidAnswer(_("Check that it matches this edition, and tick the box to say so."))
-            if fld == "covers":
+            if fld == "photos":
+                save.save_photo(edition, i.file, suggested=i.get("cover_choice") == "suggested", initiative=initiative.slug)
+            elif fld == "covers":
                 save.save_cover(edition, i.file, from_amazon=i.get("cover_choice") == "suggested", initiative=initiative.slug)
             elif fld in tasks.WORK_FIELDS:
                 answers = build_work_answers(edition, fld, i)
@@ -1092,14 +1225,14 @@ class contribute_done(delegate.page):
     def GET(self, olid, fld):
         require_login(f"/tasks/task/{olid}/{fld}/done")
         back = get_back_filter()
-        edition = get_edition_or_404(olid)
+        edition = get_record_or_404(olid, fld)
         initiative = get_task_initiative(query_param("initiative", ""), edition.key, fld)
         slug = initiative_param(initiative)
         field_guides = get_field_guides()
         choice = query_param("choice", "")
         saved = choice == "saved"
         not_found = choice == "unsure"
-        same_book = [build_task_summary(t, field_guides, back, slug) for t in tasks.tasks_for_edition(edition) if t.field != fld and t.field in initiative.fields]
+        same_book = [build_task_summary(t, field_guides, back, slug) for t in tasks.tasks_for(edition) if t.field != fld and t.field in initiative.fields]
         # A work answer lands in the work's history.
         edited = work_of(edition) if fld in tasks.WORK_FIELDS and work_of(edition) else edition
         field_label, value = describe_saved(edition, fld, query_param("picked", "")) if saved else (field_guides[fld].label, "")
@@ -1107,12 +1240,12 @@ class contribute_done(delegate.page):
         return render_contribute(
             "contribute/done.html.jinja",
             _("Saved") if saved else not_found_label if not_found else _("Skipped"),
-            book=dump_book(build_book_header(edition)),
+            book=dump_book(build_header(edition)),
             field_label=field_label,
             saved=saved,
             not_found_label=not_found_label if not_found else "",
             value=value,
-            cover_url=edition.get_cover_url("M") if saved and fld == "covers" else "",
+            cover_url=record_image_url(edition) if saved and fld in tasks.IMAGE_FIELDS else "",
             history_url=f"{edited.key}?m=history",
             same_book=[TaskSummary.model_validate(t).model_dump() for t in same_book],
             next_url=build_next_url(back, tasks.Task(olid, fld), saved=False, initiative=slug, surprise=bool(query_param("surprise", ""))),

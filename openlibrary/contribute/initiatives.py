@@ -1,5 +1,8 @@
 """An initiative: a fixed list of editions that Tasks works through, and the fields it asks about.
 
+One that asks about authors (``tasks.AUTHOR_FIELDS``) lists authors instead. Its list, gaps and progress have the same
+shapes, with an author's key wherever an edition's would be, so "edition" below also covers an author on such a list.
+
 The list is picked once and frozen in the store, and what it had open then is kept, so progress counts up from 0% as the
 gaps open at the start close, not against a pool that drifts as books get fixed.
 Nothing builds it by hand: the first request after a deploy starts the pick on a background thread, as ``pool`` does.
@@ -43,6 +46,7 @@ NOT_FOUND_PEOPLE = {
     "publish_date": 3,
     "publishers": 3,
     "covers": 3,
+    "photos": 3,
     "languages": 4,
     # "Not sure": a judgment rather than a lookup, so a few people unsure is a sign the call really is contested.
     LITERARY_FORMS: 3,
@@ -189,6 +193,37 @@ def pick_most_read(size: int, site=None) -> list[list]:
     return [[d["editions"]["docs"][0]["key"], d.get("readinglog_count")] for d in result.docs if d.get("editions", {}).get("docs")]
 
 
+# How many authors Solr is asked for at a time, and how many pages deep the pick goes. The best-read authors mostly
+# have a photo already, so enough without one sit well down the ranking.
+AUTHORS_PER_PAGE = 500
+AUTHOR_PAGES = 40
+
+
+def pick_most_read_authors(size: int, site, fields: tuple[str, ...]) -> list[list]:
+    """The most-read authors with a gap in ``fields``, as ``[author key, readers]``: readers are the reading-log entries across the author's works."""
+    picks: list[list] = []
+    for page in range(AUTHOR_PAGES):
+        result = get_solr().select(
+            "type:author",
+            fields=["key", "readinglog_count"],
+            rows=AUTHORS_PER_PAGE,
+            start=page * AUTHORS_PER_PAGE,
+            sort="readinglog_count desc, key asc",
+            _timeout=PICK_TIMEOUT_SECONDS,
+            _pass_time_allowed=False,
+            request_label="CONTRIBUTE_INITIATIVE",
+        )
+        if result.partial:
+            raise TimeoutError("Solr returned part of the initiative; not freezing it")
+        # Solr can lag a merge: an author merged away since is a redirect, with nothing to fill.
+        authors = {a.key: a for a in site.get_many([d["key"] for d in result.docs]) if a.type.key == "/type/author"}
+        open_keys = {key for key, author in authors.items() if any(tasks.is_missing(author, f) for f in fields)}
+        picks += [[d["key"], int(d.get("readinglog_count") or 0)] for d in result.docs if d["key"] in open_keys]
+        if len(picks) >= size or len(result.docs) < AUTHORS_PER_PAGE:
+            break
+    return picks[:size]
+
+
 TAG_FIELDS = (LITERARY_FORMS, GENRES)
 
 
@@ -214,7 +249,10 @@ def make_picker(name: str, fields: tuple[str, ...]) -> Callable[[int, object], l
     """The picker a stored definition names. Its list is then picked and frozen on the first read, on the pool's thread, as a built-in one's is.
 
     ``most-shelved-missing`` keeps only books with a gap in ``fields``; when all of those live on the work, one edition per work.
+    ``most-read-authors-missing`` is its counterpart for a project about authors.
     """
+    if name == "most-read-authors-missing":
+        return functools.partial(pick_most_read_authors, fields=fields) if tasks.about_authors(fields) else None
     if name == "most-shelved":
         return pick_most_shelved
     if name == "most-shelved-missing":
@@ -453,7 +491,10 @@ def fine_print(initiative: Initiative, site) -> str:
             parts.append(_("Started %(start)s, ends %(end)s", start=start, end=end))
     elif started:
         parts.append(_("Started %(date)s", date=format_date(started)))
-    parts.append(ungettext("%(count)s book", "%(count)s books", initiative.size, count=commify(initiative.size)))
+    if tasks.about_authors(initiative.fields):
+        parts.append(ungettext("%(count)s author", "%(count)s authors", initiative.size, count=commify(initiative.size)))
+    else:
+        parts.append(ungettext("%(count)s book", "%(count)s books", initiative.size, count=commify(initiative.size)))
     return " · ".join(parts)
 
 
@@ -543,10 +584,10 @@ def gaps_for(picks: list[list], site, batch: int = 100) -> list[list]:
         works = {w.key: w for w in site.get_many(work_keys)} if work_keys else {}
         for key, readers in chunk:
             # A merged or deleted edition has nothing left to fill.
-            if not (edition := editions.get(key)) or edition.type.key != "/type/edition":
+            if not (edition := editions.get(key)) or edition.type.key not in tasks.RECORD_TYPES:
                 continue
             work = tasks.work_of(edition)
-            missing = [t.field for t in tasks.tasks_for_edition(edition, works.get(work.key) if work else None)]
+            missing = [t.field for t in tasks.tasks_for(edition, works.get(work.key) if work else None)]
             skipped = unfindable.get(key, set())
             rows.append([key, readers, [f for f in missing if f not in skipped], [f for f in missing if f in skipped], work.key if work is not None else None])
     return rows

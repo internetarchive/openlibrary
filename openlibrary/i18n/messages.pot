@@ -922,11 +922,11 @@ msgstr ""
 msgid "Add a new book"
 msgstr ""
 
-#: SearchNavigation.html.jinja authors/index.html.jinja merge/authors.html openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
+#: SearchNavigation.html.jinja authors/index.html.jinja contribute/admin/project.html.jinja merge/authors.html openlibrary/contribute/manage.py openlibrary/fastapi/authors.py openlibrary/fastapi/list_stats.py publishers/view.html.jinja search-modal/constants.js work_search.html.jinja
 msgid "Authors"
 msgstr ""
 
-#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/upstream/mybooks.py search-modal/constants.js stats/readinglog.html.jinja work_search.html.jinja
+#: SearchNavigation.html.jinja account/sidebar.html.jinja books/custom_carousel.html.jinja contribute/admin/index.html.jinja contribute/admin/project.html.jinja openlibrary/contribute/manage.py openlibrary/plugins/upstream/mybooks.py search-modal/constants.js stats/readinglog.html.jinja work_search.html.jinja
 msgid "Books"
 msgstr ""
 
@@ -4131,6 +4131,10 @@ msgid "Tasks couldn't load right now. Reload the page to try again."
 msgstr ""
 
 #: contribute/done.html.jinja
+msgid "The photo you added"
+msgstr ""
+
+#: contribute/done.html.jinja
 msgid "The cover you added"
 msgstr ""
 
@@ -4169,11 +4173,19 @@ msgid "Nothing on the record changed."
 msgstr ""
 
 #: contribute/done.html.jinja
+msgid "While you're on this author"
+msgstr ""
+
+#: contribute/done.html.jinja
 msgid "While you're on this book"
 msgstr ""
 
 #: contribute/done.html.jinja
 msgid "Next task"
+msgstr ""
+
+#: contribute/done.html.jinja
+msgid "Pick a different author"
 msgstr ""
 
 #: contribute/done.html.jinja
@@ -4409,6 +4421,11 @@ msgstr ""
 
 #: contribute/nothing.html.jinja
 #, python-format
+msgid "%(field)s is already filled in for this author"
+msgstr ""
+
+#: contribute/nothing.html.jinja
+#, python-format
 msgid "%(field)s is already filled in for this book"
 msgstr ""
 
@@ -4491,32 +4508,11 @@ msgid "Details to ask for"
 msgstr ""
 
 #: contribute/admin/new.html.jinja
-msgid "Choose any from either group. These can't be changed once the project is made."
-msgstr ""
-
-#: contribute/admin/new.html.jinja
 msgid "A work's details are shared by all its editions, so each is asked once per work, however many of its editions are in the project."
 msgstr ""
 
 #: contribute/admin/new.html.jinja
-#, python-format
-msgid "The list is fixed when the project is made, so progress always counts the same books. Up to %(count)s."
-msgstr ""
-
-#: contribute/admin/new.html.jinja
-msgid "Books to list"
-msgstr ""
-
-#: contribute/admin/new.html.jinja
-msgid "One per line, or separated by commas or spaces. A work is added as one of its editions."
-msgstr ""
-
-#: contribute/admin/new.html.jinja
 msgid "List URL"
-msgstr ""
-
-#: contribute/admin/new.html.jinja
-msgid "How many most-shelved books"
 msgstr ""
 
 #: contribute/admin/new.html.jinja
@@ -4609,6 +4605,10 @@ msgid "Unhide"
 msgstr ""
 
 #: contribute/admin/project.html.jinja
+msgid "Remove the project and its author list for good. Only a project that has not started can be deleted."
+msgstr ""
+
+#: contribute/admin/project.html.jinja
 msgid "Remove the project and its book list for good. Only a project that has not started can be deleted."
 msgstr ""
 
@@ -4622,6 +4622,10 @@ msgstr ""
 
 #: contribute/admin/project.html.jinja
 msgid "It will hand out no more tasks. It stays on the Tasks page as finished, with its final numbers. To run it again, change its end date."
+msgstr ""
+
+#: contribute/admin/project.html.jinja
+msgid "The project and its author list are removed. This can't be undone."
 msgstr ""
 
 #: contribute/admin/project.html.jinja
@@ -4667,6 +4671,11 @@ msgstr ""
 #: contribute/admin/project.html.jinja
 #, python-format
 msgid "Done, goal %(percent)s%%"
+msgstr ""
+
+#: contribute/admin/project.html.jinja
+#, python-format
+msgid "Authors complete, of %(count)s"
 msgstr ""
 
 #: contribute/admin/project.html.jinja
@@ -4720,6 +4729,10 @@ msgstr ""
 
 #: contribute/admin/project.html.jinja
 msgid "Already had it"
+msgstr ""
+
+#: contribute/admin/project.html.jinja
+msgid "Left out of the author list"
 msgstr ""
 
 #: contribute/admin/project.html.jinja
@@ -4839,7 +4852,7 @@ msgstr ""
 msgid "Manage Author Photos"
 msgstr ""
 
-#: covers/change.html lit/OlCoverManager.js
+#: covers/change.html lit/OlCoverManager.js openlibrary/contribute/field_guides.py
 msgid "Add a photo"
 msgstr ""
 
@@ -6658,7 +6671,7 @@ msgstr ""
 msgid "<b>%(count)s</b> works in a series"
 msgstr ""
 
-#: openlibrary/fastapi/list_stats.py stats/series.html.jinja
+#: openlibrary/fastapi/list_stats.py openlibrary/plugins/openlibrary/contribute.py stats/series.html.jinja
 msgid "Works"
 msgstr ""
 
@@ -7145,7 +7158,7 @@ msgstr ""
 msgid "added anonymously."
 msgstr ""
 
-#: type/edition/view.html type/work/view.html
+#: openlibrary/contribute/field_guides.py type/edition/view.html type/work/view.html
 msgid "Wikipedia"
 msgstr ""
 
@@ -8231,6 +8244,10 @@ msgid "%(field)s added"
 msgstr ""
 
 #: contribute/parts.html.jinja lit/OlTaskBook.js
+msgid "Go to author page"
+msgstr ""
+
+#: contribute/parts.html.jinja lit/OlTaskBook.js
 msgid "Go to book page"
 msgstr ""
 
@@ -8274,16 +8291,15 @@ msgid "Click again to save and continue"
 msgstr ""
 
 #: contribute/parts.html.jinja
+msgid "Choose the new photo"
+msgstr ""
+
+#: contribute/parts.html.jinja
 msgid "Choose the new cover"
 msgstr ""
 
 #: contribute/parts.html.jinja
-msgid "Cover from Amazon"
-msgstr ""
-
-#: contribute/parts.html.jinja
-#, python-format
-msgid "Found by ISBN %(isbn)s"
+msgid "See it on Wikimedia Commons"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -14122,7 +14138,7 @@ msgstr ""
 msgid "Drop to upload"
 msgstr ""
 
-#: lit/OlCoverManager.js
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py
 msgid "Wikimedia Commons"
 msgstr ""
 
@@ -14138,7 +14154,7 @@ msgstr ""
 msgid "Title page"
 msgstr ""
 
-#: lit/OlCoverManager.js
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Photo"
 msgstr ""
 
@@ -14880,9 +14896,27 @@ msgstr ""
 msgid "Feature project"
 msgstr ""
 
+#: contribute.js ile/utils/SelectionManager/SelectionManager.js openlibrary/contribute/initiatives.py openlibrary/contribute/manage.py
+#, python-format
+msgid "%(count)s author"
+msgid_plural "%(count)s authors"
+msgstr[0] ""
+msgstr[1] ""
+
+#: contribute.js
+msgid "Every author on the list"
+msgstr ""
+
 #: contribute.js
 msgid "Every book on the list"
 msgstr ""
+
+#: contribute.js
+#, python-format
+msgid "The %(count)s most-read author missing a detail"
+msgid_plural "The %(count)s most-read authors missing a detail"
+msgstr[0] ""
+msgstr[1] ""
 
 #: contribute.js
 #, python-format
@@ -15319,13 +15353,6 @@ msgid "Move to this work"
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js
-#, python-format
-msgid "%(count)s author"
-msgid_plural "%(count)s authors"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ile/utils/SelectionManager/SelectionManager.js
 msgid "Tag Works"
 msgstr ""
 
@@ -15717,6 +15744,18 @@ msgid "Look for anything that doesn't fit this edition, such as “Graphic Novel
 msgstr ""
 
 #: openlibrary/contribute/field_guides.py
+msgid "Can you find a photo of this author?"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Search Wikimedia Commons and Wikipedia for the author. A photo from their publisher's site or their own works too. Many authors share a name, so check the dates and the books against this record before you save a photo and upload it here."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "I couldn't find one"
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
 msgid "Fill in language"
 msgstr ""
 
@@ -16042,6 +16081,14 @@ msgstr ""
 msgid "ISFDB"
 msgstr ""
 
+#: openlibrary/contribute/field_guides.py
+msgid "This author is linked to a Wikidata item, which lists their Wikipedia pages and their photos on Wikimedia Commons."
+msgstr ""
+
+#: openlibrary/contribute/field_guides.py
+msgid "Wikidata"
+msgstr ""
+
 #: openlibrary/contribute/initiatives.py
 msgid "Sort the Stacks"
 msgstr ""
@@ -16216,6 +16263,81 @@ msgid "Past the limit of %(count)s books"
 msgstr ""
 
 #: openlibrary/contribute/manage.py
+msgid "Not an author's Open Library ID"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "No such author"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+#, python-format
+msgid "Past the limit of %(count)s authors"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "This project will be about authors."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "Make one about books instead"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "These can't be changed once the project is made."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+#, python-format
+msgid "The list is fixed when the project is made, so progress always counts the same authors. Up to %(count)s."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "Authors to list"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "Author IDs or URLs, one per line, or separated by commas or spaces."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "How many most-read authors"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "This project will be about books."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "Make one about authors instead"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "Choose any from either group. These can't be changed once the project is made."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+#, python-format
+msgid "The list is fixed when the project is made, so progress always counts the same books. Up to %(count)s."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "Books to list"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "One per line, or separated by commas or spaces. A work is added as one of its editions."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "How many most-shelved books"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "About the author"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
 msgid "About the edition"
 msgstr ""
 
@@ -16228,11 +16350,23 @@ msgid "Custom list"
 msgstr ""
 
 #: openlibrary/contribute/manage.py
-msgid "(work IDs, book URLs, or ISBNs)"
+msgid "(author IDs or URLs)"
 msgstr ""
 
 #: openlibrary/contribute/manage.py
 msgid "Open Library list"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "(its authors)"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "Most-read authors"
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "(work IDs, book URLs, or ISBNs)"
 msgstr ""
 
 #: openlibrary/contribute/manage.py
@@ -16249,11 +16383,20 @@ msgstr ""
 
 #: openlibrary/contribute/manage.py
 #, python-format
+msgid "Choose how many authors, from 1 to %(count)s."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+#, python-format
 msgid "Choose how many books, from 1 to %(count)s."
 msgstr ""
 
 #: openlibrary/contribute/manage.py
 msgid "That isn't an Open Library list we can find."
+msgstr ""
+
+#: openlibrary/contribute/manage.py
+msgid "None of those are authors the project can use."
 msgstr ""
 
 #: openlibrary/contribute/manage.py
@@ -16329,6 +16472,18 @@ msgstr ""
 
 #: openlibrary/contribute/save.py
 msgid "That isn't an image Open Library can use. Choose a JPG, GIF, PNG or WebP under 10 MB."
+msgstr ""
+
+#: openlibrary/contribute/save.py
+msgid "That photo is no longer on offer. Upload one instead."
+msgstr ""
+
+#: openlibrary/contribute/save.py
+msgid "Choose a photo of the author."
+msgstr ""
+
+#: openlibrary/contribute/save.py
+msgid "We couldn't save the photo just now. Please try again in a minute."
 msgstr ""
 
 #: openlibrary/core/bookshelves.py
@@ -16928,6 +17083,10 @@ msgid "Tasks FAQ"
 msgstr ""
 
 #: openlibrary/fastapi/tasks.py
+msgid "The project is set up. Check its authors below."
+msgstr ""
+
+#: openlibrary/fastapi/tasks.py
 msgid "The project is set up. Check its books below."
 msgstr ""
 
@@ -17233,6 +17392,10 @@ msgid "Books missing a cover"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
+msgid "Authors missing a photo"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
 msgid "Books missing a language"
 msgstr ""
 
@@ -17284,6 +17447,10 @@ msgid "First published"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
+msgid "The photo shows on this author's page and beside their books."
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
 msgid "Your answer applies to every edition of this book, not just this one."
 msgstr ""
 
@@ -17294,6 +17461,21 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
 msgid "Answer for this edition only. Other editions of the book can differ."
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "%(born)s - %(died)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "Born %(date)s"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "Died %(date)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
@@ -17413,7 +17595,28 @@ msgid "Nothing missing here right now. Thank you."
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
+msgid "Also known as"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Photo from Wikimedia Commons"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Named on this author's Wikidata item"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
 msgid "I couldn't find it"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+msgid "Cover from Amazon"
+msgstr ""
+
+#: openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "Found by ISBN %(isbn)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py

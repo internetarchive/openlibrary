@@ -92,3 +92,21 @@ def test_a_list_gives_its_books_and_skips_its_other_seeds():
     assert reasons(resolved) == {"subject:cats": "unknown"}
     assert booklist.resolve_list(site, "/people/mek/lists/OL404L") is None
     assert booklist.resolve_list(site, "not a list") is None
+
+
+A1, A2 = Doc("/authors/OL1A", "/type/author", name="One"), Doc("/authors/OL2A", "/type/author", name="Two")
+MERGED = Doc("/authors/OL3A", "/type/redirect", location="/authors/OL1A")
+AUTHORS = FakeSite(A1, A2, MERGED, E1)
+
+
+def test_authors_are_named_by_id_key_or_url_and_anything_else_is_left_out():
+    entries = ["OL1A", "https://openlibrary.org/authors/OL2A/Two", "/authors/OL1A", "OL3A", "OL9A", "OL1M", "9780140328721"]
+    resolved = booklist.resolve_authors(AUTHORS, entries)
+    assert resolved.picks == [["/authors/OL1A", None], ["/authors/OL2A", None]]
+    # A merged author is left out rather than followed, so the list says what was pasted.
+    assert reasons(resolved) == {"/authors/OL1A": "duplicate", "OL3A": "no_author", "OL9A": "no_author", "OL1M": "not_author", "9780140328721": "not_author"}
+
+
+def test_authors_past_the_limit_are_left_out(monkeypatch):
+    monkeypatch.setattr(booklist, "MAX_BOOKS", 1)
+    assert reasons(booklist.resolve_authors(AUTHORS, ["OL1A", "OL2A"])) == {"OL2A": "over_author_limit"}

@@ -340,9 +340,10 @@ function initIdentifierForm(form) {
 }
 
 /**
- * Cover task: the new cover is one of a few rows, Amazon's image for the ISBN once it loads or an
- * upload (picked, dropped, or pasted anywhere on the page). The chosen row's image goes into the
- * one file input the form submits, and shows in the record's cover slot.
+ * Cover or photo task: the new image is one of a few rows, a suggestion once it loads or an
+ * upload (picked, dropped, or pasted anywhere on the page). The chosen row's image shows in the
+ * record's cover slot. An upload and Amazon's cover go into the one file input the form submits;
+ * a ``data-cover-remote`` suggestion is only shown, and the server copies it when the form names it.
  * @param {HTMLFormElement} form - a ``[data-cover-form]`` holding ``[data-cover-input]`` and the ``[data-cover-option]`` rows
  * @returns {void}
  */
@@ -363,14 +364,18 @@ function initCoverForm(form) {
         files[choice] = file;
         urls[choice] = file ? URL.createObjectURL(file) : '';
     };
+    const remote = suggestedRow?.hasAttribute('data-cover-remote') ? suggestedRow.dataset.coverSuggestion : '';
     const select = choice => {
         const transfer = new DataTransfer();
         if (files[choice]) transfer.items.add(files[choice]);
         input.files = transfer.files;
+        // A remote suggestion has no file to send; the choice itself is the answer.
+        const shown = choice === 'suggested' && remote ? remote : urls[choice];
+        input.required = shown !== remote;
         form.querySelector(`input[name="cover_choice"][value="${choice}"]`).checked = true;
-        preview.src = urls[choice] || '';
-        preview.hidden = !files[choice];
-        slot.classList.toggle('has-image', !!files[choice]);
+        preview.src = shown || '';
+        preview.hidden = !shown;
+        slot.classList.toggle('has-image', !!shown);
     };
     const checkedChoice = () => form.querySelector('input[name="cover_choice"]:checked')?.value;
     // The server checks the extension, and a pasted image may arrive without one.
@@ -417,6 +422,14 @@ function initCoverForm(form) {
         if (event.clipboardData && take(event.clipboardData.files)) event.preventDefault();
     });
 
+    if (remote) {
+        const thumb = suggestedRow.querySelector('[data-cover-suggested-thumb]');
+        thumb.addEventListener('load', () => {
+            suggestedRow.hidden = false;
+        });
+        thumb.src = remote;
+        return;
+    }
     // Amazon sends a tiny GIF when it has no cover for the ISBN; the row stays hidden then.
     const suggestion = suggestedRow?.dataset.coverSuggestion;
     if (suggestion) {
@@ -594,20 +607,27 @@ function initCreateSummary(root) {
     const books = root.querySelector('[data-summary-books]');
     const fields = root.querySelector('[data-summary-fields]');
     const submit = root.querySelector('[data-create-submit]');
+    // The form for a project about authors names authors where the one about books names books.
+    const authors = form.dataset.about === 'authors';
     const describeBooks = () => {
         const source = form.querySelector('input[name="source"]:checked')?.value;
         if (source === 'pasted') {
             // Split as the server splits it (booklist.split_entries).
             const count = form.elements.books.value.split(/[\s,;]+/).filter(Boolean).length;
-            return count ? fmt(ngettext('%(count)s book', '%(count)s books', count), { count: count.toLocaleString() }) : '';
+            if (!count) return '';
+            const text = authors ? ngettext('%(count)s author', '%(count)s authors', count) : ngettext('%(count)s book', '%(count)s books', count);
+            return fmt(text, { count: count.toLocaleString() });
         }
-        if (source === 'list') return form.elements.list_url.value.trim() ? _('Every book on the list') : '';
+        if (source === 'list') {
+            if (!form.elements.list_url.value.trim()) return '';
+            return authors ? _('Every author on the list') : _('Every book on the list');
+        }
         const size = Number(form.elements.size.value.trim());
-        return Number.isInteger(size) && size > 0
-            ? fmt(ngettext('The %(count)s most-shelved book missing a detail', 'The %(count)s most-shelved books missing a detail', size), {
-                  count: size.toLocaleString()
-              })
-            : '';
+        if (!Number.isInteger(size) || size <= 0) return '';
+        const text = authors
+            ? ngettext('The %(count)s most-read author missing a detail', 'The %(count)s most-read authors missing a detail', size)
+            : ngettext('The %(count)s most-shelved book missing a detail', 'The %(count)s most-shelved books missing a detail', size);
+        return fmt(text, { count: size.toLocaleString() });
     };
     const sync = () => {
         const bookText = describeBooks();

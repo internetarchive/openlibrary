@@ -327,7 +327,9 @@ def test_the_create_form_is_gated_and_offers_every_field(client: RoleTestClient)
     client.as_role("")
     html = client.get("/tasks/admin/new").text
     assert "<title>New project | Open Library</title>" in html
-    assert html.count('name="fields"') == len(manage.tasks.POINTS)
+    # An author's details are on the form for a project about authors.
+    assert html.count('name="fields"') == len(manage.tasks.POINTS) - len(manage.tasks.AUTHOR_FIELDS)
+    assert 'value="photos"' not in html
     # The details come in two groups, the work's apart from the edition's.
     edition, work = html.split("About the work")
     assert "About the edition" in edition
@@ -374,6 +376,50 @@ def test_a_picker_project_names_no_books_and_is_picked_later(client: RoleTestCli
     assert editions is None
     assert (definition["picker"], definition["size"]) == ("most-shelved-missing", 300)
     assert "skipped" not in definition
+
+
+AUTHORS = {"title": "Faces to Names", "description": "Photos.", "about": "authors", "fields": ["photos", "covers"], "source": "pasted", "books": "OL1A OL2A x"}
+
+
+def test_the_form_about_authors_offers_only_their_details(client: RoleTestClient):
+    html = client.get("/tasks/admin/new?about=authors").text
+    assert 'name="about" value="authors"' in " ".join(html.split())
+    assert "About the author" in html
+    assert "About the edition" not in html
+    assert (html.count('name="fields"'), 'value="photos"' in html) == (len(manage.tasks.AUTHOR_FIELDS), True)
+    assert "Authors to list" in html
+    assert 'href="/tasks/admin/new?about=authors"' in client.get("/tasks/admin/new").text
+
+
+def test_a_project_about_authors_freezes_authors_and_asks_nothing_about_books(client: RoleTestClient, created, monkeypatch: pytest.MonkeyPatch):
+    def resolve_authors(site, entries):
+        return booklist.Resolved([[f"/authors/{e}", None] for e in entries if e.startswith("OL")], [{"entry": "x", "reason": "not_author"}])
+
+    monkeypatch.setattr(booklist, "resolve_authors", resolve_authors)
+    assert client.post("/tasks/admin/new", data=AUTHORS).status_code == 303
+    client.post("/tasks/admin/new", data=AUTHORS | {"source": "most-shelved-missing", "size": "50"})
+    [(definition, authors, _by), (picked, nothing, _)] = created
+    assert authors == [["/authors/OL1A", None], ["/authors/OL2A", None]]
+    assert (definition["fields"], definition["size"], definition["skipped_count"]) == (["photos"], 2, 1)
+    assert (picked["picker"], picked["size"], nothing) == ("most-read-authors-missing", 50, None)
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        ({"fields": ["covers"]}, "Choose at least one detail"),
+        ({"books": "OL1M"}, "None of those are authors the project can use."),
+        ({"source": "most-shelved-missing", "size": "0"}, "Choose how many authors"),
+    ],
+)
+def test_a_bad_create_about_authors_comes_back_on_the_authors_form(
+    client: RoleTestClient, created, monkeypatch: pytest.MonkeyPatch, change: dict[str, Any], error: str
+):
+    monkeypatch.setattr(booklist, "resolve_authors", lambda site, entries: booklist.Resolved([], []))
+    response = client.post("/tasks/admin/new", data=AUTHORS | change)
+    assert (response.status_code, created) == (400, [])
+    assert error in response.text
+    assert "About the author" in response.text
 
 
 @pytest.mark.parametrize(

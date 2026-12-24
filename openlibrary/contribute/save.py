@@ -4,7 +4,7 @@ Saves go through the same path as the edit form: a new revision, the comment in
 the record's history, ``edit-book`` as the kind so edit stats are unchanged.
 ``data.source`` marks them as Tasks edits so the dashboard can list them.
 A cover goes through the add-cover page's upload instead, and saves as ``add-cover``
-so history shows the image.
+so history shows the image. An author's photo does the same as ``add-photo``.
 """
 
 import re
@@ -16,7 +16,7 @@ from isbnlib import canonical
 from openlibrary.contribute.field_guides import AMAZON_COVER
 from openlibrary.core.tags import MANY, find_tag
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.upstream.covers import add_cover
+from openlibrary.plugins.upstream.covers import add_cover, add_photo
 from openlibrary.plugins.upstream.utils import get_coverstore_public_url, get_languages
 from openlibrary.utils.isbn import check_digit_10, check_digit_13, isbn_10_to_isbn_13, isbn_13_to_isbn_10
 from openlibrary.utils.lccn import normalize_lccn
@@ -26,6 +26,7 @@ from openlibrary.utils.request_context import site
 SOURCE = "contribute"
 ACTION = "edit-book"
 COVER_ACTION = "add-cover"
+PHOTO_ACTION = "add-photo"
 
 
 def normalize_lccn_value(raw: str) -> str | None:
@@ -253,9 +254,38 @@ def save_cover(edition, file, from_amazon: bool = False, initiative: str = "") -
     edition._save(f"{get_coverstore_public_url()}/b/id/{cover_id}-S.jpg", action=COVER_ACTION, data=change)
 
 
+def wikidata_photo_url(author) -> str:
+    """The first photo the author's Wikidata item names, on Wikimedia Commons, or "" without one.
+
+    An item not cached yet is fetched: only a member doing the task asks, so Wikidata gets a request per task rather than per page view.
+    """
+    wikidata = author.wikidata(fetch_missing=True)
+    urls = wikidata.get_image_urls() if wikidata else []
+    return urls[0] if urls else ""
+
+
+def save_photo(author, file, suggested: bool = False, initiative: str = "") -> None:
+    """Upload the image, or with ``suggested`` copy the one the author's Wikidata item names, and put it first on the author, as the photo dialog does."""
+    url = ""
+    if suggested:
+        if not (url := wikidata_photo_url(author)):
+            raise InvalidAnswer(_("That photo is no longer on offer. Upload one instead."))
+    elif not getattr(file, "filename", ""):
+        raise InvalidAnswer(_("Choose a photo of the author."))
+    # With a URL and no file, the coverstore downloads the image itself.
+    data = add_photo().upload(author.key, web.storage(file=None if suggested else file, url=url))
+    if data.get("unavailable"):
+        raise InvalidAnswer(_("We couldn't save the photo just now. Please try again in a minute."))
+    if not (photo_id := data.get("id")):
+        raise InvalidAnswer(_("That isn't an image Open Library can use. Choose a JPG, GIF, PNG or WebP under 10 MB."))
+    author.photos = [int(photo_id)] + [p.id for p in author.get_photos()]
+    # ``url`` is where a copied image came from, as the photo dialog records it.
+    author._save("Added new photo", action=PHOTO_ACTION, data=change_data("photos", initiative, **({"url": url} if url else {})))
+
+
 def _tasks_changes(query: dict) -> list:
     """The changes matching ``query`` that Tasks saved, newest first. Filtered here: ``data`` filters need an index entry."""
-    changes = [c for kind in (ACTION, COVER_ACTION) for c in site.get().recentchanges(query | {"kind": kind})]
+    changes = [c for kind in (ACTION, COVER_ACTION, PHOTO_ACTION) for c in site.get().recentchanges(query | {"kind": kind})]
     return sorted((c for c in changes if (c.data or {}).get("source") == SOURCE), key=lambda c: c.timestamp, reverse=True)
 
 

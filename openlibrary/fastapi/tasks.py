@@ -257,6 +257,7 @@ class NewProject(BaseModel):
     description: str = ""
     fields: list[str] = []
     source: str = ""
+    about: str = ""
     books: str = ""
     list_url: str = ""
     size: str = ""
@@ -272,8 +273,8 @@ def new_project_page(form: dict, status_code: int = status.HTTP_200_OK) -> SiteP
 
 # Declared before the {slug} routes, which would otherwise take "new" for a project.
 @pages.get("/tasks/admin/new")
-def tasks_admin_new() -> SitePage:
-    return new_project_page(manage.build_new_form())
+def tasks_admin_new(about: Annotated[str, Query(description="`authors` for a project about authors; anything else is one about books.")] = "") -> SitePage:
+    return new_project_page(manage.build_new_form(authors=about == manage.ABOUT_AUTHORS))
 
 
 @pages.post("/tasks/admin/new")
@@ -283,9 +284,10 @@ def tasks_admin_create(form: Annotated[NewProject, Form()], user: ProjectManager
     definition, resolved, error = manage.parse_create(values)
     if error:
         # Shown on the form as it was posted: a pasted list is too much to lose to a redirect.
-        return new_project_page(manage.build_new_form(values, error), status.HTTP_400_BAD_REQUEST)
+        return new_project_page(manage.build_new_form(values, error, authors=form.about == manage.ABOUT_AUTHORS), status.HTTP_400_BAD_REQUEST)
     initiative = initiatives.create(site.get(), definition, resolved.picks if resolved else None, user.key)
-    return back_to_project(initiative.slug, "note", _("The project is set up. Check its books below."))
+    done = _("The project is set up. Check its authors below.") if tasks.about_authors(initiative.fields) else _("The project is set up. Check its books below.")
+    return back_to_project(initiative.slug, "note", done)
 
 
 @pages.get("/tasks/admin/{slug}")

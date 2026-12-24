@@ -2,6 +2,8 @@
 
 A task is an edition and a field, so everything named ends up as an edition: an edition as itself, an ISBN as the
 edition that carries it, a work as one of its editions. Whatever can't be used is reported back with the reason.
+
+A project about authors names authors instead, and they are kept as they are (``resolve_authors``).
 """
 
 import re
@@ -13,6 +15,7 @@ from openlibrary.utils.isbn import get_isbn_10_and_13
 # A list this long is read and checked in one request when the project is created.
 MAX_BOOKS = 5000
 OLID = re.compile(r"OL\d+[MW]")
+AUTHOR_OLID = re.compile(r"OL\d+A")
 LIST_KEY = re.compile(r"(?:/people/[^/\s?#]+)?/lists/OL\d+L")
 # How many of a work's editions to look through for one with an ISBN.
 WORK_EDITIONS = 20
@@ -93,17 +96,49 @@ def resolve(site, entries: list[str], one_per_work: bool = False) -> Resolved:
     return result
 
 
+def resolve_authors(site, entries: list[str]) -> Resolved:
+    """The authors ``entries`` name by ID, key or URL, in order, at most ``MAX_BOOKS``. An author merged into another is
+    skipped rather than followed: the list is frozen, and whoever made it should see which names changed."""
+    result = Resolved()
+    named: list[tuple[str, str]] = []
+    for entry in entries:
+        if match := AUTHOR_OLID.search(entry):
+            named.append((entry, f"/authors/{match.group()}"))
+        else:
+            result.skipped.append({"entry": entry, "reason": "not_author"})
+    docs: dict = {}
+    keys = list(dict.fromkeys(key for _entry, key in named))
+    for i in range(0, len(keys), 100):
+        docs |= {d.key: d for d in site.get_many(keys[i : i + 100])}
+    taken: set[str] = set()
+    for entry, key in named:
+        doc = docs.get(key)
+        if doc is None or doc.type.key != "/type/author":
+            reason = "no_author"
+        elif key in taken:
+            reason = "duplicate"
+        elif len(result.picks) >= MAX_BOOKS:
+            reason = "over_author_limit"
+        else:
+            taken.add(key)
+            result.picks.append([key, None])
+            continue
+        result.skipped.append({"entry": entry, "reason": reason})
+    return result
+
+
 def split_entries(text: str) -> list[str]:
     """Pasted IDs, one per line or separated by commas or spaces. A hyphenated ISBN stays in one piece."""
     return [e for e in re.split(r"[\s,;]+", text) if e]
 
 
-def resolve_list(site, url: str, one_per_work: bool = False) -> Resolved | None:
-    """The books on an Open Library list, by its URL or key. None when it isn't a list we can find."""
+def resolve_list(site, url: str, one_per_work: bool = False, authors: bool = False) -> Resolved | None:
+    """The books on an Open Library list, by its URL or key, or with ``authors`` the authors on it. None when it isn't a list we can find."""
     if not (match := LIST_KEY.search(url)):
         return None
     lst = site.get(match.group())
     if lst is None or lst.type.key != "/type/list":
         return None
-    # A list can also hold authors and subjects, which name no one book.
-    return resolve(site, [seed.key for seed in lst.get_seeds()], one_per_work)
+    # A list can hold books, authors and subjects; whichever kind the project isn't about is skipped with its reason.
+    seeds = [seed.key for seed in lst.get_seeds()]
+    return resolve_authors(site, seeds) if authors else resolve(site, seeds, one_per_work)
