@@ -136,15 +136,21 @@ async def ol_get_many_as_dict(keys: Iterable[str]) -> dict[str, OpenLibraryEditi
     """
     Ex.: await ol_get_many_as_dict(['/books/OL2058361M', '/works/OL54120W'])
     """
-    keys_with_revisions = [k for k in keys if "@" in k]
     keys2 = [k for k in keys if "@" not in k]
+    split_keys = {k: k.split("@", 1) for k in keys if "@" in k}
+    # A missing or invalid revision becomes 0, which stands for the latest.
+    revisions = {k: (key, h.safeint(revision)) for k, (key, revision) in split_keys.items()}
 
-    result = {doc["key"]: doc for doc in await ol_get_many(keys2)}
+    latest = {doc["key"]: doc for doc in await ol_get_many([*keys2, *(key for key, revision in revisions.values() if not revision)])}
+    old = await infobase_async.get_revisions(revisions.values())
 
-    for k in keys_with_revisions:
-        key, revision = k.split("@", 1)
-        doc = await infobase_async.get(key, h.safeint(revision) or None)
-        result[k] = _with_iso_timestamps(doc) if doc else None  # type: ignore[assignment]
+    result: dict[str, Any] = {k: latest[k] for k in keys2 if k in latest}
+    for k, (key, revision) in revisions.items():
+        if not revision:
+            result[k] = latest.get(key)
+        else:
+            doc = old.get((key, revision))
+            result[k] = _with_iso_timestamps(doc) if doc else None
 
     return result
 

@@ -481,18 +481,24 @@ async def test_isbnx(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_ol_get_many_as_dict_reads_the_revision_asked_for(monkeypatch):
-    docs = {("/books/OL1M", None): {"key": "/books/OL1M", "title": "latest"}, ("/books/OL1M", 2): {"key": "/books/OL1M", "title": "second"}}
+    queries = []
 
-    async def get(key, revision=None):
-        return docs.get((key, revision))
+    async def get_many(keys):
+        return {key: {"key": key, "title": "latest"} for key in keys}
 
-    monkeypatch.setattr(dynlinks.infobase_async, "get", get)
+    async def get_revisions(revisions):
+        queries.append(list(revisions))
+        return {("/books/OL1M", 2): {"key": "/books/OL1M", "title": "second"}}
+
+    monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
+    monkeypatch.setattr(dynlinks.infobase_async, "get_revisions", get_revisions)
 
     assert await dynlinks.ol_get_many_as_dict(["/books/OL1M@2", "/books/OL1M@x", "/books/OL1M@9"]) == {
         "/books/OL1M@2": {"key": "/books/OL1M", "title": "second"},
         "/books/OL1M@x": {"key": "/books/OL1M", "title": "latest"},
         "/books/OL1M@9": None,
     }
+    assert queries == [[("/books/OL1M", 2), ("/books/OL1M", 0), ("/books/OL1M", 9)]]
 
 
 @pytest.mark.asyncio

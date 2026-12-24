@@ -54,14 +54,18 @@ async def test_a_list_matches_any_of_its_values(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_get_reads_an_old_revision_from_the_database(monkeypatch):
-    async def fetch_val(query, params):
-        return json.dumps(WORK) if params == {"key": WORK["key"], "revision": 2} else None
+async def test_get_revisions_reads_them_all_in_one_query(monkeypatch):
+    calls = []
 
-    monkeypatch.setattr(infobase_async, "fetch_val", fetch_val)
+    async def fetch_all(query, params):
+        calls.append(params)
+        return [{"key": WORK["key"], "revision": 2, "data": json.dumps(WORK)}]
 
-    assert await infobase_async.get(WORK["key"], 2) == {**WORK, "subjects": [{"key": "/authors/OL1A"}]}
-    assert await infobase_async.get(WORK["key"], 9) is None
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+
+    assert await infobase_async.get_revisions([(WORK["key"], -1), (WORK["key"], 2**31)]) == {}
+    assert await infobase_async.get_revisions([(WORK["key"], 2), (WORK["key"], 9)]) == {(WORK["key"], 2): {**WORK, "subjects": [{"key": "/authors/OL1A"}]}}
+    assert calls == [{"keys": [WORK["key"], WORK["key"]], "revisions": [2, 9]}]
 
 
 @pytest.mark.asyncio

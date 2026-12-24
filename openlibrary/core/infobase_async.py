@@ -5,6 +5,7 @@
   cache, so a read can't race a save that clears it.
 - Documents are plain dicts, never Things, whose lazy attributes would read through the sync ``site``, cleaned up as
   the sync path cleans them (``legacy_docs.normalize``). Redirects and deleted documents come back as stored.
+  ``get_revisions`` reads old revisions; everything else reads the latest.
 - Keys a connection middleware makes up, such as ``/books/ia:...``, don't exist here.
 - A query this module can't answer exactly raises ``UnsupportedQuery`` rather than approximate it.
 
@@ -109,15 +110,9 @@ def _value_datatype(value: Any, datatypes: dict[str, str], name: str) -> str:
     return datatypes.get(name, "str")
 
 
-async def get(key: str, revision: int | None = None) -> dict[str, Any] | None:
-    """The document at ``key``, like ``site.get().get(key, revision)``, or None if there's none."""
-    if not revision:
-        return (await get_many([key])).get(key)
-    data = await fetch_val(
-        "SELECT d.data FROM thing t JOIN data d ON d.thing_id = t.id WHERE t.key = %(key)s AND d.revision = %(revision)s",
-        {"key": key, "revision": revision},
-    )
-    return legacy_docs.normalize(key, json.loads(data)) if data else None
+async def get(key: str) -> dict[str, Any] | None:
+    """The document at ``key``, like ``site.get().get(key)``, or None if there's none."""
+    return (await get_many([key])).get(key)
 
 
 async def get_many(keys: Iterable[str]) -> dict[str, dict[str, Any]]:
@@ -133,6 +128,19 @@ async def get_many(keys: Iterable[str]) -> dict[str, dict[str, Any]]:
         )
         found |= {row["key"]: row["data"] for row in rows}
     return {key: legacy_docs.normalize(key, json.loads(doc)) for key, doc in found.items()}
+
+
+async def get_revisions(pairs: Iterable[tuple[str, int]]) -> dict[tuple[str, int], dict[str, Any]]:
+    """The document at each ``(key, revision)`` that exists, in one query."""
+    # Postgres rejects the whole query if a number doesn't fit its int column.
+    if not (wanted := [(key, revision) for key, revision in pairs if 0 < revision < 2**31]):
+        return {}
+    rows = await fetch_all(
+        "SELECT t.key, d.revision, d.data FROM unnest(%(keys)s::text[], %(revisions)s::int[]) AS wanted(key, revision) "
+        "JOIN thing t ON t.key = wanted.key JOIN data d ON d.thing_id = t.id AND d.revision = wanted.revision",
+        {"keys": [key for key, _ in wanted], "revisions": [revision for _, revision in wanted]},
+    )
+    return {(row["key"], row["revision"]): legacy_docs.normalize(row["key"], json.loads(row["data"])) for row in rows}
 
 
 async def things(query: dict[str, Any]) -> list[str]:
