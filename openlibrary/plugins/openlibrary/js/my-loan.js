@@ -78,6 +78,15 @@ function setPlaceInLine(fragment, place) {
 }
 
 /**
+ * The templates are only on the page's own edition, so the reader has this page's book out: the server rendered the
+ * page for a book with no copy free, with the "unavailable" banner and lending state for that (EditionNavBar.html).
+ */
+function showPageAsBorrowed() {
+    document.querySelectorAll('.nav-bar-banner').forEach(banner => banner.remove());
+    document.getElementById('contentBody')?.setAttribute('data-lending-state', 'borrowed');
+}
+
+/**
  * Look up the reader's loans and places in line, and show them in place of the buttons for those books.
  *
  * @returns {Promise<void>}
@@ -96,6 +105,7 @@ export async function initMyLoan() {
             const fragment = borrowedTemplate.content.cloneNode(true);
             addExpiry(fragment, loans.get(ocaid).expiry);
             swapIn(borrowedTemplate, fragment);
+            showPageAsBorrowed();
         } else if (waiting.has(ocaid) && waitingTemplate?.dataset.olMyLoanState === 'waiting') {
             const fragment = waitingTemplate.content.cloneNode(true);
             setPlaceInLine(fragment, waiting.get(ocaid));

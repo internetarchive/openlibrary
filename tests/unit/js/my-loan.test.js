@@ -45,6 +45,26 @@ describe('initMyLoan', () => {
         expect(document.querySelector('.preview-btn')).not.toBeNull();
     });
 
+    test('drops the "unavailable" banner and marks the page borrowed for a book the reader has out', async () => {
+        mount();
+        document.body.insertAdjacentHTML('afterbegin', '<div class="nav-bar-banner"><ol-banner>Unavailable</ol-banner></div>');
+        document.body.insertAdjacentHTML('beforeend', '<div id="contentBody" data-lending-state="checkedout"></div>');
+        respond({ loans: [{ ocaid: 'a00' }], waiting: [] });
+        await initMyLoan();
+
+        expect(document.querySelector('.nav-bar-banner')).toBeNull();
+        expect(document.getElementById('contentBody').dataset.lendingState).toBe('borrowed');
+    });
+
+    test('keeps the banner for a reader who is only in line', async () => {
+        mount();
+        document.body.insertAdjacentHTML('afterbegin', '<div class="nav-bar-banner"><ol-banner>Unavailable</ol-banner></div>');
+        respond({ loans: [], waiting: [{ identifier: 'a00', position: 2, wl_size: 3 }] });
+        await initMyLoan();
+
+        expect(document.querySelector('.nav-bar-banner')).not.toBeNull();
+    });
+
     test.each([
         [1, 1, 'You are next on the waiting list'],
         [3, 5, 'You are #3 of 5 on the waiting list.']
