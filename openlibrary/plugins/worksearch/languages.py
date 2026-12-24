@@ -59,6 +59,8 @@ async def get_top_languages(
 
 
 # The counts take Solr up to 40 seconds and barely change. See docs/core/caching.md for how this caching works.
+# With every translated name the value is about 1 MB, so each process keeps a copy instead of reading it on every request.
+@async_cache.local_cache.early(ttl="1d", early_ttl="1h", condition=NOT_NONE)
 @async_cache.cache.early(ttl="30d", early_ttl="1d", condition=NOT_NONE)
 @async_cache.cache.rate_limit(limit=1, period="5m", action=lambda: None)
 async def get_language_summary() -> dict[str, Any] | None:
