@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from scripts.deployment import restart_servers
@@ -24,8 +26,8 @@ eval "$2"
 
 def test_pinned_services_are_checked_then_recreated(ssh, monkeypatch):
     monkeypatch.setenv("SERVERS", "ol-home0 ol-covers1")
-    restart_servers.main()
-    assert ssh() == [
+    asyncio.run(restart_servers.main())
+    assert sorted(ssh(), key=lambda line: line.startswith("ol-covers1")) == [
         "ol-home0.test: docker compose --profile ol-home0 up --no-deps -d",
         "ol-covers1.test: docker compose --profile ol-covers1 up --no-deps -d",
         "ol-covers1.test: docker compose --profile ol-covers1 run --rm --no-deps -T covers_nginx nginx -t",
@@ -35,13 +37,13 @@ def test_pinned_services_are_checked_then_recreated(ssh, monkeypatch):
 
 def test_a_failed_config_check_does_not_stop_the_other_services(ssh, monkeypatch):
     monkeypatch.setenv("DOCKER_FAILS_ON", "haproxy -c")
-    with pytest.raises(SystemExit, match=r"web_haproxy on ol-www1\.test$"):
-        restart_servers.main()
-    assert [line.split()[-1] for line in ssh() if "--force-recreate" in line] == ["web_nginx", "covers_nginx"]
+    with pytest.raises(SystemExit, match=r": web_haproxy on ol-www1\.test$"):
+        asyncio.run(restart_servers.main())
+    assert {line.split()[-1] for line in ssh() if "--force-recreate" in line} == {"web_nginx", "covers_nginx"}
 
 
-def test_a_failed_restart_stops_there(ssh, monkeypatch):
+def test_a_failed_restart_stops_only_that_server(ssh, monkeypatch):
     monkeypatch.setenv("DOCKER_FAILS_ON", "profile ol-www1 up --no-deps")
-    with pytest.raises(SystemExit, match=r"Restarting ol-www1\.test failed"):
-        restart_servers.main()
-    assert not any(line.startswith("ol-covers1") for line in ssh())
+    with pytest.raises(SystemExit, match=r": containers on ol-www1\.test, web_haproxy on ol-www1\.test, web_nginx on ol-www1\.test$"):
+        asyncio.run(restart_servers.main())
+    assert [line.split()[-1] for line in ssh() if "--force-recreate" in line] == ["covers_nginx"]
