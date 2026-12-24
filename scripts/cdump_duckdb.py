@@ -8,7 +8,8 @@ there. The cdump holds one line per revision of each document, as `type, key, re
 same changes to the documents as openlibrary/data/dump.py makes. The paths are local or s3:// URLs. The run fails if more than
 OL_DUCKDB_MAX_DIFF_RATIO (default 0) of the lines differ from the reference, which is the cdump oldump.py made from the same data
 table dump.
-DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes.
+DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes. OL_DUCKDB_FILES_AT_ONCE (default 3) is how many
+Parquet files are made at the same time; each needs the memory one needs alone (about 10 GB), and one keeps only a few threads busy.
 """
 
 import argparse
