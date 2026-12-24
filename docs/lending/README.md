@@ -329,7 +329,7 @@ An inventory of zero-caller symbols, with the era each belongs to, is in [histor
 
 - **Two loan APIs are live at once** — `s3_loan_api` (2020) for writes, `IA_Lending_API`/`openlibrary.php`
   (2014) for all loan reads and all waitlist reads. See [history](history.md) Era 5.
-- **Sync/async twins** — `get_available`, `get_availability`, `add_availability` each exist as an
+- **Sync/async twins** — `get_available` and `get_availability` each exist as an
   `async def` plus an `async_bridge.wrap()` alias. This has already caused a production deadlock
   (`49b1e4021`, 2026-08-21). Two `/borrow` endpoints (web.py + FastAPI) also coexist.
 - **`is_loaned_out_on_ol`** — checks OL's local store, which can drift from IA's state. `sync_loan()` is

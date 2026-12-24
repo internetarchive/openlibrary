@@ -339,7 +339,8 @@ class TestResolveListViewItems:
     @pytest.fixture(autouse=True)
     def no_archive_org(self, monkeypatch):
         """The list page never waits on archive.org for availability."""
-        monkeypatch.setattr("openlibrary.core.lending.get_availability_async", Mock(side_effect=AssertionError("asked archive.org")))
+        for name in ("get_availability", "get_availability_async"):
+            monkeypatch.setattr(f"openlibrary.core.lending.{name}", Mock(side_effect=AssertionError("asked archive.org")))
 
     def test_empty_seeds_skips_solr(self, monkeypatch):
         solr_mock = Mock()

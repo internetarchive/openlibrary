@@ -571,7 +571,8 @@ class TestAvailabilityComesFromSolr:
 
     @pytest.fixture(autouse=True)
     def no_archive_org(self, monkeypatch):
-        monkeypatch.setattr("openlibrary.core.lending.get_availability_async", MagicMock(side_effect=AssertionError("asked archive.org")))
+        for name in ("get_availability", "get_availability_async"):
+            monkeypatch.setattr(f"openlibrary.core.lending.{name}", MagicMock(side_effect=AssertionError("asked archive.org")))
         monkeypatch.setattr(mybooks, "render", MagicMock())
 
     def test_a_shelf_takes_availability_from_ebook_access(self, monkeypatch):
