@@ -276,7 +276,7 @@ async def post_ratings(
     work_id: Annotated[int, Path(gt=0)],
     user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
     rating: Annotated[int | None, Form(ge=1, le=5)] = None,
-    edition_id: Annotated[str | None, Form()] = None,
+    edition_id: Annotated[str | None, Form(pattern=r"(?i)^(?:(?:/books/)?OL\d+M)?$")] = None,
 ) -> dict[str, str]:
     """Register or remove a rating for a work.
 
