@@ -726,8 +726,12 @@ class export_books(delegate.page):
 
 
 def get_account_loans_json(user: User) -> dict[str, Any]:
-    loans = lending.get_loans_of_user(user.key)
-    return {"loans": loans}
+    """The reader's loans and waiting-list places, as cached for the book pages: up to a few minutes old,
+    except that borrowing, returning, or joining or leaving a waiting list on Open Library clears them."""
+    return {
+        "loans": lending.get_cached_loans_of_user(user.key),
+        "waiting": [dict(waiting_loan) for waiting_loan in lending.get_cached_user_waiting_loans(user.key)],
+    }
 
 
 def get_account_loan_history_json(user: User, page: int, s3_cookie: str | None) -> dict[str, Any]:
