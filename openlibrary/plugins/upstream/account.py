@@ -726,7 +726,7 @@ class export_books(delegate.page):
 
 
 def get_account_loans_json(user: User) -> dict[str, Any]:
-    """The reader's loans and waiting-list places, as cached for the book pages: up to a few minutes old,
+    """The reader's loans and waiting-list places, as cached for the book pages: loans up to 5 minutes old and places up to 10,
     except that borrowing, returning, or joining or leaving a waiting list on Open Library clears them."""
     return {
         "loans": lending.get_cached_loans_of_user(user.key),
