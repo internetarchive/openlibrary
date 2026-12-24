@@ -3,10 +3,11 @@
 
     cdump_duckdb.py <yyyy-mm-dd or empty for yesterday> <data table dump> <cdump to write> [<reference cdump>] [--max-lines N] [--compare-only]
 
-The data table dump is the gzip file `copy data to stdout` made. The cdump holds one line per revision of
-each document, as `type, key, revision, timestamp, json` separated by tabs, with the same changes to the documents as
-openlibrary/data/dump.py makes. The paths are local or s3:// URLs. The run fails if more than OL_DUCKDB_MAX_DIFF_RATIO
-(default 0) of the lines differ from the reference, which is the cdump oldump.py made from the same data table dump.
+The data table dump is the gzip file `copy data to stdout` made or, if its path ends in `/`, the Parquet files data_parquet.py wrote
+there. The cdump holds one line per revision of each document, as `type, key, revision, timestamp, json` separated by tabs, with the
+same changes to the documents as openlibrary/data/dump.py makes. The paths are local or s3:// URLs. The run fails if more than
+OL_DUCKDB_MAX_DIFF_RATIO (default 0) of the lines differ from the reference, which is the cdump oldump.py made from the same data
+table dump.
 DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes.
 """
 
@@ -24,7 +25,19 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date, rclone_command, remote
-from scripts.dump_tables_duckdb import DIALECTS, compare, finished_chunks, judge, limit_resources, publish, publish_saved, read_chunks, save_chunk, show
+from scripts.dump_tables_duckdb import (
+    DIALECTS,
+    compare,
+    finished_chunks,
+    judge,
+    limit_resources,
+    publish,
+    publish_saved,
+    read_chunks,
+    save_chunk,
+    show,
+    write_rows,
+)
 
 # Postgres's text format escapes backslash, newline, carriage return and tab; the backslash is
 # swapped out first so that an escaped backslash followed by `n` is not read as an escaped newline.
@@ -48,14 +61,22 @@ DATETIME_SPACE = (
 OBSOLETE = r"^(/b/|/scan|/old/)"
 
 
-def read_data(path: str) -> str:
+def is_parquet(path: str) -> bool:
+    """Tells a directory of the Parquet files data_parquet.py writes from the gzip file `copy data to stdout` made."""
+    return path.endswith("/")
+
+
+def read_data(path: str, max_lines: int = 0) -> str:
     """Returns SQL for the data table dump's documents, with their text unescaped."""
+    if is_parquet(path):
+        # Parquet holds the text as the database has it, not escaped as COPY writes it
+        return f"SELECT data AS doc FROM read_parquet('{path}part-*.parquet')" + (f" LIMIT {max_lines}" if max_lines else "")
     columns = "{'thing_id': 'VARCHAR', 'revision': 'VARCHAR', 'doc': 'VARCHAR'}"
     source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
     return f"SELECT {UNESCAPE} AS doc FROM ({source})"
 
 
-def cdump_query(path: str, upto: str) -> str:
+def cdump_query(path: str, upto: str, max_lines: int = 0) -> str:
     """Returns SQL for the cdump's lines."""
     # The documents carry the row's `id` at the top level, which the cdump leaves out. It sits first, last or between keys.
     rewritten = """CASE WHEN id IS NULL THEN doc
@@ -76,7 +97,7 @@ def cdump_query(path: str, upto: str) -> str:
             json_extract_string(doc, '$.type.key') AS type,
             json_extract(doc, '$.revision')::BIGINT AS revision,
             replace(json_extract_string(doc, '$.last_modified.value'), ' ', 'T') AS timestamp
-          FROM ({read_data(path)})
+          FROM ({read_data(path, max_lines)})
         ), keyed AS (SELECT *, {key} AS key FROM docs)
         SELECT type, key, revision, timestamp, {rewritten}
         FROM keyed
@@ -99,33 +120,39 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
             spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
             if spill:
                 Path(spill).mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=spill) as work:
-                parts = Path(work, "parts")
-                parts.mkdir()
-                chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
-                if data.startswith("s3://"):
-                    # Streaming it from the bucket takes hours at the pace DuckDB reads, and the connection is cut at about 17 minutes
-                    command, env = rclone_command("copyto", remote(data), str(Path(work, "data.txt.gz")))
-                    subprocess.run(command, env=env, check=True)
-                    data = str(Path(work, "data.txt.gz"))
-                # An s3:// target keeps each chunk's output under <target>.parts-<chunk rows> as it goes, so a run that fails is picked up again from
-                # its last chunk; chunks of another size are other rows
-                saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
-                done = finished_chunks(saved) if saved else set()
-                # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
-                chunks = 0
-                for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines, skip=done)):
-                    chunks = number + 1
-                    if chunk is None:
-                        continue
-                    con.sql(cdump_query(str(chunk), upto)).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
+            if is_parquet(data):
+                # Columnar files are read in parallel and in order of nothing, so there are no chunks to cut or resume
+                write_rows(con.sql(cdump_query(data, upto, max_lines)), target, options, null)
+            else:
+                with tempfile.TemporaryDirectory(dir=spill) as work:
+                    parts = Path(work, "parts")
+                    parts.mkdir()
+                    chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
+                    if data.startswith("s3://"):
+                        # Streaming it from the bucket takes hours at the pace DuckDB reads, and the connection is cut at about 17 minutes
+                        command, env = rclone_command("copyto", remote(data), str(Path(work, "data.txt.gz")))
+                        subprocess.run(command, env=env, check=True)
+                        data = str(Path(work, "data.txt.gz"))
+                    # An s3:// target keeps each chunk's output under <target>.parts-<chunk rows> as it goes, so a run that fails is picked up again from
+                    # its last chunk; chunks of another size are other rows
+                    saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
+                    done = finished_chunks(saved) if saved else set()
+                    # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
+                    chunks = 0
+                    for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines, skip=done)):
+                        chunks = number + 1
+                        if chunk is None:
+                            continue
+                        con.sql(cdump_query(str(chunk), upto)).write_csv(
+                            f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True
+                        )
+                        if saved:
+                            save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
+                            shutil.rmtree(parts / f"{number:06d}")
                     if saved:
-                        save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
-                        shutil.rmtree(parts / f"{number:06d}")
-                if saved:
-                    publish_saved(chunks, saved, target)
-                else:
-                    publish(sorted(parts.glob("*/*")), target)
+                        publish_saved(chunks, saved, target)
+                    else:
+                        publish(sorted(parts.glob("*/*")), target)
             metrics.set("write_seconds", round(time.monotonic() - started, 1), table="cdump")
         if reference:
             started = time.monotonic()
