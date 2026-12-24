@@ -68,12 +68,6 @@ def _time_gc(phase: str, info: dict[str, int]) -> None:
         _gc_pauses.append((info["generation"], default_timer() - _gc_started))
 
 
-def record_gc_pauses() -> None:
-    while _gc_pauses:
-        generation, seconds = _gc_pauses.popleft()
-        GC_PAUSE.labels(generation).observe(seconds)
-
-
 class InFlightMiddleware:
     """ASGI middleware counting the HTTP requests in flight, until their responses are sent."""
 
@@ -107,7 +101,9 @@ async def _sample_forever() -> None:
         await asyncio.sleep(SAMPLE_INTERVAL)
         EVENT_LOOP_LAG.observe(max(default_timer() - start - SAMPLE_INTERVAL, 0.0))
         sample_pools()
-        record_gc_pauses()
+        while _gc_pauses:
+            generation, seconds = _gc_pauses.popleft()
+            GC_PAUSE.labels(generation).observe(seconds)
 
 
 @contextlib.asynccontextmanager
