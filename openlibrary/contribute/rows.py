@@ -25,8 +25,6 @@ class TaskSummary(BaseModel):
     label: str
     action_label: str
     url: str
-    # Only the dashboard's tasks are weighted, for "Surprise me".
-    weight: float | None = None
 
 
 class TaskRow(BaseModel):

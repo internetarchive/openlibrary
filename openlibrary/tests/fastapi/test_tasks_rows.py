@@ -32,7 +32,6 @@ ROW = {
             "label": "Cover",
             "action_label": "Add a cover",
             "url": "/tasks/task/OL1M/covers",
-            "weight": 1.5,
         }
     ],
 }
