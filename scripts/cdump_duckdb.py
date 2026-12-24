@@ -18,7 +18,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 
@@ -36,7 +38,6 @@ from scripts.dump_tables_duckdb import (
     read_chunks,
     save_chunk,
     show,
-    write_rows,
 )
 
 # Postgres's text format escapes backslash, newline, carriage return and tab; the backslash is
@@ -58,19 +59,28 @@ DATETIME_SPACE = (
     ('("value": "[^" ]*) ([^"]*", "type": "/type/datetime")', r"\1T\2"),
 )
 
+if TYPE_CHECKING:
+    import duckdb
+
 OBSOLETE = r"^(/b/|/scan|/old/)"
 
 
 def is_parquet(path: str) -> bool:
-    """Tells a directory of the Parquet files data_parquet.py writes from the gzip file `copy data to stdout` made."""
-    return path.endswith("/")
+    """Tells a directory (ending in /) or a file of the Parquet files data_parquet.py writes from the gzip file `copy data to stdout` made."""
+    return path.endswith(("/", ".parquet"))
+
+
+def parquet_files(con: duckdb.DuckDBPyConnection, directory: str) -> list[str]:
+    """Returns the Parquet files in the directory, in the order they are numbered."""
+    return sorted(file for (file,) in con.execute("SELECT file FROM glob(?)", [f"{directory}part-*.parquet"]).fetchall())
 
 
 def read_data(path: str, max_lines: int = 0) -> str:
     """Returns SQL for the data table dump's documents, with their text unescaped."""
     if is_parquet(path):
         # Parquet holds the text as the database has it, not escaped as COPY writes it
-        return f"SELECT data AS doc FROM read_parquet('{path}part-*.parquet')" + (f" LIMIT {max_lines}" if max_lines else "")
+        files = f"{path}part-*.parquet" if path.endswith("/") else path
+        return f"SELECT data AS doc FROM read_parquet('{files}')" + (f" LIMIT {max_lines}" if max_lines else "")
     columns = "{'thing_id': 'VARCHAR', 'revision': 'VARCHAR', 'doc': 'VARCHAR'}"
     source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
     return f"SELECT {UNESCAPE} AS doc FROM ({source})"
@@ -120,13 +130,18 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
             spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
             if spill:
                 Path(spill).mkdir(parents=True, exist_ok=True)
-            if is_parquet(data):
-                # Columnar files are read in parallel and in order of nothing, so there are no chunks to cut or resume
-                write_rows(con.sql(cdump_query(data, upto, max_lines)), target, options, null)
-            else:
-                with tempfile.TemporaryDirectory(dir=spill) as work:
-                    parts = Path(work, "parts")
-                    parts.mkdir()
+            with tempfile.TemporaryDirectory(dir=spill) as work:
+                parts = Path(work, "parts")
+                parts.mkdir()
+                chunk_files: Iterable[str | None]
+                if is_parquet(data):
+                    # One file is one chunk (about 3M rows), so the memory DuckDB needs does not grow with the table, a failure
+                    # names its file, and the files already done are not made again
+                    files = parquet_files(con, data)
+                    saved = f"{target}.parts-parquet" if target.startswith("s3://") else None
+                    done = finished_chunks(saved) if saved else set()
+                    chunk_files = [None if number in done else file for number, file in enumerate(files[:1] if max_lines else files)]
+                else:
                     chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
                     if data.startswith("s3://"):
                         # Streaming it from the bucket takes hours at the pace DuckDB reads, and the connection is cut at about 17 minutes
@@ -137,22 +152,22 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                     # its last chunk; chunks of another size are other rows
                     saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
                     done = finished_chunks(saved) if saved else set()
-                    # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
-                    chunks = 0
-                    for number, chunk in enumerate(read_chunks(data, chunk_rows, Path(work), max_lines, skip=done)):
-                        chunks = number + 1
-                        if chunk is None:
-                            continue
-                        con.sql(cdump_query(str(chunk), upto)).write_csv(
-                            f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True
-                        )
-                        if saved:
-                            save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
-                            shutil.rmtree(parts / f"{number:06d}")
+                    chunk_files = (str(chunk) if chunk else None for chunk in read_chunks(data, chunk_rows, Path(work), max_lines, skip=done))
+                # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
+                chunks = 0
+                for number, chunk in enumerate(chunk_files):
+                    chunks = number + 1
+                    if chunk is None:
+                        continue
+                    query = cdump_query(chunk, upto, max_lines) if is_parquet(chunk) else cdump_query(chunk, upto)
+                    con.sql(query).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
                     if saved:
-                        publish_saved(chunks, saved, target)
-                    else:
-                        publish(sorted(parts.glob("*/*")), target)
+                        save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
+                        shutil.rmtree(parts / f"{number:06d}")
+                if saved:
+                    publish_saved(chunks, saved, target)
+                else:
+                    publish(sorted(parts.glob("*/*")), target)
             metrics.set("write_seconds", round(time.monotonic() - started, 1), table="cdump")
         if reference:
             started = time.monotonic()
@@ -174,7 +189,7 @@ if __name__ == "__main__":
     parser.add_argument("data")
     parser.add_argument("target")
     parser.add_argument("reference", nargs="?", help="the cdump oldump.py wrote from the same data table dump, to compare with; without it nothing is compared")
-    parser.add_argument("--max-lines", type=int, default=0, help="read only the first N lines of the data table dump")
+    parser.add_argument("--max-lines", type=int, default=0, help="read only the first N lines of the data table dump (of Parquet files, of the first file)")
     parser.add_argument("--compare-only", action="store_true", help="compare the cdump already at <target> without writing it")
     args = parser.parse_args()
     if not args.target.startswith("s3://"):
