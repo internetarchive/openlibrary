@@ -1126,9 +1126,8 @@ nginx_service_for() {
 #
 # This MUST use `run --rm`, not `exec`. A bind mount is resolved to an inode when
 # the container starts, and deploy_olsystem does not update /opt/olsystem in
-# place -- it does `mv /opt/olsystem /opt/olsystem_previous` followed by
-# `mv /opt/olsystem_new /opt/olsystem`. The running container keeps the old
-# inode, which is now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
+# place -- it moves a new folder there (see swap_commands). The running container
+# keeps the old inode, now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
 # parses the PREVIOUS ruleset, passes, and the crash still arrives at restart.
 # Being visible live is a property of editing a file inside a mounted directory,
 # not of directory mounts as such: `mv` orphans a directory mount for exactly the
