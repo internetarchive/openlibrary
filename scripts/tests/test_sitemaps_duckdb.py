@@ -1,0 +1,99 @@
+import gzip
+import sys
+from unittest.mock import MagicMock
+
+import duckdb
+import pytest
+
+# The script imports _init_path (for its side effect), which only works from the scripts directory.
+sys.modules["_init_path"] = MagicMock()
+
+from scripts.data_parquet import with_columns
+from scripts.dump_duckdb import main as write_dump
+from scripts.sitemaps import sitemap
+from scripts.sitemaps.sitemaps_duckdb import compare, main, slug
+from scripts.tests.test_cdump_duckdb import doc
+
+UPTO = "2026-06-15"
+
+TITLES = [
+    "Plain title",
+    "  padded\u00a0\u3000 ",
+    'a/b?c:d@e&f=g+h$i,j<k>l#m%n"o{p}q|r\\s^t[u]v`w',
+    "..",
+    ".",
+    "?..",
+    "___",
+    "x" * 150,
+    "\U0001f469\u200d\U0001f467 " * 60,
+    "tab\there",
+    "Ünïcödé",
+    "it's",
+    "",
+]
+
+
+def slugs(titles):
+    return duckdb.connect().execute("SELECT t, " + slug("t") + " FROM (SELECT unnest(?) AS t)", [titles]).fetchall()
+
+
+@pytest.mark.parametrize(("title", "got"), slugs(TITLES))
+def test_the_slug_is_the_one_sitemap_py_makes(title, got):
+    # sitemap.py's TSV file drops the tabs that urlsafe leaves in
+    assert got == sitemap.urlsafe(title.strip()).replace("\t", "")
+
+
+def parquet_data(tmp_path, rows):
+    directory = tmp_path / "data"
+    directory.mkdir()
+    con = duckdb.connect()
+    con.execute("CREATE TABLE data (thing_id BIGINT, revision BIGINT, data VARCHAR)")
+    con.executemany("INSERT INTO data VALUES (?, ?, ?)", rows)
+    for i in range(2):
+        con.execute(f"COPY ({with_columns(f'SELECT * FROM data WHERE thing_id % 2 = {i}')}) TO '{directory}/part-{i:05d}.parquet' (FORMAT parquet)")
+    return f"{directory}/"
+
+
+DOCS = [
+    (1, 1, doc("/works/OL1W", title="Old title", modified="2026-01-01 00:00:00")),
+    (1, 2, doc("/works/OL1W", revision=2, title="New title", modified="2026-02-01 00:00:00.5")),
+    (1, 3, doc("/works/OL1W", revision=3, title="After the cut", modified="2026-07-01 00:00:00")),
+    (2, 1, doc("/works/OL20000W", title="  Spaces & slashes/ ", modified="2025-05-05 05:05:05")),
+    (3, 1, doc("/a/OL3A", "/type/author", name="Ann O'Neil")),
+    (4, 1, doc("/works/OL5W", "/type/redirect")),
+    (5, 1, doc("/works/OL6W", title="Deleted later")),
+    (5, 2, doc("/works/OL6W", "/type/delete", revision=2)),
+    (6, 1, doc("/b/OL2M", "/type/edition", title="An edition")),
+    (7, 1, doc("/works/OL7W", title="..")),
+    (8, 1, doc("/authors/OL123456A", "/type/author", name="Far away")),
+]
+
+
+def test_the_sitemaps_from_parquet_list_the_urls_sitemap_py_makes_from_the_dump(tmp_path, monkeypatch):
+    data = parquet_data(tmp_path, DOCS)
+    dump = tmp_path / "dump"
+    assert write_dump(UPTO, data, str(dump), None, compare_only=False) == 0
+    old = tmp_path / "old"
+    old.mkdir()
+    monkeypatch.chdir(old)
+    monkeypatch.setattr(sitemap, "system_memory", lambda: 1024)
+    sitemap.main(str(dump / f"ol_dump_{UPTO}.txt.gz"))
+    new = tmp_path / "new"
+    assert main(UPTO, data, str(new), str(old / "sitemaps"), 0) == 0
+    assert sorted(path.name for path in new.iterdir()) == sorted(path.name for path in (old / "sitemaps").iterdir())
+    text = gzip.decompress((new / "sitemap_works_0000.xml.gz").read_bytes()).decode()
+    assert "<loc>https://openlibrary.org/works/OL1W/New_title</loc>" in text
+    assert "<lastmod>2026-02-01T00:00:00.5Z</lastmod>" in text
+    assert "OL5W" not in text
+    assert "OL6W" not in text
+
+
+def test_compare_reports_files_and_urls_that_differ(tmp_path):
+    data = parquet_data(tmp_path, DOCS)
+    one, two = tmp_path / "one", tmp_path / "two"
+    assert main(UPTO, data, str(one), None, 0) == 0
+    assert main(UPTO, data, str(two), None, 0) == 0
+    assert compare(one, two) == []
+    (two / "sitemap_works_0000.xml.gz").write_bytes(gzip.compress(b"<?xml?>"))
+    (two / "sitemap_works_0009.xml.gz").write_bytes(gzip.compress(b""))
+    assert compare(one, two) == ["sitemap_works_0009.xml.gz: not in both", "sitemap_works_0000.xml.gz: the URLs differ"]
