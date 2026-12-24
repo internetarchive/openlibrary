@@ -7822,7 +7822,7 @@ msgstr ""
 msgid "Go to next section"
 msgstr ""
 
-#: FormatExpiry.html.jinja
+#: FormatExpiry.html.jinja my-loan.js
 msgid "Expires"
 msgstr ""
 
@@ -7849,15 +7849,6 @@ msgstr ""
 
 #: LoadingIndicator.html.jinja
 msgid "Loading indicator"
-msgstr ""
-
-#: LoanStatus.html.jinja
-msgid "You are <strong>next</strong> on the waiting list"
-msgstr ""
-
-#: LoanStatus.html.jinja
-#, python-format
-msgid "You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list."
 msgstr ""
 
 #: LoanStatus.html.jinja waitlist.js
@@ -15054,6 +15045,15 @@ msgid "Merge %(count)s author"
 msgid_plural "Merge %(count)s authors"
 msgstr[0] ""
 msgstr[1] ""
+
+#: my-loan.js
+msgid "You are <strong>next</strong> on the waiting list"
+msgstr ""
+
+#: my-loan.js
+#, python-format
+msgid "You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list."
+msgstr ""
 
 #: publishing_history.js
 #, python-format

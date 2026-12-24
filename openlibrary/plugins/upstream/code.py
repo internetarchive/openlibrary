@@ -377,11 +377,8 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
     edition, provider = _select_edition(editions, requested, provider, selected_id, page)
     _attach_availability(edition, availabilities)
 
-    lending_state = lending.get_lending_state(
-        edition or work,
-        user=user,
-        check_loan_status=bool(user),
-    )
+    # The reader's own loan and place in line come later, from my-loan.js, so the page never waits on archive.org for them.
+    lending_state = lending.get_lending_state(edition or work, user=user)
 
     return BookPageContext(
         work=work,

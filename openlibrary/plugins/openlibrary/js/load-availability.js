@@ -35,6 +35,8 @@ export async function loadAvailability(templates) {
     for (let i = 0; i < ocaids.length; i += BATCH_SIZE) chunks.push(ocaids.slice(i, i + BATCH_SIZE));
     const states = new Map((await Promise.all(chunks.map(fetchAllCopiesOut))).flat());
     for (const template of templates) {
+        // my-loan.js may have replaced the button already, with the reader's own loan or place in line.
+        if (!template.parentNode) continue;
         const state = states.get(template.dataset.olLoadAvailability);
         // A print-disabled patron's card has only the specialaccess template, which fits either state.
         if (state && [state, 'specialaccess'].includes(template.dataset.olAvailability)) swapIn(template);
