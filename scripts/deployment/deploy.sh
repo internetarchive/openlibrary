@@ -304,8 +304,9 @@ check_for_local_changes() {
 preflight_checks() {
     echo ""
     echo "Pre-flight checks..."
-    if ! command -v uv &>/dev/null; then
-        echo "$(red "[Error] The restart needs uv; install it: https://docs.astral.sh/uv/getting-started/installation/")"
+    # Downloads the Python it needs now, rather than at the restart
+    if ! uv sync -q --script "$SCRIPT_DIR/restart_servers.py"; then
+        echo "$(red "[Error] The restart needs a working uv: https://docs.astral.sh/uv/getting-started/installation/")"
         return 1
     fi
     local name
