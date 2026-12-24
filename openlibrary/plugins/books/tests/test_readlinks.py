@@ -1,5 +1,5 @@
 import asyncio
-import threading
+import copy
 
 import pytest
 
@@ -71,6 +71,10 @@ async def test_process_maps_each_iaid_to_its_metadata(monkeypatch, mock_site):
     async def get_solr_fields_for_works(field, wkeys, clip_limit=None):
         return {"/works/OL1W": ["ia1", "ia2"]}
 
+    async def no_editions(ocaids):
+        return []
+
+    monkeypatch.setattr(readlinks, "find_editions_by_ocaid", no_editions)
     monkeypatch.setattr(readlinks.dynlinks, "query_docs", no_docs)
     monkeypatch.setattr(readlinks.dynlinks, "add_availability", same_docs)
     monkeypatch.setattr(readlinks.lending, "get_checked_out_async", nothing_checked_out)
@@ -118,7 +122,7 @@ async def test_get_ia_metadata_concurrently_overlaps_calls_up_to_the_cap(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_process_reads_the_site_off_the_event_loop(monkeypatch, mock_site):
+async def test_process_never_reads_the_sync_site(monkeypatch, mock_site):
     mock_site.quicksave("/authors/OL1A", "/type/author", name="Mark Twain")
     mock_site.quicksave("/works/OL1W", "/type/work", title="Tom Sawyer", authors=[{"author": {"key": "/authors/OL1A"}}])
     mock_site.quicksave(
@@ -130,20 +134,20 @@ async def test_process_reads_the_site_off_the_event_loop(monkeypatch, mock_site)
         authors=[{"key": "/authors/OL1A"}],
     )
 
-    loop_thread = threading.get_ident()
-    reads = []
+    def sync_read(*args, **kwargs):
+        pytest.fail("read the sync site, which blocks the event loop")
 
-    def record_thread(name):
-        read = getattr(mock_site, name)
+    async def things(query):
+        assert query == {"type": "/type/edition", "ocaid": ["ia1"], "limit": 1000}
+        return ["/books/OL1M"]
 
-        def recorded(*args, **kwargs):
-            reads.append((name, threading.get_ident()))
-            return read(*args, **kwargs)
+    async def get_many(keys):
+        return {key: copy.deepcopy(mock_site.docs[key]) for key in keys}
 
-        monkeypatch.setattr(mock_site, name, recorded)
-
+    monkeypatch.setattr(readlinks.infobase_async, "things", things)
+    monkeypatch.setattr(readlinks.infobase_async, "get_many", get_many)
     for name in ("get", "get_many", "things"):
-        record_thread(name)
+        monkeypatch.setattr(mock_site, name, sync_read)
 
     async def same_docs(docs):
         return docs
@@ -168,5 +172,20 @@ async def test_process_reads_the_site_off_the_event_loop(monkeypatch, mock_site)
     assert record["records"]["/books/OL1M"]["data"]["authors"] == [{"url": "http://example.com/authors/OL1A/Mark_Twain", "name": "Mark Twain"}]
     assert record["records"]["/books/OL1M"]["details"]["details"]["authors"] == [{"key": "/authors/OL1A", "name": "Mark Twain"}]
     assert [item["itemURL"] for item in record["items"]] == ["http://openlibrary.org/books/OL1M/Tom_Sawyer/borrow"]
-    assert {name for name, _ in reads} >= {"get_many", "things"}
-    assert [name for name, thread in reads if thread == loop_thread] == []
+
+
+@pytest.mark.asyncio
+async def test_find_editions_by_ocaid_batches_and_sorts(monkeypatch):
+    queries = []
+
+    async def things(query):
+        queries.append(query)
+        return ["/books/OL10M", "/books/OL9M"] if "ia0" in query["ocaid"] else ["/books/OL2M"]
+
+    monkeypatch.setattr(readlinks.infobase_async, "things", things)
+
+    # "ia0" is on two of the works, and two editions share it.
+    keys = await readlinks.find_editions_by_ocaid([*(f"ia{i}" for i in range(501)), "ia0"])
+
+    assert keys == ["/books/OL2M", "/books/OL9M", "/books/OL10M"]
+    assert [len(q["ocaid"]) for q in queries] == [500, 1]

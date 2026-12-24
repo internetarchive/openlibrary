@@ -21,7 +21,8 @@ LIST = {"key": "/people/a/lists/OL1L", "type": {"key": "/type/list"}}
         {"type": "/type/edition", "title~": "foo*"},
         {"type": "/type/edition", "works.key": "/works/OL1W"},
         {"type": "/type/edition", "isbn_": None},
-        {"type": "/type/edition", "isbn_": ["1", "2"]},
+        {"type": "/type/edition", "isbn_": ["1", 2]},
+        {"type": "/type/edition", "works": ["/works/OL1W"]},
     ],
 )
 async def test_unsupported_queries_raise_before_touching_the_db(query, monkeypatch):
@@ -31,10 +32,36 @@ async def test_unsupported_queries_raise_before_touching_the_db(query, monkeypat
     monkeypatch.setattr(infobase_async, "fetch_val", no_db)
     monkeypatch.setattr(infobase_async, "fetch_all", no_db)
     monkeypatch.setitem(infobase_async._type_ids, "/type/edition", 1)
-    monkeypatch.setitem(infobase_async._type_datatypes, "/type/edition", {})
+    monkeypatch.setitem(infobase_async._type_datatypes, "/type/edition", {"works": "ref"})
 
     with pytest.raises(infobase_async.UnsupportedQuery):
         await infobase_async.things(query)
+
+
+@pytest.mark.asyncio
+async def test_a_list_matches_any_of_its_values(monkeypatch):
+    async def fetch_all(query, params):
+        assert "d0.value = ANY(%(value0)s)" in query
+        assert params == {"type_id": 1, "limit": 1000, "key_id0": 5, "value0": ["ia1", "ia2"]}
+        return [{"key": "/books/OL1M"}]
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+    monkeypatch.setitem(infobase_async._type_ids, "/type/edition", 1)
+    monkeypatch.setitem(infobase_async._type_datatypes, "/type/edition", {})
+    monkeypatch.setitem(infobase_async._property_ids, (1, "ocaid"), 5)
+
+    assert await infobase_async.things({"type": "/type/edition", "ocaid": ["ia1", "ia2"], "limit": 1000}) == ["/books/OL1M"]
+
+
+@pytest.mark.asyncio
+async def test_get_reads_an_old_revision_from_the_database(monkeypatch):
+    async def fetch_val(query, params):
+        return json.dumps(WORK) if params == {"key": WORK["key"], "revision": 2} else None
+
+    monkeypatch.setattr(infobase_async, "fetch_val", fetch_val)
+
+    assert await infobase_async.get(WORK["key"], 2) == {**WORK, "subjects": [{"key": "/authors/OL1A"}]}
+    assert await infobase_async.get(WORK["key"], 9) is None
 
 
 @pytest.mark.asyncio

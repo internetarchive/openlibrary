@@ -4,8 +4,7 @@
 - Infobase (``site.get()``) stays the only writer, and handles every read this module doesn't. Nothing here writes a
   cache, so a read can't race a save that clears it.
 - Documents are plain dicts, never Things, whose lazy attributes would read through the sync ``site``, cleaned up as
-  the sync path cleans them (``legacy_docs.normalize``). Latest revisions only; redirects and deleted documents come
-  back as stored.
+  the sync path cleans them (``legacy_docs.normalize``). Redirects and deleted documents come back as stored.
 - Keys a connection middleware makes up, such as ``/books/ia:...``, don't exist here.
 - A query this module can't answer exactly raises ``UnsupportedQuery`` rather than approximate it.
 
@@ -110,9 +109,15 @@ def _value_datatype(value: Any, datatypes: dict[str, str], name: str) -> str:
     return datatypes.get(name, "str")
 
 
-async def get(key: str) -> dict[str, Any] | None:
-    """The document at ``key``, like ``site.get().get(key)``, or None if there's none."""
-    return (await get_many([key])).get(key)
+async def get(key: str, revision: int | None = None) -> dict[str, Any] | None:
+    """The document at ``key``, like ``site.get().get(key, revision)``, or None if there's none."""
+    if not revision:
+        return (await get_many([key])).get(key)
+    data = await fetch_val(
+        "SELECT d.data FROM thing t JOIN data d ON d.thing_id = t.id WHERE t.key = %(key)s AND d.revision = %(revision)s",
+        {"key": key, "revision": revision},
+    )
+    return legacy_docs.normalize(key, json.loads(data)) if data else None
 
 
 async def get_many(keys: Iterable[str]) -> dict[str, dict[str, Any]]:
@@ -134,7 +139,8 @@ async def things(query: dict[str, Any]) -> list[str]:
     """Keys of the things matching ``query``, like ``site.get().things(query)``.
 
     Supports ``{"type": T, name: value, ..., "limit": n}``: exact matches on indexed
-    properties of one type. Raises ``UnsupportedQuery`` for anything else.
+    properties of one type. A list of strings for a string property matches things with
+    any of them. Raises ``UnsupportedQuery`` for anything else.
     """
     conditions = dict(query)
     type_key = conditions.pop("type", None)
@@ -153,9 +159,12 @@ async def things(query: dict[str, Any]) -> list[str]:
     wheres = ["thing.type = %(type_id)s"]
     params: dict[str, Any] = {"type_id": type_id, "limit": limit}
     for i, (name, value) in enumerate(conditions.items()):
-        if name in _THING_COLUMNS or not _PLAIN_NAME.fullmatch(name) or value is None or isinstance(value, (list, dict)):
+        if name in _THING_COLUMNS or not _PLAIN_NAME.fullmatch(name) or value is None or isinstance(value, dict):
             raise UnsupportedQuery(query)
         datatype = _value_datatype(value, datatypes, name)
+        any_of = isinstance(value, list)
+        if any_of and not (datatype == "str" and all(isinstance(v, str) for v in value)):
+            raise UnsupportedQuery(query)
         # Table names come from Open Library's schema, never from the query.
         if (table := _schema().find_table(type_key, datatype, name)) is None:
             raise UnsupportedQuery(query)
@@ -164,7 +173,7 @@ async def things(query: dict[str, Any]) -> list[str]:
         if datatype == "ref" and (value := await fetch_val("SELECT id FROM thing WHERE key = %(key)s", {"key": value})) is None:
             return []
         tables.append(f"{table} AS d{i}")
-        wheres += [f"d{i}.thing_id = thing.id", f"d{i}.key_id = %(key_id{i})s", f"d{i}.value = %(value{i})s"]
+        wheres += [f"d{i}.thing_id = thing.id", f"d{i}.key_id = %(key_id{i})s", f"d{i}.value = ANY(%(value{i})s)" if any_of else f"d{i}.value = %(value{i})s"]
         params |= {f"key_id{i}": key_id, f"value{i}": value}
 
     rows = await fetch_all(f"SELECT thing.key FROM {', '.join(tables)} WHERE {' AND '.join(wheres)} LIMIT %(limit)s", params)
