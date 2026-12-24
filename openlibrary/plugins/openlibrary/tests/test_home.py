@@ -240,7 +240,7 @@ class TestCachedInputs:
         ("answer", "covers"), [({"return_value": {"docs": [{"cover_i": 5}]}}, [5]), ({"side_effect": RuntimeError("solr down")}, None)], ids=["working", "down"]
     )
     async def test_later_visitors_do_not_read_the_shared_cache(self, answer, covers):
-        """Above all while a source is down, when reading it takes a lock that every pod shares."""
+        """Above all while a source is down, when every visitor would wait on it."""
         with patch.object(home, "work_search_async", new=AsyncMock(**answer)):
             assert await home.get_featured_tile_covers() == covers
         await async_cache.cache.clear()
@@ -431,3 +431,27 @@ class Test_format_book_data:
             works=[{"key": "/works/OL1W"}],
         )
         assert format_book_data(book)["authors"] == [{"key": "/authors/OL2A", "name": "A2"}]
+
+
+@pytest.mark.asyncio
+async def test_a_blog_failure_is_served_while_the_feed_is_retried(monkeypatch):
+    await async_cache.cache.clear()
+    await async_cache.local_cache.clear()
+    monkeypatch.setattr(home, "get_blog_client", lambda: AsyncMock(get=AsyncMock(side_effect=RuntimeError("feed down"))))
+    assert await home.get_blog_posts() is None
+    async for key in async_cache.cache.scan("*home.blog_posts.latest_attempt*"):
+        if key.startswith("early:"):
+            refresh_at, value = await async_cache.cache.get(key)
+            await async_cache.cache.set(key, [refresh_at - dt.timedelta(hours=2), value], expire=60)
+    await async_cache.local_cache.clear()
+
+    retried = asyncio.Event()
+
+    async def hang(url):
+        retried.set()
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(home, "get_blog_client", lambda: AsyncMock(get=hang))
+    async with asyncio.timeout(1):
+        assert await home.get_blog_posts() is None
+        await retried.wait()
