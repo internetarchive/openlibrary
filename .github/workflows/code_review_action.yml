@@ -244,6 +244,8 @@ jobs:
           # public run log or step summary, past the gate.
           show_full_output: false
           display_report: false
+          # The action also rejects bots, and `stacked` dispatches this workflow as github-actions[bot].
+          allowed_bots: ${{ github.event_name == 'workflow_dispatch' && 'github-actions[bot]' || '' }}
           # The action rejects anyone without write access, but a PR's author can re-run the review in
           # two ways, and fork authors only have read access: by commenting (the `if` above vets the
           # commenter), or with GitHub's re-request button next to openlibrary-bot, which GitHub lets
@@ -281,6 +283,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           show_full_output: false
           display_report: false
+          allowed_bots: ${{ github.event_name == 'workflow_dispatch' && 'github-actions[bot]' || '' }}
           allowed_non_write_users: ${{ (github.event_name == 'issue_comment' && github.event.comment.user.login) || (github.event_name == 'pull_request_target' && github.event.requested_reviewer.login == 'openlibrary-bot' && github.event.sender.login == github.event.pull_request.user.login && github.event.sender.login) || '' }}
 
       - name: Gate the analysis before upload
