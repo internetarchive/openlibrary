@@ -67,7 +67,7 @@ class LoanStatus:
         doc: Any,
         *,
         user: User | None,
-        work_key: str | None = None,
+        learn_more_url: str | None = None,
         listen: bool = True,
         is_book_page: bool = False,
         check_loan_status: bool = False,
@@ -79,7 +79,7 @@ class LoanStatus:
 
         :param doc: a Work, an Edition or a Solr dict.
         :param user: the reader, already looked up; None for a visitor, who is not looked up again.
-        :param work_key: where Learn More goes instead of `doc`'s own page.
+        :param learn_more_url: where Learn More goes instead of `doc`'s own page.
         :param listen: offer Listen in the reading-options menu.
         :param is_book_page: the /works and /books pages, which add the preview, the library lookup and status lines.
         :param check_loan_status: look up the reader's own loan and place in line.
@@ -147,7 +147,7 @@ class LoanStatus:
             ocaid=ocaid,
             book_title=book_title,
             availability=availability,
-            learn_more_url=work_key or key,
+            learn_more_url=learn_more_url or key,
             ia_button=ia_button,
             special_access_button=special_access_button,
             provider_button=provider_button,

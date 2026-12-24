@@ -155,6 +155,9 @@
                 {% if row.decorations %}
                     <div class="decorations">{{ row.decorations }}</div>
                 {% endif %}
+                {% if row.readable_languages %}
+                    <p class="searchResultItemCTA__language">{{ _("Readable in %(language)s", language=row.readable_languages) }}</p>
+                {% endif %}
                 <div class="searchResultItemCTA-lending">{% if row.loan_status %}{{ loan_status(row.loan_status) }}{% endif %}</div>
                 {% if row.shelf_button %}
                     <div class="searchResultItemCTA__shelf">{% if not row.shelf_on_cover %}{{ row.shelf_button }}{% endif %}</div>
