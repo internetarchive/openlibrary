@@ -77,30 +77,44 @@ def parquet_files(con: duckdb.DuckDBPyConnection, directory: str) -> list[str]:
     return sorted(file for (file,) in con.execute("SELECT file FROM glob(?)", [f"{directory}part-*.parquet"]).fetchall())
 
 
-def read_data(path: str, max_lines: int = 0) -> str:
-    """Returns SQL for the data table dump's documents, with their text unescaped."""
+def read_data(path: str, max_lines: int = 0, only: str | None = None) -> str:
+    """Returns SQL for the data table dump's documents, with their text unescaped; `only` names a table of (thing_id, revision) to keep."""
     if is_parquet(path):
         # Parquet holds the text as the database has it, not escaped as COPY writes it
         files = f"{path}part-*.parquet" if path.endswith("/") else path
-        return f"SELECT data AS doc FROM read_parquet('{files}')" + (f" LIMIT {max_lines}" if max_lines else "")
+        keep = f" SEMI JOIN {only} USING (thing_id, revision)" if only else ""
+        return f"SELECT data AS doc FROM read_parquet('{files}'){keep}" + (f" LIMIT {max_lines}" if max_lines else "")
     columns = "{'thing_id': 'VARCHAR', 'revision': 'VARCHAR', 'doc': 'VARCHAR'}"
     source = f"SELECT doc FROM read_csv('{path}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
     return f"SELECT {UNESCAPE} AS doc FROM ({source})"
 
 
-def cdump_query(path: str, upto: str, max_lines: int = 0) -> str:
+def normalized_key(k: str) -> str:
+    """Returns SQL for the key the cdump gives a document whose JSON `key` is the SQL expression `k`."""
+    return f"""CASE
+        WHEN ({k}) LIKE '/l/%' THEN '/languages/' || ({k})[4:]
+        WHEN ({k}) LIKE '/a/%' THEN '/authors/' || ({k})[4:]
+        WHEN ({k}) LIKE '/b/%' THEN '/books/' || ({k})[4:]
+        WHEN ({k}) LIKE '/user/%' THEN '/people/' || ({k})[7:]
+        ELSE ({k}) END"""
+
+
+def wanted(upto: str) -> str:
+    """Returns SQL for the cdump's rows, from columns `key` (as normalized_key makes it) and `timestamp`."""
+    return f"""(key NOT LIKE '/people/%' OR regexp_matches(key, '^/people/[^/]+/lists/OL[0-9]+L$'))
+          AND key NOT LIKE '/admin/%'
+          AND NOT regexp_matches(key, '{OBSOLETE}')
+          AND key LIKE '/%'
+          AND timestamp < '{upto}Z'"""
+
+
+def cdump_query(path: str, upto: str, max_lines: int = 0, only: str | None = None) -> str:
     """Returns SQL for the cdump's lines."""
     # The documents carry the row's `id` at the top level, which the cdump leaves out. It sits first, last or between keys.
     rewritten = """CASE WHEN id IS NULL THEN doc
         ELSE replace(replace(doc, ', "id": ' || id, ''), '{"id": ' || id || ', ', '{') END"""
     for pattern, replacement in (*REWRITES, *DATETIME_SPACE):
         rewritten = f"regexp_replace({rewritten}, '{pattern}', '{replacement}', 'g')"
-    key = """CASE
-        WHEN k LIKE '/l/%' THEN '/languages/' || k[4:]
-        WHEN k LIKE '/a/%' THEN '/authors/' || k[4:]
-        WHEN k LIKE '/b/%' THEN '/books/' || k[4:]
-        WHEN k LIKE '/user/%' THEN '/people/' || k[7:]
-        ELSE k END"""
     return f"""
         WITH docs AS (
           SELECT doc,
@@ -109,15 +123,11 @@ def cdump_query(path: str, upto: str, max_lines: int = 0) -> str:
             json_extract_string(doc, '$.type.key') AS type,
             json_extract(doc, '$.revision')::BIGINT AS revision,
             replace(json_extract_string(doc, '$.last_modified.value'), ' ', 'T') AS timestamp
-          FROM ({read_data(path, max_lines)})
-        ), keyed AS (SELECT *, {key} AS key FROM docs)
-        SELECT type, key, revision, timestamp, {rewritten}
+          FROM ({read_data(path, max_lines, only)})
+        ), keyed AS (SELECT *, {normalized_key("k")} AS key FROM docs)
+        SELECT type, key, revision, timestamp, {rewritten} AS doc
         FROM keyed
-        WHERE (key NOT LIKE '/people/%' OR regexp_matches(key, '^/people/[^/]+/lists/OL[0-9]+L$'))
-          AND key NOT LIKE '/admin/%'
-          AND NOT regexp_matches(key, '{OBSOLETE}')
-          AND key LIKE '/%'
-          AND timestamp < '{upto}Z'"""
+        WHERE {wanted(upto)}"""
 
 
 def main(upto: str, data: str, target: str, reference: str | None, max_lines: int, compare_only: bool) -> int:
