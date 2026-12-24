@@ -1,11 +1,11 @@
 """Times writing the Infobase data table to Parquet with DuckDB's Postgres reader, to see if Parquet can replace data.txt.gz.
 
-    data_parquet_duckdb.py <first thing_id> <how many thing_ids> <readers, e.g. 1,4,8> <directory>
+    data_parquet_duckdb.py <first page> <how many pages> <readers, e.g. 1,4,8> <directory>
 
-For each number of readers it writes the rows of the thing_ids in the window to <directory>/readers-<n>/ as zstd Parquet files,
-the window cut into one slice for each reader, which a Postgres connection of its own reads, then scans the files once to time a read.
-Every reader count writes the same rows. Settings come from OL_* env vars like the other jobs'; OL_DUCKDB_* limit DuckDB
-as dump_tables_duckdb.py describes.
+For each number of readers it writes the rows in a window of the table's pages (8 kB blocks, read in the order the table stores
+them) to <directory>/readers-<n>/ as zstd Parquet files, the window cut into one range of pages for each reader, which a Postgres
+connection of its own reads, then scans the files once to time a read. Every reader count writes the same rows. Settings come from
+OL_* env vars like the other jobs'; OL_DUCKDB_* limit DuckDB as dump_tables_duckdb.py describes.
 """
 
 import argparse
@@ -21,9 +21,9 @@ from scripts.dump_tables_duckdb import attach, limit_resources
 
 
 def write_slice(con: duckdb.DuckDBPyConnection, db: str, low: int, high: int, target: Path) -> None:
-    # postgres_query sends the query to Postgres as it is, so its index finds the range; a WHERE on the attached table is
-    # checked after DuckDB has read the rows, and every reader would read the whole table
-    query = f"SELECT thing_id, revision, data FROM data WHERE thing_id >= {low} AND thing_id < {high}"
+    # postgres_query sends the query to Postgres as it is. A WHERE on the attached table is checked after DuckDB has read the rows,
+    # and a range of thing_ids reads pages all over the table, since rows are stored in the order they were written.
+    query = f"SELECT thing_id, revision, data FROM data WHERE ctid >= ''({low},0)''::tid AND ctid < ''({high},0)''::tid"
     con.execute(f"COPY (SELECT * FROM postgres_query('{db}', '{query}')) TO '{target}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 122880)")
 
 
@@ -34,7 +34,7 @@ def main(first: int, ids: int, readers: list[int], directory: str) -> None:
     limit_resources(con)
     db = attach(con, "openlibrary")
     memory = con.execute("SELECT value FROM duckdb_settings() WHERE name = 'memory_limit'").fetchall()[0][0]
-    print(f"thing_ids {first} to {first + ids}, DuckDB's memory limit: {memory}", flush=True)
+    print(f"pages {first} to {first + ids}, DuckDB's memory limit: {memory}", flush=True)
     for count in readers:
         target = Path(directory, f"readers-{count}")
         target.mkdir(parents=True, exist_ok=True)
