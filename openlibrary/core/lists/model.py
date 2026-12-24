@@ -32,7 +32,7 @@ from openlibrary.core.models import (
     does_seed_have_metadata,
     update_list_seed_metadata,
 )
-from openlibrary.core.stored_documents import StoredList, StoredSeed, StoredUser, StoredValue
+from openlibrary.core.stored_documents import StoredList, StoredSeed, StoredUser
 from openlibrary.plugins.upstream.models import (
     Author,
     Changeset,
@@ -215,7 +215,7 @@ async def get_list_cards(keys: list[str], current_user_key: str | None = None) -
         _list_card(
             key=lst["key"],
             name=lst.get("name"),
-            description=_text(lst.get("description")),
+            description=description["value"] if isinstance(description := lst.get("description"), dict) else description,
             last_modified=datetime.fromisoformat(lst["last_modified"]["value"]),
             item_count=len(seeds[lst["key"]]),
             cover=Image(None, "b", cover_id) if cover_id else None,
@@ -253,11 +253,6 @@ def _sorted_series_works(series_key: str, works: list[StoredSeed]) -> list[Thing
         work["key"]: edge.get("position") for work in works if (edge := next((e for e in work.get("series", []) if e["series"]["key"] == series_key), None))
     }
     return sorted(positions, key=lambda key: _position_sort_key(positions[key], key))
-
-
-def _text(value: str | StoredValue | None) -> str:
-    """A stored text property, which is a plain string or a ``/type/text`` dict."""
-    return (value["value"] if isinstance(value, dict) else value) or ""
 
 
 def _list_card(

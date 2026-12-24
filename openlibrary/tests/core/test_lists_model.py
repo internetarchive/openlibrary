@@ -289,6 +289,8 @@ async def test_list_cards(stored, request_context_fixture):
     assert (jane.owner_key, jane.owner_name, jane.is_owner) == ("/people/jane", "Jane D", True)
     assert jane.cover_url.endswith("/b/id/22-M.jpg")
     assert "<strong>bold</strong>" in jane.description_html
+    assert "<p>plain" in plain.description_html
+    assert own_cover.description_html == ""
     assert (plain.owner_key, plain.is_owner, plain.name) == (None, False, "")
     assert plain.cover_url.endswith("/b/id/33-M.jpg")
     assert own_cover.cover_url.endswith("/b/id/99-M.jpg")
