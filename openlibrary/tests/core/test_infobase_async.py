@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import datetime
 
 import pytest
 
@@ -51,6 +52,22 @@ async def test_a_list_matches_any_of_its_values(monkeypatch):
     monkeypatch.setitem(infobase_async._property_ids, (1, "ocaid"), 5)
 
     assert await infobase_async.things({"type": "/type/edition", "ocaid": ["ia1", "ia2"], "limit": 1000}) == ["/books/OL1M"]
+
+
+@pytest.mark.asyncio
+async def test_get_last_modified_reads_every_key_in_one_query(monkeypatch):
+    saved = datetime(2020, 1, 2)
+    asked = []
+
+    async def fetch_all(sql, params):
+        assert "SELECT key, last_modified FROM thing WHERE key = ANY(%(keys)s)" in sql
+        asked.append(params)
+        return [{"key": "/works/OL1W", "last_modified": saved}]
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+
+    assert await infobase_async.get_last_modified(iter(["/works/OL1W", "/works/OL2W"])) == {"/works/OL1W": saved}
+    assert asked == [{"keys": ["/works/OL1W", "/works/OL2W"]}]
 
 
 @pytest.mark.asyncio
