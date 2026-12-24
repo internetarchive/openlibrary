@@ -56,17 +56,22 @@ RUN groupadd --system --gid 999 openlibrary \
   && useradd --no-log-init --system -u 999 --gid openlibrary --create-home openlibrary
 
 # Misc OL dependencies
-RUN apt-get -qq update && apt-get install -y \
+RUN apt-get -qq update && apt-get install -y --no-install-recommends \
 # Listed so they're upgraded from trixie-security, not kept at the base image's version
 # (ca-certificates >= 20250419+deb13u1 drops emSign ECC Root CA - G3; libbrotli1 >= 1.1.0-2+deb13u1 fixes CVE-2026-111497)
     ca-certificates \
     libbrotli1 \
+# psql, for the monthly dump (scripts/oldump.sh) on ol-home0 and `make reindex-solr` in local dev
     postgresql-client \
 # psycopg2 links against it
     libpq5 \
     git \
     make \
     curl \
+# For docker/ol-cron-start.sh. Without systemd-standalone-sysusers, cron installs all of systemd.
+    cron \
+    systemd-standalone-sysusers \
+    less \
     screen \
 # Editors (for our convenience)
     vim-tiny \
@@ -76,9 +81,6 @@ RUN apt-get -qq update && apt-get install -y \
 # automatic import pipeline dependencies
     zip \
     unzip \
-    lftp \
-# For docker/ol-cron-start.sh. Its recommended packages include a mail server.
- && apt-get install -y --no-install-recommends cron \
 # vim-tiny only installs vi and vim.tiny
  && ln -s vim.tiny /usr/bin/vim \
 # vi reads vimrc.tiny, which breaks the arrow keys in insert mode
