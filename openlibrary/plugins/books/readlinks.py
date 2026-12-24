@@ -259,7 +259,7 @@ class ReadProcessor:
         ekeys = await find_editions_by_ocaid(iaids)
 
         # A scan that several editions share goes to the last one here, the highest OLID.
-        eds = await dynlinks.ol_get_many_as_dict(ekeys)
+        eds = await dynlinks.get_edition_docs(ekeys)
         self.iaid_to_ed = {
             ocaid: ed
             for ed in eds.values()
