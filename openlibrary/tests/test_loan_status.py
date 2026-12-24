@@ -182,6 +182,7 @@ def test_the_book_page_leaves_a_readers_own_loan_to_the_browser():
     assert "Read" in borrowed.get_text()
     assert waiting.select_one("form.leave-waitlist") is not None
     assert waiting.select_one(".waitinglist-message").get_text(strip=True) == ""
+    assert waiting.select_one("a.cta-btn--borrow")["href"] == "/borrow/ia/abook00?ref=ol"
     assert soup.select_one("template[data-ol-my-loan-end]") is not None
 
 

@@ -189,8 +189,10 @@ class LoanStatus:
 
     @property
     def my_place_in_line_status(self) -> LoanStatus:
-        """The call to action for a reader on the waitlist; my-loan.js writes in their place in line."""
-        return replace(self, lending_state="waitlist", ia_button=None, special_access_button=None, in_line=True, timings=None, is_alternative=True)
+        """The call to action for a reader on the waitlist; my-loan.js writes in their place in line,
+        and keeps the Borrow button only when it's their turn."""
+        button = get_read_button_state(self.ocaid, borrow=True, signed_in=True)
+        return replace(self, lending_state="waitlist", ia_button=button, special_access_button=None, in_line=True, timings=None, is_alternative=True)
 
     @property
     def show_return_form(self) -> bool:

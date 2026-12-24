@@ -63,12 +63,15 @@ function setPlaceInLine(fragment, place) {
 }
 
 /**
- * The templates are only on the page's own edition, so the reader has this page's book out: the server rendered the
- * page for a book with no copy free, with the "unavailable" banner and lending state for that (EditionNavBar.html).
+ * The templates are only on the page's own edition, so this is for a reader who can read or borrow this page's book:
+ * the server may have rendered the page for a book with no copy free, with the "unavailable" banner and lending state
+ * for that (EditionNavBar.html).
+ *
+ * @param {'borrowed' | 'borrowable'} lendingState
  */
-function showPageAsBorrowed() {
+function showPageAsAvailable(lendingState) {
     document.querySelectorAll('.nav-bar-banner').forEach(banner => banner.remove());
-    document.getElementById('contentBody')?.setAttribute('data-lending-state', 'borrowed');
+    document.getElementById('contentBody')?.setAttribute('data-lending-state', lendingState);
 }
 
 /**
@@ -90,11 +93,15 @@ export async function initMyLoan() {
             addExpiry(fragment, loans.get(ocaid).expiry);
             initReturnForms(fragment.querySelectorAll('form.return-form'));
             swapIn(borrowedTemplate, fragment);
-            showPageAsBorrowed();
+            showPageAsAvailable('borrowed');
         } else if (waiting.has(ocaid)) {
             const fragment = borrowedTemplate.nextElementSibling.content.cloneNode(true);
-            setPlaceInLine(fragment, waiting.get(ocaid));
+            const place = waiting.get(ocaid);
+            setPlaceInLine(fragment, place);
+            const isTheirTurn = place.status === 'available';
+            if (!isTheirTurn) fragment.querySelector('.cta-btn--borrow').closest('.cta-button-group').remove();
             swapIn(borrowedTemplate, fragment);
+            if (isTheirTurn) showPageAsAvailable('borrowable');
         }
     }
 }

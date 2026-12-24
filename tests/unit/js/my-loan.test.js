@@ -12,6 +12,7 @@ function mount(ocaid = 'a00') {
             </template>
             <template data-ol-my-loan="${ocaid}" data-ol-my-loan-state="waiting">
                 <p class="waitinglist-message"></p>
+                <div class="cta-button-group"><a class="cta-btn cta-btn--borrow" href="/borrow/ia/${ocaid}?ref=ol">Borrow</a></div>
                 <form method="post" action="/borrow/ia/${ocaid}" class="leave-waitlist">
                     <div class="cta-button-group"><button type="submit" class="cta-btn">Leave waiting list</button></div>
                 </form>
@@ -105,6 +106,18 @@ describe('initMyLoan', () => {
 
         expect(ctas()).toEqual(['Leave waiting list']);
         expect(document.querySelector('.waitinglist-message').textContent).toBe(message);
+    });
+
+    test('offers Borrow to a reader whose turn has come, and drops the "unavailable" banner', async () => {
+        mount();
+        document.body.insertAdjacentHTML('afterbegin', '<div class="nav-bar-banner"><ol-banner>Unavailable</ol-banner></div>');
+        document.body.insertAdjacentHTML('beforeend', '<div id="contentBody" data-lending-state="checkedout"></div>');
+        respond({ loans: [], waiting: [{ identifier: 'a00', position: 1, wl_size: 2, status: 'available' }] });
+        await initMyLoan();
+
+        expect(ctas()).toEqual(['Borrow', 'Leave waiting list']);
+        expect(document.querySelector('.nav-bar-banner')).toBeNull();
+        expect(document.getElementById('contentBody').dataset.lendingState).toBe('borrowable');
     });
 
     test.each([

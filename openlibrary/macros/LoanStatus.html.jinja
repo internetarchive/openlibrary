@@ -39,6 +39,7 @@
     {% elif status.cta == 'waitlist' %}
         {% if status.in_line %}
             {% if status.is_book_page %}<p class="waitinglist-message"></p>{% endif %}
+            {{ read_button(status.ia_button, status.edition_key, track) }}
             <form method="post"
                   action="{{ status.borrow_link }}"
                   class="leave-waitlist waitinglist-form">
