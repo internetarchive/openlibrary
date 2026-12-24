@@ -67,6 +67,18 @@ def test_keeps_the_latest_revision_and_splits_by_type(cdump, tmp_path):
     assert not (store / "ol_dump.parts").exists()
 
 
+def test_keeps_each_keys_latest_revision_across_shards(tmp_path, monkeypatch):
+    monkeypatch.setenv("OL_DUCKDB_SHARDS", "5")
+    rows = [("/type/work", f"/works/OL{n}W", revision, "2026-01-01T00:00:00", f'{{"n": {n}, "r": {revision}}}') for n in range(300) for revision in (2, 1, 3)]
+    path = tmp_path / "cdump.txt.gz"
+    path.write_bytes(gzip.compress("".join("\t".join(map(str, row)) + "\n" for row in rows).encode()))
+    store = tmp_path / "store"
+    assert main("2026-12-21", str(path), str(store), None, False) == 0
+    assert sorted(lines(store / "ol_dump_works_2026-12-21.txt.gz")) == sorted(
+        f'/type/work\t/works/OL{n}W\t3\t2026-01-01T00:00:00\t{{"n": {n}, "r": 3}}' for n in range(300)
+    )
+
+
 def test_compares_with_the_reference(cdump, tmp_path):
     reference = tmp_path / "reference"
     store = tmp_path / "store"
