@@ -8,7 +8,8 @@ there. The cdump holds one line per revision of each document, as `type, key, re
 same changes to the documents as openlibrary/data/dump.py makes. The paths are local or s3:// URLs. The run fails if more than
 OL_DUCKDB_MAX_DIFF_RATIO (default 0) of the lines differ from the reference, which is the cdump oldump.py made from the same data
 table dump.
-DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes.
+DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes. OL_DUCKDB_FILES_AT_ONCE (default 3) is how many
+Parquet files are made at the same time; each needs the memory one needs alone (about 10 GB), and one keeps only a few threads busy.
 """
 
 import argparse
@@ -19,6 +20,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -138,9 +140,10 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                     # One file is one chunk (about 3M rows), so the memory DuckDB needs does not grow with the table, a failure
                     # names its file, and the files already done are not made again
                     files = parquet_files(con, data)
+                    files = files[:1] if max_lines else files
                     saved = f"{target}.parts-parquet" if target.startswith("s3://") else None
                     done = finished_chunks(saved) if saved else set()
-                    chunk_files = [None if number in done else file for number, file in enumerate(files[:1] if max_lines else files)]
+                    chunk_files = [None if number in done else file for number, file in enumerate(files)]
                 else:
                     chunk_rows = int(os.environ.get("OL_DUCKDB_CHUNK_ROWS", "3000000"))
                     if data.startswith("s3://"):
@@ -153,17 +156,28 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                     saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
                     done = finished_chunks(saved) if saved else set()
                     chunk_files = (str(chunk) if chunk else None for chunk in read_chunks(data, chunk_rows, Path(work), max_lines, skip=done))
+
                 # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
-                chunks = 0
-                for number, chunk in enumerate(chunk_files):
-                    chunks = number + 1
-                    if chunk is None:
-                        continue
+                def write_chunk(cursor: duckdb.DuckDBPyConnection, number: int, chunk: str) -> None:
                     query = cdump_query(chunk, upto, max_lines) if is_parquet(chunk) else cdump_query(chunk, upto)
-                    con.sql(query).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
+                    cursor.sql(query).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
                     if saved:
                         save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
                         shutil.rmtree(parts / f"{number:06d}")
+
+                chunks = 0
+                if is_parquet(data):
+                    # One file keeps only a few of DuckDB's threads busy, so several are made at once; each needs the same memory as one alone
+                    todo = [(number, chunk) for number, chunk in enumerate(chunk_files) if chunk is not None]
+                    chunks = len(files)
+                    with ThreadPoolExecutor(int(os.environ.get("OL_DUCKDB_FILES_AT_ONCE", "3"))) as pool:
+                        for future in [pool.submit(write_chunk, con.cursor(), number, chunk) for number, chunk in todo]:
+                            future.result()
+                else:
+                    for number, chunk in enumerate(chunk_files):
+                        chunks = number + 1
+                        if chunk is not None:
+                            write_chunk(con, number, chunk)
                 if saved:
                     publish_saved(chunks, saved, target)
                 else:

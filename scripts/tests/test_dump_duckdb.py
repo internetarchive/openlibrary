@@ -7,11 +7,39 @@ import pytest
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
-from scripts.dump_duckdb import BUCKETS, main, name
+from scripts.dump_duckdb import BUCKETS, MAX_SHARDS, MIN_SHARDS, input_bytes, main, name, shard_count
+from scripts.tests.test_dump_tables_duckdb import fake_s3  # noqa: F401 a fixture
 
 
 def lines(path):
     return gzip.decompress(path.read_bytes()).decode().splitlines()
+
+
+def test_shard_count_follows_the_size_of_the_cdump_within_limits():
+    assert shard_count(0) == MIN_SHARDS
+    assert shard_count(53_000_000_000) == 67
+    assert shard_count(10**15) == MAX_SHARDS
+
+
+def test_input_bytes_of_a_local_file(tmp_path):
+    (tmp_path / "x").write_bytes(b"12345")
+    assert input_bytes(str(tmp_path / "x")) == 5
+
+
+def test_input_bytes_of_a_missing_file_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        input_bytes(str(tmp_path / "missing"))
+
+
+def test_input_bytes_of_an_s3_object(fake_s3):  # noqa: F811
+    (fake_s3 / "bucket").mkdir()
+    (fake_s3 / "bucket/cdump.gz").write_bytes(b"x" * 1234)
+    assert input_bytes("s3://bucket/cdump.gz") == 1234
+
+
+def test_input_bytes_raises_when_rclone_cannot_say(fake_s3):  # noqa: F811
+    with pytest.raises(RuntimeError, match="could not read the size"):
+        input_bytes("s3://bucket/missing.gz")
 
 
 def test_names():
