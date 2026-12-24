@@ -5109,6 +5109,10 @@ msgstr ""
 msgid "Your feedback will help us improve these cards"
 msgstr ""
 
+#: languages/index.html.jinja
+msgid "The number of works in each language isn't available right now."
+msgstr ""
+
 #: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
 #, python-format
 msgid "%(count)s work"
@@ -7026,11 +7030,6 @@ msgstr ""
 msgid "First published in %s"
 msgstr ""
 
-#: type/edition/title_and_author.html
-#, python-format
-msgid "Book %s"
-msgstr ""
-
 #: type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s by %(publishers)s"
@@ -7836,7 +7835,7 @@ msgstr ""
 msgid "Go to next section"
 msgstr ""
 
-#: FormatExpiry.html.jinja
+#: FormatExpiry.html.jinja my-loan.js
 msgid "Expires"
 msgstr ""
 
@@ -7863,15 +7862,6 @@ msgstr ""
 
 #: LoadingIndicator.html.jinja
 msgid "Loading indicator"
-msgstr ""
-
-#: LoanStatus.html.jinja
-msgid "You are <strong>next</strong> on the waiting list"
-msgstr ""
-
-#: LoanStatus.html.jinja
-#, python-format
-msgid "You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list."
 msgstr ""
 
 #: LoanStatus.html.jinja waitlist.js
@@ -7980,11 +7970,6 @@ msgid "added to"
 msgstr ""
 
 #: SearchResultsWork.html.jinja
-#, python-format
-msgid "Book %(position)s"
-msgstr ""
-
-#: SearchResultsWork.html.jinja
 msgid "Show more"
 msgstr ""
 
@@ -8003,6 +7988,31 @@ msgstr ""
 
 #: SearchResultsWork.html.jinja
 msgid "Work Title"
+msgstr ""
+
+#: SearchResultsWork.html.jinja search-modal/constants.js
+#, python-format
+msgid "Readable in %(language)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s of %(total)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s of %(total)s in %(series)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s in %(series)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "%(series)s: %(position)s"
 msgstr ""
 
 #: ShareModal.html
@@ -8220,24 +8230,6 @@ msgid "Buy this book"
 msgstr ""
 
 #: contribute/parts.html.jinja
-#, python-format
-msgid "one of %(count)s editions of this work"
-msgstr ""
-
-#: contribute/parts.html.jinja
-#, python-format
-msgid "Why this book: on about %(count)s readers' shelves."
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Go to book page"
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Go to edit page"
-msgstr ""
-
-#: contribute/parts.html.jinja
 msgid "Just saved"
 msgstr ""
 
@@ -8249,6 +8241,10 @@ msgstr ""
 #: contribute/parts.html.jinja
 #, python-format
 msgid "%(field)s added"
+msgstr ""
+
+#: contribute/parts.html.jinja lit/OlTaskBook.js
+msgid "Go to book page"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -8328,6 +8324,10 @@ msgstr ""
 
 #: contribute/parts.html.jinja
 msgid "View scan"
+msgstr ""
+
+#: contribute/parts.html.jinja lit/OlTaskBook.js
+msgid "Go to edit page"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -14677,6 +14677,11 @@ msgstr ""
 msgid "Delete snippet"
 msgstr ""
 
+#: lit/OlTaskBook.js
+#, python-format
+msgid "one of %(count)s editions of this work"
+msgstr ""
+
 #: lit/alert-dialog.js
 msgid "Confirm"
 msgstr ""
@@ -15081,6 +15086,15 @@ msgid "Merge %(count)s author"
 msgid_plural "Merge %(count)s authors"
 msgstr[0] ""
 msgstr[1] ""
+
+#: my-loan.js
+msgid "You are <strong>next</strong> on the waiting list"
+msgstr ""
+
+#: my-loan.js
+#, python-format
+msgid "You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list."
+msgstr ""
 
 #: publishing_history.js
 #, python-format
@@ -15532,11 +15546,6 @@ msgstr ""
 
 #: search-modal/constants.js
 msgid "Readable"
-msgstr ""
-
-#: search-modal/constants.js
-#, python-format
-msgid "Readable in %(language)s"
 msgstr ""
 
 #: search-modal/constants.js

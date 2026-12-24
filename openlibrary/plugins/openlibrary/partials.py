@@ -218,7 +218,7 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
 
 def _carousel_card_loan_status(book, *, work_key: str, user: User | None) -> LoanStatus:
     """A carousel card's read/borrow call to action."""
-    return LoanStatus.build(book, user=user, work_key=work_key, listen=False, in_carousel=True)
+    return LoanStatus.build(book, user=user, learn_more_url=work_key, listen=False, in_carousel=True)
 
 
 class CarouselCardData(TypedDict):

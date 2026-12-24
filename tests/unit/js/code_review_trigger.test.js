@@ -155,6 +155,14 @@ test('a review request on a PR stacked on another branch starts no review here; 
     });
     assert.equal(evalIf(stackedIf, otherTeam), false);
 });
+// claude-code-action refuses to run for a bot unless it is listed, and `stacked` dispatches as github-actions[bot].
+test('the model steps accept github-actions[bot] on a dispatch, and no bot otherwise', () => {
+    const steps = reviewWf.jobs.analyze.steps.filter(s => (s.uses || '').startsWith('anthropics/claude-code-action@'));
+    assert.equal(steps.length, 2);
+    for (const s of steps) {
+        assert.equal(s.with.allowed_bots, "${{ github.event_name == 'workflow_dispatch' && 'github-actions[bot]' || '' }}", s.name);
+    }
+});
 test('a stacked PR can still be reviewed by an @openlibrary-bot comment, which runs the default branch copy', () => {
     const ev = ctx({
         event_name: 'issue_comment',

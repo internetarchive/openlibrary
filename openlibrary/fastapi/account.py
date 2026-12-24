@@ -159,6 +159,10 @@ class AccountLoansResponse(BaseModel):
         ...,
         description="List of the user's current loans, each containing ocaid, book, resource_type, expiry, etc.",
     )
+    waiting: list[dict] = Field(
+        ...,
+        description="The user's places on waiting lists, each with identifier (the ocaid), position, wl_size and status ('available' when it is their turn).",
+    )
 
 
 class AccountLoanHistoryResponse(BaseModel):
