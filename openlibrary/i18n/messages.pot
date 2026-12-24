@@ -5104,6 +5104,10 @@ msgstr ""
 msgid "Your feedback will help us improve these cards"
 msgstr ""
 
+#: languages/index.html.jinja
+msgid "The number of works in each language isn't available right now."
+msgstr ""
+
 #: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
 #, python-format
 msgid "%(count)s work"
