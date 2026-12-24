@@ -35,14 +35,14 @@ def plan(date: str, run_files: dict[str, int], duckdb_files: dict[str, int], tes
     """Returns each item to make: its metadata and its files as (name in the item, source key, size)."""
     prefix = "test_" if test else ""
     metadata = {"collection": "test_collection" if test else "ol_exports", "year": date[:4], "format": "Data"}
-    dump_files = []
-    for name, size in sorted(duckdb_files.items()):
-        if name.startswith("ol_dump") and name.endswith(f"_{date}.txt.gz"):
-            dump_files.append((name, f"duckdb/{name}", size))
-    for table in SMALL_TABLES:
-        name = TABLES[table][1].format(date=date)
-        if name in run_files:
-            dump_files.append((name, name, run_files[name]))
+    small_files = [TABLES[table][1].format(date=date) for table in SMALL_TABLES]
+    # duckdb/ also holds the small tables' comparison copies, under the same names as the ones in the run
+    dump_files = [
+        (name, f"duckdb/{name}", size)
+        for name, size in sorted(duckdb_files.items())
+        if name.startswith("ol_dump") and name.endswith(f"_{date}.txt.gz") and name not in small_files
+    ]
+    dump_files += [(name, name, run_files[name]) for name in small_files if name in run_files]
     items = {}
     if dump_files:
         items[f"{prefix}ol_dump_{date}"] = {"metadata": metadata, "files": dump_files}

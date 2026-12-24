@@ -18,6 +18,7 @@ DUCKDB = {
     f"ol_dump_editions_{DATE}.txt.gz": 200,
     f"ol_dump_authors_{DATE}.txt.gz": 10,
     "ol_dump_2026-11-21.txt.gz": 1,
+    f"ol_dump_reading-log_{DATE}.txt.gz": 99,
     "something_else.txt": 2,
 }
 RUN = {f"ol_dump_reading-log_{DATE}.txt.gz": 40, f"ol_dump_wikidata_{DATE}.txt.gz": 50, "unrelated.gz": 3}
@@ -35,6 +36,7 @@ def test_plan_puts_the_dump_and_the_tables_in_one_item_and_the_cdump_in_another(
         f"ol_dump_reading-log_{DATE}.txt.gz",
         f"ol_dump_wikidata_{DATE}.txt.gz",
     ]
+    assert (f"ol_dump_reading-log_{DATE}.txt.gz", f"ol_dump_reading-log_{DATE}.txt.gz", 40) in items[f"{prefix}ol_dump_{DATE}"]["files"]
     assert items[f"{prefix}ol_dump_{DATE}"]["metadata"] == {"collection": collection, "year": "2026", "format": "Data"}
 
 
