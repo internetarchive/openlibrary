@@ -8,6 +8,9 @@
 *.pdf	diff=astextplain
 *.rtf	diff=astextplain
 
+# Make GitHub highlight Dockerfile.<name> files as Dockerfiles (it only detects the exact name)
+Dockerfile.* linguist-language=Dockerfile
+
 # MARC binary
 *.mrc	binary -linguist-detectable
 

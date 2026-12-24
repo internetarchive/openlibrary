@@ -1,7 +1,7 @@
 """Keep the site's language menu in step with the languages that are translated.
 
 The i18n_upstream CI job runs this after pulling openlibrary-i18n, so it sees every language
-production ships. A plain checkout only has the older files committed here.
+production ships. A plain checkout has no translations, so there it checks little.
 """
 
 import os

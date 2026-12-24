@@ -1,5 +1,7 @@
 """Tests for the FastAPI → web.py fallback proxy (openlibrary/fastapi/proxy.py)."""
 
+from __future__ import annotations
+
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -89,6 +91,16 @@ def test_request_body_is_streamed_not_buffered():
     assert fake_client.stream is True
 
 
+def test_no_body_is_sent_when_the_request_has_none():
+    """An empty stream would go out as a chunked body, which web.py doesn't read."""
+    fake_client = FakeClient(FakeResponse([b"ok"]))
+
+    with _proxy_client(fake_client) as client:
+        client.get("/books/OL1M")
+
+    assert fake_client.build_kwargs["content"] is None
+
+
 def test_response_body_is_streamed_and_closed_afterwards():
     """Chunks are yielded in order, and the upstream response is closed only after the body is consumed."""
     events = []
@@ -129,7 +141,7 @@ def test_hop_by_hop_headers_are_filtered():
 
 
 @pytest.mark.parametrize("status_code", [201, 301, 302, 303, 307, 308])
-def test_location_is_rewritten_to_client_host(status_code):
+def test_location_is_rewritten_to_client_host(status_code: int):
     """Any Location pointing at the internal web.py URL must point back at the public host."""
     fake_client = FakeClient(
         FakeResponse(

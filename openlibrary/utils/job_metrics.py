@@ -15,6 +15,9 @@ import os
 import signal
 import sys
 import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Self
 
 import httpx2
@@ -59,6 +62,13 @@ class JobMetrics:
         key = _make_key(name, labels)
         with self._lock:
             self._values[key] = value
+
+    @contextmanager
+    def timed(self, name: str, /, **labels: Any) -> Iterator[None]:
+        """Set `name` to the seconds the block took, unless it raises."""
+        started = time.monotonic()
+        yield
+        self.set(name, round(time.monotonic() - started, 1), **labels)
 
     def summary(self, **fields: Any) -> None:
         """Add fields that appear only in the `job_summary` line, not in the pushed metrics."""

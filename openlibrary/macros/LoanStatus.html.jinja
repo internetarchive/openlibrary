@@ -1,4 +1,5 @@
-{# A book's read/borrow call to action. `status` is a LoanStatus. #}
+{# A book's read/borrow call to action. `status` is a LoanStatus; `size` is the Learn More button's size; `track` is the
+   tracking name of a click, with `{action}` for the action; `redirect_to` is where a return form comes back to. #}
 {% from "PreviewSearchInside.html.jinja" import preview_search_inside %}
 {% from "ReadButton.html.jinja" import read_button %}
 {% from "ReturnForm.html.jinja" import return_form %}
@@ -6,33 +7,39 @@
 {% from "ReadingOptionsMenu.html.jinja" import reading_options_menu %}
 {% from "CheckWorldcat.html.jinja" import check_worldcat %}
 {% from "NotInLibrary.html.jinja" import not_in_library %}
-{% macro loan_status(status) %}
+{% macro loan_status(status, size="medium", track="CTAClick|{action}", redirect_to="") %}
     {% if status.show_preview %}
         {{ preview_search_inside(status.ocaid) }}
         {% include "BookPreviewFloater.html.jinja" %}
     {% endif %}
+    {% if status.load_my_loan %}
+        {# my-loan.js replaces everything from here to data-ol-my-loan-end with one of these when the reader has the book out or is in line for it. #}
+        <template data-ol-my-loan="{{ status.ocaid }}" data-ol-my-loan-state="borrowed">{{ loan_status(status.my_loan_status, size, track, redirect_to) }}</template>
+        <template data-ol-my-loan="{{ status.ocaid }}" data-ol-my-loan-state="waiting">{{ loan_status(status.my_place_in_line_status, size, track, redirect_to) }}</template>
+    {% endif %}
     {% if status.cta == 'ia_button' %}
-        {{ read_button(status.ia_button, status.edition_key, status.track_pattern) }}
+        {{ read_button(status.ia_button, status.edition_key, track) }}
         {% if status.load_availability %}
-            {# load-availability.js puts this in place of the button just above if every copy is out. #}
-            <template data-ol-load-availability="{{ status.ocaid }}">{{ loan_status(status.waitlist_status) }}</template>
+            {# If every copy is out, load-availability.js puts one of these in place of the button above: Special Access for a print-disabled patron, else the waitlist if it's open, else the checked-out version. #}
+            {% if status.special_access_button %}
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="specialaccess">{{ loan_status(status.special_access_status, size, track, redirect_to) }}</template>
+            {% else %}
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="waitlist">{{ loan_status(status.waitlist_status, size, track, redirect_to) }}</template>
+                <template data-ol-load-availability="{{ status.ocaid }}"
+                          data-ol-availability="checkedout">{{ loan_status(status.checked_out_status, size, track, redirect_to) }}</template>
+            {% endif %}
         {% endif %}
         {% if status.show_return_form %}
-            {{ return_form(status.borrow_link, status.loan_expiry, status.redirect_to, "LoanStatus|ReturnClick") }}
+            {{ return_form(status.borrow_link, status.loan_expiry, redirect_to, "LoanStatus|ReturnClick") }}
         {% endif %}
     {% elif status.cta == 'partner' %}
-        {{ provider_read_button(status.provider_button, status.edition_key, status.track_pattern, status.locate_menu, status.redirect_to) }}
+        {{ provider_read_button(status.provider_button, status.edition_key, track, status.locate_menu, redirect_to) }}
     {% elif status.cta == 'waitlist' %}
-        {% if status.waitlist_position %}
-            {% if status.is_book_page %}
-                <p class="waitinglist-message">
-                    {% if status.waitlist_position == 1 %}
-                        {{ _("You are <strong>next</strong> on the waiting list") }}
-                    {% else %}
-                        {{ _('You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list.', spot=status.waitlist_position, wlsize=status.waitlist_size) }}
-                    {% endif %}
-                </p>
-            {% endif %}
+        {% if status.in_line %}
+            {% if status.is_book_page %}<p class="waitinglist-message"></p>{% endif %}
+            {{ read_button(status.ia_button, status.edition_key, track) }}
             <form method="post"
                   action="{{ status.borrow_link }}"
                   class="leave-waitlist waitinglist-form">
@@ -40,7 +47,7 @@
                 <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
                     <button type="submit"
                             class="cta-btn"
-                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LeaveWaitlist') }}">{{ _("Leave waiting list") }}</button>
+                            data-ol-link-track="{{ track | replace('{action}', 'LeaveWaitlist') }}">{{ _("Leave waiting list") }}</button>
                     {% if status.locate_menu %}{{ reading_options_menu(status.edition_key, primary=false) }}{% endif %}
                 </div>
             </form>
@@ -52,7 +59,7 @@
                 <div class="cta-button-group {{ 'cta-dropper' if status.locate_menu else '' }}">
                     <button type="submit"
                             class="cta-btn cta-btn--unavailable {{ '' if status.signed_in else 'js-login-intent' }}"
-                            data-ol-link-track="{{ status.track_pattern | replace('{action}', 'JoinWaitlist') }}"
+                            data-ol-link-track="{{ track | replace('{action}', 'JoinWaitlist') }}"
                             {{- status.join_waitlist_attrs | xmlattr }}>{{ _("Join Waitlist") }}</button>
                     {% if status.locate_menu %}{{ reading_options_menu(status.edition_key) }}{% endif %}
                 </div>
@@ -69,7 +76,7 @@
         {% endif %}
     {% elif status.cta == 'learn_more' %}
         <div class="cta-button-group">
-            <ol-button variant="secondary" size="{{ status.cta_size }}" full-width href="{{ status.learn_more_url }}" data-ol-link-track="{{ status.track_pattern | replace('{action}', 'LearnMore') }}">
+            <ol-button variant="secondary" size="{{ size }}" full-width href="{{ status.learn_more_url }}" data-ol-link-track="{{ track | replace('{action}', 'LearnMore') }}">
                 {{ _("Learn More") }}
             </ol-button>
         </div>
@@ -87,9 +94,8 @@
     {% elif status.cta == 'not_in_library' %}
         {{ not_in_library() }}
     {% endif %}
+    {% if status.load_my_loan %}<template data-ol-my-loan-end></template>{% endif %}
     {% if status.timings %}
-        <p>get_waiting_loan_for(ocaid) took {{ "%.2f" | format(status.timings.waiting_loan_secs) }} seconds</p>
-        <p>get_loan_for(ocaid) took {{ "%.2f" | format(status.timings.get_loan_secs) }} seconds</p>
         <p>LoanStatus took {{ "%.2f" | format(status.timings.total_secs) }} seconds</p>
         <p>{{ status.availability }}</p>
     {% endif %}

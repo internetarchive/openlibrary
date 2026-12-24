@@ -22,7 +22,7 @@ from openlibrary.core.follows import PubSub
 from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
 from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc, urlsafe
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
-from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
+from openlibrary.core.lending import add_ebook_access_availability, compose_ia_url, get_available_async
 from openlibrary.core.lists.model import ListDict, get_list_owner_key, get_patron_showcase_async
 from openlibrary.core.reading_state import ReadingState, get_reading_state
 from openlibrary.core.vendors import (
@@ -216,18 +216,9 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
     return []
 
 
-def _carousel_card_loan_status(book, *, work_key: str, key: str, layout: str | None, user: User | None) -> LoanStatus:
+def _carousel_card_loan_status(book, *, work_key: str, user: User | None) -> LoanStatus:
     """A carousel card's read/borrow call to action."""
-    return LoanStatus.build(
-        book,
-        user=user,
-        work_key=work_key,
-        listen=False,
-        analytics_override="BookCarousel|{action}Click|%s" % key,
-        in_carousel=True,
-        # Only ol-carousel rows shrink .cta-btn to match (buttonCta.css); grid rows stay medium.
-        cta_size="small" if layout == "ol-carousel" else "medium",
-    )
+    return LoanStatus.build(book, user=user, learn_more_url=work_key, listen=False, in_carousel=True)
 
 
 class CarouselCardData(TypedDict):
@@ -299,7 +290,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "key": key,
         "lazy": lazy,
         "layout": layout,
-        "loan_status": _carousel_card_loan_status(book, work_key=url, key=key, layout=layout, user=user),
+        "loan_status": _carousel_card_loan_status(book, work_key=url, user=user),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),
@@ -355,7 +346,7 @@ class CarouselCardPartial:
             "first_publish_year",
             "cover_i",
             "ia",
-            "availability",
+            "ebook_access",
             "id_project_gutenberg",
             "id_project_runeberg",
             "id_librivox",
@@ -380,7 +371,7 @@ class CarouselCardPartial:
             offset=params.page,
             request_label="CAROUSEL_LOAD_MORE",
         )
-        return results.get("docs", [])
+        return add_carousel_availability(results.get("docs", []))
 
     @classmethod
     async def _do_browse_query(cls, params: CarouselLoadMoreParams) -> list:
@@ -884,7 +875,7 @@ _CAROUSEL_FIELDS = [
     "editions",
     "author_name",
     "first_publish_year",
-    "availability",
+    "ebook_access",
     "cover_i",
     "ia",
     "id_project_gutenberg",
@@ -895,6 +886,12 @@ _CAROUSEL_FIELDS = [
 ]
 
 _SAFE_MODE_FILTER = '-subject:"content_warning:cover"'
+
+
+def add_carousel_availability(docs: list[dict]) -> list[dict]:
+    """Availability from Solr's ebook_access, on the edition each card shows, so a carousel never waits on archive.org."""
+    add_ebook_access_availability([editions[0] if (editions := (doc.get("editions") or {}).get("docs")) else doc for doc in docs])
+    return docs
 
 
 def _with_sort(url: str, sort: str) -> str:
@@ -937,7 +934,7 @@ async def gather_lazy_carousel_data_async(
         request_label="BOOK_CAROUSEL",
     )
     return_dict: CarouselData = {
-        "docs": results.get("docs", []),
+        "docs": add_carousel_availability(results.get("docs", [])),
     }
     # Add error to make sure we don't cache
     if "error" in results:
@@ -1043,7 +1040,7 @@ def get_book_carousel_data(
 
     ``show`` is False when there are too few books and ``test`` is not set; the
     template then renders nothing, as the old Templetor ``$if`` did. @public so
-    home/index.html, account/loans.html and account/mybooks.html can call it.
+    home/index.html.jinja, account/loans.html and account/mybooks.html can call it.
     """
     title = common.get("title", "")
     url = common.get("url", "")
@@ -1468,11 +1465,7 @@ class NearbyBooksPartial:
         if not books:
             return {"partials": ""}
 
-        # The docs come straight from Solr, so attach archive.org availability
-        # here the way work_search_async does for the other carousels; the
-        # card's Read/Borrow badge reads it. Kept outside the memoized fetch
-        # so lending state is never pinned for five minutes.
-        await add_availability_async(books)
+        add_carousel_availability(books)
 
         # No query backs this carousel, so no title link and no load-more.
         data = get_book_carousel_data(

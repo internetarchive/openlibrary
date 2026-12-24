@@ -1,8 +1,16 @@
 """Tests for POST /people/{username}/lists/{list_id}/delete.json (FastAPI)."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 
 @pytest.fixture
@@ -30,7 +38,7 @@ def mock_process_delete():
 
 
 @pytest.fixture
-def mock_user_factory(monkeypatch):
+def mock_user_factory(monkeypatch: pytest.MonkeyPatch):
     """Factory fixture to create and mock users.
 
     Usage:
@@ -65,7 +73,9 @@ def mock_doc_factory(mock_site):
 
 
 class TestListsDelete:
-    def test_delete_success(self, fastapi_client, mock_authenticated_user, mock_doc_factory, mock_user_factory, mock_process_delete):
+    def test_delete_success(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_doc_factory, mock_user_factory, mock_process_delete
+    ):
         """User can delete their own list."""
         mock_doc_factory()
         mock_user_factory(key="/people/testuser", is_admin=False)
@@ -75,12 +85,12 @@ class TestListsDelete:
         assert response.json() == {"status": "ok"}
         mock_process_delete.assert_called_once()
 
-    def test_delete_unauthenticated(self, fastapi_client):
+    def test_delete_unauthenticated(self, fastapi_client: TestClient):
         """Unauthenticated request returns 401."""
         response = fastapi_client.post("/people/testuser/lists/OL1L/delete.json")
         assert response.status_code == 401
 
-    def test_delete_list_not_found(self, fastapi_client, mock_authenticated_user, mock_site, mock_user_factory):
+    def test_delete_list_not_found(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_site, mock_user_factory):
         """List not found returns 404."""
         mock_site.get.return_value.get.return_value = None
         mock_user_factory()
@@ -88,7 +98,7 @@ class TestListsDelete:
         response = fastapi_client.post("/people/testuser/lists/OL999L/delete.json")
         assert response.status_code == 404
 
-    def test_delete_wrong_type(self, fastapi_client, mock_authenticated_user, mock_doc_factory, mock_user_factory):
+    def test_delete_wrong_type(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_doc_factory, mock_user_factory):
         """Document exists but is not a list type returns 404."""
         mock_doc_factory(type_key="/type/work")
         mock_user_factory()
@@ -96,7 +106,7 @@ class TestListsDelete:
         response = fastapi_client.post("/people/testuser/lists/OL1L/delete.json")
         assert response.status_code == 404
 
-    def test_delete_forbidden_wrong_user(self, fastapi_client, mock_authenticated_user, mock_doc_factory, mock_user_factory):
+    def test_delete_forbidden_wrong_user(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_doc_factory, mock_user_factory):
         """User cannot delete another user's list (non-admin)."""
         mock_doc_factory()
         mock_user_factory()
@@ -105,7 +115,9 @@ class TestListsDelete:
         response = fastapi_client.post("/people/otheruser/lists/OL1L/delete.json")
         assert response.status_code == 403
 
-    def test_delete_admin_user(self, fastapi_client, mock_authenticated_user, mock_doc_factory, mock_user_factory, mock_process_delete):
+    def test_delete_admin_user(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_doc_factory, mock_user_factory, mock_process_delete
+    ):
         """Admin user can delete any list, even ones they don't own."""
         mock_doc_factory()
         mock_user_factory(key="/people/admin", is_admin=True)
@@ -116,14 +128,14 @@ class TestListsDelete:
         assert response.json() == {"status": "ok"}
         mock_process_delete.assert_called_once()
 
-    def test_invalid_list_id_format(self, fastapi_client, mock_authenticated_user, mock_user_factory):
+    def test_invalid_list_id_format(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory):
         """Invalid list_id format returns 422."""
         mock_user_factory()
 
         response = fastapi_client.post("/people/testuser/lists/invalid-id/delete.json")
         assert response.status_code == 422
 
-    def test_delete_no_prefix_route_forbidden(self, fastapi_client, mock_authenticated_user, mock_doc_factory, mock_user_factory):
+    def test_delete_no_prefix_route_forbidden(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_doc_factory, mock_user_factory):
         """Legacy route /lists/{list_id}/delete.json requires admin for lists without user prefix."""
         mock_doc_factory()
         mock_user_factory()
@@ -134,7 +146,9 @@ class TestListsDelete:
         response = fastapi_client.post("/lists/OL1L/delete.json")
         assert response.status_code == 403
 
-    def test_delete_admin_via_legacy_route(self, fastapi_client, mock_authenticated_user, mock_doc_factory, mock_user_factory, mock_process_delete):
+    def test_delete_admin_via_legacy_route(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_doc_factory, mock_user_factory, mock_process_delete
+    ):
         """Admin can delete via legacy route too."""
         mock_doc_factory()
         mock_user_factory(key="/people/admin", is_admin=True)
@@ -144,7 +158,7 @@ class TestListsDelete:
         assert response.json() == {"status": "ok"}
         mock_process_delete.assert_called_once()
 
-    def test_delete_forbidden_via_legacy_route(self, fastapi_client, mock_authenticated_user, mock_doc_factory, mock_user_factory):
+    def test_delete_forbidden_via_legacy_route(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_doc_factory, mock_user_factory):
         """Non-admin cannot delete via legacy route either."""
         mock_doc_factory()
         mock_user_factory()
@@ -158,7 +172,7 @@ class TestListsDelete:
 class TestListViewGet:
     """Tests for GET /people/{username}/{category}/{list_id}.json endpoints."""
 
-    def test_get_deleted_list_returns_404(self, fastapi_client, mock_site_for_get_list):
+    def test_get_deleted_list_returns_404(self, fastapi_client: TestClient, mock_site_for_get_list):
         """GET request for a deleted list should return 404, not 500.
 
         This is a regression test for a bug where deleted lists caused
@@ -176,7 +190,7 @@ class TestListViewGet:
         # Should be 404, not 500
         assert response.status_code == 404
 
-    def test_get_deleted_list_via_public_route_returns_404(self, fastapi_client, mock_site_for_get_list):
+    def test_get_deleted_list_via_public_route_returns_404(self, fastapi_client: TestClient, mock_site_for_get_list):
         """GET request for a deleted list via /lists/{list_id}.json should return 404."""
         deleted_doc = MagicMock()
         deleted_doc.type.key = "/type/delete"
@@ -188,7 +202,7 @@ class TestListViewGet:
         response = fastapi_client.get("/lists/OL1L.json")
         assert response.status_code == 404
 
-    def test_get_existing_list_returns_200(self, fastapi_client, mock_site_for_get_list):
+    def test_get_existing_list_returns_200(self, fastapi_client: TestClient, mock_site_for_get_list):
         """GET request for an existing list should return 200 with JSON data."""
         existing_doc = MagicMock()
         existing_doc.type.key = "/type/list"

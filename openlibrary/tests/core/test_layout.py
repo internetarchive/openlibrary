@@ -1,5 +1,6 @@
 """Tests for openlibrary.core.shell — guarantee layout is data-only."""
 
+import dataclasses
 import datetime as dt
 import pathlib
 import re
@@ -8,6 +9,7 @@ import pytest
 from markupsafe import Markup
 
 from infogami.utils.context import context as infogami_ctx
+from openlibrary.core.jinja import get_jinja_env
 from openlibrary.core.shell import (
     AnnouncementBanner,
     HeadContext,
@@ -19,6 +21,7 @@ from openlibrary.core.shell import (
     ShellUser,
     can_show_librarian_tools,
     load_shell_user,
+    render_site,
 )
 
 
@@ -27,7 +30,15 @@ def _req(**overrides) -> ShellRequest:
 
 
 def _user(**overrides) -> ShellUser:
-    values = {"key": "/people/bob", "created": None, "ia_id": None, "is_librarian": False, "is_super_librarian": False, "open_merges_count": 0}
+    values = {
+        "key": "/people/bob",
+        "displayname": "bob",
+        "created": None,
+        "ia_id": None,
+        "is_librarian": False,
+        "is_super_librarian": False,
+        "open_merges_count": 0,
+    }
     return ShellUser(**(values | overrides))
 
 
@@ -89,6 +100,14 @@ def test_layout_templates_do_not_call_layout_fields():
         # Strip those safe calls before checking, so we only flag layout.field(.
         safe_stripped = re.sub(r"layout\.\w+\.\w+\s*\(", "SAFE(", text)
         assert not direct_call.search(safe_stripped), f"{path} calls layout field as function"
+
+
+@pytest.mark.parametrize("is_local_dev", [True, False])
+def test_language_list_shows_the_pull_command_only_in_local_dev(request_context_fixture, is_local_dev):
+    request_context_fixture(lang="en")
+    layout = dataclasses.replace(_build(), is_local_dev=is_local_dev)
+    html = get_jinja_env().get_template("shell/language_list.html.jinja").render(layout=layout)
+    assert ("i18n-messages pull" in html) is is_local_dev
 
 
 def test_layout_context_is_frozen():
@@ -172,6 +191,18 @@ def test_layout_build_active_ui_lang(request_context_fixture):
     assert layout.active_ui_lang["native"] == "Español"
 
 
+@pytest.mark.parametrize(
+    ("requested", "declared"),
+    [("es", "es"), ("en", "en"), ("el", "en")],
+)
+def test_html_lang_is_the_language_shown(request_context_fixture, monkeypatch, requested, declared):
+    """A language we don't offer, such as Greek (el), shows English, so the page must say English."""
+    monkeypatch.setitem(get_jinja_env().globals, "static_url", lambda path: f"/static/{path}")
+    request_context_fixture(lang=requested)
+    html = render_site("", _req(), PageMeta(), None)
+    assert f'<html lang="{declared}">' in html
+
+
 def test_layout_build_donate_script_url(request_context_fixture):
     """donate.js comes from the CDN, or from a valid ``?dev_host=`` IA host."""
     request_context_fixture(lang="en")
@@ -234,6 +265,7 @@ def test_layout_build_header_user_logged_in(request_context_fixture):
 
 class MockUser:
     key = "/people/super_librarian"
+    displayname = "Super Librarian"
     created = dt.datetime(2020, 1, 1)
 
     def __init__(self, librarian: bool = True, super_librarian: bool = True):
@@ -253,6 +285,7 @@ def test_load_shell_user(monkeypatch):
     monkeypatch.setattr("openlibrary.core.shell.user.cached_get_counts_by_mode", lambda mode="open": 42)
     assert load_shell_user() == ShellUser(
         key="/people/super_librarian",
+        displayname="Super Librarian",
         created=dt.datetime(2020, 1, 1),
         ia_id="ia:/people/super_librarian",
         is_librarian=True,

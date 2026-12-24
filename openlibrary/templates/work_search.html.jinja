@@ -186,7 +186,7 @@
                     <a class="adminOnly"
                        href="{{ search_response.solr_select }}"
                        target="_blank"
-                       rel="noopener noreferrer">{{ _('Searching solr took %(count)s seconds', count="%.2f" % search_response.time) }}</a>
+                       rel="noopener noreferrer">{{ _('Searching %(engine)s took %(count)s seconds', engine=search_response.engine, count="%.2f" % search_response.time) }}</a>
                 </div>
             {% endif %}
         {% endif %}

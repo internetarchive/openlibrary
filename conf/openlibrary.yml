@@ -25,7 +25,6 @@ ia_access_secret: foobar
 
 # Local Valkey is shared by the web processes and scripts.
 async_cache_url: redis://valkey:6379/
-infobase_cache_to_valkey: true
 
 plugin_worksearch:
     solr_next: true
@@ -46,13 +45,14 @@ logging_config_file: conf/logging.ini
 admin:
     statsd_server: localhost:9090
 
+# The mock service's fake reCAPTCHA accepts any key.
 plugin_recaptcha:
-    public_key: ''
-    private_key: ''
+    public_key: fake
+    private_key: fake
 
 plugin_invisible_recaptcha:
-    public_key: ''
-    private_key: ''
+    public_key: fake
+    private_key: fake
 
 plugin_inside:
     search_endpoint: https://be-api.us.archive.org/fts/v1/search

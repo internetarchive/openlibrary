@@ -23,9 +23,18 @@ def Response(data):
 class FakeSolr:
     """Knows two works, the first with two editions, and holds a score for a third work that's no longer viewed."""
 
-    def __init__(self):
-        self.docs = {"/works/OL1W": {}, "/books/OL1M": {"work_key": ["OL1W"]}, "/books/OL5M": {"work_key": ["OL1W"]}, "/books/OL8M": {}, "/works/OL2W": {}}
+    def __init__(self, merged=()):
+        self.docs = {
+            "/works/OL1W": {},
+            "/books/OL1M": {"work_key": ["OL1W"]},
+            "/books/OL5M": {"work_key": ["OL1W"]},
+            "/books/OL8M": {},
+            "/works/OL2W": {},
+            "/works/OL3W": {},
+        }
         self.updates: list[dict] = []
+        # Works merged away while the update runs: Solr deletes them once it's asked to change one
+        self.merged = set(merged)
 
     async def raw_request(self, path, payload, _timeout=None):
         params = {k: v[0] for k, v in parse_qs(payload).items()}
@@ -37,6 +46,9 @@ class FakeSolr:
         return Response({"response": {"docs": []}, "nextCursorMark": "a"})
 
     async def update_in_place_async(self, request, commit=False, _timeout=None):
+        if any(update["key"] in self.merged for update in request):
+            self.docs = {key: doc for key, doc in self.docs.items() if key not in self.merged}
+            return {"error": {"msg": "Can't find document"}}
         self.updates.extend(request)
         return {"responseHeader": {"status": 0}}
 
@@ -60,8 +72,8 @@ def test_update(tmp_path):
         ],
     )
 
-    def run():
-        solr = FakeSolr()
+    def run(merged=()):
+        solr = FakeSolr(merged)
         with JobMetrics("trending-update") as metrics:
             asyncio.run(update(str(tmp_path), solr, datetime(2026, 12, 16, 23, 15, tzinfo=UTC), metrics))
         return sorted(solr.updates, key=lambda u: u["key"])
@@ -74,3 +86,6 @@ def test_update(tmp_path):
     # OL5M has no views in the last 24 hours, but its views still count in OL1W's past days
     z = z_score(40, [20, 0, 0, 0, 0, 0, 0])
     assert run() == [{"key": "/works/OL1W", "trending_score_hourly_sum": {"set": 40}, "trending_z_score": {"set": z}}, ol3w]
+
+    # OL1W is merged away while the update runs, so it's left out and the rest is still written
+    assert run(merged={"/works/OL1W"}) == [ol3w]

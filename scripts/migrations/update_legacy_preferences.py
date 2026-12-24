@@ -7,7 +7,7 @@ import argparse
 
 import web
 
-import infogami
+from infogami.infobase.client import ClientException
 from openlibrary.accounts import RunAs
 from openlibrary.core import db
 from openlibrary.setup import setup_for_script
@@ -56,7 +56,7 @@ def update_preferences(keys: list[str]) -> list[str]:
             username = key.split("/")[2]
             with RunAs(username):
                 site.get().save(new_prefs, "Updating preferences")
-        except infogami.infobase.client.ClientException, KeyError, IndexError:
+        except ClientException, KeyError, IndexError:
             retry_list.append(key)
 
     return retry_list

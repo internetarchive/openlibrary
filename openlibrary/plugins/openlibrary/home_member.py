@@ -2,7 +2,7 @@
 ready to borrow, then the ones they borrowed lately, and the books on their Currently Reading and Want to Read
 shelves they could open today.
 
-The home page itself is cached and the same for everyone, so this is fetched after load by
+These lookups are slow, so this is fetched after the home page loads by
 HomeMemberPartial (partials.py) and rendered with home/member.html.jinja, in two halves.
 """
 

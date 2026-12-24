@@ -54,18 +54,22 @@ class Settings(YamlFileSettings):
     http_request_timeout: int = 30
 
     bookreader_host: str = "archive.org"
+    # Where patrons go to read a book they've borrowed, if not https://<bookreader_host>
+    bookreader_url: str | None = None
     # Dev and tests point these at the mock services.
     ia_xauth_api_url: str = "https://archive.org/services/xauthn/"
     ia_s3_auth_url: str = "https://s3.us.archive.org?check_auth=1"
     ia_loan_api_url: str = "https://archive.org/services/openlibrary.php"
     ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
     recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
+    recaptcha_script_url: str = "https://www.recaptcha.net/recaptcha/api.js"
 
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
-    # Enable documents only when every writer can invalidate the same Valkey.
-    infobase_cache_to_valkey: bool = False
+    # Cache Infobase documents when async_cache_url is Valkey. Turn off where some writers can't invalidate
+    # that Valkey.
+    infobase_cache_to_valkey: bool = True
 
     # Lets search requests override Solr query parameters, for debugging; off outside local dev.
     expose_solr_internals_params: bool = False

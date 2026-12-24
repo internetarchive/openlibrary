@@ -169,7 +169,7 @@ $:macros.HiddenSaveButton("addWork")
         </ol-tabs>
 
         $if recaptcha:
-            $:render_template("recaptcha", recaptcha.public_key, error=None)
+            $:render_template("recaptcha", recaptcha, error=None)
 
         $:macros.EditButtons(comment=work.comment_)
 

@@ -11,6 +11,9 @@ ci:
   # Renovate keeps hook revs updated (see renovate.json). pre-commit.ci can't turn its autoupdate off
   # (pre-commit-ci/issues#83), so run it rarely; its PRs can be closed.
   autoupdate_schedule: "quarterly"
+  # The ty hook installs with uv, which needs network access pre-commit.ci doesn't allow.
+  # python_tests.yml runs ty instead.
+  skip: [ty]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -18,15 +21,12 @@ repos:
     hooks:
       - id: check-toml
       - id: check-yaml
-        # Compose's !reset/!override tags are not plain YAML; `docker compose config` validates these
-        exclude: ^tests/e2e/i18n-baked/compose(\.dev)?\.yaml$
       - id: detect-private-key
       - id: end-of-file-fixer
         exclude: ^.*\.(po|pot|type|svg|ini|mr|mrc|pg_dump)$
       - id: mixed-line-ending
         args:
           - --fix=lf
-      - id: requirements-txt-fixer
       - id: trailing-whitespace
         args:
           - --markdown-linebreak-ext=md
@@ -130,6 +130,16 @@ repos:
           - fastapi
           - psycopg[binary,pool]==3.3.5
 
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v1.5.0
+    hooks:
+      - id: ty
+        always_run: false
+        # Any openlibrary or scripts Python change can affect ty-checked code through imports.
+        files: ^((openlibrary|scripts)/.*\.py$|pyproject\.toml$|uv\.lock$)
+        # For the imports of scripts/
+        args: [--group=scripts]
+
   - repo: https://github.com/oxc-project/mirrors-oxfmt
     # Mirror tag lags npm; pin the same version as package.json.
     rev: v0.71.0
@@ -232,7 +242,7 @@ repos:
       types_or: [python, html, jinja, javascript, vue]
       language: python
       pass_filenames: false
-      # Renovate bumps these alongside requirements.txt (same package rules, same PRs).
+      # Renovate bumps these alongside pyproject.toml (same package rules, same PRs).
       additional_dependencies:
         - Babel==2.18.0
         - Jinja2==3.1.6
