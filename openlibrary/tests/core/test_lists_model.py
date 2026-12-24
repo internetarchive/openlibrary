@@ -1,12 +1,15 @@
 from datetime import datetime
 from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from openlibrary.core import infobase_async
 from openlibrary.core.lists import model as list_model
 from openlibrary.core.lists.model import List, Seed, ThingReferenceDict, get_list_cards, get_list_summaries, get_work_keys_async
+
+if TYPE_CHECKING:
+    from openlibrary.core.stored_documents import StoredUser
 
 
 def test_seed_with_string():
@@ -223,6 +226,15 @@ def _doc(key, type_, **fields):
     return {"key": key, "type": {"key": f"/type/{type_}"}, "last_modified": {"type": "/type/datetime", "value": "2020-01-15T00:00:00"}, **fields}
 
 
+# Outside the tests, whose bodies mypy skips, so it checks the field names
+JANE: StoredUser = {
+    "key": "/people/jane",
+    "type": {"key": "/type/user"},
+    "last_modified": {"type": "/type/datetime", "value": "2020-01-15T00:00:00"},
+    "displayname": "Jane D",
+}
+
+
 @pytest.fixture
 def stored(monkeypatch):
     """Store documents and series works for `get_list_cards`; returns the function that does it, and the keys asked for."""
@@ -251,7 +263,7 @@ def stored(monkeypatch):
 @pytest.mark.asyncio
 async def test_list_cards(stored, request_context_fixture):
     asked = stored(
-        _doc("/people/jane", "user", displayname="Jane D"),
+        JANE,
         _doc("/people/bob", "user"),
         _doc("/people/bob/lists/OL7L", "list"),
         _doc(
