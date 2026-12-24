@@ -730,7 +730,7 @@ def get_account_loans_json(user: User) -> dict[str, Any]:
     except that borrowing, returning, or joining or leaving a waiting list on Open Library clears them."""
     return {
         "loans": lending.get_cached_loans_of_user(user.key),
-        "waiting": [dict(waiting_loan) for waiting_loan in lending.get_cached_user_waiting_loans(user.key)],
+        "waiting": lending.get_cached_user_waiting_loans(user.key),
     }
 
 
