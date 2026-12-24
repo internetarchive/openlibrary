@@ -184,8 +184,9 @@ async def get_list_summaries(keys: list[str]) -> list[ListSummary]:
     return summaries
 
 
-CARD_COVER_SEEDS = 10
-"""How many of a list's first seeds are checked for a cover to put on its card."""
+CARD_COVER_SEEDS = 25
+"""How many of a list's first seeds are checked for a cover to put on its card. Old lists can start with many merged works,
+which are redirects and have none."""
 
 
 async def get_list_cards(keys: list[str], current_user_key: str | None = None) -> list[ListPreview]:
@@ -216,7 +217,7 @@ async def get_list_cards(keys: list[str], current_user_key: str | None = None) -
             last_modified=datetime.fromisoformat(lst["last_modified"]["value"]),
             item_count=len(seeds[lst["key"]]),
             cover=Image(None, "b", cover_id) if cover_id else None,
-            owner=(owner["key"], _text(owner.get("name"))) if (owner := things.get(owner_keys.get(lst["key"], ""))) else None,
+            owner=(owner["key"], owner.get("displayname") or owner["key"].split("/")[-1]) if (owner := things.get(owner_keys.get(lst["key"], ""))) else None,
             current_user_key=current_user_key,
         )
         for lst, cover_id in zip(lists, covers, strict=True)

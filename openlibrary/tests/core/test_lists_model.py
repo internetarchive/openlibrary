@@ -251,7 +251,9 @@ def stored(monkeypatch):
 @pytest.mark.asyncio
 async def test_list_cards(stored, request_context_fixture):
     asked = stored(
-        _doc("/people/jane", "user", name="Jane"),
+        _doc("/people/jane", "user", displayname="Jane D"),
+        _doc("/people/bob", "user"),
+        _doc("/people/bob/lists/OL7L", "list"),
         _doc(
             "/people/jane/lists/OL1L",
             "list",
@@ -268,17 +270,18 @@ async def test_list_cards(stored, request_context_fixture):
         _doc("/authors/OL3A", "author", photos=[33]),
     )
 
-    keys = ["/people/jane/lists/OL1L", "/lists/OL2L", "/lists/OL3L", "/lists/OL4L", "/people/gone/lists/OL5L", "/lists/OL6L"]
-    jane, plain, own_cover, gone = await get_list_cards(keys, "/people/jane")
+    keys = ["/people/jane/lists/OL1L", "/lists/OL2L", "/lists/OL3L", "/lists/OL4L", "/people/gone/lists/OL5L", "/lists/OL6L", "/people/bob/lists/OL7L"]
+    jane, plain, own_cover, gone, bob = await get_list_cards(keys, "/people/jane")
 
     assert (jane.key, jane.name, jane.item_count, jane.modified) == ("/people/jane/lists/OL1L", "Dogs", 3, "January 15, 2020")
-    assert (jane.owner_key, jane.owner_name, jane.is_owner) == ("/people/jane", "Jane", True)
+    assert (jane.owner_key, jane.owner_name, jane.is_owner) == ("/people/jane", "Jane D", True)
     assert jane.cover_url.endswith("/b/id/22-M.jpg")
     assert "<strong>bold</strong>" in jane.description_html
     assert (plain.owner_key, plain.is_owner, plain.name) == (None, False, "")
     assert plain.cover_url.endswith("/b/id/33-M.jpg")
     assert own_cover.cover_url.endswith("/b/id/99-M.jpg")
     assert (gone.owner_key, gone.cover_url) == (None, "/static/images/icons/avatar_book-sm.png")
+    assert (bob.owner_name, bob.item_count) == ("bob", 0)
     assert len(asked) == 2
 
 
