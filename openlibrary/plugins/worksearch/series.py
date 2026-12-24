@@ -118,9 +118,10 @@ class SeriesBook:
         title, name = self.title.strip(), series_name.strip()
         if title.lower() == name.lower():
             return self.subtitle or title
-        if name and title.lower().startswith(name.lower()):
+        if name and re.match(rf"{re.escape(name)}(?!\w)", title, flags=re.IGNORECASE):
             rest = re.sub(r"^(and|&)\s+", "", title[len(name) :].lstrip(" :,-\u2013\u2014"), flags=re.IGNORECASE)
-            if len(rest) > 3:
+            # "(series) 1-4" and "1-12" don't stand alone as titles.
+            if len(rest) > 3 and rest[0].isalpha():
                 return rest[0].upper() + rest[1:]
         return title
 

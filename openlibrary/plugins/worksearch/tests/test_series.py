@@ -153,6 +153,11 @@ def test_books_sort_as_the_series_page_sorts_them():
         ("Captain Underpants", None, "Captain Underpants"),
         # Too little left over to stand alone.
         ("Captain Underpants 2", None, "Captain Underpants 2"),
+        ("Captain Underpants (series) 1-4", None, "Captain Underpants (series) 1-4"),
+        ("Captain Underpants 1-12", None, "Captain Underpants 1-12"),
+        ("Captain Underpants' Big Book", None, "Captain Underpants' Big Book"),
+        # The series' name is only the start of a longer word.
+        ("Captain Underpantsless Returns", None, "Captain Underpantsless Returns"),
         ("The Adventures of Captain Underpants", None, "The Adventures of Captain Underpants"),
     ],
 )
