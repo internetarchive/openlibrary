@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -153,17 +154,28 @@ def main(upto: str, data: str, target: str, reference: str | None, max_lines: in
                     saved = f"{target}.parts-{chunk_rows}" if target.startswith("s3://") else None
                     done = finished_chunks(saved) if saved else set()
                     chunk_files = (str(chunk) if chunk else None for chunk in read_chunks(data, chunk_rows, Path(work), max_lines, skip=done))
+
                 # Each thread writes a gzip file of its own, which is several times faster than one gzip stream; gzip files joined end to end read as one
-                chunks = 0
-                for number, chunk in enumerate(chunk_files):
-                    chunks = number + 1
-                    if chunk is None:
-                        continue
+                def write_chunk(cursor: duckdb.DuckDBPyConnection, number: int, chunk: str) -> None:
                     query = cdump_query(chunk, upto, max_lines) if is_parquet(chunk) else cdump_query(chunk, upto)
-                    con.sql(query).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
+                    cursor.sql(query).write_csv(f"{parts}/{number:06d}", **options, na_rep=null, compression="gzip", per_thread_output=True)
                     if saved:
                         save_chunk(sorted(parts.glob(f"{number:06d}/*")), number, saved)
                         shutil.rmtree(parts / f"{number:06d}")
+
+                chunks = 0
+                if is_parquet(data):
+                    # One file keeps only a few of DuckDB's threads busy, so several are made at once; each needs the same memory as one alone
+                    todo = [(number, chunk) for number, chunk in enumerate(chunk_files) if chunk is not None]
+                    chunks = len(files[:1] if max_lines else files)
+                    with ThreadPoolExecutor(int(os.environ.get("OL_DUCKDB_FILES_AT_ONCE", "3"))) as pool:
+                        for future in [pool.submit(write_chunk, con.cursor(), number, chunk) for number, chunk in todo]:
+                            future.result()
+                else:
+                    for number, chunk in enumerate(chunk_files):
+                        chunks = number + 1
+                        if chunk is not None:
+                            write_chunk(con, number, chunk)
                 if saved:
                     publish_saved(chunks, saved, target)
                 else:
