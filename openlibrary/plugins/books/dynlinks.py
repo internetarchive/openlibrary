@@ -136,6 +136,7 @@ async def ol_get_many_as_dict(keys: Iterable[str]) -> dict[str, OpenLibraryEditi
     """
     Ex.: await ol_get_many_as_dict(['/books/OL2058361M', '/works/OL54120W'])
     """
+    keys = list(keys)
     keys2 = [k for k in keys if "@" not in k]
     split_keys = {k: k.split("@", 1) for k in keys if "@" in k}
     # A missing or invalid revision becomes 0, which stands for the latest.

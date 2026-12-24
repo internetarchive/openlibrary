@@ -493,7 +493,7 @@ async def test_ol_get_many_as_dict_reads_the_revision_asked_for(monkeypatch):
     monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
     monkeypatch.setattr(dynlinks.infobase_async, "get_revisions", get_revisions)
 
-    assert await dynlinks.ol_get_many_as_dict(["/books/OL1M@2", "/books/OL1M@x", "/books/OL1M@9"]) == {
+    assert await dynlinks.ol_get_many_as_dict(iter(["/books/OL1M@2", "/books/OL1M@x", "/books/OL1M@9"])) == {
         "/books/OL1M@2": {"key": "/books/OL1M", "title": "second"},
         "/books/OL1M@x": {"key": "/books/OL1M", "title": "latest"},
         "/books/OL1M@9": None,
