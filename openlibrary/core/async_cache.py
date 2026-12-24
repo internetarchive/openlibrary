@@ -26,15 +26,12 @@ as it takes, and keep its ``expire`` short: a lock outlives a holder that dies o
 """
 
 import asyncio
-import functools
 import logging
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from cashews import Cache
-from cashews.decorators import thunder_protection
-from cashews.key import get_cache_key, get_cache_key_template
 
 from openlibrary.utils import server_timing
 
@@ -53,35 +50,19 @@ class BoundedLockCache(Cache):
     as long as the value. One unreleased lock then hangs every caller for the whole ``ttl``.
     """
 
-    def __call__(self, ttl, *args: Any, lock: bool = False, lock_check_interval: float = 0.2, **kwargs: Any):
-        cached = super().__call__(ttl, *args, **kwargs)
-        if not lock:
-            return cached
-        key = kwargs.get("key")
-
-        def decorate(func):
-            call_cached = cached(func)
-            value_key_template = get_cache_key_template(func, key=key, prefix=kwargs.get("prefix", ""))
-            lock_key_template = get_cache_key_template(func, key=key, prefix="lock")
-
-            # One waiter per process and key, however many requests want the value.
-            @thunder_protection(key=key)
-            @functools.wraps(func)
-            async def call_locked(*args, **kwargs):
-                if await self.exists(get_cache_key(func, value_key_template, args, kwargs)):
-                    return await call_cached(*args, **kwargs)
-                lock_key = get_cache_key(func, lock_key_template, args, kwargs)
-                async with AsyncExitStack() as held:
-                    try:
-                        async with asyncio.timeout(LOCK_WAIT_SECONDS):
-                            await held.enter_async_context(self.lock(lock_key, expire=LOCK_LEASE_SECONDS, check_interval=lock_check_interval))
-                    except TimeoutError:
-                        logger.warning("Waited %ss for %s; going ahead without it", LOCK_WAIT_SECONDS, lock_key)
-                    return await call_cached(*args, **kwargs)
-
-            return call_locked
-
-        return decorate
+    @asynccontextmanager
+    async def lock(self, key, expire, wait=True, check_interval=0):
+        async with AsyncExitStack() as held:
+            # cashews locks "lock:<the value's key>" for lock=True. Any other key is a direct cache.lock().
+            if not key.startswith("lock:"):
+                await held.enter_async_context(super().lock(key, expire, wait, check_interval))
+            elif not await self.exists(key.removeprefix("lock:")):
+                try:
+                    async with asyncio.timeout(LOCK_WAIT_SECONDS):
+                        await held.enter_async_context(super().lock(key, LOCK_LEASE_SECONDS, wait, check_interval or 0.2))
+                except TimeoutError:
+                    logger.warning("Waited %ss for %s; going ahead without it", LOCK_WAIT_SECONDS, key)
+            yield
 
 
 cache = BoundedLockCache()

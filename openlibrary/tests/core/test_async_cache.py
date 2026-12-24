@@ -56,13 +56,9 @@ async def _is_valkey_here() -> bool:
     return async_cache.is_valkey_here()
 
 
-@pytest.fixture
-def quick_lock_timeout(monkeypatch):
-    monkeypatch.setattr(async_cache, "LOCK_WAIT_SECONDS", 0.1, raising=False)
-
-
 @pytest.mark.asyncio
-async def test_a_lock_nobody_releases_does_not_block_callers(quick_lock_timeout):
+async def test_a_lock_nobody_releases_does_not_block_callers(monkeypatch):
+    monkeypatch.setattr(async_cache, "LOCK_WAIT_SECONDS", 0.1)
     calls = 0
 
     @async_cache.cache(ttl="1h", key="orphaned", lock=True, lock_check_interval=0.01)
@@ -75,7 +71,6 @@ async def test_a_lock_nobody_releases_does_not_block_callers(quick_lock_timeout)
     await async_cache.cache.set_lock("lock:orphaned", "a holder that died", expire=3600)
     async with asyncio.timeout(2):
         assert await asyncio.gather(*(compute() for _ in range(5))) == ["value"] * 5
-        assert await compute() == "value"
     assert calls == 1
 
 

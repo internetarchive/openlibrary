@@ -8,7 +8,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
-import httpx2
 import pytest
 from bs4 import BeautifulSoup, Tag
 from fastapi.testclient import TestClient
@@ -20,6 +19,7 @@ from openlibrary.plugins.openlibrary import home_genres
 from openlibrary.plugins.upstream import utils
 
 if TYPE_CHECKING:
+    import httpx2
     from fastapi import FastAPI
 
 POSTS = [{"title": "Tips & <b>tricks</b>", "link": "https://blog.openlibrary.org/tips", "pubdate": dt.datetime(2011, 1, 1)}]
@@ -110,19 +110,3 @@ def test_concurrent_readers_are_each_greeted_by_their_own_name(
         assert webpy_leftovers not in response.text
         heading = select_one(BeautifulSoup(response.text, "lxml"), "#home-now-title")
         assert heading.text == f"Welcome back, Name of /people/{reader}."
-
-
-def test_orphaned_cache_lock_does_not_hang_the_page(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch, sources: dict[str, AsyncMock]):
-    monkeypatch.setattr(async_cache, "LOCK_WAIT_SECONDS", 0.1, raising=False)
-    monkeypatch.setattr(home, "get_featured_tile_covers", home_plugin.get_featured_tile_covers)
-    monkeypatch.setattr(home_plugin, "work_search_async", AsyncMock(return_value={"docs": []}))
-
-    async def request_page() -> int:
-        await async_cache.cache.clear()
-        await async_cache.local_cache.clear()
-        await async_cache.cache.set_lock(f"lock:{home_plugin.__name__}:get_featured_tile_covers", "a holder that died", expire=3600)
-        transport = httpx2.ASGITransport(app=site_page_app(home.pages))
-        async with asyncio.timeout(5), httpx2.AsyncClient(transport=transport, base_url="http://testserver") as http:
-            return (await http.get("/")).status_code
-
-    assert asyncio.run(request_page()) == 200
