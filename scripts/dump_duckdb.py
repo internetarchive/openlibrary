@@ -10,6 +10,8 @@ stores are local paths or s3:// URLs; the reference store holds the files oldump
 and --compare-only compares files already in <store> without writing them. A file
 whose lines differ from its reference by more than OL_DUCKDB_MAX_DIFF_RATIO (default 0) of them fails the run.
 DuckDB's resources come from the OL_DUCKDB_* variables dump_tables_duckdb.py describes.
+OL_DUCKDB_SHARDS (default 64) is how many pieces the cdump is cut into by the hash of the key to find each key's latest revision; a
+piece's memory and disk grow with the cdump divided by this, so a cdump that outgrows the pod needs more shards.
 """
 
 import argparse
