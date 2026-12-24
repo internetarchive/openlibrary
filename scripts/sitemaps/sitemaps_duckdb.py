@@ -41,9 +41,6 @@ HEADER = """<?xml version="1.0" encoding="UTF-8"?>
 """
 FOOTER = "</urlset>\n"
 ENTRY_START = "    <url>\n"
-INDEX_HEADER = """<?xml version="1.0" encoding="UTF-8"?>
-<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-"""
 
 # The characters sitemap.py's urlsafe() turns into _, and the ones Python's str.strip() removes
 UNSAFE = r"""[;/?:@&=+$,<>#%"{}|\\^\[\]` \n\r]+"""
@@ -65,11 +62,10 @@ def sitemap_rows(files: str, upto: str) -> str:
           SELECT thing_id, revision, key, type, timestamp FROM read_parquet({files})
           WHERE regexp_matches(key, '^/(authors|works)/OL[0-9]+[AMW]$') AND timestamp < '{upto}Z'
         ), latest AS (
-          SELECT arg_max(thing_id, revision) AS thing_id, max(revision) AS revision, key, arg_max(type, revision) AS type,
-            arg_max(timestamp, revision) AS timestamp
+          SELECT arg_max(thing_id, revision) AS thing_id, max(revision) AS revision, key, arg_max(type, revision) AS type
           FROM kept GROUP BY key HAVING arg_max(type, revision) IN ('/type/work', '/type/author')
         ), urls AS (
-          SELECT latest.key AS key, latest.timestamp AS timestamp, {slug(f"coalesce({name}, '')")} AS slug
+          SELECT latest.key AS key, docs.timestamp AS timestamp, {slug(f"coalesce({name}, '')")} AS slug
           FROM read_parquet({files}) AS docs JOIN latest USING (thing_id, revision)
         ), numbered AS (
           SELECT *, regexp_extract(key, '([0-9]+)[AMW]$', 1)::BIGINT AS number FROM urls
@@ -114,7 +110,8 @@ def write_siteindex(directory: Path) -> None:
         f"    <sitemap>\n        <loc>https://openlibrary.org/static/sitemaps/{path.name}</loc>\n        <lastmod>{timestamp}</lastmod>\n    </sitemap>\n"
         for path in sorted(directory.glob("sitemap_*.xml.gz"))
     )
-    write_file(directory / "siteindex.xml.gz", f"{INDEX_HEADER}{entries}</sitemapindex>\n")
+    header = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    write_file(directory / "siteindex.xml.gz", f"{header}{entries}</sitemapindex>\n")
 
 
 def urls(path: Path) -> list[str]:
@@ -139,7 +136,7 @@ def main(upto: str, data: str, target: str, reference: str | None, max_files: in
     if spill:
         Path(spill).mkdir(parents=True, exist_ok=True)
     files = parquet_files(con, data)[: max_files or None]
-    failed = 0
+    problems: list[str] = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics, tempfile.TemporaryDirectory(dir=spill) as work:
         metrics.summary(date=upto)
         started = time.monotonic()
@@ -149,21 +146,21 @@ def main(upto: str, data: str, target: str, reference: str | None, max_files: in
         write_siteindex(directory)
         metrics.set("write_seconds", round(time.monotonic() - started, 1), table="sitemaps")
         metrics.set("rows", count, table="sitemaps")
-        print(f"{count} sitemap files in {time.monotonic() - started:.0f} s", flush=True)
+        print(f"{count} sitemap files", flush=True)
         if reference:
+            reference_directory = Path(work, "reference") if reference.startswith("s3://") else Path(reference)
             if reference.startswith("s3://"):
-                command, env = rclone_command("copy", remote(reference), str(Path(work, "reference")))
+                command, env = rclone_command("copy", remote(reference), str(reference_directory))
                 subprocess.run(command, env=env, check=True)
-            problems = compare(directory, Path(work, "reference") if reference.startswith("s3://") else Path(reference))
+            problems = compare(directory, reference_directory)
             print("\n".join(problems) or f"all {count} files hold the reference's URLs")
-            failed = len(problems)
-            metrics.set("failed_tables", failed)
+            metrics.set("failed_tables", len(problems))
         if target.startswith("s3://"):
             command, env = rclone_command("copy", str(directory), remote(target), "--transfers", "16", "--exclude", "siteindex.xml.gz")
             subprocess.run(command, env=env, check=True)
             command, env = rclone_command("copyto", str(directory / "siteindex.xml.gz"), remote(f"{target}/siteindex.xml.gz"))
             subprocess.run(command, env=env, check=True)
-    return int(bool(failed))
+    return int(bool(problems))
 
 
 if __name__ == "__main__":
