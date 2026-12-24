@@ -26,8 +26,9 @@
                     </div>
                 </div>
             </div>
-            <ol-tooltip class="contrib-book__actions" content="{{ _('Go to book page') }}">
-                <ol-button variant="ghost" shape="icon" size="small" href="{{ receipt.url }}" aria-label="{{ _('Go to book page') }}">
+            {% set view_label = _("Go to author page") if receipt.kind == "author" else _("Go to book page") %}
+            <ol-tooltip class="contrib-book__actions" content="{{ view_label }}">
+                <ol-button variant="ghost" shape="icon" size="small" href="{{ receipt.url }}" aria-label="{{ view_label }}">
                     {{ icon("eye", size="sm") }}
                 </ol-button>
             </ol-tooltip>
@@ -159,14 +160,18 @@
             {% include "forms/choice_list.html.jinja" %}
         {% endwith %}
     {% elif field_guide.input_type == "file" %}
-        {#- The choices for the new cover, as rows. Each fills the one file input, so saving is the same for all of them.
-            contribute.js reveals the Amazon row once its image loads, and previews the choice in the record's cover slot. -#}
+        {#- The choices for the new cover or photo, as rows. contribute.js reveals the suggested row once its image loads, and
+            previews the choice in the record's cover slot. An upload and Amazon's cover fill the one file input; a remote
+            suggestion (an author's photo on Wikimedia Commons) is only shown here, and the server copies it on save. -#}
         <fieldset class="contrib-cover-options">
-            <legend class="contrib-visually-hidden">{{ _("Choose the new cover") }}</legend>
+            <legend class="contrib-visually-hidden">
+                {{ _("Choose the new photo") if task.field == "photos" else _("Choose the new cover") }}
+            </legend>
             {% if cover_suggestion %}
                 <label class="contrib-cover-option"
                        data-cover-option="suggested"
                        data-cover-suggestion="{{ cover_suggestion.url }}"
+                       {% if cover_suggestion.remote %}data-cover-remote{% endif %}
                        hidden>
                     <input type="radio"
                            name="cover_choice"
@@ -178,8 +183,15 @@
                          width="160"
                          height="240" />
                     <span class="contrib-cover-option__text">
-                        <span class="contrib-cover-option__title">{{ _("Cover from Amazon") }}</span>
-                        <span class="contrib-cover-option__meta">{{ _("Found by ISBN %(isbn)s", isbn=cover_suggestion.isbn10) }}</span>
+                        <span class="contrib-cover-option__title">{{ cover_suggestion.title }}</span>
+                        <span class="contrib-cover-option__meta">
+                            {{ cover_suggestion.meta }}
+                            {% if cover_suggestion.page_url %}
+                                <a href="{{ cover_suggestion.page_url }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer">{{ _("Check its license") }}</a>
+                            {% endif %}
+                        </span>
                     </span>
                 </label>
             {% endif %}
@@ -299,7 +311,7 @@
                                  loading="lazy" />
                         {% else %}
                             <div class="contrib-record__cover contrib-book__cover--empty"
-                                 aria-hidden="true">{{ icon("book-open", size="md") }}</div>
+                                 aria-hidden="true">{{ icon("user" if book.kind == "author" else "book-open", size="md") }}</div>
                         {% endif %}
                     </a>
                     {% if book.scan_url %}

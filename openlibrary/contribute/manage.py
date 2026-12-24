@@ -72,6 +72,10 @@ def build_summary(initiative: initiatives.Initiative, docs: list[dict]) -> dict:
         "run": format_run(initiative),
         "fields": [guides[f].label if f in guides else f for f in initiative.fields],
         "books": format_count(progress["total"] if progress else initiative.size or None),
+        # A project about authors lists authors; the pages label its count and its list accordingly.
+        "authors": (authors := tasks.about_authors(initiative.fields)),
+        # The index's count column is headed "Books", so a count of authors says so.
+        "listed": out_of(initiative.fields[0], total) if authors and (total := progress["total"] if progress else initiative.size) else "",
         # Started, but the shared gaps aren't built yet; the page says so rather than showing zeros.
         "building": started and progress is None,
         "progress": progress,
@@ -111,16 +115,20 @@ def build_field_rows(initiative: initiatives.Initiative, gaps: list[list]) -> li
                 "not_found": commify(unfound),
                 "filled": commify(max(0, began["open"] - still_open - unfound)),
                 "percent": initiatives.closed_share(began["open"], still_open),
-                # A work detail is counted once per work, an edition detail once per edition.
-                "out_of": (
-                    ungettext("%(count)s work", "%(count)s works", began["open"], count=commify(began["open"]))
-                    if fld in tasks.WORK_FIELDS
-                    else ungettext("%(count)s edition", "%(count)s editions", began["open"], count=commify(began["open"]))
-                ),
+                "out_of": out_of(fld, began["open"]),
                 "had": commify(max(0, total - began["open"] - began["not_found"])),
             }
         )
     return rows
+
+
+def out_of(fld: str, count: int) -> str:
+    """What a detail's open count is a count of: a work detail is counted once per work, an edition's per edition, an author's per author."""
+    if fld in tasks.WORK_FIELDS:
+        return ungettext("%(count)s work", "%(count)s works", count, count=commify(count))
+    if fld in tasks.AUTHOR_FIELDS:
+        return ungettext("%(count)s author", "%(count)s authors", count, count=commify(count))
+    return ungettext("%(count)s edition", "%(count)s editions", count, count=commify(count))
 
 
 def sparkline_points(values: list[int | None], width: int = 100, height: int = 32) -> str:
@@ -330,8 +338,19 @@ def parse_edit(initiative: initiatives.Initiative, title: str, description: str,
 
 # "most-shelved" (whether or not a book needs anything) is no longer offered, but a project made with it still runs.
 SOURCES = ("pasted", "list", "most-shelved-missing")
+# The create form's ``about`` when it sets up a project about authors; blank for one about books.
+ABOUT_AUTHORS = "authors"
+# The picker behind the form's "most-shelved-missing" source when the project lists authors.
+AUTHOR_PICKER = "most-read-authors-missing"
 SKIPPED_KEPT = 50
 DEFAULT_SIZE = 500
+
+
+def field_group(fld: str) -> str:
+    """The create form's group for a detail, named for the record that holds it."""
+    if fld in tasks.AUTHOR_FIELDS:
+        return "author"
+    return "work" if fld in tasks.WORK_FIELDS else "edition"
 
 
 def skip_reasons() -> dict[str, str]:
@@ -344,6 +363,9 @@ def skip_reasons() -> dict[str, str]:
         "duplicate": _("Listed twice"),
         "same_work": _("Another edition of the same work is already listed"),
         "over_limit": _("Past the limit of %(count)s books", count=commify(booklist.MAX_BOOKS)),
+        "not_author": _("Not an author's Open Library ID"),
+        "no_author": _("No such author"),
+        "over_author_limit": _("Past the limit of %(count)s authors", count=commify(booklist.MAX_BOOKS)),
     }
 
 
@@ -357,36 +379,78 @@ def build_skipped(skipped: list[dict], count: int) -> dict:
     }
 
 
-def build_new_form(values: dict | None = None, error: str = "") -> dict:
-    """The create form, blank or as it was posted with what was wrong."""
+def new_form_text(authors: bool) -> dict[str, str]:
+    """The create form's wording for the records it lists: books, or authors."""
+    limit = commify(booklist.MAX_BOOKS)
+    if authors:
+        return {
+            "lede": _("This project will be about authors."),
+            "switch": _("Make one about books instead"),
+            "details_hint": _("These can't be changed once the project is made."),
+            "legend": _("Authors"),
+            "list_hint": _("The list is fixed when the project is made, so progress always counts the same authors. Up to %(count)s.", count=limit),
+            "pasted_label": _("Authors to list"),
+            "pasted_hint": _("Author IDs or URLs, one per line, or separated by commas or spaces."),
+            "size_label": _("How many most-read authors"),
+            "summary_label": _("Authors"),
+        }
+    return {
+        "lede": _("This project will be about books."),
+        "switch": _("Make one about authors instead"),
+        "details_hint": _("Choose any from either group. These can't be changed once the project is made."),
+        "legend": _("Books"),
+        "list_hint": _("The list is fixed when the project is made, so progress always counts the same books. Up to %(count)s.", count=limit),
+        "pasted_label": _("Books to list"),
+        "pasted_hint": _("One per line, or separated by commas or spaces. A work is added as one of its editions."),
+        "size_label": _("How many most-shelved books"),
+        "summary_label": _("Books"),
+    }
+
+
+def build_new_form(values: dict | None = None, error: str = "", authors: bool = False) -> dict:
+    """The create form, blank or as it was posted with what was wrong. With ``authors`` it sets up a project about
+    authors: a project lists one kind of record, so the form offers only that kind's details."""
     guides = get_field_guides()
     values = values or {}
     chosen = set(values.get("fields") or ())
+    groups = (("author", _("About the author")),) if authors else (("edition", _("About the edition")), ("work", _("About the work")))
     return {
         "index_url": BASE_URL,
         "action": f"{BASE_URL}/new",
         "error": error,
+        "about": ABOUT_AUTHORS if authors else "",
+        "switch_url": f"{BASE_URL}/new" if authors else f"{BASE_URL}/new?about={ABOUT_AUTHORS}",
+        "text": new_form_text(authors),
         "form": dict.fromkeys(("title", "description", "books", "list_url", "starts", "ends"), "")
         | {"source": "pasted", "size": str(DEFAULT_SIZE), "goal": str(suggested_goal(chosen))}
-        | {k: v for k, v in values.items() if k != "fields" and v},
+        | {k: v for k, v in values.items() if k not in ("fields", "about") and v},
         "field_groups": [
             {
                 "id": group,
                 "legend": legend,
+                # A lone detail is the project's whole point, so it starts ticked.
                 "fields": [
-                    {"value": f, "label": guides[f].label if f in guides else f, "checked": f in chosen}
+                    {"value": f, "label": guides[f].label if f in guides else f, "checked": f in chosen or (authors and len(tasks.AUTHOR_FIELDS) == 1)}
                     for f in tasks.POINTS
-                    if (f in tasks.WORK_FIELDS) == (group == "work")
+                    if field_group(f) == group
                 ],
             }
-            for group, legend in (("edition", _("About the edition")), ("work", _("About the work")))
+            for group, legend in groups
         ],
         "goal_rule": goal_rule(),
-        "sources": [
-            {"value": "pasted", "label": _("Custom list"), "note": _("(work IDs, book URLs, or ISBNs)")},
-            {"value": "list", "label": _("Open Library list"), "note": ""},
-            {"value": "most-shelved-missing", "label": _("Most-shelved books"), "note": ""},
-        ],
+        "sources": (
+            [
+                {"value": "pasted", "label": _("Custom list"), "note": _("(author IDs or URLs)")},
+                {"value": "list", "label": _("Open Library list"), "note": _("(its authors)")},
+                {"value": "most-shelved-missing", "label": _("Most-read authors"), "note": ""},
+            ]
+            if authors
+            else [
+                {"value": "pasted", "label": _("Custom list"), "note": _("(work IDs, book URLs, or ISBNs)")},
+                {"value": "list", "label": _("Open Library list"), "note": ""},
+                {"value": "most-shelved-missing", "label": _("Most-shelved books"), "note": ""},
+            ]
+        ),
         "title_max": TITLE_MAX,
         "description_max": DESCRIPTION_MAX,
         "max_books": commify(booklist.MAX_BOOKS),
@@ -399,7 +463,9 @@ def parse_create(values: dict) -> tuple[dict, booklist.Resolved | None, str]:
     A picker's list is picked later, off the request, so there is nothing to resolve for one here.
     """
     title, description = str(values.get("title", "")).strip(), str(values.get("description", "")).strip()
-    fields = [f for f in tasks.POINTS if f in (values.get("fields") or ())]
+    authors = values.get("about") == ABOUT_AUTHORS
+    # Only the details of the kind of record the form is about: a list of authors has no publisher to fill in.
+    fields = [f for f in tasks.POINTS if f in (values.get("fields") or ()) and (f in tasks.AUTHOR_FIELDS) == authors]
     source = values.get("source")
     if not title:
         return {}, None, _("A project needs a title.")
@@ -431,16 +497,23 @@ def parse_create(values: dict) -> tuple[dict, booklist.Resolved | None, str]:
     if source == "most-shelved-missing":
         size = str(values.get("size", "")).strip()
         if not (size.isascii() and size.isdigit() and 1 <= int(size) <= booklist.MAX_BOOKS):
-            return {}, None, _("Choose how many books, from 1 to %(count)s.", count=commify(booklist.MAX_BOOKS))
-        return definition | {"picker": source, "size": int(size)}, None, ""
+            limit = commify(booklist.MAX_BOOKS)
+            return (
+                {},
+                None,
+                _("Choose how many authors, from 1 to %(count)s.", count=limit) if authors else _("Choose how many books, from 1 to %(count)s.", count=limit),
+            )
+        return definition | {"picker": AUTHOR_PICKER if authors else source, "size": int(size)}, None, ""
     # With only work details to ask, a second edition of a work would add nothing to do.
     one_per_work = tasks.WORK_FIELDS.issuperset(fields)
     if source == "list":
-        if (resolved := booklist.resolve_list(site.get(), str(values.get("list_url", "")), one_per_work)) is None:
+        if (resolved := booklist.resolve_list(site.get(), str(values.get("list_url", "")), one_per_work, authors=authors)) is None:
             return {}, None, _("That isn't an Open Library list we can find.")
+    elif authors:
+        resolved = booklist.resolve_authors(site.get(), booklist.split_entries(str(values.get("books", ""))))
     else:
         resolved = booklist.resolve(site.get(), booklist.split_entries(str(values.get("books", ""))), one_per_work)
     if not resolved.picks:
-        return {}, None, _("None of those are books the project can use.")
+        return {}, None, _("None of those are authors the project can use.") if authors else _("None of those are books the project can use.")
     definition |= {"size": len(resolved.picks), "skipped": resolved.skipped[:SKIPPED_KEPT], "skipped_count": len(resolved.skipped)}
     return definition, resolved, ""

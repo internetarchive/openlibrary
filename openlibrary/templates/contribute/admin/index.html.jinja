@@ -37,7 +37,7 @@
                         </th>
                         <td>{{ parts.state(project) }}</td>
                         <td>{{ project.run }}</td>
-                        <td class="contrib-admin__num">{{ project.books }}</td>
+                        <td class="contrib-admin__num">{{ project.listed or project.books }}</td>
                         <td>{{ parts.progress(project) }}</td>
                         <td class="contrib-admin__num contrib-admin__minor">
                             {%- if project.tasks_total -%}

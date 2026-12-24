@@ -60,6 +60,7 @@ SolrRequestLabel = Literal[
     "WORK_AUTOCOMPLETE",
     # Picking the editions of a Tasks initiative, once per initiative
     "CONTRIBUTE_INITIATIVE",
+    "CONTRIBUTE_TASK",
     "READING_LOG_SORT",
     "READING_LOG_SEARCH",
     "READING_LOG_EDITIONS",

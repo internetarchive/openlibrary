@@ -85,6 +85,7 @@ def test_receipt_says_what_was_saved(monkeypatch):
     monkeypatch.setattr(contribute, "get_field_guides", lambda: {"languages": web.storage(label="Language")})
     monkeypatch.setattr(contribute, "format_field_value", lambda e, f: "English")
     assert contribute.build_receipt("OL1M/languages") == {
+        "kind": "book",
         "field_label": "Language",
         "title": "A Book",
         "value": "English",

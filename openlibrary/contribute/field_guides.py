@@ -39,6 +39,10 @@ ISFDB_BY_TITLE = "https://www.isfdb.org/cgi-bin/se.cgi?arg={title}&type=Fiction+
 LOC_RECORD = "https://lccn.loc.gov/{lccn}"
 # Genre tags and subjects that mark a work as ISFDB's kind of book, as word stems (see ``tags._words``).
 SPECULATIVE_PHRASES = (["science", "fiction"], ["sci", "fi"], ["speculative", "fiction"], ["fantasy"])
+# Where a photo of an author that is free to reuse is most likely to be, searched on the author's name.
+COMMONS_SEARCH = "https://commons.wikimedia.org/w/index.php?search={q}&title=Special:MediaSearch&type=image"
+WIKIPEDIA_SEARCH = "https://en.wikipedia.org/w/index.php?search={q}"
+WIKIDATA_ITEM = "https://www.wikidata.org/wiki/{qid}"
 # A book's Amazon product id is its ISBN-10; L is the large image. A 1x1 GIF when Amazon has none.
 AMAZON_COVER = "https://m.media-amazon.com/images/P/{isbn10}.01.L.jpg"
 
@@ -113,6 +117,27 @@ def get_field_guides() -> dict[str, FieldGuide]:
             ],
             input_type="file",
             check=_("Look for anything that doesn't fit this edition, such as “Graphic Novel”, “Movie tie-in” or a title in another language."),
+        ),
+        "photos": FieldGuide(
+            field="photos",
+            label=_("Photo"),
+            action=_("Add a photo"),
+            question=_("Can you find a photo of this author?"),
+            how=_(
+                "Search Wikimedia Commons and Wikipedia for the author. Many authors share a name, so check the dates and the books "
+                "against this record before you save a photo and upload it here."
+            ),
+            notes=[
+                GuidelineNote(_("Use a photo that is free to share: one from Wikimedia Commons, one in the public domain, or one you took yourself.")),
+            ],
+            traps=[
+                _("A photo of someone else with the same name."),
+                _("A press, publisher or news photo. Those are usually under copyright, even when they're easy to find."),
+                _("A book cover, a logo or a signature in place of the author."),
+            ],
+            input_type="file",
+            confirm=_("This is this author, and the photo is free to share."),
+            not_found=_("I couldn't find one"),
         ),
         "languages": FieldGuide(
             field="languages",
@@ -378,6 +403,16 @@ def record_sources(field_guide: FieldGuide, lccn: str = "", speculative: bool = 
     if field_guide.isfdb and speculative:
         tip = _("ISFDB covers science fiction and fantasy printing by printing.")
         out.append(LookupSource(_("ISFDB"), ISFDB, ISFDB_BY_TITLE, tip=tip))
+    return out
+
+
+def build_author_link_outs(name: str, wikidata_id: str = "") -> list[LookupSource]:
+    """Where to look for an author's photo, searched on their name. An author linked to Wikidata gets their own item first."""
+    q = quote_plus(name)
+    out = [LookupSource(_("Wikimedia Commons"), COMMONS_SEARCH.format(q=q)), LookupSource(_("Wikipedia"), WIKIPEDIA_SEARCH.format(q=q))]
+    if wikidata_id:
+        tip = _("This author is linked to a Wikidata item, which lists their Wikipedia pages and their photos on Wikimedia Commons.")
+        out.insert(0, LookupSource(_("Wikidata"), WIKIDATA_ITEM.format(qid=quote(wikidata_id)), tip=tip))
     return out
 
 

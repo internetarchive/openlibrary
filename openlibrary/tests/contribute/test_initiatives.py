@@ -407,6 +407,51 @@ def test_most_shelved_takes_editions_without_an_isbn_when_the_isbn_is_asked_for(
     assert initiatives.pick_most_shelved(2, site, fields=("isbn",)) == [["/books/OL4M", 600]]
 
 
+def test_most_read_authors_are_the_ones_missing_a_photo_in_reader_order_a_page_at_a_time(monkeypatch):
+    site = FakeSite(
+        editions=[
+            FakeEdition("/authors/OL1A", "/type/author", photos=[5543033]),
+            FakeEdition("/authors/OL2A", "/type/author"),
+            FakeEdition("/authors/OL3A", "/type/redirect"),  # merged since Solr indexed it
+            FakeEdition("/authors/OL4A", "/type/author", photos=[-1]),
+            FakeEdition("/authors/OL5A", "/type/author"),
+        ]
+    )
+    docs = [{"key": f"/authors/OL{n}A", "readinglog_count": 600 - n * 100} for n in range(1, 6)]
+    starts = []
+
+    class FakeSolr:
+        def select(self, query, start=0, rows=0, **kw):
+            starts.append(start)
+            return web.storage(docs=docs[start : start + rows], partial=False)
+
+    monkeypatch.setattr(initiatives, "get_solr", FakeSolr)
+    monkeypatch.setattr(initiatives, "AUTHORS_PER_PAGE", 2)
+
+    assert initiatives.pick_most_read_authors(2, site, ("photos",)) == [["/authors/OL2A", 400], ["/authors/OL4A", 200]]
+    # It stops reading once it has enough.
+    assert starts == [0, 2]
+    assert initiatives.pick_most_read_authors(9, site, ("photos",))[-1] == ["/authors/OL5A", 100]
+
+
+def test_a_project_about_authors_gets_the_author_picker_and_one_about_books_does_not():
+    pick = initiatives.make_picker("most-read-authors-missing", ("photos",))
+    assert pick is not None
+    assert initiatives.make_picker("most-read-authors-missing", ("covers",)) is None
+
+
+def test_an_author_s_gap_is_their_photo_until_one_is_added():
+    site = FakeSite(
+        editions=[
+            FakeEdition("/authors/OL1A", "/type/author", name="One"),
+            FakeEdition("/authors/OL2A", "/type/author", name="Two", photos=[5543033]),
+            FakeEdition("/authors/OL3A", "/type/redirect", location="/authors/OL1A"),
+        ]
+    )
+    picks = [["/authors/OL1A", 40], ["/authors/OL2A", 30], ["/authors/OL3A", 20]]
+    assert initiatives.gaps_for(picks, site) == [["/authors/OL1A", 40, ["photos"], [], None], ["/authors/OL2A", 30, [], [], None]]
+
+
 def test_untagged_works_are_picked_one_edition_each_and_only_while_a_tag_is_missing(monkeypatch):
     tagged, bare, nonfiction = WORK, FakeWork("/works/OL2W"), FakeWork("/works/OL3W", literary_forms=[NONFICTION])
     rows = [
