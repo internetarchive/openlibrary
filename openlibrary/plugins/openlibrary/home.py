@@ -30,8 +30,8 @@ logger = logging.getLogger("openlibrary.home")
 
 
 # The page's slow inputs are cached for every visitor, so they must not depend on the request. `early` serves the last good
-# value while one caller refreshes it. The locked cache under it lets one caller fetch at a time, and remembers a
-# failure (None) for its ttl, which NOT_NONE keeps from replacing the good value.
+# value while one caller refreshes it. The cache under it remembers a failure (None),
+# which NOT_NONE keeps from replacing the good value.
 #
 # local_cache on top answers nearly every page view, failures included, without asking Valkey.
 #
@@ -141,7 +141,7 @@ def read_library_counts(stats: dict[str, admin.Stats]) -> dict[str, list[int]]:
 
 @async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="5m", condition=NOT_NONE)
-@async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
+@async_cache.cache(ttl="1m")
 async def get_library_counts() -> dict[str, list[int]] | None:
     """read_library_counts() of the current stats, or None if they can't be read."""
     try:
@@ -323,7 +323,7 @@ GENRE_TILE_COVERS = 3
 
 @async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
-@async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
+@async_cache.cache(ttl="1m")
 async def get_featured_tile_covers() -> list[int] | None:
     """Covers for the Featured tile: its Trending row, live, unlike the other tiles' hand-picked ones. None if Solr can't be reached."""
     try:
@@ -343,7 +343,7 @@ async def get_featured_tile_covers() -> list[int] | None:
 
 
 @async_cache.local_cache.early(ttl="1d", early_ttl="1h", condition=NOT_NONE)
-@async_cache.local_cache(ttl="1m", lock=True, lock_check_interval=0.05)
+@async_cache.local_cache(ttl="1m")
 async def get_marc_codes() -> dict[str, str] | None:
     """ISO 639-1 code -> MARC code, as convert_iso_to_marc() maps them, or None if the languages can't be read."""
     try:

@@ -9,25 +9,17 @@ cashews' default key (the function's module and name, and its arguments) is fine
 must name it, e.g. to delete it. Values in ``cache`` outlive a deploy, so change the key when a cached value's
 shape changes. Valkey evicts and restarts empty, so a cached function must be safe to recompute at any time.
 
-To serve a stale value while one caller refreshes it, use ``cache.early``. It doesn't coordinate processes when
-nothing is cached, so if every pod computing a new key at once would be a problem, stack a locked cache under it::
+To serve a stale value while one caller refreshes it, use ``cache.early``::
 
     @cache.early(ttl="7d", early_ttl="1d")
-    @cache(ttl="1m", lock=True)
     async def get_thing(thing_id: str) -> dict: ...
 
-The lower one runs only when ``early`` calls through, so ``early``'s hits don't lock. Its ``ttl`` is how long waiters
-can read the result, so keep it longer than the call takes and far shorter than ``early_ttl``, or a refresh returns
-the old value. Raise on failure rather than returning a placeholder, which would be cached.
-
-``lock=True`` only saves work: a caller that can't get the lock within ``LOCK_WAIT_SECONDS`` goes ahead without it,
-so the function may run more than once at a time. Where that would be wrong, use ``cache.lock()``, which waits as long
-as it takes, and keep its ``expire`` short: a lock outlives a holder that dies or never sees Valkey's reply.
+When nothing is cached, each process computes the value once, however many requests want it. Don't use ``lock=True``
+to share that between processes: callers wait for the lock without limit, and one whose holder dies lasts the whole
+``ttl``. Raise on failure rather than returning a placeholder, which would be cached.
 """
 
 import asyncio
-import logging
-from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
@@ -35,40 +27,10 @@ from cashews import Cache
 
 from openlibrary.utils import server_timing
 
-logger = logging.getLogger("openlibrary.async_cache")
-
-# Longer than a locked call normally takes, or waiters repeat work that was about to finish.
-LOCK_WAIT_SECONDS = 7
-# How long a lock nobody released can hold others up. If a call takes longer, a second caller may start.
-LOCK_LEASE_SECONDS = 15
-
-
-class BoundedLockCache(Cache):
-    """A cashews cache whose ``lock=True`` returns a cached value without the lock, and can't block callers for long.
-
-    cashews waits for that lock without limit, takes it even to read a value that is already cached, and lets it live
-    as long as the value. One unreleased lock then hangs every caller for the whole ``ttl``.
-    """
-
-    @asynccontextmanager
-    async def lock(self, key, expire, wait=True, check_interval=0):
-        async with AsyncExitStack() as held:
-            # cashews locks "lock:<the value's key>" for lock=True. Any other key is a direct cache.lock().
-            if not key.startswith("lock:"):
-                await held.enter_async_context(super().lock(key, expire, wait, check_interval))
-            elif not await self.exists(key.removeprefix("lock:")):
-                try:
-                    async with asyncio.timeout(LOCK_WAIT_SECONDS):
-                        await held.enter_async_context(super().lock(key, LOCK_LEASE_SECONDS, wait, check_interval or 0.2))
-                except TimeoutError:
-                    logger.warning("Waited %ss for %s; going ahead without it", LOCK_WAIT_SECONDS, key)
-            yield
-
-
-cache = BoundedLockCache()
+cache = Cache()
 cache.setup("mem://")
 
-local_cache = BoundedLockCache()
+local_cache = Cache()
 local_cache.setup("mem://")
 
 # Each applies unless the URL's query string sets it.
