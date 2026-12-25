@@ -94,7 +94,7 @@ def sitemap_xml(root: str, item: str, entries: Iterable[tuple[str, str]]) -> byt
 
 
 def write_file(path: Path, xml: bytes) -> None:
-    path.write_bytes(gzip.compress(xml, compresslevel=6))
+    path.write_bytes(gzip.compress(xml, compresslevel=6, mtime=0))
 
 
 def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> dict[str, str]:
