@@ -12,17 +12,21 @@ dump_tables_duckdb.py describes.
 
 import argparse
 import gzip
+import io
 import itertools
 import os
 import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
+from xml.sax.saxutils import XMLGenerator
+from xml.sax.xmlreader import AttributesImpl
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 
@@ -35,14 +39,11 @@ from scripts.dump_tables_duckdb import limit_resources
 if TYPE_CHECKING:
     import duckdb
 
-HEADER = """<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-"""
-FOOTER = "</urlset>\n"
-ENTRY_START = "    <url>\n"
+NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 
-# The characters sitemap.py's urlsafe() turns into _, and the ones Python's str.strip() removes
-UNSAFE = r"""[;/?:@&=+$,<>#%"{}|\\^\[\]` \n\r]+"""
+# The characters sitemap.py's urlsafe() turns into _, plus the ones XML forbids, which make a whole file unreadable; and the ones
+# Python's str.strip() removes
+UNSAFE = r"""[;/?:@&=+$,<>#%"{}|\\^\[\]` \n\r\x00-\x08\x0b\x0c\x0e-\x1f\x{fffe}\x{ffff}]+"""
 SPACE = r"[\t\n\x0b\x0c\r\x1c-\x1f \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]"
 
 
@@ -54,7 +55,7 @@ def slug(title: str) -> str:
 
 
 def sitemap_rows(files: str, upto: str) -> str:
-    """Returns SQL for each URL's (sortkey, entry, lastmod), in the order the sitemap files hold them."""
+    """Returns SQL for each URL's (sortkey, path, lastmod), in the order the sitemap files hold them."""
     name = "CASE WHEN latest.type = '/type/author' THEN json_extract_string(data, '$.name') ELSE json_extract_string(data, '$.title') END"
     return f"""
         WITH kept AS (
@@ -69,11 +70,7 @@ def sitemap_rows(files: str, upto: str) -> str:
         ), numbered AS (
           SELECT *, regexp_extract(key, '([0-9]+)[AMW]$', 1)::BIGINT AS number FROM urls
         )
-        SELECT split_part(key, '/', 2) || '_' || printf('%04d', number // 10000) AS sortkey,
-          '{ENTRY_START}        <loc>https://openlibrary.org' || key || '/' || slug || '</loc>
-        <lastmod>' || timestamp || 'Z</lastmod>
-    </url>
-' AS entry, timestamp AS lastmod
+        SELECT split_part(key, '/', 2) || '_' || printf('%04d', number // 10000) AS sortkey, key || '/' || slug AS path, timestamp AS lastmod
         FROM numbered ORDER BY sortkey, number"""
 
 
@@ -82,9 +79,26 @@ def batches(cursor: duckdb.DuckDBPyConnection) -> Iterator[tuple[str, str, str]]
         yield from rows
 
 
-def write_file(path: Path, text: str) -> None:
-    with gzip.open(path, "wt", encoding="utf-8", compresslevel=6) as f:
-        f.write(text)
+def sitemap_xml(root: str, item: str, entries: Iterable[tuple[str, str]]) -> bytes:
+    """Returns the XML of a <root> that holds an <item> with a <loc> and a <lastmod> for each (loc, lastmod); the writer escapes the text."""
+    buffer = io.BytesIO()
+    xml = XMLGenerator(buffer, encoding="utf-8")
+    xml.startDocument()
+    xml.startElement(root, AttributesImpl({"xmlns": NAMESPACE}))
+    for loc, lastmod in entries:
+        xml.startElement(item, AttributesImpl({}))
+        for tag, text in (("loc", loc), ("lastmod", lastmod)):
+            xml.startElement(tag, AttributesImpl({}))
+            xml.characters(text)
+            xml.endElement(tag)
+        xml.endElement(item)
+    xml.endElement(root)
+    xml.endDocument()
+    return buffer.getvalue()
+
+
+def write_file(path: Path, xml: bytes) -> None:
+    path.write_bytes(gzip.compress(xml, compresslevel=6))
 
 
 def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> dict[str, str]:
@@ -94,9 +108,9 @@ def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> dict[s
     with ThreadPoolExecutor(4) as pool:
         for sortkey, group in itertools.groupby(batches(cursor), key=lambda row: row[0]):
             rows = list(group)
-            text = HEADER + "".join(entry for _, entry, _ in rows) + FOOTER
+            xml = sitemap_xml("urlset", "url", ((f"https://openlibrary.org{path}", f"{lastmod}Z") for _, path, lastmod in rows))
             newest[sortkey] = max(lastmod for _, _, lastmod in rows)
-            pending.append(pool.submit(write_file, directory / f"sitemap_{sortkey}.xml.gz", text))
+            pending.append(pool.submit(write_file, directory / f"sitemap_{sortkey}.xml.gz", xml))
             if len(pending) > 32:
                 pending.popleft().result()
         for future in pending:
@@ -106,27 +120,26 @@ def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> dict[s
 
 def write_siteindex(directory: Path, newest: dict[str, str]) -> None:
     """Lists the files, each with the newest lastmod of its URLs, so that crawlers can tell which ones changed."""
-    entries = "".join(
-        f"    <sitemap>\n        <loc>https://openlibrary.org/static/sitemaps/sitemap_{sortkey}.xml.gz</loc>\n"
-        f"        <lastmod>{lastmod}Z</lastmod>\n    </sitemap>\n"
-        for sortkey, lastmod in sorted(newest.items())
-    )
-    header = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    write_file(directory / "siteindex.xml.gz", f"{header}{entries}</sitemapindex>\n")
+    entries = ((f"https://openlibrary.org/static/sitemaps/sitemap_{sortkey}.xml.gz", f"{lastmod}Z") for sortkey, lastmod in sorted(newest.items()))
+    write_file(directory / "siteindex.xml.gz", sitemap_xml("sitemapindex", "sitemap", entries))
 
 
-def urls(path: Path) -> list[str]:
-    """Returns the file's <url> entries in order, after its header, so files that list the same URLs in another order match."""
-    with gzip.open(path, "rt", encoding="utf-8") as f:
-        text = f.read().removesuffix(FOOTER)
-    return sorted(text.removeprefix(HEADER).split(ENTRY_START))
+def urls(path: Path) -> list[tuple[str | None, str | None]]:
+    """Returns the file's (loc, lastmod) pairs in order, so files that list the same URLs in another order match."""
+    with gzip.open(path) as f:
+        return sorted((url.findtext(f"{{{NAMESPACE}}}loc"), url.findtext(f"{{{NAMESPACE}}}lastmod")) for url in ET.parse(f).getroot())
 
 
 def compare(new: Path, reference: Path) -> list[str]:
     """Returns what differs between the sitemap files of two directories."""
     names = {path.name for path in new.glob("sitemap_*.xml.gz")}
     problems = [f"{name}: not in both" for name in sorted(names ^ {path.name for path in reference.glob("sitemap_*.xml.gz")})]
-    problems += [f"{name}: the URLs differ" for name in sorted(names) if (reference / name).exists() and urls(new / name) != urls(reference / name)]
+    for name in sorted(names & {path.name for path in reference.glob("sitemap_*.xml.gz")}):
+        try:
+            if urls(new / name) != urls(reference / name):
+                problems.append(f"{name}: the URLs differ")
+        except ET.ParseError:
+            problems.append(f"{name}: not well-formed XML in one of them")
     return problems
 
 

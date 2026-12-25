@@ -1,5 +1,6 @@
 import gzip
 import sys
+import xml.etree.ElementTree as ET
 from unittest.mock import MagicMock
 
 import duckdb
@@ -86,9 +87,19 @@ def test_the_sitemaps_from_parquet_list_the_urls_sitemap_py_makes_from_the_dump(
 def test_the_index_dates_each_file_by_its_newest_url(tmp_path):
     out = tmp_path / "out"
     assert main(UPTO, parquet_data(tmp_path, DOCS), str(out), None, 0) == 0
-    index = gzip.decompress((out / "siteindex.xml.gz").read_bytes()).decode()
-    assert "sitemap_works_0000.xml.gz</loc>\n        <lastmod>2026-02-01T00:00:00.5Z</lastmod>" in index
-    assert "sitemap_works_0002.xml.gz</loc>\n        <lastmod>2025-05-05T05:05:05Z</lastmod>" in index
+    with gzip.open(out / "siteindex.xml.gz") as f:
+        dates = {loc.text.rsplit("/", 1)[1]: lastmod.text for loc, lastmod in (sitemap for sitemap in ET.parse(f).getroot())}
+    assert dates["sitemap_works_0000.xml.gz"] == "2026-02-01T00:00:00.5Z"
+    assert dates["sitemap_works_0002.xml.gz"] == "2025-05-05T05:05:05Z"
+
+
+def test_the_files_are_well_formed_xml_whatever_the_titles_hold(tmp_path):
+    out = tmp_path / "out"
+    docs = [(1, 1, doc("/works/OL1W", title="Wonderful \x1aWicked\x1a Women")), (2, 1, doc("/works/OL2W", title="\x1b\x00x\ufffe"))]
+    assert main(UPTO, parquet_data(tmp_path, docs), str(out), None, 0) == 0
+    with gzip.open(out / "sitemap_works_0000.xml.gz") as f:
+        locs = [loc.text for url in ET.parse(f).getroot() for loc in url if loc.tag.endswith("loc")]
+    assert locs == ["https://openlibrary.org/works/OL1W/Wonderful_Wicked_Women", "https://openlibrary.org/works/OL2W/x"]
 
 
 def test_compare_reports_files_and_urls_that_differ(tmp_path):
@@ -97,6 +108,11 @@ def test_compare_reports_files_and_urls_that_differ(tmp_path):
     assert main(UPTO, data, str(one), None, 0) == 0
     assert main(UPTO, data, str(two), None, 0) == 0
     assert compare(one, two) == []
-    (two / "sitemap_works_0000.xml.gz").write_bytes(gzip.compress(b"<?xml?>"))
+    (two / "sitemap_works_0000.xml.gz").write_bytes(gzip.compress(b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>'))
+    (two / "sitemap_works_0002.xml.gz").write_bytes(gzip.compress(b"<urlset>\x1a"))
     (two / "sitemap_works_0009.xml.gz").write_bytes(gzip.compress(b""))
-    assert compare(one, two) == ["sitemap_works_0009.xml.gz: not in both", "sitemap_works_0000.xml.gz: the URLs differ"]
+    assert compare(one, two) == [
+        "sitemap_works_0009.xml.gz: not in both",
+        "sitemap_works_0000.xml.gz: the URLs differ",
+        "sitemap_works_0002.xml.gz: not well-formed XML in one of them",
+    ]
