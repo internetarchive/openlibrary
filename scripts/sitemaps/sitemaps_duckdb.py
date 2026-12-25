@@ -97,7 +97,16 @@ def write_file(path: Path, xml: bytes) -> None:
     path.write_bytes(gzip.compress(xml, compresslevel=6, mtime=0))
 
 
-def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> dict[str, str]:
+def expected_files(con: duckdb.DuckDBPyConnection, files: str) -> int:
+    """Estimates how many sitemap files there will be, one for each 10,000 ids up to the highest works and authors id, for the progress shown."""
+    tops = con.execute(
+        f"""SELECT max(CAST(regexp_extract(key, '[0-9]+', 0) AS BIGINT)) FROM read_parquet({files})
+        WHERE regexp_matches(key, '^/(authors|works)/OL[0-9]+[AMW]$') GROUP BY split_part(key, '/', 2)"""
+    ).fetchall()
+    return sum(top // 10_000 + 1 for (top,) in tops)
+
+
+def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path, metrics: JobMetrics, expected: int) -> dict[str, str]:
     """Writes a file for each sortkey of the cursor's rows, and returns the newest lastmod in each; the gzip work is spread over threads."""
     pending: deque = deque()
     newest = {}
@@ -106,6 +115,7 @@ def write_sitemaps(cursor: duckdb.DuckDBPyConnection, directory: Path) -> dict[s
             rows = list(group)
             xml = sitemap_xml("urlset", "url", ((f"https://openlibrary.org{path}", f"{lastmod}Z") for _, path, lastmod in rows))
             newest[sortkey] = max(lastmod for _, _, lastmod in rows)
+            metrics.progress(min(len(newest), expected), expected)
             pending.append(pool.submit(write_file, directory / f"sitemap_{sortkey}.xml.gz", xml))
             if len(pending) > 32:
                 pending.popleft().result()
@@ -152,7 +162,8 @@ def main(upto: str, data: str, target: str, reference: str | None, max_files: in
         started = time.monotonic()
         directory = Path(work, "sitemaps") if target.startswith("s3://") else Path(target)
         directory.mkdir(parents=True, exist_ok=True)
-        newest = write_sitemaps(con.execute(sitemap_rows(repr(files), upto)), directory)
+        expected = expected_files(con, repr(files))
+        newest = write_sitemaps(con.execute(sitemap_rows(repr(files), upto)), directory, metrics, expected)
         count = len(newest)
         write_siteindex(directory, newest)
         metrics.set("write_seconds", round(time.monotonic() - started, 1), table="sitemaps")
