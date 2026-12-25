@@ -78,9 +78,16 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python -m bookocr.report                      # writes results/summary.md
 .venv/bin/python -m bookocr.prototype discourseuponori00rous   # volunteer page, written under .cache/prototype/
 .venv/bin/python -m bookocr.answers <item> answers.json # score answers copied out of that page
+.venv/bin/python -m bookocr.proofread <item> 15,34,53   # page for proofreading those leaves by hand
 ```
 
 Downloads and model output are cached under `.cache/` (set `BOOKOCR_CACHE` to move it). A first run fetches about 100 MB of page images per book. Wikisource rate-limits unauthenticated clients, so the first fetch of ground truth can take a few minutes per book; everything is cached after that. A book takes about five minutes on four CPU cores, most of it fitting the glyph model.
+
+## Proofreading a book by hand
+
+A book with no Wikisource transcription can still be scored. `proofread.py` builds a page that shows each scanned line above the OCR's reading of it, for a person to correct. The corrected lines, saved as `benchmark/truth/<item>.json`, are the ground truth for those leaves. The book's entry in `benchmark/books.json` names that file and says which leaves may be used for tuning (`tune`) and which are kept back for scoring (`held_out`). The glyph model is still fitted to the whole book.
+
+`homoludensstudyo50huiz` (*Homo Ludens*, 1950, read by Tesseract 5) is set up this way with ten leaves. It stays out of the results until its truth file exists.
 
 ## Limits and what is not built
 

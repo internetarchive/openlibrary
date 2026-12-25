@@ -8,5 +8,6 @@
   {"item": "studyofbenjonson00swinrich", "year": 1889, "index": "A study of Ben Jonson (IA studyofbenjonson00swinrich).pdf"},
   {"item": "travelsinwestafr00kingrich", "year": 1897, "index": "Travels in West Africa, Congo Français, Corisco and Cameroons (IA travelsinwestafr00kingrich).pdf"},
   {"item": "twixtlandseatale00conr", "year": 1912, "index": "'Twixt land and sea - tales (IA twixtlandseatale00conr).pdf"},
-  {"item": "returnofsoldier00west2", "year": 1918, "index": "The return of the soldier (IA returnofsoldier00west2).pdf"}
+  {"item": "returnofsoldier00west2", "year": 1918, "index": "The return of the soldier (IA returnofsoldier00west2).pdf"},
+  {"item": "homoludensstudyo50huiz", "year": 1950, "truth": "truth/homoludensstudyo50huiz.json", "tune": [15, 53, 105, 161, 190], "held_out": [34, 83, 130, 163, 214]}
 ]

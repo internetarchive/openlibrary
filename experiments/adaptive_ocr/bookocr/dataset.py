@@ -66,7 +66,31 @@ def _image_offset(item: str, page: Page) -> int:
 
 
 def manifest() -> list[dict]:
-    return json.loads(MANIFEST.read_text())
+    """Benchmark books that have ground truth to score against."""
+    return [entry for entry in json.loads(MANIFEST.read_text()) if "index" in entry or _truth_file(entry).exists()]
+
+
+def _truth_file(entry: dict) -> Path:
+    return MANIFEST.parent / entry["truth"]
+
+
+def _load_proofread(entry: dict) -> Book:
+    """A book whose ground truth is a handful of pages proofread by hand.
+
+    The whole book is kept so the glyph model sees all of its type; only the
+    proofread leaves are scored.
+    """
+    item = entry["item"]
+    all_pages = hocr.load_pages(ia.chocr_path(item))
+    book = Book(item=item, year=entry["year"], engine=_engine(item), pages={leaf: page for leaf, page in all_pages.items() if page.n_chars() >= MIN_CHARS})
+    proofread = json.loads(_truth_file(entry).read_text())["pages"] if _truth_file(entry).exists() else {}
+    for leaf, sheet in proofread.items():
+        if sheet.get("done") and int(leaf) in book.pages:
+            book.truth[int(leaf)] = normalize("\n".join(sheet["lines"]))
+            book.skipped[int(leaf)] = frozenset()
+    book.oracle = [leaf for leaf in entry["tune"] if leaf in book.truth]
+    book.held_out = [leaf for leaf in entry["held_out"] if leaf in book.truth]
+    return book
 
 
 def _evenly(items: list[int], n: int) -> list[int]:
@@ -97,6 +121,8 @@ def _assemble(book: Book, all_pages: dict[int, Page], leaf_of: dict[int, int], t
 
 
 def load_book(entry: dict, n_pages: int = 120) -> Book:
+    if "truth" in entry:
+        return _load_proofread(entry)
     item = entry["item"]
     all_pages = hocr.load_pages(ia.chocr_path(item))
     quality = wikisource.page_quality(entry["index"])

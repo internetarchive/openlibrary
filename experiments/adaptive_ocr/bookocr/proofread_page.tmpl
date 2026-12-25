@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofread a scanned book</title>
+<meta name="claude:search" content="A proofreading tool for a few pages of a scanned book. Each printed line from the scan is shown as an image with an editable text box beneath it holding what a computer read; the reader corrects the text until it matches the print. Light or dark page with page tabs, a progress count, line-by-line rows and a copyable export of the corrected text. Also called OCR correction, transcription or ground-truth entry.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one column. A sticky strip of page tabs and save state, then the current page as a stack of scan-line / text-box pairs. */
+  --bg: #eef0f3;
+  --surface: #ffffff;
+  --ink: #1b2430;
+  --muted: #5b6675;
+  --line: #d5dae1;
+  --accent: #1f5fbf;
+  --accent-ink: #ffffff;
+  --changed: #b4530a;
+  --paper: #ffffff;
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161c; --surface: #1b212a; --ink: #e6eaf0; --muted: #9aa5b4; --line: #2d3642; --accent: #6fa3f5; --accent-ink: #0e141b; --changed: #f0a35c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161c; --surface: #1b212a; --ink: #e6eaf0; --muted: #9aa5b4; --line: #2d3642; --accent: #6fa3f5; --accent-ink: #0e141b; --changed: #f0a35c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--font-body); }
+.page { max-width: 900px; margin: 0 auto; padding: 28px 16px 72px; display: flex; flex-direction: column; gap: 18px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 4px 0 6px; font: 500 34px/1.15 var(--font-display); text-wrap: balance; }
+h2 { margin: 0; font: 500 24px/1.2 var(--font-display); text-wrap: balance; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 62ch; }
+.lede cite { color: var(--ink); font-style: italic; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+details > summary { cursor: pointer; font-weight: 600; }
+details > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.rules ol { margin: 12px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+.rules code { font: 500 14px/1 var(--font-mono); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.strip { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px 0; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button { padding: 6px 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.tabs button[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tabs button.checked::after { content: "✓"; font-weight: 600; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status strong { color: var(--ink); font-weight: 600; }
+.status .save { margin-left: auto; }
+.status .save.warn { color: var(--changed); }
+button { font: 500 15px/1.2 var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 8px; padding: 10px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.quiet { border-color: var(--line); color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+.sheet { display: flex; flex-direction: column; gap: 14px; }
+.sheet-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.sheet-head p { color: var(--muted); font-size: 14px; }
+.whole img { display: block; width: 100%; height: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.rows { display: flex; flex-direction: column; gap: 10px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: end; border-left: 3px solid transparent; padding-left: 8px; }
+.row.changed { border-left-color: var(--changed); }
+.row svg { grid-column: 1; display: block; width: 100%; height: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 4px 4px 0 0; }
+.row .added { grid-column: 1; font-size: 13px; color: var(--muted); }
+.row input { grid-column: 1; width: 100%; font: 400 19px/1.3 var(--font-display); color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 0 0 4px 4px; padding: 6px 8px; }
+.row.added-row input { border-radius: 4px; }
+.row .tools { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 4px; }
+.row .tools button { padding: 4px 8px; font-size: 14px; min-width: 34px; justify-content: center; border-color: var(--line); color: var(--muted); }
+.row .tools button:hover { color: var(--ink); border-color: var(--accent); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.export textarea { width: 100%; min-height: 110px; margin-top: 12px; font: 500 12px/1.5 var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.export .line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.note { font-size: 14px; color: var(--muted); max-width: 65ch; }
+[hidden] { display: none !important; }
+@media (max-width: 560px) {
+  .row input { font-size: 17px; }
+  h1 { font-size: 28px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <p class="eyebrow">Ground truth</p>
+    <h1>Proofread <span id="count"></span> pages</h1>
+    <p class="lede">Each line of <cite id="book-title"></cite> is shown as it was scanned, with what the computer read beneath it. Fix the text until it matches the print. Your corrections become the answer key the software is measured against.</p>
+  </header>
+
+  <details class="card rules" id="rules">
+    <summary>How to transcribe</summary>
+    <ol>
+      <li>Type what is printed, line by line. Keep a hyphen at the end of a line when one is printed.</li>
+      <li>Fix letters, punctuation, capitals, accents and spacing. Type small capitals as capitals. Italics, and straight versus curly quotation marks, don't matter.</li>
+      <li>Type a raised footnote number as a plain digit where it stands, for example <code>blow.2</code>.</li>
+      <li>Type Greek in Greek letters if you can. If not, type <code>[Greek]</code> in its place.</li>
+      <li>If letters are cut off at the edge of the scan but you are sure what they are, type them. If you can't tell, type <code>[?]</code>.</li>
+      <li>Ignore pencil marks and underlining; type only what was printed.</li>
+      <li>Empty a box when its line isn't text at all, such as a smudge. Use <code>+</code> to add a line the computer missed.</li>
+    </ol>
+  </details>
+
+  <div class="strip">
+    <nav class="tabs" id="tabs" aria-label="Pages"></nav>
+    <div class="status">
+      <span><strong id="checked">0</strong> of <strong id="total">0</strong> pages checked</span>
+      <span><strong id="changed">0</strong> lines changed on this page</span>
+      <span>Time on this page <strong id="clock">0:00</strong></span>
+      <span class="save" id="save" role="status">Starting</span>
+    </div>
+  </div>
+
+  <section class="card sheet" aria-live="off">
+    <div class="sheet-head">
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-meta"></p>
+    </div>
+    <details class="whole" id="whole">
+      <summary>Show the whole page</summary>
+      <img id="whole-img" alt="Scan of the whole page">
+    </details>
+    <div class="rows" id="rows"></div>
+    <div class="foot">
+      <button type="button" class="quiet" id="prev">Previous page</button>
+      <button type="button" class="primary" id="done"></button>
+    </div>
+  </section>
+
+  <details class="card export" id="export">
+    <summary>Copy all corrections</summary>
+    <p class="note" style="margin-top:12px">Your work is saved as you type. If the save line above ever shows a warning, copy the text here and paste it into the chat so nothing is lost.</p>
+    <textarea id="export-text" readonly aria-label="Corrected text as JSON"></textarea>
+    <div class="line">
+      <button type="button" id="copy">Copy</button>
+      <span class="note" id="copy-note" role="status"></span>
+    </div>
+  </details>
+</div>
+
+<script>
+const DATA = /*DATA*/null;
+const STORE_KEY = 'proofread:' + DATA.item;
+const SVG = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const byLeaf = Object.fromEntries(DATA.pages.map(p => [p.leaf, p]));
+
+// state.pages[leaf] = { lines: [[key, text]], done, seconds, t }; key is the OCR line's index, or '+' for a line the reader added.
+let state = { current: DATA.pages[0].leaf, pages: {} };
+let db = null, dbState = 'pending';
+const remote = {};  // leaf -> 'known' once the stored copy has answered, so a blank local page never overwrites saved work
+const writing = {}; // leaf -> true while a write is in flight
+const dirty = {};   // leaf -> true when edits wait for the next write
+let saveTimer = 0, lastActivity = Date.now(), saveProblem = '';
+
+function fresh(page) {
+  return { lines: page.lines.map((line, i) => [i, line.text]), done: false, seconds: 0, t: 0 };
+}
+function sheet(leaf) {
+  return state.pages[leaf] || (state.pages[leaf] = fresh(byLeaf[leaf]));
+}
+function valid(saved, page) {
+  return saved && Array.isArray(saved.lines) && saved.lines.every(l => Array.isArray(l) && (l[0] === '+' || page.lines[l[0]]) && typeof l[1] === 'string');
+}
+function adopt(saved) {
+  for (const page of DATA.pages) {
+    const got = saved && saved.pages && saved.pages[page.leaf];
+    if (valid(got, page) && (got.t || 0) >= (sheet(page.leaf).t || 0)) state.pages[page.leaf] = { lines: got.lines.map(l => [l[0], l[1]]), done: !!got.done, seconds: got.seconds | 0, t: got.t || 0 };
+  }
+  if (saved && byLeaf[saved.current]) state.current = saved.current;
+}
+
+function changedCount(leaf) {
+  const page = byLeaf[leaf];
+  return sheet(leaf).lines.filter(([key, text]) => key === '+' ? text !== '' : text !== page.lines[key].text).length;
+}
+function clock(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+function exportData() {
+  const pages = {};
+  for (const page of DATA.pages) {
+    const s = sheet(page.leaf);
+    pages[page.leaf] = { done: s.done, seconds: s.seconds, lines: s.lines.map(l => l[1]).filter(text => text.trim() !== '') };
+  }
+  return { item: DATA.item, pages };
+}
+
+function setSave(text, warn) {
+  $('save').textContent = text;
+  $('save').classList.toggle('warn', !!warn);
+}
+function showSave() {
+  if (saveProblem) return setSave(saveProblem, true);
+  if (dbState !== 'none' && (Object.keys(dirty).length || Object.keys(writing).length)) return setSave('Saving…');
+  setSave(db ? 'All changes saved' : 'Saved in this browser');
+}
+
+function touch(leaf) {
+  const s = sheet(leaf);
+  s.t = Date.now();
+  lastActivity = s.t;
+  dirty[leaf] = true;
+  showSave();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 1200);
+}
+function flush() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { if (!db) saveProblem = 'Not saved. Copy your corrections below.'; }
+  for (const leaf of Object.keys(dirty)) {
+    if (dbState === 'none') { delete dirty[leaf]; continue; }
+    if (remote[leaf] === 'known' && !writing[leaf]) push(leaf);
+  }
+  showSave();
+}
+async function push(leaf) {
+  delete dirty[leaf];
+  writing[leaf] = true;
+  const s = sheet(leaf);
+  try {
+    await db.doc('proof/p' + leaf).set({ leaf: +leaf, done: s.done, seconds: s.seconds, t: s.t, lines: s.lines.map(l => ({ k: String(l[0]), text: l[1] })) });
+    saveProblem = '';
+  } catch (error) {
+    dirty[leaf] = true;
+    saveProblem = 'Saved in this browser only. Copy your corrections below when you finish.';
+  }
+  delete writing[leaf];
+  if (dirty[leaf] && !saveProblem) push(leaf); else showSave();
+}
+async function pull(leaf, attempt) {
+  try {
+    const snap = await db.doc('proof/p' + leaf).get();
+    if (!snap.exists && snap.metadata && snap.metadata.fromCache && attempt < 3) return setTimeout(() => pull(leaf, attempt + 1), 3000);
+    if (snap.exists) {
+      const body = snap.data();
+      const got = { done: body.done, seconds: body.seconds, t: body.t, lines: (body.lines || []).map(l => [l.k === '+' ? '+' : +l.k, l.text]) };
+      if (valid(got, byLeaf[leaf]) && (got.t || 0) > (sheet(leaf).t || 0)) {
+        state.pages[leaf] = { lines: got.lines, done: !!got.done, seconds: got.seconds | 0, t: got.t || 0 };
+        if (+leaf === +state.current && !$('rows').contains(document.activeElement)) render(); else renderTabs();
+      }
+    }
+    remote[leaf] = 'known';
+    const stored = snap.exists ? snap.data().t || 0 : 0;
+    if (dirty[leaf] || sheet(leaf).t > stored) push(leaf);
+  } catch (error) {
+    saveProblem = 'Saved in this browser only. Copy your corrections below when you finish.';
+    showSave();
+  }
+}
+
+function renderTabs() {
+  const tabs = $('tabs');
+  tabs.replaceChildren();
+  for (const page of DATA.pages) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = page.label;
+    if (sheet(page.leaf).done) { button.classList.add('checked'); button.setAttribute('aria-label', page.label + ', checked'); }
+    if (page.leaf === state.current) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => go(page.leaf));
+    tabs.append(button);
+  }
+  $('checked').textContent = DATA.pages.filter(p => sheet(p.leaf).done).length;
+  $('changed').textContent = changedCount(state.current);
+  $('clock').textContent = clock(sheet(state.current).seconds);
+}
+
+function rowFor(page, entry, index) {
+  const [key, text] = entry;
+  const row = document.createElement('div');
+  row.className = 'row';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = text;
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.autocapitalize = 'off';
+  if (key === '+') {
+    row.classList.add('added-row');
+    const note = document.createElement('span');
+    note.className = 'added';
+    note.textContent = 'Line you added';
+    row.append(note);
+    input.setAttribute('aria-label', 'Added line');
+  } else {
+    const line = page.lines[key];
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', [page.x[0], line.y[0], page.x[1] - page.x[0], line.y[1] - line.y[0]].join(' '));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Scan of line ' + (key + 1));
+    const image = document.createElementNS(SVG, 'image');
+    image.setAttribute('href', page.image);
+    image.setAttribute('width', page.size[0]);
+    image.setAttribute('height', page.size[1]);
+    svg.append(image);
+    row.append(svg);
+    input.setAttribute('aria-label', 'Text of line ' + (key + 1));
+  }
+  const mark = () => row.classList.toggle('changed', key === '+' ? true : entry[1] !== page.lines[key].text);
+  mark();
+  input.addEventListener('input', () => {
+    entry[1] = input.value;
+    mark();
+    reset.hidden = key === '+' || entry[1] === page.lines[key].text;
+    $('changed').textContent = changedCount(page.leaf);
+    touch(page.leaf);
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const inputs = [...$('rows').querySelectorAll('input')];
+    const next = inputs[inputs.indexOf(input) + (event.key === 'ArrowUp' ? -1 : 1)];
+    if (next) { event.preventDefault(); next.focus(); }
+  });
+  const tools = document.createElement('div');
+  tools.className = 'tools';
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.textContent = '↺';
+  reset.title = "Restore the computer's reading";
+  reset.setAttribute('aria-label', "Restore the computer's reading of this line");
+  reset.hidden = key === '+' || text === page.lines[key].text;
+  reset.addEventListener('click', () => {
+    entry[1] = page.lines[key].text;
+    touch(page.leaf);
+    render(index);
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.textContent = key === '+' ? '−' : '+';
+  add.title = key === '+' ? 'Remove this added line' : 'Add a line below this one';
+  add.setAttribute('aria-label', add.title);
+  add.addEventListener('click', () => {
+    const lines = sheet(page.leaf).lines;
+    if (key === '+') lines.splice(index, 1); else lines.splice(index + 1, 0, ['+', '']);
+    touch(page.leaf);
+    render(key === '+' ? Math.max(0, index - 1) : index + 1);
+  });
+  tools.append(reset, add);
+  row.append(input, tools);
+  return row;
+}
+
+function render(focusIndex) {
+  const page = byLeaf[state.current];
+  const s = sheet(page.leaf);
+  $('sheet-title').textContent = 'Page ' + page.label.replace(/^p\. /, '');
+  $('sheet-meta').textContent = page.lines.length + ' lines';
+  $('whole-img').src = page.image;
+  const rows = $('rows');
+  rows.replaceChildren(...s.lines.map((entry, index) => rowFor(page, entry, index)));
+  const at = DATA.pages.indexOf(page);
+  $('prev').disabled = at === 0;
+  $('done').textContent = s.done ? 'Checked. Go to the next page' : 'Mark this page as checked';
+  renderTabs();
+  $('export-text').value = JSON.stringify(exportData());
+  if (focusIndex !== undefined) rows.querySelectorAll('input')[focusIndex]?.focus();
+}
+
+function go(leaf) {
+  state.current = leaf;
+  $('whole').open = false;
+  render();
+  $('rows').scrollIntoView({ block: 'start' });
+  window.scrollBy(0, -160);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+$('prev').addEventListener('click', () => {
+  const at = DATA.pages.findIndex(p => p.leaf === state.current);
+  if (at > 0) go(DATA.pages[at - 1].leaf);
+});
+$('done').addEventListener('click', () => {
+  const s = sheet(state.current);
+  if (!s.done) { s.done = true; touch(state.current); }
+  const at = DATA.pages.findIndex(p => p.leaf === state.current);
+  const next = DATA.pages.slice(at + 1).concat(DATA.pages.slice(0, at)).find(p => !sheet(p.leaf).done);
+  if (next) go(next.leaf); else { render(); $('export').open = true; $('export').scrollIntoView({ block: 'center' }); }
+});
+$('export').addEventListener('toggle', () => { $('export-text').value = JSON.stringify(exportData()); });
+$('copy').addEventListener('click', async () => {
+  const text = JSON.stringify(exportData());
+  $('export-text').value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+    $('copy-note').textContent = 'Copied. Paste it into the chat.';
+  } catch (error) {
+    $('export-text').focus();
+    $('export-text').select();
+    $('copy-note').textContent = 'Select the text above and copy it by hand.';
+  }
+});
+for (const type of ['keydown', 'pointerdown', 'scroll']) addEventListener(type, () => { lastActivity = Date.now(); }, { passive: true, capture: true });
+setInterval(() => {
+  if (document.hidden || Date.now() - lastActivity > 60000) return;
+  sheet(state.current).seconds += 1;
+  $('clock').textContent = clock(sheet(state.current).seconds);
+}, 1000);
+addEventListener('pagehide', flush);
+
+async function connect() {
+  const waiting = setTimeout(() => { if (!db) setSave("Saved in this browser. The online copy hasn't answered yet.", true); }, 10000);
+  try { db = await window.claude?.use?.('db') ?? null; } catch (error) { db = null; }
+  clearTimeout(waiting);
+  dbState = db ? 'ready' : 'none';
+  if (db) for (const page of DATA.pages) pull(page.leaf, 0); else for (const leaf of Object.keys(dirty)) delete dirty[leaf];
+  showSave();
+}
+
+function start(kept) {
+  try { adopt(JSON.parse(localStorage.getItem(STORE_KEY) || 'null')); } catch (e) {}
+  if (kept && kept.item === DATA.item) adopt(kept.state);
+  $('count').textContent = DATA.pages.length === 10 ? 'ten' : DATA.pages.length;
+  $('total').textContent = DATA.pages.length;
+  $('book-title').textContent = DATA.title;
+  if (!Object.values(state.pages).some(s => s.t)) $('rules').open = true;
+  render();
+  setSave('Saved in this browser');
+  connect();
+}
+
+window.claude?.hot?.snapshot(() => ({ item: DATA.item, state }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
