@@ -1,28 +1,15 @@
+import asyncio
 import datetime as dt
 import json
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
-import web
-from bs4 import BeautifulSoup
+import pytest_asyncio
 
-from openlibrary.core import admin
+from openlibrary.core import admin, async_cache
 from openlibrary.core.admin import Stats
 from openlibrary.core.carousels import format_book_data
-from openlibrary.core.jinja import get_jinja_env
-from openlibrary.mocks.mock_infobase import MockSite
 from openlibrary.plugins.openlibrary import home
-
-
-class MockDoc(dict):
-    def __init__(self, _id, *largs, **kargs):
-        self.id = _id
-        kargs["_key"] = _id
-        super().__init__(*largs, **kargs)
-
-    def __repr__(self):
-        o = super().__repr__()
-        return f"<{self.id} - {o}>"
 
 
 def series(*values, complete=True):
@@ -31,124 +18,6 @@ def series(*values, complete=True):
     stat.get_counts.return_value = list(enumerate(values))
     stat.has_counts.return_value = complete
     return stat
-
-
-class TestHomeTemplates:
-    @pytest.fixture(autouse=True)
-    def setup_context(self, request_context_fixture):
-        """Auto-use fixture to set up request context for all tests."""
-        request_context_fixture(lang="en")
-        pass
-
-    def setup_monkeypatch(self, monkeypatch):
-        ctx = web.storage()
-        monkeypatch.setattr(web, "ctx", ctx)
-        monkeypatch.setattr(web.webapi, "ctx", web.ctx)
-
-        self._load_fake_context()
-        web.ctx.lang = "en"
-        web.ctx.site = MockSite()
-
-    def _load_fake_context(self):
-        self.app = web.application()
-        self.env = {
-            "PATH_INFO": "/",
-            "HTTP_METHOD": "GET",
-        }
-        self.app.load(self.env)
-
-    def test_about_template(self, monkeypatch, render_template):
-        self.setup_monkeypatch(monkeypatch)
-        html = str(render_template("home/about"))
-        assert "About the Project" in html
-
-        blog = BeautifulSoup(html, "lxml").find("ul", {"id": "olBlog"})
-        assert blog is not None
-        assert len(blog.find_all("li")) == 0
-
-        posts = [
-            web.storage(
-                {
-                    "title": "Blog-post-0",
-                    "link": "https://blog.openlibrary.org/2011/01/01/blog-post-0",
-                    "pubdate": dt.datetime(2011, 1, 1),
-                }
-            )
-        ]
-        html = str(render_template("home/about", blog_posts=posts))
-        assert "About the Project" in html
-        assert "Blog-post-0" in html
-        assert "https://blog.openlibrary.org/2011/01/01/blog-post-0" in html
-
-        blog = BeautifulSoup(html, "lxml").find("ul", {"id": "olBlog"})
-        assert blog is not None
-        assert len(blog.find_all("li")) == 1
-
-    def test_home_template(self, render_template, monkeypatch, mock_site):
-        self.setup_monkeypatch(monkeypatch)
-        docs = [
-            MockDoc(
-                _id=dt.datetime.now().strftime("counts-%Y-%m-%d"),
-                human_edits=1,
-                bot_edits=1,
-                catalog_edits=1,
-                lists=1,
-                list_edits=1,
-                visitors=1,
-                loans=1,
-                members=1,
-                works=1,
-                editions=1,
-                ebooks=1,
-                covers=1,
-                authors=1,
-                subjects=1,
-            )
-        ] * 100
-        stats = {
-            "human_edits": Stats(docs, "human_edits", "human_edits"),
-            "bot_edits": Stats(docs, "bot_edits", "bot_edits"),
-            "catalog_edits": Stats(docs, "catalog_edits", "catalog_edits"),
-            "lists": Stats(docs, "lists", "total_lists"),
-            "list_edits": Stats(docs, "list_edits", "list_edits"),
-            "visitors": Stats(docs, "visitors", "visitors"),
-            "loans": Stats(docs, "loans", "loans"),
-            "members": Stats(docs, "members", "total_members"),
-            "works": Stats(docs, "works", "total_works"),
-            "editions": Stats(docs, "editions", "total_editions"),
-            "ebooks": Stats(docs, "ebooks", "total_ebooks"),
-            "covers": Stats(docs, "covers", "total_covers"),
-            "authors": Stats(docs, "authors", "total_authors"),
-            "subjects": Stats(docs, "subjects", "total_subjects"),
-        }
-
-        mock_site.quicksave("/people/foo/lists/OL1L", "/type/list")
-
-        macros = web.template.Template.globals.setdefault("macros", web.storage())
-        macros.BookPreviewFloater = lambda *args, **kwargs: '<div id="bookPreview"></div>'
-        macros.LoadingIndicator = lambda *args, **kwargs: '<div class="loadingIndicator"></div>'
-        # The Jinja row draws its button arrow through the icon global, which reads the sprite macro.
-        monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: '<svg class="ol-icon"></svg>')
-        html = str(render_template("home/index", test=True, library_stats=home.get_library_stats(stats)))
-
-        assert "bookPreview" in html
-        assert "In the last month" in html
-        assert "A library made by the people who use it." in html
-        assert 'href="/tasks"' in html
-        assert "About the Project" in html
-
-    def test_library_row_without_stats(self, render_template, monkeypatch, mock_site):
-        """No admin stats: the call-out still renders, alone on its row."""
-        self.setup_monkeypatch(monkeypatch)
-        macros = web.template.Template.globals.setdefault("macros", web.storage())
-        macros.BookPreviewFloater = lambda *args, **kwargs: '<div id="bookPreview"></div>'
-        macros.LoadingIndicator = lambda *args, **kwargs: '<div class="loadingIndicator"></div>'
-        # The Jinja row draws its button arrow through the icon global, which reads the sprite macro.
-        monkeypatch.setitem(get_jinja_env().globals, "icon", lambda *args, **kwargs: '<svg class="ol-icon"></svg>')
-        html = str(render_template("home/index", test=True))
-        assert "A library made by the people who use it." in html
-        assert "Around the Library" not in html
-        assert "library-row--solo" in html
 
 
 class TestLibraryStats:
@@ -199,7 +68,7 @@ class TestLibraryStats:
             "list_edits": series(40, 50),
             "lists": series(0, 0, 0),
         }
-        metrics = home.get_library_stats(stats)
+        metrics = home.get_library_stats(home.read_library_counts(stats))
         assert [(m["label"], m["value"], m["href"]) for m in metrics] == [
             ("New Members", "600", "/stats"),
             ("Books Read", "7", "/subjects/in_library#ebooks=true"),
@@ -217,7 +86,7 @@ class TestLibraryStats:
             "list_edits": series(40, complete=False),
             "lists": series(3, 4),
         }
-        assert [(m["label"], m["value"]) for m in home.get_library_stats(stats)] == [("Catalog Edits", "3.1K"), ("Lists Created", "7")]
+        assert [(m["label"], m["value"]) for m in home.get_library_stats(home.read_library_counts(stats))] == [("Catalog Edits", "3.1K"), ("Lists Created", "7")]
         assert stats["catalog_edits"].has_counts.call_args.args == (34,)
 
     def test_has_counts_needs_the_key_in_every_doc_of_the_window(self):
@@ -232,7 +101,7 @@ class TestLibraryStats:
         # Busy early, quiet late: the 28-day total is high but the line, and so the change, falls.
         stat = MagicMock()
         stat.get_counts.return_value = list(enumerate([100] * 20 + [80] * 14))
-        metric = home.get_library_stats({"members": stat})[0]
+        metric = home.get_library_stats(home.read_library_counts({"members": stat}))[0]
         assert metric["change"] == -20
         assert stat.get_counts.call_args.args == (34,)
 
@@ -272,92 +141,60 @@ FEATURED = home.home_genres.FEATURED
 TRENDING_QUERY = home.home_genres.solr_query(FEATURED)
 
 
-class TestFeaturedGenres:
+class TestGenreTiles:
     """The stacks' tiles: the vocabulary's genres with hand-picked covers, led by Featured."""
 
-    def featured(self, picked=PICKED_COVERS, trending_covers=(1, 2, 3)):
+    def tiles(self, picked=PICKED_COVERS, trending_covers=(1, 2, 3), marc="eng"):
         with (
             patch.object(home.home_genres, "load_home_genres", return_value=TILE_GENRES),
             patch.object(home.home_genres, "load_tile_covers", return_value=picked),
-            patch.object(home, "get_featured_tile_covers", return_value=list(trending_covers)),
         ):
-            web.ctx.env = {}
-            return home.get_featured_genres()
+            return home.get_genre_tiles(trending_covers and list(trending_covers), marc)
 
     def test_tiles_fan_three_picked_covers(self):
-        genres = self.featured()
+        genres = self.tiles()
         assert [g["slug"] for g in genres] == ["featured", "horror", "history", "absurd"]
         assert genres[1]["covers"] == [10, 11, 12]
 
     def test_featured_leads_with_live_covers(self):
-        """Featured leads, with live covers rather than hand-picked ones."""
-        genres = self.featured(trending_covers=[7, 8, 9])
-        assert genres[0]["slug"] == "featured"
-        assert genres[0]["kind"] == "featured"
-        assert genres[0]["covers"] == [7, 8, 9]
+        """Featured leads, with live covers even when it has hand-picked ones."""
+        featured = self.tiles(picked={**PICKED_COVERS, "featured": [40, 41, 42]}, trending_covers=[7, 8, 9])[0]
+        assert (featured["slug"], featured["kind"], featured["covers"]) == ("featured", "featured", [7, 8, 9])
 
-    def test_live_trending_covers_beat_the_picked_fallback(self):
-        genres = self.featured(picked={**PICKED_COVERS, "featured": [40, 41, 42]}, trending_covers=[7, 8, 9])
-        assert genres[0]["covers"] == [7, 8, 9]
-
-    def test_empty_featured_falls_back_to_picked_covers(self):
-        """A Solr error or a dev index without trending data mustn't leave (and cache) a blank tile."""
-        genres = self.featured(picked={**PICKED_COVERS, "featured": [40, 41, 42]}, trending_covers=[])
+    @pytest.mark.parametrize("trending_covers", [[], None], ids=["no trending data", "solr down"])
+    def test_featured_falls_back_to_picked_covers(self, trending_covers):
+        genres = self.tiles(picked={**PICKED_COVERS, "featured": [40, 41, 42]}, trending_covers=trending_covers)
         assert (genres[0]["slug"], genres[0]["covers"]) == ("featured", [40, 41, 42])
 
     def test_featured_without_any_covers_still_gets_a_tile(self):
-        genres = self.featured(trending_covers=[])
+        genres = self.tiles(trending_covers=[])
         assert (genres[0]["slug"], genres[0]["covers"]) == ("featured", [])
 
-    def test_featured_tile_covers_come_from_its_row_query(self):
+    @pytest.mark.asyncio
+    async def test_featured_tile_covers_come_from_its_row_query(self):
+        await async_cache.cache.clear()
+        await async_cache.local_cache.clear()
         docs = [{"cover_i": 5}, {}, {"cover_i": 6}, {"cover_i": 7}, {"cover_i": 8}]
         with patch.object(home, "work_search_async", new=AsyncMock(return_value={"docs": docs})) as search:
-            assert home.get_featured_tile_covers() == [5, 6, 7]
+            assert await home.get_featured_tile_covers() == [5, 6, 7]
         query, kwargs = search.call_args.args[0], search.call_args.kwargs
         assert (query["q"], query["has_fulltext"], kwargs["sort"]) == (TRENDING_QUERY, "true", "trending")
 
     def test_no_picked_covers_no_tile(self):
-        genres = self.featured(picked={"horror": [10, 11, 12]})
+        genres = self.tiles(picked={"horror": [10, 11, 12]})
         assert [g["slug"] for g in genres] == ["featured", "horror"]
 
-    def test_names_are_localized_per_page_not_in_the_cache(self):
-        genres = self.featured()
-        assert [g["name"] for g in genres] == ["Featured", "Horror", "History", "Absurd"]
+    def test_names_are_localized(self):
         with (
-            patch.object(home, "get_cached_featured_genres", return_value=genres),
             patch.object(home.home_genres, "subject_tile_labels", return_value={"history": "Histoire"}),
             patch.object(home.home_genres, "subgenre_labels", return_value={"world-war-ii": "Seconde Guerre mondiale"}),
-            patch.object(home.home_genres, "language_marc", return_value="fre"),
-            patch.object(home.admin, "get_stats", return_value=None),
-            patch.object(home, "get_blog_feeds", return_value=[]),
-            patch.object(home, "render_template", return_value={}) as render,
         ):
-            home.get_homepage(devmode=False)
-        featured = render.call_args.kwargs["featured_genres"]
-        assert [g["name"] for g in featured] == ["Featured", "Horror", "Histoire", "Absurd"]
-        assert [s["name"] for s in featured[2]["subgenres"]] == ["Seconde Guerre mondiale"]
+            genres = self.tiles(marc="fre")
+        assert [g["name"] for g in genres] == ["Featured", "Horror", "Histoire", "Absurd"]
+        assert [s["name"] for s in genres[2]["subgenres"]] == ["Seconde Guerre mondiale"]
 
     def test_thin_subgenre_rows_are_dropped_per_page_language(self):
-        genres = self.featured()
-        with (
-            patch.object(home, "get_cached_featured_genres", return_value=genres),
-            patch.object(home.home_genres, "language_marc", return_value="jpn"),
-            patch.object(home.admin, "get_stats", return_value=None),
-            patch.object(home, "get_blog_feeds", return_value=[]),
-            patch.object(home, "render_template", return_value={}) as render,
-        ):
-            home.get_homepage(devmode=False)
-        assert render.call_args.kwargs["featured_genres"][2]["subgenres"] == []
-
-    def test_solr_failure_costs_the_rail_not_the_page(self):
-        with (
-            patch.object(home, "get_cached_featured_genres", side_effect=RuntimeError("solr down")),
-            patch.object(home.admin, "get_stats", return_value=None),
-            patch.object(home, "get_blog_feeds", return_value=[]),
-            patch.object(home, "render_template", return_value={}) as render,
-        ):
-            home.get_homepage(devmode=False)
-        assert render.call_args.kwargs["featured_genres"] == []
+        assert self.tiles(marc="jpn")[2]["subgenres"] == []
 
     def test_picked_covers_file_covers_the_tiles(self):
         """Every tile has picked covers; the file may also hold covers for genres waiting on subgenres."""
@@ -384,6 +221,112 @@ class TestFeaturedGenres:
                 assert [g["slug"] for g in home.home_genres.load_home_genres()] == ["horror"]
             finally:
                 home.home_genres.load_home_genres.cache_clear()
+
+
+class TestCachedInputs:
+    @pytest_asyncio.fixture(autouse=True)
+    async def empty_cache(self):
+        await async_cache.cache.clear()
+        await async_cache.local_cache.clear()
+
+    @pytest.mark.asyncio
+    async def test_a_failure_is_not_retried_by_every_visitor(self):
+        with patch.object(home, "work_search_async", side_effect=RuntimeError("solr down")) as mock:
+            assert [await home.get_featured_tile_covers() for _ in range(3)] == [None] * 3
+        assert mock.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("answer", "covers"), [({"return_value": {"docs": [{"cover_i": 5}]}}, [5]), ({"side_effect": RuntimeError("solr down")}, None)], ids=["working", "down"]
+    )
+    async def test_later_visitors_do_not_read_the_shared_cache(self, answer, covers):
+        """Above all while a source is down, when every visitor would wait on it."""
+        with patch.object(home, "work_search_async", new=AsyncMock(**answer)):
+            assert await home.get_featured_tile_covers() == covers
+        await async_cache.cache.clear()
+        with patch.object(home, "work_search_async", side_effect=AssertionError("looked up again")) as mock:
+            assert await home.get_featured_tile_covers() == covers
+        mock.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_failed_refresh_keeps_the_last_good_value(self):
+        with patch.object(home, "work_search_async", new=AsyncMock(return_value={"docs": [{"cover_i": 5}]})):
+            assert await home.get_featured_tile_covers() == [5]
+        # Two days on, the value is due a refresh, and the one-minute cache under it has expired.
+        async for key in async_cache.cache.scan("*get_featured_tile_covers*"):
+            if key.startswith("early:"):
+                expired_at, value = await async_cache.cache.get(key)
+                await async_cache.cache.set(key, [expired_at - dt.timedelta(days=2), value], expire=60)
+            else:
+                await async_cache.cache.delete(key)
+        await async_cache.local_cache.clear()
+        with patch.object(home, "work_search_async", side_effect=RuntimeError("solr down")) as mock:
+            assert await home.get_featured_tile_covers() == [5]
+            await asyncio.sleep(0.05)
+            assert await home.get_featured_tile_covers() == [5]
+        assert mock.call_count == 1
+
+
+def language(code, *iso_639_1, **fields):
+    return {"key": f"/languages/{code}", "code": code, **({"identifiers": {"iso_639_1": list(iso_639_1)}} if iso_639_1 else {}), **fields}
+
+
+class TestMarcCodes:
+    """The awaited stand-in for convert_iso_to_marc() on the home page."""
+
+    @pytest_asyncio.fixture(autouse=True)
+    async def empty_cache(self):
+        await async_cache.cache.clear()
+        await async_cache.local_cache.clear()
+
+    @pytest.mark.asyncio
+    async def test_maps_like_convert_iso_to_marc(self):
+        languages = [
+            language("scr", "hr", deprecated=True),
+            {"key": "/languages/nocode", "identifiers": {"iso_639_1": ["xx"]}},
+            language("hrv", "hr"),
+            language("fre", "fr"),
+            language("frm", "fr"),
+            language("yue"),
+            {**language("cmn"), "identifiers": {"iso_639_1": []}},
+        ]
+        with patch.object(home, "latest_data_of_type", new=AsyncMock(return_value=languages)) as read:
+            assert await home.get_marc_codes() == {"hr": "hrv", "fr": "fre"}
+            assert await home.get_marc_codes() == {"hr": "hrv", "fr": "fre"}
+        read.assert_awaited_once_with("/type/language")
+
+    @pytest.mark.asyncio
+    async def test_a_failed_read_is_retried_soon_but_not_by_every_visitor(self):
+        with patch.object(home, "latest_data_of_type", side_effect=ConnectionError("db down")) as read:
+            assert [await home.get_shelf_marc() for _ in range(3)] == [None] * 3
+        assert read.call_count == 1
+        async for key in async_cache.local_cache.scan("*get_marc_codes*"):
+            assert await async_cache.local_cache.get_expire(key) <= 60
+            # A minute on.
+            await async_cache.local_cache.delete(key)
+        with patch.object(home, "latest_data_of_type", new=AsyncMock(return_value=[language("eng", "en")])):
+            assert await home.get_shelf_marc() == "eng"
+
+    @pytest.mark.asyncio
+    async def test_a_slow_read_does_not_hang_the_page(self, monkeypatch):
+        timeout = asyncio.timeout
+        monkeypatch.setattr(home.asyncio, "timeout", lambda seconds: timeout(0.01))
+
+        async def never(type_key):
+            await asyncio.Event().wait()
+
+        with patch.object(home, "latest_data_of_type", never):
+            assert await home.get_marc_codes() is None
+
+
+def test_parse_blog_feed():
+    items = "".join(
+        f"<item><title>Post {i} &amp; more</title><link>https://blog.openlibrary.org/{i}</link><pubDate>Sat, 01 Jan 2011 10:00:00 +0000</pubDate></item>"
+        for i in range(5)
+    )
+    posts = home.parse_blog_feed(f'<?xml version="1.0" encoding="UTF-8"?><rss><channel>{items}</channel></rss>')
+    assert len(posts) == home.BLOG_POSTS_SHOWN
+    assert posts[0] == {"title": "Post 0 & more", "link": "https://blog.openlibrary.org/0", "pubdate": dt.datetime(2011, 1, 1, 10)}
 
 
 class TestShelfLanguage:
@@ -488,3 +431,27 @@ class Test_format_book_data:
             works=[{"key": "/works/OL1W"}],
         )
         assert format_book_data(book)["authors"] == [{"key": "/authors/OL2A", "name": "A2"}]
+
+
+@pytest.mark.asyncio
+async def test_a_blog_failure_is_served_while_the_feed_is_retried(monkeypatch):
+    await async_cache.cache.clear()
+    await async_cache.local_cache.clear()
+    monkeypatch.setattr(home, "get_blog_client", lambda: AsyncMock(get=AsyncMock(side_effect=RuntimeError("feed down"))))
+    assert await home.get_blog_posts() is None
+    async for key in async_cache.cache.scan("*home.blog_posts.latest_attempt*"):
+        if key.startswith("early:"):
+            refresh_at, value = await async_cache.cache.get(key)
+            await async_cache.cache.set(key, [refresh_at - dt.timedelta(hours=2), value], expire=60)
+    await async_cache.local_cache.clear()
+
+    retried = asyncio.Event()
+
+    async def hang(url):
+        retried.set()
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(home, "get_blog_client", lambda: AsyncMock(get=hang))
+    async with asyncio.timeout(1):
+        assert await home.get_blog_posts() is None
+        await retried.wait()

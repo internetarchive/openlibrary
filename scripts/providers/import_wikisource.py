@@ -1,9 +1,9 @@
 """
-To Run:
+To run, as root in a throwaway container. WITH_EXTENSION=0 because mwparserfromhell has no wheels
+and our images have no compiler:
 
-uv pip install -r requirements_scripts.txt && \
-    PYTHONPATH=. python ./scripts/providers/import_wikisource.py /olsystem/etc/openlibrary.yml && \
-    uv pip uninstall -y -r requirements_scripts.txt
+WITH_EXTENSION=0 uv pip install --group scripts && \
+    PYTHONPATH=. python ./scripts/providers/import_wikisource.py /olsystem/etc/openlibrary.yml
 """
 
 import itertools

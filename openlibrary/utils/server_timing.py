@@ -43,7 +43,7 @@ CALL_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60
 CALL_SECONDS = Histogram(
     "ol_backend_call_seconds",
     "Time of each call to a backend: an HTTP request until its body is read, or a timed() block. "
-    "server is fastapi or webpy; call is the timing name, e.g. ia-metadata or solr; outcome is ok, error (a 5xx or an exception), timeout, "
+    "server is fastapi, webpy or covers; call is the timing name, e.g. ia-metadata or solr; outcome is ok, error (a 5xx or an exception), timeout, "
     "or pool_timeout (no free connection in our own HTTP client's pool, so the backend was never asked).",
     ("server", "call", "outcome"),
     buckets=CALL_BUCKETS,
@@ -52,7 +52,7 @@ IA_AVAILABILITY_SERVICE_ERRORS = Counter(
     "ol_ia_availability_service_errors_total",
     "archive.org availability API answers that reported an error. ol_backend_call_seconds counts these calls as ok.",
 )
-# fastapi or webpy, set by openlibrary.utils.prometheus.request_metrics; other in scripts.
+# fastapi or webpy, set by openlibrary.utils.prometheus.request_metrics; covers, by its asgi_app; other in scripts.
 _server = "other"
 
 

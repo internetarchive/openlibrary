@@ -8,6 +8,8 @@ internal logic unmodified.
 Run: python -m pytest openlibrary/tests/fastapi/test_mybooks_integration.py -v
 """
 
+from __future__ import annotations
+
 from unittest.mock import MagicMock, patch
 
 import pytest

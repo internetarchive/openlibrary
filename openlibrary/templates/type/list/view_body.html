@@ -29,7 +29,7 @@ $add_metatag(property="og:image", content=request.canonical_url + "/preview.png"
 
 $set_share_links(url=request.canonical_url, title=title, view_context=ctx)
 
-$jsdef render_seed_count(seed_count):
+$def render_seed_count(seed_count):
     $ungettext("%(count)d item", "%(count)d items", seed_count, count=seed_count)
 
 $def list_count():
@@ -55,8 +55,19 @@ $def remove_item_link():
 
 $def seed_meta_line(seed):
     <span class="meta">
-        <!-- FIXME: I18N using internal seed.type directly for display is not internationalizable -->
-        <span class="type small">$seed.type</span>
+        <span class="type small">
+            $if seed.type == "work":
+                $code: pass  # NOTE: Label under a list item saying it is a work, meaning a book or other creative work (not one edition of it). Not "job" or "labour".
+                $_("Work")
+            $elif seed.type == "edition":
+                $_("Edition")
+            $elif seed.type == "author":
+                $_("Author")
+            $elif seed.type == "subject":
+                $_("Subject")
+            $else:
+                $seed.type
+        </span>
     </span>
 
     $if sort == 'last_modified' and seed.last_update:
@@ -118,10 +129,11 @@ $def seed_attrs(seed):
             </p>
 
         $ reading_states = get_reading_states(ctx.user, [item.doc for item in items if item.seed.type in ['edition', 'work']])
+        $ series_totals = get_series_totals([item.doc for item in items if item.seed.type == 'work'])
         $for item in items:
             $ seed = item.seed
             $if seed.type in ['edition', 'work']:
-                $:macros.SearchResultsWork(item.doc, attrs=seed_attrs(seed), availability=item.availability, decorations=remove_item_link(), extra=seed_meta_line(seed), include_dropper=True, reading_states=reading_states, layout=layout, footer=seed.notes and format_user_text(seed.notes), seq_index=loop.index0)
+                $:macros.SearchResultsWork(item.doc, attrs=seed_attrs(seed), availability=item.availability, decorations=remove_item_link(), extra=seed_meta_line(seed), include_dropper=True, reading_states=reading_states, layout=layout, footer=seed.notes and format_user_text(seed.notes), seq_index=loop.index0, series_totals=series_totals, page_series=list.key.split('/')[-1] if list.key.startswith('/series/') else None)
             $else:
                 $ default_image = "https://openlibrary.org/static/images/icons/avatar_book-sm.png"
                 $ cover = seed.get_cover()

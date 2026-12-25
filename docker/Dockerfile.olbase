@@ -1,12 +1,3 @@
-# Temporary container to build ModSecurity
-FROM debian:trixie-slim AS modsec-builder
-
-ARG MODSECURITY_TAG=v1.0.4
-ENV MODSECURITY_TAG=${MODSECURITY_TAG}
-
-COPY scripts/build_modsecurity.sh /tmp/build_modsecurity.sh
-RUN bash /tmp/build_modsecurity.sh
-
 # Builds the frontend. Production never runs node, so only the build output is
 # copied into the final image; docker/Dockerfile.oldev installs node for local dev.
 FROM node:26-slim AS assets
@@ -20,14 +11,34 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN make frontend
 
-# psycopg2 has no Linux wheel on PyPI, so it's compiled here against Debian's libpq
-# and libssl. The final image installs this wheel and needs no compiler.
-FROM python:3.14.5-slim-trixie AS psycopg2-wheel
+# Installs what uv.lock says into a venv, which the final image copies. The compiler stays
+# here: psycopg2 has no Linux wheel on PyPI, so it's built against Debian's libpq and libssl.
+FROM python:3.14.5-slim-trixie AS python-deps
 
-RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential libpq-dev \
+RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential git libpq-dev \
  && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt /tmp/
-RUN pip wheel --no-deps --wheel-dir /wheels "$(grep -E '^psycopg2==' /tmp/requirements.txt)"
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /bin/
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv
+# Use the image's Python, never one uv downloads
+ENV UV_PYTHON_DOWNLOADS=never
+# Compiled here because the openlibrary user can't write bytecode at run time
+ENV UV_COMPILE_BYTECODE=1
+ENV PATH=/opt/venv/bin:$PATH
+WORKDIR /openlibrary
+# `uv cache prune --ci` keeps just the git dependencies and locally built wheels in uv's cache:
+# images built on the final one need them to install anything on hosts that can't reach GitHub.
+# icukit-pyicu also ships ICU's developer kit, unused: the icu module loads its own ICU from pyicu.libs.
+# luqum's bundled parsetab.py doesn't match its grammar on Python 3.13+ (docstrings are dedented), so it's
+# rebuilt here while site-packages is writable; otherwise every process rebuilds it and warns.
+RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --locked --no-dev \
+ && ICUKIT=$(python -c 'import icukit_pyicu; print(icukit_pyicu.get_prefix())') \
+ && test -n "$ICUKIT" \
+ && rm -rf "$ICUKIT/lib" "$ICUKIT/include" "$ICUKIT/bin" /opt/venv/bin/icukit-config \
+ && uv cache prune --ci \
+ && python -c "import luqum.parser" \
+ && python -m compileall -q "$(python -c 'import luqum, os; print(os.path.dirname(luqum.__file__))')"
 
 FROM python:3.14.5-slim-trixie
 
@@ -45,39 +56,36 @@ RUN groupadd --system --gid 999 openlibrary \
   && useradd --no-log-init --system -u 999 --gid openlibrary --create-home openlibrary
 
 # Misc OL dependencies
-RUN apt-get -qq update && apt-get install -y \
+RUN apt-get -qq update && apt-get install -y --no-install-recommends \
 # Listed so they're upgraded from trixie-security, not kept at the base image's version
 # (ca-certificates >= 20250419+deb13u1 drops emSign ECC Root CA - G3; libbrotli1 >= 1.1.0-2+deb13u1 fixes CVE-2026-111497)
     ca-certificates \
     libbrotli1 \
+# psql, for the monthly dump (scripts/oldump.sh) on ol-home0 and `make reindex-solr` in local dev
     postgresql-client \
 # psycopg2 links against it
     libpq5 \
     git \
     make \
     curl \
+# For docker/ol-cron-start.sh. Without systemd-standalone-sysusers, cron installs all of systemd.
+    cron \
+    systemd-standalone-sysusers \
+    less \
     screen \
-# fail2ban used for monitoring nginx logs and banning abusive IPs
-    fail2ban \
 # Editors (for our convenience)
-    vim \
+    vim-tiny \
     mg \
 # util for running things in parallel
     parallel \
 # automatic import pipeline dependencies
     zip \
     unzip \
-    lftp \
+# vim-tiny only installs vi and vim.tiny
+ && ln -s vim.tiny /usr/bin/vim \
+# vi reads vimrc.tiny, which breaks the arrow keys in insert mode
+ && ln -sf vimrc /etc/vim/vimrc.tiny \
  && rm -rf /var/lib/apt/lists/*
-
-# Install nginx
-USER root
-COPY scripts/install_nginx.sh ./
-RUN ./install_nginx.sh && rm ./install_nginx.sh
-COPY --from=modsec-builder /out/ngx_http_modsecurity_module.so /usr/lib/nginx/modules/ngx_http_modsecurity_module.so
-RUN chmod 644 /usr/lib/nginx/modules/ngx_http_modsecurity_module.so \
- && chown root:root /usr/lib/nginx/modules/ngx_http_modsecurity_module.so
-
 
 RUN mkdir -p /var/log/openlibrary /var/lib/openlibrary && chown openlibrary:openlibrary /var/log/openlibrary /var/lib/openlibrary \
  && mkdir /openlibrary && chown openlibrary:openlibrary /openlibrary \
@@ -88,25 +96,30 @@ RUN mkdir -p /var/log/openlibrary /var/lib/openlibrary && chown openlibrary:open
 WORKDIR /openlibrary
 
 USER openlibrary
-COPY --chown=openlibrary:openlibrary requirements*.txt ./
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-# This is needed so we install packages into the system python instead of needing venv
-ENV UV_SYSTEM_PYTHON=1
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
+# Dependencies live in a venv outside /openlibrary, so mounting the code doesn't hide them.
+# Crontabs set their own PATH, so they have to list /opt/venv/bin too.
+ENV VIRTUAL_ENV=/opt/venv
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+# `uv run` uses the venv as it is, without installing or removing anything
+ENV UV_NO_SYNC=1
+# Use the image's Python, never one uv downloads
+ENV UV_PYTHON_DOWNLOADS=never
 # Util to make scripts like copydocs work without needing to manually specify PYTHONPATH
 ENV PYTHONPATH=/openlibrary
 USER root
-RUN uv pip install --upgrade wheel "pip>=26.2.2"
-# icukit-pyicu also ships ICU's developer kit, unused: the icu module loads its own ICU from pyicu.libs.
-# Its files are hardlinked into the uv cache, so that copy has to go too.
-# luqum's bundled parsetab.py doesn't match its grammar on Python 3.13+ (docstrings are dedented), so it's
-# rebuilt here while site-packages is writable; otherwise every process rebuilds it and warns.
-RUN --mount=type=bind,from=psycopg2-wheel,source=/wheels,target=/wheels \
-    uv pip install --find-links /wheels -r requirements.txt \
- && ICUKIT=$(python -c 'import icukit_pyicu; print(icukit_pyicu.get_prefix())') \
- && test -n "$ICUKIT" \
- && rm -rf "$ICUKIT/lib" "$ICUKIT/include" "$ICUKIT/bin" /usr/local/bin/icukit-config \
- && uv cache clean icukit-pyicu \
- && python -c "import luqum.parser"
+# Security floor for the base image's own pip, which is outside the venv
+RUN uv pip install --python /usr/local/bin/python --no-cache --upgrade "pip>=26.2.2"
+
+# The Python image ships its standard library without bytecode, and openlibrary can't
+# write there, so each process would compile what it imports
+RUN python -m compileall -q -j 0 "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
+COPY --from=python-deps /opt/venv /opt/venv
+# The git dependencies, for images built on this one
+COPY --from=python-deps /root/.cache/uv /root/.cache/uv
+# Login shells reset PATH, which would otherwise leave them without the venv
+RUN echo 'export PATH=/opt/venv/bin:$PATH' > /etc/profile.d/venv.sh
 
 USER openlibrary
 # So jobs read and write S3 and Postgres without downloading DuckDB's extensions at run time
@@ -125,8 +138,8 @@ COPY --from=assets --chown=openlibrary:openlibrary \
 # olbase.yaml always passes I18N_REF (resolved to one SHA for both architectures), so
 # to pin a release, use its i18n_ref input; changing this default does not affect it.
 # Locally, the default `main` lets Docker reuse a cached layer: pass a SHA to refresh.
-# A locale whose .po would break the build or crash a render keeps its committed file;
-# the resolved SHA and each locale's outcome are written to
+# A locale whose .po would break the build or crash a render is left out, so it shows
+# in English. The resolved SHA and each locale's outcome are written to
 # openlibrary/i18n/openlibrary-i18n.txt.
 ARG I18N_REF=main
 

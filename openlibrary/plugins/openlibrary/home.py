@@ -1,66 +1,72 @@
 """Controller for home page."""
 
+import asyncio
 import logging
 import random
-import re
+import xml.etree.ElementTree as ET
+from datetime import datetime
 
 import web
+from cashews import NOT_NONE
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
-from infogami.utils.view import render_template
-from openlibrary.accounts import get_current_user
-from openlibrary.core import admin, cache, env
+from openlibrary.core import admin, async_cache, cache, env
 from openlibrary.core.helpers import commify
+from openlibrary.core.infobase_async import latest_data_of_type
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary import home_genres, home_member
+from openlibrary.plugins.openlibrary import home_genres
 from openlibrary.plugins.upstream.utils import (
     convert_iso_to_marc,
-    get_blog_feeds,
     get_populated_languages,
 )
 from openlibrary.plugins.worksearch import search, subjects
 from openlibrary.plugins.worksearch.code import work_search_async
-from openlibrary.utils import dateutil
-from openlibrary.utils.async_utils import async_bridge
-from openlibrary.utils.request_context import caching_prethread, get_request_lang, req_context, set_context_from_legacy_web_py
+from openlibrary.utils import dateutil, server_timing
+from openlibrary.utils.async_utils import cache_per_event_loop
+from openlibrary.utils.request_context import caching_prethread, get_request_lang, set_context_from_legacy_web_py
 
 logger = logging.getLogger("openlibrary.home")
 
 
-def get_homepage(devmode):
-    try:
-        stats = admin.get_stats(ndays=LIBRARY_STATS_WINDOW, use_mock_data=devmode)
-    except Exception:
-        logger.error("Error in getting stats", exc_info=True)
-        stats = None
-    blog_posts = get_blog_feeds()
-    # The genre cache is shared across languages, so names are translated and thin rows dropped per page.
-    try:
-        marc = home_genres.language_marc(get_request_lang())
-        featured_genres = [
-            {
-                **genre,
-                "name": home_genres.display_name(genre),
-                "subgenres": [{**s, "name": home_genres.subgenre_name(s)} for s in home_genres.subgenres_for(genre, marc)],
-            }
-            for genre in get_cached_featured_genres()
-        ]
-    except Exception:
-        logger.error("Error in getting featured genres", exc_info=True)
-        featured_genres = []
+# The page's slow inputs are cached for every visitor, so they must not depend on the request. `early` serves the last good
+# value while one caller refreshes it. The cache under it remembers a failure (None),
+# which NOT_NONE keeps from replacing the good value.
+#
+# local_cache on top answers nearly every page view, failures included, without asking Valkey.
+#
+# A cold cache holds up the page for as long as its slowest input, hence the timeouts.
+BLOG_FEED_URL = "https://blog.openlibrary.org/feed/"
+BLOG_POSTS_SHOWN = 3
 
-    # render template should be setting ctx.cssfile
-    # but because get_homepage is cached, this doesn't happen
-    # during subsequent called
-    page = render_template(
-        "home/index",
-        blog_posts=blog_posts,
-        featured_genres=featured_genres,
-        library_stats=get_library_stats(stats),
-    )
-    # Convert to a dict so it can be cached
-    return dict(page)
+get_blog_client = cache_per_event_loop(lambda: server_timing.timed_async_client("blog-feed", timeout=3, follow_redirects=True))
+
+
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
+@async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
+# Keeps a failure too: while the feed can't be read, readers get the last failure at once and one caller an hour retries.
+@async_cache.cache.early(ttl="1d", early_ttl="1h", key="home.blog_posts.latest_attempt")
+async def get_blog_posts() -> list[dict] | None:
+    """The latest posts on the Open Library blog, newest first, or None if it can't be read."""
+    try:
+        async with asyncio.timeout(3):
+            response = await get_blog_client().get(BLOG_FEED_URL)
+        response.raise_for_status()
+        return parse_blog_feed(response.text)
+    except Exception:
+        logger.exception("Could not read the blog feed")
+        return None
+
+
+def parse_blog_feed(feed: str) -> list[dict]:
+    return [
+        {
+            "title": item.findtext("title"),
+            "link": item.findtext("link"),
+            "pubdate": datetime.strptime(item.findtext("pubDate") or "", "%a, %d %b %Y %H:%M:%S +0000"),
+        }
+        for item in ET.fromstring(feed).findall(".//item")[:BLOG_POSTS_SHOWN]
+    ]
 
 
 # The stats card (home/library_row.html.jinja): four of admin.get_stats's series,
@@ -119,18 +125,44 @@ def percent_change(line: list[float]) -> int | None:
     return round((present[-1] - present[0]) / present[0] * 100)
 
 
-def get_library_stats(stats) -> list[dict]:
+LIBRARY_STATS_SERIES = ("members", "loans", "catalog_edits", "human_edits", "list_edits", "lists")
+
+
+def read_library_counts(stats: dict[str, admin.Stats]) -> dict[str, list[int]]:
+    """The daily counts of each series the card can use, oldest first."""
+    return {
+        # Graphite reports days it has no data for (often today) as None or 0.
+        key: [int(count or 0) for _day, count in stat.get_counts(LIBRARY_STATS_WINDOW)]
+        for key in LIBRARY_STATS_SERIES
+        # A count the stats script began writing part-way through the window would add up to a fraction of a month.
+        if (stat := stats.get(key)) and stat.has_counts(LIBRARY_STATS_WINDOW)
+    }
+
+
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
+@async_cache.cache.early(ttl="7d", early_ttl="5m", condition=NOT_NONE)
+@async_cache.cache(ttl="1m")
+async def get_library_counts() -> dict[str, list[int]] | None:
+    """read_library_counts() of the current stats, or None if they can't be read."""
+    try:
+        # Longer than Graphite's own timeout, so that losing Graphite costs only the loans.
+        async with asyncio.timeout(6):
+            stats = await admin.get_stats_async(ndays=LIBRARY_STATS_WINDOW, use_mock_data=env.get_ol_env().LOCAL_DEV)
+        return read_library_counts(stats)
+    except Exception:
+        logger.exception("Could not read the library stats")
+        return None
+
+
+def get_library_stats(library_counts: dict[str, list[int]] | None) -> list[dict]:
     """The card's metrics, in reading order. A series with nothing in the window is left off
     rather than shown as zero."""
-    if not stats:
+    if not library_counts:
         return []
 
     def metric(key, label, href):
-        # A count the stats script began writing part-way through the window would add up to a fraction of a month.
-        if not (stat := stats.get(key)) or not stat.has_counts(LIBRARY_STATS_WINDOW):
+        if not (counts := library_counts.get(key)):
             return None
-        # Graphite reports days it has no data for (often today) as None or 0.
-        counts = [int(count or 0) for _day, count in stat.get_counts(LIBRARY_STATS_WINDOW)]
         line = rolling_average(counts, SMOOTHING_DAYS)[-LIBRARY_STATS_DAYS:]
         if total := sum(counts[-LIBRARY_STATS_DAYS:]):
             return {
@@ -152,60 +184,6 @@ def get_library_stats(stats) -> list[dict]:
         metric("list_edits", _("Lists Updated"), "/lists") or metric("lists", _("Lists Created"), "/lists"),
     ]
     return [m for m in series if m]
-
-
-def get_cached_homepage():
-    from openlibrary.plugins.openlibrary.code import is_bot
-
-    five_minutes = 5 * dateutil.MINUTE_SECS
-    lang = web.ctx.lang
-    key = f"home.homepage.{lang}"
-    ctx = req_context.get()
-    if ctx.print_disabled:
-        key += ".pd"
-    if ctx.sfw:
-        key += ".sfw"
-    if is_bot():
-        key += ".bot"
-
-    mc = cache.background_memoize(get_homepage, key, timeout=five_minutes, prethread=caching_prethread())
-    devmode = env.get_ol_env().LOCAL_DEV
-    page = mc(devmode)
-
-    if not page:
-        mc.cache_delete_by_args(devmode)
-        mc(devmode)
-
-    return page
-
-
-# The signed-in reader's heading in the cached page (home/member_skeleton.html.jinja), which says "Welcome back" to everyone.
-GREETING_TITLE = re.compile(r'(<h2 [^>]*id="home-now-title"[^>]*>).*?(</h2>)', re.DOTALL)
-
-
-def greet(body: str, user) -> str:
-    """The cached home page `body` with its heading greeting `user` by name, when they have one worth greeting by."""
-    if not (name := home_member.greeting_name(user)):
-        return body
-    greeting = web.websafe(_("Welcome back, %(name)s", name=name))
-    return GREETING_TITLE.sub(lambda m: m[1] + greeting + m[2], body, count=1)
-
-
-class home(delegate.page):
-    path = "/"
-
-    def GET(self):
-        if devmode := env.get_ol_env().LOCAL_DEV:
-            homepage_data = get_homepage(devmode)
-        else:
-            homepage_data = get_cached_homepage()
-
-        # when homepage is cached, home/index.html template
-        # doesn't run ctx.setdefault to set the cssfile so we must do so here:
-        web.template.Template.globals["ctx"]["cssfile"] = "home"
-        if user := get_current_user():
-            homepage_data = homepage_data | {"__body__": greet(homepage_data["__body__"], user)}
-        return web.template.TemplateResult(homepage_data)
 
 
 @cache.memoize(
@@ -343,40 +321,68 @@ def get_cached_featured_subjects():
 GENRE_TILE_COVERS = 3
 
 
-def get_featured_tile_covers() -> list[int]:
-    """Covers for the Featured tile: its Trending row, live, unlike the other tiles' hand-picked ones."""
-    results = async_bridge.run(
-        work_search_async(
-            {"q": home_genres.solr_query(home_genres.FEATURED), "has_fulltext": "true"},
-            sort="trending",
-            fields="cover_i",
-            limit=GENRE_TILE_COVERS * 2,
-            facet=False,
-            request_label="BOOK_CAROUSEL",
-        )
-    )
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
+@async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
+@async_cache.cache(ttl="1m")
+async def get_featured_tile_covers() -> list[int] | None:
+    """Covers for the Featured tile: its Trending row, live, unlike the other tiles' hand-picked ones. None if Solr can't be reached."""
+    try:
+        async with asyncio.timeout(3):
+            results = await work_search_async(
+                {"q": home_genres.solr_query(home_genres.FEATURED), "has_fulltext": "true"},
+                sort="trending",
+                fields="cover_i",
+                limit=GENRE_TILE_COVERS * 2,
+                facet=False,
+                request_label="BOOK_CAROUSEL",
+            )
+    except Exception:
+        logger.exception("Could not find covers for the Featured tile")
+        return None
     return [doc["cover_i"] for doc in results.get("docs", []) if doc.get("cover_i")][:GENRE_TILE_COVERS]
 
 
-def get_featured_genres():
-    """Tiles for home/browse_stacks.html.jinja, Featured first. A genre without picked covers gets no tile."""
-    if "env" not in web.ctx:
-        delegate.fakeload()
-        set_context_from_legacy_web_py()
+@async_cache.local_cache.early(ttl="1d", early_ttl="1h", condition=NOT_NONE)
+@async_cache.local_cache(ttl="1m")
+async def get_marc_codes() -> dict[str, str] | None:
+    """ISO 639-1 code -> MARC code, as convert_iso_to_marc() maps them, or None if the languages can't be read."""
+    try:
+        async with asyncio.timeout(3):
+            languages = await latest_data_of_type("/type/language")
+    except Exception:
+        logger.exception("Could not read the languages; showing every subgenre")
+        return None
+    codes: dict[str, str] = {}
+    for language in languages:
+        iso_codes = (language.get("identifiers") or {}).get("iso_639_1")
+        if iso_codes and language.get("code") and not language.get("deprecated"):
+            codes.setdefault(iso_codes[0], language["code"])
+    return codes
+
+
+async def get_shelf_marc() -> str | None:
+    """home_genres.language_marc() for the reader's language, without blocking the event loop."""
+    codes = await get_marc_codes()
+    return home_genres.shelf_marc((codes or {}).get(get_request_lang()))
+
+
+def get_genre_tiles(featured_covers: list[int] | None, marc: str | None) -> list[dict]:
+    """Tiles for home/browse_stacks.html.jinja, Featured first. A genre without picked covers gets no tile.
+
+    :param featured_covers: the Featured tile's live covers; without any (Solr is down, or a dev index has no trending data) it uses picked ones
+    :param marc: the language to show subgenres for, from get_shelf_marc()
+    """
     picked = home_genres.load_tile_covers()
-    # Fall back to the picked Featured covers when the live query is empty (Solr error, or a dev index with no trending data).
-    picked = {**picked, home_genres.FEATURED["slug"]: get_featured_tile_covers() or picked.get(home_genres.FEATURED["slug"], [])}
-    nodes = [home_genres.FEATURED, *(genre for genre in home_genres.load_home_genres() if picked.get(genre["slug"]))]
-    return [{**genre, "covers": picked[genre["slug"]][:GENRE_TILE_COVERS]} for genre in nodes]
-
-
-def get_cached_featured_genres():
-    return cache.background_memoize(
-        get_featured_genres,
-        "home.featured_genres",
-        timeout=dateutil.DAY_SECS,
-        prethread=caching_prethread(),
-    )()
+    covers = {**picked, home_genres.FEATURED["slug"]: featured_covers or picked.get(home_genres.FEATURED["slug"], [])}
+    return [
+        {
+            **genre,
+            "name": home_genres.display_name(genre),
+            "subgenres": [{**s, "name": home_genres.subgenre_name(s)} for s in home_genres.subgenres_for(genre, marc)],
+            "covers": covers[genre["slug"]][:GENRE_TILE_COVERS],
+        }
+        for genre in [home_genres.FEATURED, *(g for g in home_genres.load_home_genres() if picked.get(g["slug"]))]
+    ]
 
 
 def setup():

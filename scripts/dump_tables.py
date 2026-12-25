@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import contextlib
 import gzip
+import json
 import os
 import subprocess
 import time
@@ -81,6 +82,7 @@ class S3GzipWriter:
     """Gzips what is written into an s3:// object through rclone, and counts the rows and compressed bytes.
 
     The table can be bigger than the pod's disk, so nothing is written locally. A stream that is aborted leaves no object behind.
+    gzip runs as its own process so that compressing doesn't take the time this process needs to read the rows.
     """
 
     def __init__(self, target: str) -> None:
@@ -89,44 +91,37 @@ class S3GzipWriter:
         self.size = 0
         command, env = rclone_command("rcat", remote(target))
         self.rcat = subprocess.Popen(command, stdin=subprocess.PIPE, env=env)
+        # -n leaves out the name and time, which keeps the same rows byte-identical between runs
+        self.gzip = subprocess.Popen(["gzip", "-n"], stdin=subprocess.PIPE, stdout=self.rcat.stdin)
         assert self.rcat.stdin
-        # mtime=0 keeps the same rows byte-identical between runs
-        self.gzip = gzip.GzipFile(fileobj=self.Sink(self), mode="wb", mtime=0)  # type: ignore[call-overload]
-
-    class Sink:
-        """Where the gzip stream goes: rclone's input."""
-
-        def __init__(self, writer: S3GzipWriter) -> None:
-            self.writer = writer
-
-        def write(self, data: bytes) -> int:
-            assert self.writer.rcat.stdin
-            self.writer.size += len(data)
-            return self.writer.rcat.stdin.write(data)
-
-        def flush(self) -> None:
-            assert self.writer.rcat.stdin
-            self.writer.rcat.stdin.flush()
+        self.rcat.stdin.close()
 
     def add(self, chunk) -> None:
+        assert self.gzip.stdin
         self.rows += bytes(chunk).count(b"\n")
-        self.gzip.write(chunk)
+        self.gzip.stdin.write(chunk)
 
     def finish(self) -> None:
-        assert self.rcat.stdin
-        self.gzip.close()
-        self.rcat.stdin.close()
+        assert self.gzip.stdin
+        self.gzip.stdin.close()
+        if self.gzip.wait():
+            raise RuntimeError(f"gzip for {self.target} exited {self.gzip.returncode}")
         if self.rcat.wait():
             raise RuntimeError(f"rclone rcat {self.target} exited {self.rcat.returncode}")
+        command, env = rclone_command("size", "--json", remote(self.target))
+        # The object is already uploaded, so a size that can't be read only leaves the bytes metric at 0 and must not abort
+        listing = subprocess.run(command, env=env, check=False, capture_output=True)
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            self.size = json.loads(listing.stdout)["bytes"]
 
     def abort(self) -> None:
-        with contextlib.suppress(OSError):
-            self.gzip.close()
+        self.gzip.kill()
         self.rcat.kill()
+        self.gzip.wait()
         self.rcat.wait()
-        assert self.rcat.stdin
+        assert self.gzip.stdin
         with contextlib.suppress(OSError):
-            self.rcat.stdin.close()
+            self.gzip.stdin.close()
         command, env = rclone_command("deletefile", remote(self.target))
         subprocess.run(command, env=env, check=False)
 
@@ -159,15 +154,55 @@ class LocalGzipWriter:
         self.partial.unlink(missing_ok=True)
 
 
+class CopyProgress:
+    """Reports how many rows a long copy has written, at most every `interval` seconds, to the log, the metrics and Argo.
+
+    `expected` is an estimate of the total rows, 0 when unknown; the progress shown stops at it.
+    """
+
+    def __init__(self, table: str, expected: int, metrics: JobMetrics, interval: float = 60) -> None:
+        self.table = table
+        self.expected = expected
+        self.metrics = metrics
+        self.interval = interval
+        self.started = self.last = time.monotonic()
+
+    def update(self, rows: int) -> None:
+        now = time.monotonic()
+        if now - self.last < self.interval:
+            return
+        self.last = now
+        rate = rows / (now - self.started)
+        of = f" of about {self.expected}" if self.expected else ""
+        print(f"{self.table}: {rows} rows{of}, {rate:.0f} rows/s", flush=True)
+        self.metrics.set("rows_written", rows, table=self.table)
+        if self.expected:
+            self.metrics.progress(min(rows, self.expected), self.expected)
+
+
+async def estimated_rows(conn: psycopg.AsyncConnection, table: str, limit: int) -> int:
+    """Returns how many rows the copy of `table` will write, as far as Postgres's statistics know; 0 if unknown."""
+    if limit:
+        return limit
+    if table != "data":
+        return 0
+    cursor = await conn.execute("SELECT reltuples::bigint FROM pg_class WHERE oid = 'data'::regclass")
+    row = await cursor.fetchone()
+    return max(row[0], 0) if row else 0
+
+
 async def dump_table(table: str, upto: date, limit: int, out_dir: str, metrics: JobMetrics) -> None:
     database, name = TABLES[table]
     target = f"{out_dir}/{name.format(date=upto.isoformat())}"
     started = time.monotonic()
     writer = S3GzipWriter(target) if target.startswith("s3://") else LocalGzipWriter(target)
     try:
-        async with await psycopg.AsyncConnection.connect(**connection_args(database)) as conn, conn.cursor().copy(statement(table, upto, limit)) as copy:
-            async for chunk in copy:
-                writer.add(chunk)
+        async with await psycopg.AsyncConnection.connect(**connection_args(database)) as conn:
+            progress = CopyProgress(table, await estimated_rows(conn, table, limit), metrics)
+            async with conn.cursor().copy(statement(table, upto, limit).encode()) as copy:
+                async for chunk in copy:
+                    writer.add(chunk)
+                    progress.update(writer.rows)
         writer.finish()
     except BaseException:
         writer.abort()

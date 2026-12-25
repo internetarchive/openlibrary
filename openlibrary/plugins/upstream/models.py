@@ -18,7 +18,8 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.table_of_contents import TableOfContents
 from openlibrary.plugins.upstream.utils import MultiDict, get_identifier_config
 from openlibrary.plugins.worksearch.code import (
-    get_solr_edition_keys_for_work,
+    get_solr_edition_access,
+    get_solr_edition_access_for_work,
     works_by_author,
     works_by_author_async,
 )
@@ -736,14 +737,16 @@ class Work(models.Work):
         :param list[str] keys: ensure specific edition keys are included
         """
         edition_keys: list[str] = []
+        ebook_access: dict[str, str | None] = {}
         query_db = False
         try:
             if self._solr_data:  # Confirms the record is in solr
-                edition_keys = get_solr_edition_keys_for_work(
+                ebook_access = get_solr_edition_access_for_work(
                     work_key=self.key,
                     ebooks_only=ebooks_only,
                     limit=limit,
                 )
+                edition_keys = list(ebook_access)
             else:
                 query_db = True
         except Exception:
@@ -757,13 +760,23 @@ class Work(models.Work):
         editions = site.get().get_many(uniq(edition_keys))
         editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
 
-        # 2022-03 Once we know the availability-type of editions (e.g. open)
-        # via editions-search, we can sidestep get_availability to only
-        # check availability for borrowable editions
-        ocaids = [ed.ocaid for ed in editions if ed.ocaid]
-        availability = lending.get_availability("identifier", ocaids)
+        from openlibrary.book_providers import EbookAccess
+
+        # Availability comes from Solr's ebook_access, so a page never waits on archive.org for it;
+        # load-availability.js checks in the browser whether borrowable copies are free.
+        if not query_db and (missing := [ed.key for ed in editions if ed.ocaid and ed.key not in ebook_access]):
+            try:
+                ebook_access |= get_solr_edition_access(missing)
+            except Exception:
+                logger.exception("Failed to fetch ebook_access for %s", missing)
+
+        # Only editions Solr can't answer for are asked about here
+        availability = lending.get_availability("identifier", [ed.ocaid for ed in editions if ed.ocaid and not ebook_access.get(ed.key)])
         for ed in editions:
-            ed.availability = availability.get(ed.ocaid) or {"status": "error"}
+            if ed.ocaid and (access := ebook_access.get(ed.key)):
+                ed.availability = lending.get_ebook_access_availability(ed.ocaid, EbookAccess.from_solr_str(access))
+            else:
+                ed.availability = availability.get(ed.ocaid) or {"status": "error"}
 
         return editions
 
