@@ -1,0 +1,86 @@
+{
+  "item": "lifeofcharlotteb01gaskrich",
+  "year": 1857,
+  "engine": "LuraDocument XML Exporter for ABBYY FineReader",
+  "pages": 119,
+  "held_out_pages": 59,
+  "glyph_units": 263421,
+  "stages": {
+    "baseline": {
+      "char_errors": 578,
+      "chars": 87550,
+      "word_errors": 411,
+      "words": 15391,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 541,
+      "chars": 87550,
+      "word_errors": 341,
+      "words": 15391,
+      "edits": 109
+    },
+    "clusters": {
+      "char_errors": 527,
+      "chars": 87550,
+      "word_errors": 335,
+      "words": 15391,
+      "edits": 125
+    },
+    "visual": {
+      "char_errors": 471,
+      "chars": 87550,
+      "word_errors": 298,
+      "words": 15391,
+      "edits": 427
+    },
+    "human_10": {
+      "char_errors": 471,
+      "chars": 87550,
+      "word_errors": 298,
+      "words": 15391,
+      "edits": 427
+    },
+    "human_25": {
+      "char_errors": 458,
+      "chars": 87550,
+      "word_errors": 290,
+      "words": 15391,
+      "edits": 467
+    },
+    "human_50": {
+      "char_errors": 453,
+      "chars": 87550,
+      "word_errors": 285,
+      "words": 15391,
+      "edits": 476
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "neutral": 9,
+      "fix": 37
+    },
+    "clusters": {
+      "fix": 7
+    },
+    "visual": {
+      "neutral": 48,
+      "fix": 66,
+      "harm": 10
+    },
+    "human": {
+      "fix": 17,
+      "neutral": 1
+    }
+  },
+  "questions": {
+    "available": 68,
+    "answered": 37,
+    "unsimulable": 31,
+    "mixed": 6,
+    "confirmed": 28,
+    "relabelled": 3
+  },
+  "seconds": 71
+}

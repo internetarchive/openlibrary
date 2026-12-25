@@ -1,0 +1,90 @@
+{
+  "item": "discourseuponori00rous",
+  "year": 1761,
+  "engine": "LuraDocument XML Exporter for ABBYY FineReader",
+  "pages": 118,
+  "held_out_pages": 59,
+  "glyph_units": 168720,
+  "stages": {
+    "baseline": {
+      "char_errors": 3920,
+      "chars": 55022,
+      "word_errors": 2294,
+      "words": 9644,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 3794,
+      "chars": 55022,
+      "word_errors": 2062,
+      "words": 9644,
+      "edits": 400
+    },
+    "clusters": {
+      "char_errors": 2936,
+      "chars": 55022,
+      "word_errors": 1308,
+      "words": 9644,
+      "edits": 2229
+    },
+    "visual": {
+      "char_errors": 2607,
+      "chars": 55022,
+      "word_errors": 1211,
+      "words": 9644,
+      "edits": 3754
+    },
+    "human_10": {
+      "char_errors": 2429,
+      "chars": 55022,
+      "word_errors": 1151,
+      "words": 9644,
+      "edits": 4149
+    },
+    "human_25": {
+      "char_errors": 2347,
+      "chars": 55022,
+      "word_errors": 1107,
+      "words": 9644,
+      "edits": 4501
+    },
+    "human_50": {
+      "char_errors": 2332,
+      "chars": 55022,
+      "word_errors": 1107,
+      "words": 9644,
+      "edits": 4702
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "neutral": 53,
+      "fix": 138,
+      "harm": 12
+    },
+    "clusters": {
+      "harm": 7,
+      "fix": 865,
+      "neutral": 13
+    },
+    "visual": {
+      "fix": 370,
+      "neutral": 375,
+      "harm": 87
+    },
+    "human": {
+      "fix": 401,
+      "harm": 62,
+      "neutral": 24
+    }
+  },
+  "questions": {
+    "available": 349,
+    "answered": 50,
+    "unsimulable": 10,
+    "relabelled": 18,
+    "mixed": 21,
+    "confirmed": 11
+  },
+  "seconds": 88
+}

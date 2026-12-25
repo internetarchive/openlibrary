@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help improve this book's text</title>
+<meta name="claude:search" content="A prototype volunteer task for improving the machine-read text of a scanned book. It shows cropped samples of one printed shape at a time and asks what the highlighted mark says; each answer applies to every place that shape appears. Light or dark page with a question card, sample strips from the scan, answer buttons, a timer and a copyable answer file. Also called OCR correction, glyph verification or proofreading micro-task.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one narrow column; a status strip, then a single question card that is the whole task. */
+  --bg: #eef0f3;
+  --surface: #ffffff;
+  --ink: #1b2430;
+  --muted: #5b6675;
+  --line: #d5dae1;
+  --accent: #1f5fbf;
+  --accent-ink: #ffffff;
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161c; --surface: #1b212a; --ink: #e6eaf0; --muted: #9aa5b4; --line: #2d3642; --accent: #6fa3f5; --accent-ink: #0e141b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161c; --surface: #1b212a; --ink: #e6eaf0; --muted: #9aa5b4; --line: #2d3642; --accent: #6fa3f5; --accent-ink: #0e141b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--font-body); }
+.page { max-width: 720px; margin: 0 auto; padding: 28px 16px 56px; display: flex; flex-direction: column; gap: 20px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 4px 0 6px; font: 500 34px/1.15 var(--font-display); text-wrap: balance; }
+h2 { margin: 0; font: 500 24px/1.2 var(--font-display); text-wrap: balance; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 60ch; }
+.lede cite { color: var(--ink); font-style: italic; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status strong { color: var(--ink); font-weight: 600; }
+.bar { flex: 1 1 160px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px; display: flex; flex-direction: column; gap: 18px; }
+.read { color: var(--muted); }
+.glyph { font: 500 17px/1 var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; white-space: pre; }
+.samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; justify-items: center; }
+.sample { width: 300px; max-width: 100%; aspect-ratio: 300 / 76; background-color: #fff; background-repeat: no-repeat; border: 1px solid var(--line); border-radius: 4px; }
+.choices { display: flex; flex-wrap: wrap; gap: 10px; }
+button { font: 500 15px/1.2 var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 8px; padding: 10px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.chosen { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.chosen .glyph { color: var(--ink); }
+button kbd { font: 500 12px/1 var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; }
+button.chosen kbd { color: var(--accent-ink); border-color: var(--accent-ink); }
+button.quiet { border-color: var(--line); color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+.other { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); }
+.other input { font: 500 17px/1 var(--font-mono); color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 8px; padding: 9px 10px; width: 7em; }
+.nav { display: flex; justify-content: space-between; gap: 10px; }
+.done textarea { width: 100%; min-height: 150px; font: 500 12px/1.5 var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.done .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.note { font-size: 14px; color: var(--muted); max-width: 65ch; }
+.note .glyph { font-size: 13px; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <p class="eyebrow">Open Library prototype</p>
+    <h1>Help improve this book's text</h1>
+    <p class="lede">A computer read <cite id="book-title"></cite> from its scanned pages and got some shapes wrong. Tell us what each highlighted mark says. Your answer is applied everywhere that shape appears in the book.</p>
+  </header>
+
+  <div class="status" aria-live="polite">
+    <span>Question <strong id="position">1</strong> of <strong id="total">1</strong></span>
+    <div class="bar" aria-hidden="true"><span id="bar-fill"></span></div>
+    <span>Time <strong id="clock">0:00</strong></span>
+  </div>
+
+  <main class="card" id="question-card">
+    <h2>What does the highlighted mark say?</h2>
+    <p class="read">The computer read it as <span class="glyph" id="as-read"></span>. This shape appears <strong id="count"></strong> times on <strong id="pages"></strong> pages.</p>
+    <div class="samples" id="samples"></div>
+    <div class="choices" id="choices"></div>
+    <form class="other" id="other-form">
+      <label for="other-input">Something else:</label>
+      <input id="other-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4">
+      <button type="submit">Use this</button>
+    </form>
+    <div class="nav">
+      <button type="button" class="quiet" id="back">Back</button>
+      <button type="button" class="quiet" id="skip">Skip this one</button>
+    </div>
+  </main>
+
+  <section class="card done" id="done-card" hidden>
+    <h2 id="done-title">All done</h2>
+    <p id="done-summary"></p>
+    <p class="note">This prototype has nowhere to send answers yet. Copy them and pass the file to <span class="glyph">python -m bookocr.answers</span> to see how much they improve the text.</p>
+    <textarea id="answers-json" readonly aria-label="Your answers as JSON"></textarea>
+    <div class="row">
+      <button type="button" id="copy">Copy answers</button>
+      <button type="button" class="quiet" id="review">Review my answers</button>
+      <span class="note" id="copy-note" role="status"></span>
+    </div>
+  </section>
+</div>
+
+<script>
+const DATA = /*DATA*/null;
+const MIXED = '\u0000mixed';
+const $ = id => document.getElementById(id);
+let state = { at: 0, seconds: 0, answers: {} };
+
+function show(text) { return text === ' ' ? '(space)' : text === '' ? '(nothing: a speck)' : text; }
+
+function choose(value) {
+  const q = DATA.questions[state.at];
+  state.answers[q.question] = { answer: value === MIXED ? null : value, mixed: value === MIXED, seconds: state.seconds };
+  state.at += 1;
+  render();
+}
+
+function render() {
+  const total = DATA.questions.length;
+  const finished = state.at >= total;
+  $('question-card').hidden = finished;
+  $('done-card').hidden = !finished;
+  $('total').textContent = total;
+  $('position').textContent = Math.min(state.at + 1, total);
+  $('bar-fill').style.width = (100 * Math.min(state.at, total) / total) + '%';
+  if (finished) return renderDone();
+
+  const q = DATA.questions[state.at];
+  const given = state.answers[q.question];
+  $('as-read').textContent = show(q.label);
+  $('count').textContent = q.count.toLocaleString();
+  $('pages').textContent = q.pages;
+  const [w, h] = DATA.cell;
+  $('samples').replaceChildren(...Array.from({ length: q.samples }, (_, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'sample';
+    cell.setAttribute('role', 'img');
+    cell.setAttribute('aria-label', 'Sample ' + (i + 1) + ' from the scan');
+    cell.style.backgroundImage = 'url(' + q.sprite + ')';
+    cell.style.backgroundSize = '100% ' + (q.samples * 100) + '%';
+    cell.style.backgroundPosition = '0 ' + (q.samples > 1 ? 100 * i / (q.samples - 1) : 0) + '%';
+    return cell;
+  }));
+  const options = [{ value: q.label, text: 'Yes, it says', glyph: q.label }]
+    .concat(q.suggestions.map(s => ({ value: s, text: 'It says', glyph: s })))
+    .concat([{ value: MIXED, text: 'The samples differ, or I can\u2019t tell' }]);
+  $('choices').replaceChildren(...options.map((option, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const key = document.createElement('kbd');
+    key.textContent = i + 1;
+    button.append(key, option.text);
+    if (option.glyph !== undefined) {
+      const glyph = document.createElement('span');
+      glyph.className = 'glyph';
+      glyph.textContent = show(option.glyph);
+      button.append(glyph);
+    }
+    const chosen = given && (option.value === MIXED ? given.mixed : !given.mixed && given.answer === option.value);
+    if (chosen) button.classList.add('chosen');
+    button.addEventListener('click', () => choose(option.value));
+    return button;
+  }));
+  const typed = given && !given.mixed && given.answer !== q.label && !q.suggestions.includes(given.answer);
+  $('other-input').value = typed ? given.answer : '';
+  $('back').disabled = state.at === 0;
+}
+
+function renderDone() {
+  const answered = DATA.questions.filter(q => state.answers[q.question]);
+  const changed = answered.filter(q => { const a = state.answers[q.question]; return !a.mixed && a.answer !== q.label; });
+  const marks = changed.reduce((sum, q) => sum + q.count, 0);
+  const minutes = Math.floor(state.seconds / 60), seconds = String(state.seconds % 60).padStart(2, '0');
+  $('done-title').textContent = 'Done in ' + minutes + ':' + seconds;
+  $('done-summary').textContent = 'You answered ' + answered.length + ' of ' + DATA.questions.length + ' questions. '
+    + changed.length + ' of your answers change the text, correcting ' + marks.toLocaleString() + ' marks across the book.';
+  $('answers-json').value = JSON.stringify({
+    item: DATA.item,
+    seconds: state.seconds,
+    answers: answered.map(q => ({ question: q.question, label: q.label, answer: state.answers[q.question].answer, seconds: state.answers[q.question].seconds })),
+  }, null, 1);
+}
+
+$('other-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const value = $('other-input').value.trim();
+  if (value) choose(value);
+});
+$('skip').addEventListener('click', () => { state.at += 1; render(); });
+$('back').addEventListener('click', () => { state.at = Math.max(0, state.at - 1); render(); });
+$('review').addEventListener('click', () => { state.at = 0; render(); });
+$('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('answers-json').value);
+    $('copy-note').textContent = 'Copied.';
+  } catch (error) {
+    $('answers-json').select();
+    $('copy-note').textContent = 'Copying was blocked. The text is selected: copy it by hand.';
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.target.matches('input, textarea') || event.metaKey || event.ctrlKey || event.altKey) return;
+  const buttons = $('choices').querySelectorAll('button');
+  const n = Number(event.key);
+  if (n >= 1 && n <= buttons.length && !$('question-card').hidden) buttons[n - 1].click();
+});
+setInterval(() => {
+  if (state.at < DATA.questions.length && !document.hidden) state.seconds += 1;
+  $('clock').textContent = Math.floor(state.seconds / 60) + ':' + String(state.seconds % 60).padStart(2, '0');
+}, 1000);
+
+function start(saved) {
+  if (saved && saved.item === DATA.item && saved.state) state = saved.state;
+  $('book-title').textContent = DATA.title + ' (' + DATA.year + ')';
+  render();
+}
+window.claude?.hot?.snapshot(() => ({ item: DATA.item, state }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>

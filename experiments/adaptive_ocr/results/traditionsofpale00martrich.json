@@ -1,0 +1,82 @@
+{
+  "item": "traditionsofpale00martrich",
+  "year": 1830,
+  "engine": "LuraDocument XML Exporter for ABBYY FineReader",
+  "pages": 120,
+  "held_out_pages": 60,
+  "glyph_units": 185586,
+  "stages": {
+    "baseline": {
+      "char_errors": 429,
+      "chars": 63320,
+      "word_errors": 449,
+      "words": 11478,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 304,
+      "chars": 63320,
+      "word_errors": 206,
+      "words": 11478,
+      "edits": 306
+    },
+    "clusters": {
+      "char_errors": 304,
+      "chars": 63320,
+      "word_errors": 206,
+      "words": 11478,
+      "edits": 306
+    },
+    "visual": {
+      "char_errors": 241,
+      "chars": 63320,
+      "word_errors": 161,
+      "words": 11478,
+      "edits": 476
+    },
+    "human_10": {
+      "char_errors": 146,
+      "chars": 63320,
+      "word_errors": 106,
+      "words": 11478,
+      "edits": 545
+    },
+    "human_25": {
+      "char_errors": 146,
+      "chars": 63320,
+      "word_errors": 106,
+      "words": 11478,
+      "edits": 548
+    },
+    "human_50": {
+      "char_errors": 146,
+      "chars": 63320,
+      "word_errors": 106,
+      "words": 11478,
+      "edits": 548
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "fix": 125,
+      "neutral": 16
+    },
+    "clusters": {},
+    "visual": {
+      "fix": 56,
+      "neutral": 27,
+      "harm": 5
+    },
+    "human": {
+      "fix": 37
+    }
+  },
+  "questions": {
+    "available": 48,
+    "answered": 24,
+    "unsimulable": 24,
+    "relabelled": 6,
+    "confirmed": 18
+  },
+  "seconds": 52
+}

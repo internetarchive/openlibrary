@@ -1,0 +1,9 @@
+numpy
+pillow
+opencv-python-headless
+scikit-learn
+rapidfuzz
+lxml
+wordfreq
+httpx
+pytest

@@ -1,0 +1,84 @@
+{
+  "item": "narrativeofsojou1850gilb",
+  "year": 1850,
+  "engine": "LuraDocument XML Exporter for ABBYY FineReader",
+  "pages": 97,
+  "held_out_pages": 48,
+  "glyph_units": 251186,
+  "stages": {
+    "baseline": {
+      "char_errors": 425,
+      "chars": 83805,
+      "word_errors": 517,
+      "words": 14772,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 266,
+      "chars": 83805,
+      "word_errors": 201,
+      "words": 14772,
+      "edits": 352
+    },
+    "clusters": {
+      "char_errors": 266,
+      "chars": 83805,
+      "word_errors": 201,
+      "words": 14772,
+      "edits": 352
+    },
+    "visual": {
+      "char_errors": 235,
+      "chars": 83805,
+      "word_errors": 201,
+      "words": 14772,
+      "edits": 658
+    },
+    "human_10": {
+      "char_errors": 231,
+      "chars": 83805,
+      "word_errors": 197,
+      "words": 14772,
+      "edits": 664
+    },
+    "human_25": {
+      "char_errors": 231,
+      "chars": 83805,
+      "word_errors": 197,
+      "words": 14772,
+      "edits": 669
+    },
+    "human_50": {
+      "char_errors": 231,
+      "chars": 83805,
+      "word_errors": 197,
+      "words": 14772,
+      "edits": 687
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "fix": 160,
+      "harm": 1,
+      "neutral": 26
+    },
+    "clusters": {},
+    "visual": {
+      "fix": 70,
+      "neutral": 42,
+      "harm": 32
+    },
+    "human": {
+      "fix": 2
+    }
+  },
+  "questions": {
+    "available": 108,
+    "answered": 50,
+    "unsimulable": 15,
+    "confirmed": 44,
+    "relabelled": 5,
+    "mixed": 1
+  },
+  "seconds": 86
+}

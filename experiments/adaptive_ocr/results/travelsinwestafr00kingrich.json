@@ -1,0 +1,86 @@
+{
+  "item": "travelsinwestafr00kingrich",
+  "year": 1897,
+  "engine": "LuraDocument XML Exporter for ABBYY FineReader",
+  "pages": 120,
+  "held_out_pages": 60,
+  "glyph_units": 386839,
+  "stages": {
+    "baseline": {
+      "char_errors": 804,
+      "chars": 132070,
+      "word_errors": 583,
+      "words": 23826,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 726,
+      "chars": 132070,
+      "word_errors": 430,
+      "words": 23826,
+      "edits": 200
+    },
+    "clusters": {
+      "char_errors": 736,
+      "chars": 132070,
+      "word_errors": 440,
+      "words": 23826,
+      "edits": 212
+    },
+    "visual": {
+      "char_errors": 723,
+      "chars": 132070,
+      "word_errors": 430,
+      "words": 23826,
+      "edits": 451
+    },
+    "human_10": {
+      "char_errors": 710,
+      "chars": 132070,
+      "word_errors": 418,
+      "words": 23826,
+      "edits": 470
+    },
+    "human_25": {
+      "char_errors": 708,
+      "chars": 132070,
+      "word_errors": 416,
+      "words": 23826,
+      "edits": 478
+    },
+    "human_50": {
+      "char_errors": 708,
+      "chars": 132070,
+      "word_errors": 416,
+      "words": 23826,
+      "edits": 481
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "fix": 90,
+      "harm": 12,
+      "neutral": 3
+    },
+    "clusters": {
+      "harm": 8
+    },
+    "visual": {
+      "neutral": 55,
+      "fix": 49,
+      "harm": 39
+    },
+    "human": {
+      "fix": 15
+    }
+  },
+  "questions": {
+    "available": 114,
+    "answered": 50,
+    "unsimulable": 33,
+    "confirmed": 44,
+    "relabelled": 3,
+    "mixed": 3
+  },
+  "seconds": 97
+}

@@ -1,0 +1,80 @@
+{
+  "item": "afterlondonorwil00jeff",
+  "year": 1886,
+  "engine": "ABBYY FineReader Engine 11",
+  "pages": 119,
+  "held_out_pages": 59,
+  "glyph_units": 200994,
+  "stages": {
+    "baseline": {
+      "char_errors": 253,
+      "chars": 65998,
+      "word_errors": 141,
+      "words": 11835,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 253,
+      "chars": 65998,
+      "word_errors": 141,
+      "words": 11835,
+      "edits": 4
+    },
+    "clusters": {
+      "char_errors": 253,
+      "chars": 65998,
+      "word_errors": 141,
+      "words": 11835,
+      "edits": 4
+    },
+    "visual": {
+      "char_errors": 222,
+      "chars": 65998,
+      "word_errors": 112,
+      "words": 11835,
+      "edits": 255
+    },
+    "human_10": {
+      "char_errors": 222,
+      "chars": 65998,
+      "word_errors": 112,
+      "words": 11835,
+      "edits": 255
+    },
+    "human_25": {
+      "char_errors": 217,
+      "chars": 65998,
+      "word_errors": 108,
+      "words": 11835,
+      "edits": 266
+    },
+    "human_50": {
+      "char_errors": 211,
+      "chars": 65998,
+      "word_errors": 102,
+      "words": 11835,
+      "edits": 272
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {},
+    "clusters": {},
+    "visual": {
+      "neutral": 15,
+      "fix": 50,
+      "harm": 17
+    },
+    "human": {
+      "fix": 8
+    }
+  },
+  "questions": {
+    "available": 64,
+    "answered": 46,
+    "unsimulable": 18,
+    "confirmed": 42,
+    "relabelled": 2,
+    "mixed": 2
+  },
+  "seconds": 56
+}

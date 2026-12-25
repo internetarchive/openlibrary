@@ -1,0 +1,84 @@
+{
+  "item": "studyofbenjonson00swinrich",
+  "year": 1889,
+  "engine": "LuraDocument XML Exporter for ABBYY FineReader",
+  "pages": 78,
+  "held_out_pages": 39,
+  "glyph_units": 144179,
+  "stages": {
+    "baseline": {
+      "char_errors": 1104,
+      "chars": 48371,
+      "word_errors": 501,
+      "words": 8283,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 1047,
+      "chars": 48371,
+      "word_errors": 387,
+      "words": 8283,
+      "edits": 160
+    },
+    "clusters": {
+      "char_errors": 1047,
+      "chars": 48371,
+      "word_errors": 387,
+      "words": 8283,
+      "edits": 160
+    },
+    "visual": {
+      "char_errors": 970,
+      "chars": 48371,
+      "word_errors": 373,
+      "words": 8283,
+      "edits": 658
+    },
+    "human_10": {
+      "char_errors": 939,
+      "chars": 48371,
+      "word_errors": 347,
+      "words": 8283,
+      "edits": 679
+    },
+    "human_25": {
+      "char_errors": 939,
+      "chars": 48371,
+      "word_errors": 347,
+      "words": 8283,
+      "edits": 679
+    },
+    "human_50": {
+      "char_errors": 939,
+      "chars": 48371,
+      "word_errors": 347,
+      "words": 8283,
+      "edits": 679
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "fix": 61,
+      "harm": 4,
+      "neutral": 21
+    },
+    "clusters": {},
+    "visual": {
+      "neutral": 94,
+      "fix": 103,
+      "harm": 31
+    },
+    "human": {
+      "fix": 13
+    }
+  },
+  "questions": {
+    "available": 118,
+    "answered": 50,
+    "unsimulable": 56,
+    "relabelled": 1,
+    "mixed": 7,
+    "confirmed": 42
+  },
+  "seconds": 51
+}

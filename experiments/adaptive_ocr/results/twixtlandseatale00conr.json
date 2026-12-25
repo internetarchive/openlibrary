@@ -1,0 +1,80 @@
+{
+  "item": "twixtlandseatale00conr",
+  "year": 1912,
+  "engine": "LuraDocument XML Exporter for ABBYY FineReader",
+  "pages": 120,
+  "held_out_pages": 60,
+  "glyph_units": 265168,
+  "stages": {
+    "baseline": {
+      "char_errors": 224,
+      "chars": 90557,
+      "word_errors": 256,
+      "words": 16111,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 162,
+      "chars": 90557,
+      "word_errors": 133,
+      "words": 16111,
+      "edits": 175
+    },
+    "clusters": {
+      "char_errors": 162,
+      "chars": 90557,
+      "word_errors": 133,
+      "words": 16111,
+      "edits": 175
+    },
+    "visual": {
+      "char_errors": 164,
+      "chars": 90557,
+      "word_errors": 138,
+      "words": 16111,
+      "edits": 223
+    },
+    "human_10": {
+      "char_errors": 164,
+      "chars": 90557,
+      "word_errors": 138,
+      "words": 16111,
+      "edits": 223
+    },
+    "human_25": {
+      "char_errors": 164,
+      "chars": 90557,
+      "word_errors": 138,
+      "words": 16111,
+      "edits": 223
+    },
+    "human_50": {
+      "char_errors": 164,
+      "chars": 90557,
+      "word_errors": 138,
+      "words": 16111,
+      "edits": 223
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "fix": 63,
+      "neutral": 27,
+      "harm": 1
+    },
+    "clusters": {},
+    "visual": {
+      "fix": 4,
+      "neutral": 14,
+      "harm": 5
+    },
+    "human": {}
+  },
+  "questions": {
+    "available": 19,
+    "answered": 12,
+    "unsimulable": 7,
+    "confirmed": 12
+  },
+  "seconds": 68
+}

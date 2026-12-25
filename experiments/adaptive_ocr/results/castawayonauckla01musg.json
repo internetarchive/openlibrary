@@ -1,0 +1,86 @@
+{
+  "item": "castawayonauckla01musg",
+  "year": 1866,
+  "engine": "ABBYY FineReader Engine 11",
+  "pages": 120,
+  "held_out_pages": 60,
+  "glyph_units": 338405,
+  "stages": {
+    "baseline": {
+      "char_errors": 513,
+      "chars": 115448,
+      "word_errors": 355,
+      "words": 21318,
+      "edits": 0
+    },
+    "spacing": {
+      "char_errors": 530,
+      "chars": 115448,
+      "word_errors": 379,
+      "words": 21318,
+      "edits": 91
+    },
+    "clusters": {
+      "char_errors": 530,
+      "chars": 115448,
+      "word_errors": 379,
+      "words": 21318,
+      "edits": 99
+    },
+    "visual": {
+      "char_errors": 433,
+      "chars": 115448,
+      "word_errors": 334,
+      "words": 21318,
+      "edits": 425
+    },
+    "human_10": {
+      "char_errors": 408,
+      "chars": 115448,
+      "word_errors": 321,
+      "words": 21318,
+      "edits": 459
+    },
+    "human_25": {
+      "char_errors": 407,
+      "chars": 115448,
+      "word_errors": 320,
+      "words": 21318,
+      "edits": 466
+    },
+    "human_50": {
+      "char_errors": 407,
+      "chars": 115448,
+      "word_errors": 320,
+      "words": 21318,
+      "edits": 466
+    }
+  },
+  "verdicts_on_held_out": {
+    "spacing": {
+      "harm": 23,
+      "neutral": 37,
+      "fix": 6
+    },
+    "clusters": {
+      "neutral": 5
+    },
+    "visual": {
+      "fix": 118,
+      "harm": 29,
+      "neutral": 26
+    },
+    "human": {
+      "fix": 19
+    }
+  },
+  "questions": {
+    "available": 59,
+    "answered": 32,
+    "unsimulable": 27,
+    "confirmed": 24,
+    "relabelled": 4,
+    "mixed": 4
+  },
+  "seconds": 81
+}
