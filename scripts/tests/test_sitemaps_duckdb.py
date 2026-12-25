@@ -104,6 +104,14 @@ def test_the_index_is_uploaded_after_the_sitemaps_it_lists(tmp_path, monkeypatch
     assert copies[1][-1].endswith("/sitemaps/siteindex.xml.gz")
 
 
+def test_the_progress_counts_the_files_against_one_per_10000_ids(tmp_path, monkeypatch):
+    progress = tmp_path / "progress"
+    monkeypatch.setenv("ARGO_PROGRESS_FILE", str(progress))
+    assert main(UPTO, parquet_data(tmp_path, DOCS), str(tmp_path / "out"), None, 0) == 0
+    # works up to OL20000W make 3 files and authors up to OL123456A make 13; the 4 that exist are written
+    assert progress.read_text() == "4/16"
+
+
 def test_the_files_are_well_formed_xml_whatever_the_titles_hold(tmp_path):
     out = tmp_path / "out"
     docs = [(1, 1, doc("/works/OL1W", title="Wonderful \x1aWicked\x1a Women")), (2, 1, doc("/works/OL2W", title="\x1b\x00x\ufffe"))]
