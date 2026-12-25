@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import pickle
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from bookocr import hocr, ia, wikisource
+from bookocr import fetch, hocr, ia, resegment, wikisource
 from bookocr.align import choose_skipped_lines, page_text, score
 from bookocr.hocr import Page
 from bookocr.textnorm import normalize
@@ -65,6 +66,21 @@ def _image_offset(item: str, page: Page) -> int:
     return max((0, 1, -1), key=ink_in_boxes)
 
 
+def _locate_characters(book: Book) -> None:
+    """Replace character boxes that the engine only guessed at; see resegment."""
+    if not book.engine.lower().startswith("tesseract"):
+        return
+    cached = fetch.CACHE / "resegment" / f"{book.item}.pkl"
+    if cached.exists():
+        located = pickle.loads(cached.read_bytes())
+        if set(located) == set(book.pages):
+            book.pages = located
+            return
+    book.pages = resegment.resegment(book.pages, book.images())
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    cached.write_bytes(pickle.dumps(book.pages, protocol=5))
+
+
 def manifest() -> list[dict]:
     """Benchmark books that have ground truth to score against."""
     return [entry for entry in json.loads(MANIFEST.read_text()) if "index" in entry or _truth_file(entry).exists()]
@@ -90,6 +106,7 @@ def _load_proofread(entry: dict) -> Book:
             book.skipped[int(leaf)] = frozenset()
     book.oracle = [leaf for leaf in entry["tune"] if leaf in book.truth]
     book.held_out = [leaf for leaf in entry["held_out"] if leaf in book.truth]
+    _locate_characters(book)
     return book
 
 
@@ -143,4 +160,5 @@ def load_book(entry: dict, n_pages: int = 120) -> Book:
             break
     for i, leaf in enumerate(book.leaves):
         (book.oracle if i % 2 == 0 else book.held_out).append(leaf)
+    _locate_characters(book)
     return book

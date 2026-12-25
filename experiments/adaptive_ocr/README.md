@@ -89,6 +89,10 @@ A book with no Wikisource transcription can still be scored. `proofread.py` buil
 
 `homoludensstudyo50huiz` (*Homo Ludens*, 1950, read by Tesseract 5) is set up this way with ten leaves. It stays out of the results until its truth file exists.
 
+## Books read by Tesseract
+
+The Archive has used Tesseract for new scans for some years. Its character boxes cannot be used as they come: they overlap, drift onto neighbouring letters or are evenly spaced guesses, and its word boxes often run on into the next word. `resegment.py` replaces them by matching each line's characters, in order, to the connected ink shapes on that line, splitting touching letters and joining broken ones by expected width. On *Homo Ludens* this raises the glyph model's agreement with the OCR text from 86% to 96%; the ABBYY-read benchmark books sit at 98-99% with the engine's own boxes.
+
 ## Limits and what is not built
 
 - **The benchmark is small and English-only.** Ten books, one with long s. Thresholds were set by hand while looking at three of them (marked in the results), so those three are in-sample.

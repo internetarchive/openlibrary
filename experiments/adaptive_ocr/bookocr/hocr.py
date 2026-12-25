@@ -32,6 +32,8 @@ class Char:
 @dataclass(slots=True)
 class Word:
     chars: list[Char]
+    bbox: tuple[int, int, int, int] | None = None
+    """The engine's box for the whole word, which can be sound when its character boxes are not."""
 
 
 @dataclass(slots=True)
@@ -85,16 +87,16 @@ def _parse_page(el, leaf: int) -> Page:
                 conf = _CONF.search(title)
                 chars.append(Char(c.text.strip(), cx0, cy0, cx1, cy1, float(conf.group(1)) if conf else 0.0))
             if chars:
-                words.append(Word(chars))
+                words.append(Word(chars, _box(_BBOX, word_el.get("title") or "")))
         if words:
-            words.sort(key=lambda w: w.chars[0].x0)
+            words.sort(key=lambda w: w.bbox[0] if w.bbox else w.chars[0].x0)
             page.lines.append(Line(words, _box(_BBOX, line_el.get("title") or "") or (0, 0, 0, 0)))
     return page
 
 
 def load_pages(chocr_gz: Path) -> dict[int, Page]:
     """All pages of a chOCR file keyed by leaf number, cached beside the download."""
-    cached = chocr_gz.with_suffix(".pages.pkl")
+    cached = chocr_gz.with_suffix(".words.pkl")
     if cached.exists():
         return pickle.loads(cached.read_bytes())
     pages: dict[int, Page] = {}
