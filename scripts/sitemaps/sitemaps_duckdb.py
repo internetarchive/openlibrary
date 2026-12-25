@@ -12,7 +12,6 @@ dump_tables_duckdb.py describes.
 
 import argparse
 import gzip
-import io
 import itertools
 import os
 import subprocess
@@ -25,10 +24,9 @@ from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
-from xml.sax.saxutils import XMLGenerator
-from xml.sax.xmlreader import AttributesImpl
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
+from jinja2 import Environment
 
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.cdump_duckdb import parquet_files
@@ -40,6 +38,17 @@ if TYPE_CHECKING:
     import duckdb
 
 NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
+# Autoescaping makes the text safe to put in XML
+XML = Environment(autoescape=True).from_string(
+    """<?xml version="1.0" encoding="UTF-8"?>
+<{{ root }} xmlns="{{ namespace }}">
+{% for loc, lastmod in entries %}    <{{ item }}>
+        <loc>{{ loc }}</loc>
+        <lastmod>{{ lastmod }}</lastmod>
+    </{{ item }}>
+{% endfor %}</{{ root }}>
+"""
+)
 
 # The characters sitemap.py's urlsafe() turns into _, plus the ones XML forbids, which make a whole file unreadable; and the ones
 # Python's str.strip() removes
@@ -80,21 +89,8 @@ def batches(cursor: duckdb.DuckDBPyConnection) -> Iterator[tuple[str, str, str]]
 
 
 def sitemap_xml(root: str, item: str, entries: Iterable[tuple[str, str]]) -> bytes:
-    """Returns the XML of a <root> that holds an <item> with a <loc> and a <lastmod> for each (loc, lastmod); the writer escapes the text."""
-    buffer = io.BytesIO()
-    xml = XMLGenerator(buffer, encoding="utf-8")
-    xml.startDocument()
-    xml.startElement(root, AttributesImpl({"xmlns": NAMESPACE}))
-    for loc, lastmod in entries:
-        xml.startElement(item, AttributesImpl({}))
-        for tag, text in (("loc", loc), ("lastmod", lastmod)):
-            xml.startElement(tag, AttributesImpl({}))
-            xml.characters(text)
-            xml.endElement(tag)
-        xml.endElement(item)
-    xml.endElement(root)
-    xml.endDocument()
-    return buffer.getvalue()
+    """Returns the XML of a <root> that holds an <item> with a <loc> and a <lastmod> for each (loc, lastmod)."""
+    return XML.render(root=root, item=item, namespace=NAMESPACE, entries=entries).encode()
 
 
 def write_file(path: Path, xml: bytes) -> None:
