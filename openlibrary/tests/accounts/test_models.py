@@ -1,4 +1,6 @@
+import datetime as dt
 import threading
+import types
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from unittest import mock
@@ -407,3 +409,272 @@ def test_delete_infobase_data_removes_the_account_record_last(mock_site):
     # the activation link (the source of the anonymous username), then the account record (the IA link)
     assert deleted[-2:] == ["account/testuser/verify", "account/testuser"]
     assert "account-email/test@example.com" in deleted
+
+
+class TestLastLoginUpdate:
+    def _make_account(self, last_login=None):
+        data = {"_key": "account/testuser", "username": "testuser"}
+        if last_login is not None:
+            data["last_login"] = last_login
+        return model.Account(web.storage(data))
+
+    def _fake_dt(self, now):
+        class FakeDatetime(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+
+        return types.SimpleNamespace(datetime=FakeDatetime, timedelta=dt.timedelta, UTC=dt.UTC)
+
+    def test_update_last_login_skips_when_fresh(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login="2026-01-01T11:30:00")
+        store = mock.MagicMock()
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.get.assert_not_called()
+        store.__setitem__.assert_not_called()
+
+    def test_update_last_login_skips_when_exactly_one_hour_old(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login="2026-01-01T11:00:00")
+        store = mock.MagicMock()
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.get.assert_not_called()
+        store.__setitem__.assert_not_called()
+
+    def test_update_last_login_writes_when_stale(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login="2026-01-01T10:30:00")
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser", "last_login": "2026-01-01T10:30:00", "status": "active"}
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.get.assert_called_once_with("account/testuser")
+        assert store.__setitem__.call_args.args == (
+            "account/testuser",
+            {"_key": "account/testuser", "username": "testuser", "last_login": "2026-01-01T12:00:00", "status": "active"},
+        )
+        assert account["last_login"] == "2026-01-01T12:00:00"
+
+    def test_update_last_login_writes_when_missing(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login=None)
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser"}
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.__setitem__.assert_called_once_with("account/testuser", {"_key": "account/testuser", "username": "testuser", "last_login": "2026-01-01T12:00:00"})
+
+    def test_update_last_login_treats_malformed_timestamp_as_stale(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login="not-a-date")
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser", "last_login": "not-a-date"}
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.__setitem__.assert_called_once()
+
+    def test_update_last_login_writes_when_timestamp_is_in_future(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login="2026-01-01T12:30:00")
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser", "last_login": "2026-01-01T12:30:00"}
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.__setitem__.assert_called_once_with("account/testuser", {"_key": "account/testuser", "username": "testuser", "last_login": "2026-01-01T12:00:00"})
+
+    def test_update_last_login_skips_when_timezone_aware_timestamp_is_fresh(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        fake_dt = self._fake_dt(now)
+        account = self._make_account(last_login=fake_dt.datetime(2026, 1, 1, 11, 30, 0, tzinfo=dt.UTC))
+        store = mock.MagicMock()
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", fake_dt)
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.get.assert_not_called()
+        store.__setitem__.assert_not_called()
+
+    def test_update_last_login_treats_invalid_non_string_timestamp_as_stale(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login={"bad": "value"})
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser", "last_login": {"bad": "value"}}
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        store.__setitem__.assert_called_once()
+
+    def test_update_last_login_lock_conflict_is_best_effort(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login="2026-01-01T10:00:00")
+
+        class LockNotAvailable(Exception):
+            sqlstate = "55P03"
+
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser", "last_login": "2026-01-01T10:00:00"}
+        store.__setitem__.side_effect = LockNotAvailable()
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        assert account["last_login"] == "2026-01-01T10:00:00"
+
+    def test_update_last_login_generic_failure_is_best_effort(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = self._make_account(last_login="2026-01-01T10:00:00")
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser"}
+        store.__setitem__.side_effect = RuntimeError("boom")
+        mock_site = mock.Mock()
+        mock_site.store = store
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            account._update_last_login_best_effort()
+
+        assert account["last_login"] == "2026-01-01T10:00:00"
+
+    def test_is_last_login_lock_conflict_detects_name_without_sqlstate(self):
+        class LockNotAvailable(Exception):
+            pass
+
+        assert model.Account._is_last_login_lock_conflict(LockNotAvailable()) is True
+
+    def test_is_last_login_lock_conflict_detects_wrapped_sqlstate(self):
+        class Wrapped(Exception):
+            pass
+
+        exc = Wrapped()
+        exc.orig = type("Orig", (Exception,), {"sqlstate": "55P03"})()
+
+        assert model.Account._is_last_login_lock_conflict(exc) is True
+
+
+class TestLoginLastLogin:
+    def _fake_dt(self, now):
+        class FakeDatetime(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+
+        return types.SimpleNamespace(datetime=FakeDatetime, timedelta=dt.timedelta, UTC=dt.UTC)
+
+    def test_account_login_updates_last_login_without_full_save(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = model.Account(web.storage({"_key": "account/testuser", "username": "testuser", "status": "active"}))
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser", "status": "active", "email": "x@example.com"}
+        mock_site = mock.Mock()
+        mock_site.store = store
+        mock_site.login.return_value = None
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+        save = mock.Mock()
+        monkeypatch.setattr(account, "_save", save)
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            result = account.login("password")
+
+        assert result == "ok"
+        save.assert_not_called()
+        assert store.__setitem__.call_args.args[1]["email"] == "x@example.com"
+        assert store.__setitem__.call_args.args[1]["last_login"] == "2026-01-01T12:00:00"
+
+    def test_account_login_succeeds_when_last_login_write_lock_conflicts(self, monkeypatch):
+        now = dt.datetime(2026, 1, 1, 12, 0, 0)
+        account = model.Account(web.storage({"_key": "account/testuser", "username": "testuser", "status": "active"}))
+
+        class LockNotAvailable(Exception):
+            pass
+
+        store = mock.MagicMock()
+        store.get.return_value = {"_key": "account/testuser", "username": "testuser"}
+        store.__setitem__.side_effect = LockNotAvailable()
+        mock_site = mock.Mock()
+        mock_site.store = store
+        mock_site.login.return_value = None
+        monkeypatch.setattr(model, "dt", self._fake_dt(now))
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            result = account.login("password")
+
+        assert result == "ok"
+
+    def test_account_login_does_not_swallow_auth_errors(self, monkeypatch):
+        account = model.Account(web.storage({"_key": "account/testuser", "username": "testuser", "status": "active"}))
+        mock_site = mock.Mock()
+        mock_site.login.side_effect = model.ClientException("bad", "msg", '{"code": "account_bad_password"}')
+        update = mock.Mock()
+        monkeypatch.setattr(model.Account, "_update_last_login_best_effort", update)
+
+        with mock.patch("openlibrary.accounts.model.site") as site_mock:
+            site_mock.get.return_value = mock_site
+            result = account.login("password")
+
+        assert result == "account_bad_password"
+        update.assert_not_called()
+
+
+def test_openlibrary_account_update_last_login_delegates(monkeypatch):
+    account = OpenLibraryAccount(_key="account/testuser")
+    helper = mock.Mock()
+    monkeypatch.setattr(model.Account, "_update_last_login_best_effort", helper)
+
+    account.update_last_login()
+
+    helper.assert_called_once_with()
