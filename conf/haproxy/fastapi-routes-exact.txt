@@ -14,6 +14,7 @@ GET /account/waitlist
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
+GET /api/likes
 GET /api/monthly_logins.json
 GET /authors
 GET /availability/v2

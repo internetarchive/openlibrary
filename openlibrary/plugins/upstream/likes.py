@@ -46,28 +46,6 @@ class likes_control(delegate.page):
         )
 
 
-class get_likes_record(delegate.page):
-    path = "/api/likes"
-
-    def GET(self):
-        i = web.input(key="")
-        key = i.key
-        if not key:
-            raise web.badrequest()
-        count = Likes.get_count(key)
-        if user := site.get().get_user():
-            username = user.key.split("/")[-1]
-            patron_liked = Likes.patron_liked(username, key)
-        else:
-            patron_liked = False
-        result = {
-            "likes": count["likes"],
-            "dislikes": count["dislikes"],
-            "patron_liked": patron_liked,
-        }
-        return delegate.RawText(json.dumps(result))
-
-
 class get_patron_likes(delegate.page):
     path = "/api/patron/likes"
 
