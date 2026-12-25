@@ -1,6 +1,8 @@
+import pytest
+
 from openlibrary.catalog.marc.get_subjects import subjects_for_work
 from openlibrary.catalog.marc.marc_base import MarcBase
-from openlibrary.catalog.marc.parse import read_isbn, read_pagination, read_title
+from openlibrary.catalog.marc.parse import read_isbn, read_oclc, read_pagination, read_title
 
 
 class MockField:
@@ -200,3 +202,43 @@ def test_by_statement():
     for value, expect in data:
         output = read_title(MockRecord("245", value))
         assert output == expect
+
+
+class MockControlRecord(MarcBase):
+    """A record with control fields and 035 $a values only."""
+
+    def __init__(self, controls, values_035=()):
+        self.controls = controls
+        self.fields_035 = [MockField([("a", v)]) for v in values_035]
+
+    def get_control(self, tag):
+        return self.controls.get(tag)
+
+    def get_fields(self, tag):
+        return self.fields_035 if tag == "035" else []
+
+
+@pytest.mark.parametrize(
+    ("tag_001", "expected"),
+    [
+        ("ocm00400866", ["400866"]),
+        ("ocn123456789", ["123456789"]),
+        ("on1234567890", ["1234567890"]),
+        ("1234567890", ["1234567890"]),
+    ],
+)
+def test_read_oclc_from_001(tag_001, expected):
+    rec = MockControlRecord({"001": tag_001, "003": "OCoLC"})
+    assert read_oclc(rec) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("(OCoLC)ocm00400866", ["400866"]),
+        ("ocn123456789", ["123456789"]),
+        ("onion", []),
+    ],
+)
+def test_read_oclc_from_035(value, expected):
+    assert read_oclc(MockControlRecord({}, [value])) == expected
