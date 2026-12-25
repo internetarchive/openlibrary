@@ -11,7 +11,7 @@ sys.modules["_init_path"] = MagicMock()
 
 from scripts.data_parquet import with_columns
 from scripts.dump_duckdb import main as write_dump
-from scripts.sitemaps import sitemap
+from scripts.sitemaps import sitemap, sitemaps_duckdb
 from scripts.sitemaps.sitemaps_duckdb import compare, main, slug
 from scripts.tests.test_cdump_duckdb import doc
 
@@ -91,6 +91,17 @@ def test_the_index_dates_each_file_by_its_newest_url(tmp_path):
         dates = {loc.text.rsplit("/", 1)[1]: lastmod.text for loc, lastmod in (sitemap for sitemap in ET.parse(f).getroot())}
     assert dates["sitemap_works_0000.xml.gz"] == "2026-02-01T00:00:00.5Z"
     assert dates["sitemap_works_0002.xml.gz"] == "2025-05-05T05:05:05Z"
+
+
+def test_the_index_is_uploaded_after_the_sitemaps_it_lists(tmp_path, monkeypatch):
+    copies = []
+    monkeypatch.setattr(sitemaps_duckdb, "connect", lambda store: duckdb.connect())
+    monkeypatch.setattr(sitemaps_duckdb, "rclone_command", lambda *args: (list(args), {}))
+    monkeypatch.setattr(sitemaps_duckdb.subprocess, "run", lambda command, **kwargs: copies.append(command))
+    assert main(UPTO, parquet_data(tmp_path, DOCS), "s3://bucket/sitemaps", None, 0) == 0
+    assert [command[0] for command in copies] == ["copy", "copyto"]
+    assert "--exclude" in copies[0]
+    assert copies[1][-1].endswith("/sitemaps/siteindex.xml.gz")
 
 
 def test_the_files_are_well_formed_xml_whatever_the_titles_hold(tmp_path):

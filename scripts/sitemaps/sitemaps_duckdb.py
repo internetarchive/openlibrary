@@ -165,7 +165,7 @@ def main(upto: str, data: str, target: str, reference: str | None, max_files: in
                 subprocess.run(command, env=env, check=True)
             problems = compare(directory, reference_directory)
             print("\n".join(problems) or f"all {count} files hold the reference's URLs")
-            metrics.set("failed_tables", len(problems))
+        metrics.set("failed_tables", len(problems))
         if target.startswith("s3://"):
             command, env = rclone_command("copy", str(directory), remote(target), "--transfers", "16", "--exclude", "siteindex.xml.gz")
             subprocess.run(command, env=env, check=True)
