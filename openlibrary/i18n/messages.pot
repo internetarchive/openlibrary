@@ -288,7 +288,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: diff.html
+#: diff.html lit/OlCoverManager.js
 msgid "Removed"
 msgstr ""
 
@@ -14107,6 +14107,10 @@ msgstr ""
 
 #: lit/OlCoverManager.js
 msgid "Drop an image"
+msgstr ""
+
+#: lit/OlCoverManager.js
+msgid "Pick or upload an image"
 msgstr ""
 
 #: lit/OlCoverManager.js

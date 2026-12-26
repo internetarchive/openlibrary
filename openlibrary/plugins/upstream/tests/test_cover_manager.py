@@ -120,11 +120,11 @@ class TestCoverManagerState:
         items = covers.cover_manager_state(FakeWork([], edition_covers=range(70, 90)))["items"]
         assert len(items) == covers.MAX_EDITION_SUGGESTIONS
 
-    def test_an_isbn_10_offers_amazons_cover_first(self, infos):
+    def test_an_isbn_10_offers_amazons_cover_after_the_scans(self, infos):
         items = covers.cover_manager_state(FakeEdition([], isbn10="0140449132"))["items"]
-        assert [i["id"] for i in items] == ["suggestion:amazon", "suggestion:archive-cover", "suggestion:archive-title"]
-        assert items[0]["thumb"] == "https://m.media-amazon.com/images/P/0140449132.01.L.jpg"
-        assert items[0]["isbn"] == "0140449132"
+        assert [i["id"] for i in items] == ["suggestion:archive-cover", "suggestion:archive-title", "suggestion:amazon"]
+        assert items[-1]["thumb"] == "https://m.media-amazon.com/images/P/0140449132.01.L.jpg"
+        assert items[-1]["isbn"] == "0140449132"
 
     def test_a_copied_amazon_cover_keeps_its_isbn(self, infos):
         infos[20] = info(source_url="https://m.media-amazon.com/images/P/0140449132.01.L.jpg")
