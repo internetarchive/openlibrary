@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import sys
 from contextlib import asynccontextmanager
 from importlib import import_module
@@ -22,6 +21,7 @@ from openlibrary.fastapi import proxy, webpy_in_process
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
+from openlibrary.i18n.locale import negotiate_ui_locale
 from openlibrary.settings import get_settings
 from openlibrary.utils import csp, prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
@@ -109,18 +109,12 @@ def setup_i18n(app: FastAPI):
     """
 
     def parse_lang_header(request: Request) -> str | None:
-        """Parses HTTP Accept-Language header."""
+        """Parses HTTP Accept-Language header and negotiates the best supported UI locale."""
         accept_language = request.headers.get("accept-language", "")
         if not accept_language:
             return None
 
-        # Split by comma and optional whitespace
-        re_accept_language = re.compile(r",\s*")
-        tokens = re_accept_language.split(accept_language)
-
-        # Take just the language part (e.g., 'en' from 'en-gb;q=0.8')
-        langs = [t[:2] for t in tokens if t and not t.startswith("*")]
-        return langs[0] if langs else None
+        return negotiate_ui_locale(accept_language)
 
     def parse_lang_cookie(request: Request) -> str | None:
         """Parses HTTP_LANG cookie."""

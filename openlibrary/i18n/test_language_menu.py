@@ -10,6 +10,7 @@ import re
 import pytest
 
 from openlibrary.i18n import get_locales
+from openlibrary.i18n.locale import SUPPORTED_UI_LOCALES
 from openlibrary.plugins.openlibrary.code import get_supported_languages
 
 # Translated, but deliberately left out of the language menu, each with the reason. For example:
@@ -57,3 +58,13 @@ def test_every_menu_language_has_a_marc_code():
     mapped = set(re.findall(r"^\s*(\w+):", block.group(1), re.MULTILINE))
     missing = set(get_supported_languages()) - mapped
     assert not missing, f"In the language menu but not in UI_LANG_TO_MARC in search-modal/constants.js: {sorted(missing)}"
+
+
+def test_supported_ui_locales_matches_language_menu():
+    """Accept-Language negotiation uses SUPPORTED_UI_LOCALES without importing code.py."""
+    menu_locales = set(get_supported_languages())
+    negotiation_locales = set(SUPPORTED_UI_LOCALES)
+    assert negotiation_locales == menu_locales, (
+        "SUPPORTED_UI_LOCALES in openlibrary/i18n/locale.py is out of sync with get_supported_languages(): "
+        f"missing={sorted(menu_locales - negotiation_locales)}, extra={sorted(negotiation_locales - menu_locales)}"
+    )
