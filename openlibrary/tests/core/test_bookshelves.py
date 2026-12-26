@@ -816,3 +816,27 @@ class TestBookshelvesIntegration:
             {"username": "alice", "work_id": 42},
         )
         assert {row["bookshelf_id"] for row in shelf_ids} == {custom_shelf_id, 2}
+
+    @pytest.mark.asyncio
+    async def test_add_moves_a_work_left_on_two_shelves(self, pg_db):
+        for bookshelf_id, created in ((1, "2025-01-01"), (3, "2024-01-01")):
+            await async_db.execute(
+                "INSERT INTO bookshelves_books (username, bookshelf_id, work_id, created) VALUES ('alice', %(bookshelf_id)s, 42, %(created)s)",
+                {"bookshelf_id": bookshelf_id, "created": created},
+            )
+
+        assert await Bookshelves.add("alice", "2", "42") == 1
+        rows = await async_db.fetch_all("SELECT bookshelf_id, created FROM bookshelves_books WHERE username = 'alice' AND work_id = 42")
+        assert rows == [{"bookshelf_id": 2, "created": datetime(2024, 1, 1)}]
+
+    @pytest.mark.asyncio
+    async def test_remove_clears_a_work_left_on_two_shelves(self, pg_db):
+        custom_shelf_id = await async_db.fetch_val("INSERT INTO bookshelves (name) VALUES ('Custom') RETURNING id")
+        for bookshelf_id in (1, 3, custom_shelf_id):
+            await async_db.execute(
+                "INSERT INTO bookshelves_books (username, bookshelf_id, work_id) VALUES ('alice', %(bookshelf_id)s, 42)", {"bookshelf_id": bookshelf_id}
+            )
+
+        assert await Bookshelves.remove("alice", "42", "1") == 2
+        rows = await async_db.fetch_all("SELECT bookshelf_id FROM bookshelves_books WHERE username = 'alice' AND work_id = 42")
+        assert rows == [{"bookshelf_id": custom_shelf_id}]

@@ -384,6 +384,33 @@ class Bookshelves(db.CommonExtras):
                     )
                 )
 
+    @classmethod
+    def update_work_id(cls, current_work_id, new_work_id, _test=False):
+        """
+        Move a merged work's rows to `new_work_id`. A patron who already has the new
+        work on a preset shelf keeps that shelf. The primary key includes the shelf,
+        so rows on different shelves would not conflict and both would be kept.
+        """
+        oldb = db.get_db()
+        with oldb.transaction() as t:
+            rows_deleted = oldb.delete(
+                cls.TABLENAME,
+                where=(
+                    "work_id=$current_work_id AND bookshelf_id IN $shelf_ids AND username IN "
+                    f"(SELECT username FROM {cls.TABLENAME} WHERE work_id=$new_work_id AND bookshelf_id IN $shelf_ids)"
+                ),
+                vars={
+                    "current_work_id": current_work_id,
+                    "new_work_id": new_work_id,
+                    "shelf_ids": list(cls.PRESET_BOOKSHELVES.values()),
+                },
+            )
+            summary = super().update_work_id(current_work_id, new_work_id, _test=_test)
+            if _test:
+                t.rollback()
+        summary["rows_deleted"] += rows_deleted
+        return summary
+
     @staticmethod
     def _reading_log_version_key(username: str) -> str:
         return "bookshelves.reading_log_version." + hashlib.md5(username.encode()).hexdigest()
@@ -797,18 +824,33 @@ class Bookshelves(db.CommonExtras):
         `bookshelf_id`"""
         work_id = int(work_id)  # type: ignore
         bookshelf_id = int(bookshelf_id)  # type: ignore
-        params = {"work_id": work_id, "username": username, "bookshelf_id": bookshelf_id, "edition_id": edition_id}
+        params = {
+            "work_id": work_id,
+            "username": username,
+            "bookshelf_id": bookshelf_id,
+            "edition_id": edition_id,
+            "preset_bookshelf_ids": list(cls.PRESET_BOOKSHELVES.values()),
+        }
         async with connection() as conn:
             # Serialize first-time adds too: row locks alone cannot protect a missing row.
             await conn.execute(
                 "SELECT pg_advisory_xact_lock(hashtext(%(username)s), %(work_id)s)",
                 {"username": username, "work_id": work_id},
             )
+            # Past work merges left some patrons with a work on several preset shelves. Moving
+            # them all to one shelf would break the primary key, so keep only the oldest.
+            await conn.execute(
+                f"DELETE FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s "
+                "AND bookshelf_id = ANY(%(preset_bookshelf_ids)s) AND bookshelf_id != ("
+                f"SELECT bookshelf_id FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s "
+                "AND bookshelf_id = ANY(%(preset_bookshelf_ids)s) ORDER BY created, bookshelf_id LIMIT 1)",
+                params,
+            )
             update = await conn.execute(
                 f"UPDATE {cls.TABLENAME} SET bookshelf_id = %(bookshelf_id)s, edition_id = %(edition_id)s "
                 "WHERE work_id = %(work_id)s AND username = %(username)s "
                 "AND bookshelf_id = ANY(%(preset_bookshelf_ids)s)",
-                {**params, "preset_bookshelf_ids": list(cls.PRESET_BOOKSHELVES.values())},
+                params,
             )
             if not (rowcount := update.rowcount):
                 insert = await conn.execute(
@@ -826,8 +868,10 @@ class Bookshelves(db.CommonExtras):
         params: dict[str, Any] = {"username": username, "work_id": int(work_id)}
         shelf_filter = ""
         if bookshelf_id:
-            shelf_filter = " AND bookshelf_id = %(bookshelf_id)s"
-            params["bookshelf_id"] = int(bookshelf_id)
+            # A work belongs on one preset shelf, but past work merges left some on several: clear them all.
+            preset_ids = list(cls.PRESET_BOOKSHELVES.values())
+            shelf_filter = " AND bookshelf_id = ANY(%(bookshelf_ids)s)"
+            params["bookshelf_ids"] = preset_ids if int(bookshelf_id) in preset_ids else [int(bookshelf_id)]
         async with connection() as conn:
             deleted = await conn.execute(
                 f"DELETE FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s{shelf_filter}",
