@@ -17,11 +17,11 @@ from openlibrary.contribute.field_guides import AMAZON_COVER
 from openlibrary.core.tags import MANY, find_tag
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.covers import add_cover
-from openlibrary.plugins.upstream.utils import get_coverstore_public_url, get_languages
+from openlibrary.plugins.upstream.utils import get_coverstore_public_url, get_language_name, get_languages
 from openlibrary.utils.isbn import check_digit_10, check_digit_13, isbn_10_to_isbn_13, isbn_13_to_isbn_10
 from openlibrary.utils.lccn import normalize_lccn
 from openlibrary.utils.oclc import normalize_oclc
-from openlibrary.utils.request_context import site
+from openlibrary.utils.request_context import get_request_lang, site
 
 SOURCE = "contribute"
 ACTION = "edit-book"
@@ -62,13 +62,17 @@ class InvalidAnswer(ValueError):
 
 def language_options() -> list[dict]:
     """Every current language as picker items: the code submits, the name shows."""
-    return sorted(({"value": lang.code, "label": lang.name} for lang in get_languages().values() if lang.get("name")), key=lambda x: x["label"])
+    user_lang = get_request_lang()
+    return sorted(
+        ({"value": lang.code, "label": get_language_name(lang, user_lang)} for lang in get_languages().values() if lang.get("name")), key=lambda x: x["label"]
+    )
 
 
 def _language(raw: str) -> dict:
     wanted = raw.strip().casefold()
+    user_lang = get_request_lang()
     for lang in get_languages().values():
-        if wanted in {(lang.get("name") or "").casefold(), (lang.get("code") or "").casefold()}:
+        if wanted in {(name or "").casefold() for name in (lang.get("name"), lang.get("code"), get_language_name(lang, user_lang))}:
             return {"key": lang.key}
     raise InvalidAnswer(_("Pick a language from the list."))
 

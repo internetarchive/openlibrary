@@ -730,7 +730,6 @@ class BookPageListsPartial:
     """Renders the Lists section on a book page."""
 
     LIMIT = 5
-    RENDER_FALLBACK = "Unable to render this page."
 
     @staticmethod
     async def get_list_card(lst: dict[str, Any], user: AuthenticatedUser | None) -> BookPageListCard:
@@ -785,7 +784,7 @@ class BookPageListsPartial:
                     all_url=all_url,
                 )
             except Exception:  # noqa: BLE001  # same fallback the old saferender gave
-                html = cls.RENDER_FALLBACK
+                html = _("Unable to render this page.")
             results["partials"].append(html)
 
         return results

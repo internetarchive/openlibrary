@@ -185,8 +185,7 @@ class account_login(delegate.page):
                     PubSub.subscribe_sync(subscriber=ol_account.username, publisher=publisher)
 
                     publisher_name = publisher_account["data"]["displayname"]
-                    flash_message = f"You are now following {publisher_name}!"
-                    return flash_message
+                    return _("You are now following %(name)s!", name=publisher_name)
 
     def GET(self):
         referer = web.ctx.env.get("HTTP_REFERER", "")
@@ -290,7 +289,7 @@ class account_login(delegate.page):
         ]
 
         if flash_message := self.perform_post_login_action(action, ol_account):
-            add_flash_message("note", _(flash_message))
+            add_flash_message("note", flash_message)
 
         if not is_safe_redirect(redirect) or any(path in redirect for path in blacklist):
             redirect = "/account/books"

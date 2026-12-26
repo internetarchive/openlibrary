@@ -1,7 +1,7 @@
 <template>
     <div class="card-header">
         <div class="description">
-            {{ description }}
+            {{ labelFor(description) }}
         </div>
     </div>
 </template>
@@ -9,6 +9,7 @@
 <script>
 export default {
     name: 'CardHeader',
+    inject: ['labelFor'],
     props: {
         /**
          * A question clarifying the currently selected book tag type.

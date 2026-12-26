@@ -42,13 +42,16 @@
         {{ row.attrs or '' }}>
         {% if row.log %}
             <div class="feed-item">
-                <a class="feed-item--patron" href="/people/{{ row.log.username }}">
-                    <img src="/people/{{ row.log.username }}/avatar"
-                         class="account-avatar account-avatar--sm account-avatar-fix"
-                         alt="" />
-                    {{ row.log.username }}
-                </a> {{ _("added to") }}
-                <a href="{{ row.log.shelf_url }}" class="feed-item--shelf">{{ row.log.shelf }}</a> {{ row.log.updated | datestr }}
+                {% set user_link %}
+                    <a class="feed-item--patron" href="/people/{{ row.log.username }}">
+                        <img src="/people/{{ row.log.username }}/avatar"
+                             class="account-avatar account-avatar--sm account-avatar-fix"
+                             alt="" />
+                        {{ row.log.username }}
+                    </a>
+                {% endset %}
+                {% set shelf_link %}<a href="{{ row.log.shelf_url }}" class="feed-item--shelf">{{ row.log.shelf_label }}</a>{% endset %}
+                {{ _("%(user)s added to %(shelf)s %(date)s", user=user_link, shelf=shelf_link, date=row.log.updated | datestr) }}
             </div>
         {% endif %}
         <div class="sri__main">

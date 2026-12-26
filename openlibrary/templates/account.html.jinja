@@ -2,7 +2,7 @@
 {% extends "account/mybooks_layout.html.jinja" %}
 {% block mybooks_content %}
     <p class="sansserif larger">
-        <a href="{{ mb.user.key }}">{{ _("View") }}</a> {{ _("or") }} <a href="{{ mb.user.key }}?m=edit">{{ _("Edit") }}</a> {{ _("Your Profile Page") }}
+        {{ _('<a href="%(view_url)s">View</a> or <a href="%(edit_url)s">Edit</a> Your Profile Page', view_url=mb.user.key, edit_url=mb.user.key ~ "?m=edit") }}
     </p>
     {% for url, label in [
         ("/account/books", _("View or Edit your Reading Log")),

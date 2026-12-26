@@ -14,13 +14,14 @@ class ScorecardCheck:
 
     name: str
     score: int
+    # Edition checks hold lgettext() values here, which to_dict() turns into the request's language.
     description: str
     details: str
 
     def to_dict(self, passing: bool) -> dict:
         return {
-            "description": self.description,
-            "details": self.details,
+            "description": str(self.description),
+            "details": str(self.details),
             "score": self.score,
             "passing": passing,
         }
@@ -74,7 +75,7 @@ class ScorecardSection:
 
     def to_dict(self) -> dict:
         return {
-            "name": self.name,
+            "name": str(self.name),
             "score": self.score,
             "maxScore": self.max_score,
             "checks": [check.to_dict(passing=check in self.passing_checks) for check in self.get_checks()],
@@ -119,7 +120,7 @@ class Scorecard(ScorecardSection):
     @typing.override
     def to_dict(self) -> dict:
         return {
-            "name": self.name,
+            "name": str(self.name),
             "score": self.score,
             "maxScore": self.max_score,
             "sections": [section.to_dict() for section in self.get_sections()],
@@ -161,7 +162,7 @@ def generate_scorecard(yml_file: str) -> str:
         "from abc import ABC, abstractmethod",
         "from dataclasses import dataclass",
         "",
-        "from openlibrary.i18n import gettext as _",
+        "from openlibrary.i18n import lgettext as _",
         "from openlibrary.scorecards import Scorecard, ScorecardCheck, ScorecardEvaluator, ScorecardSection",
         "",
         "",

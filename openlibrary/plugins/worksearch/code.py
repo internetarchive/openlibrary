@@ -745,7 +745,7 @@ def get_doc(doc: SolrDocument):
             web.storage(
                 {
                     **ed,
-                    "title": ed.get("title", "Untitled"),
+                    "title": ed.get("title") or _("Untitled"),
                     "url": f"{ed['key']}/{urlsafe(ed.get('title', 'Untitled'))}",
                 }
             )

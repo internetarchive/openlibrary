@@ -4,6 +4,8 @@ $# total : dict : {"open": int, "closed": int}; The total number of merge reques
 $# librarians : dict : {"submitters": list[str], "reviewers": list[str]}
 $# merge_requests : list : Merge requests to be displayed in the table
 
+$var title: $_("Community Edit Requests")
+
 $ username = ctx.user and ctx.user.key.split('/')[-1]
 $ can_merge = ctx.user and (ctx.user.is_super_librarian())
 

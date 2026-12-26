@@ -261,11 +261,11 @@ class readinglog_stats(delegate.page):
     def GET(self, username, key="want-to-read", year=None):
         user = site.get().get("/people/%s" % username)
         if not user:
-            return render.notfound("User %s" % username, create=False)
+            return render.notfound(f"/people/{username}", create=False)
 
         cur_user = accounts.get_current_user()
         if not cur_user or cur_user.key.split("/")[-1] != username:
-            return render.permission_denied(web.ctx.path, "Permission Denied")
+            return render.permission_denied(web.ctx.path, _("Permission Denied"))
 
         yearly_reads = BookshelvesEvents.get_user_yearly_read_counts(username)
         if year:

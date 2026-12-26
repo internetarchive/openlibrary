@@ -120,7 +120,7 @@
                                     {% if row.email %}<span class="new-accounts__minor new-accounts__clip"
       title="{{ row.email }}">{{ row.email }}</span>{% endif %}
                                     <span class="new-accounts__minor">
-                                        {% if row.status not in ("active", "verified", "blocked") %}<span class="new-accounts__status">{{ row.status }}</span>{% endif %}
+                                        {% if row.status not in ("active", "verified", "blocked") %}<span class="new-accounts__status">{{ _("Pending") if row.status == "pending" else row.status }}</span>{% endif %}
                                         <a href="{{ row.key }}">{{ _("Profile") }}</a> · <a href="/admin/people/{{ row.username }}">{{ _("Admin page") }}</a>
                                     </span>
                                 </th>

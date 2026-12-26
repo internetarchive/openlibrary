@@ -49,12 +49,14 @@ re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
 def archive_org_error(error: httpx2.HTTPError) -> SitePage:
     """The one-line "ERROR: ..." page for a failed archive.org read."""
     if isinstance(error, httpx2.TimeoutException):
-        return SitePage("ERROR: archive.org timed out")
+        return SitePage(_("ERROR: archive.org timed out"))
     if isinstance(error, httpx2.HTTPStatusError):
         response = error.response
-        kind = "Server" if response.status_code >= 500 else "Client"
-        return SitePage(escape(f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}"))
-    return SitePage("ERROR: could not reach archive.org")
+        details = {"status": response.status_code, "reason": response.reason_phrase, "url": response.url}
+        if response.status_code >= 500:
+            return SitePage(escape(_("ERROR:%(status)s Server Error: %(reason)s for url: %(url)s", **details)))
+        return SitePage(escape(_("ERROR:%(status)s Client Error: %(reason)s for url: %(url)s", **details)))
+    return SitePage(_("ERROR: could not reach archive.org"))
 
 
 async def fetch_bytes(url: str, headers: dict[str, str] | None = None) -> bytes:
@@ -130,7 +132,7 @@ async def show_marc(
     try:
         len_in_rec, next_length = bulk_record_lengths(result, length)
     except BadMARC:
-        return SitePage(escape("ERROR reading MARC for " + filename))
+        return SitePage(escape(_("ERROR reading MARC for %(name)s", name=filename)))
     if len_in_rec != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -145,7 +147,7 @@ async def show_marc(
         MetaRow(_("Download Link"), raw_url, raw_url),
     ]
     next_url = f"../{filename}:{offset + length}:{next_length}" if user and user.is_super_librarian and next_length else None
-    return await marc_record_page(result[0:length], "MARC Record from " + source_record.source_name, rows, books, next_url)
+    return await marc_record_page(result[0:length], _("MARC record from %(source)s", source=source_record.source_name), rows, books, next_url)
 
 
 @pages.get("/show-records/ia:{ia}")
@@ -164,7 +166,7 @@ async def show_ia(ia: str) -> Response:
     try:
         leader_len = int(data[:5])
     except ValueError:
-        return SitePage(escape("ERROR reading MARC for " + ia))
+        return SitePage(escape(_("ERROR reading MARC for %(name)s", name=ia)))
 
     if len(data) != leader_len:
         data = data.decode("utf-8").encode("raw_unicode_escape")
@@ -177,7 +179,7 @@ async def show_ia(ia: str) -> Response:
         MetaRow(_("Download MARC XML"), download + "_marc.xml", download + "_marc.xml"),
         MetaRow(_("Download MARC binary"), f"https://www.archive.org/download/{ia}/{ia}_meta.mrc", download + "_meta.mrc"),
     ]
-    return await marc_record_page(data, "MARC record from Internet Archive", rows, books)
+    return await marc_record_page(data, _("MARC record from %(source)s", source=_("Internet Archive")), rows, books)
 
 
 async def show_item(ia: str) -> Response:
@@ -191,7 +193,7 @@ async def show_item(ia: str) -> Response:
 
 def external_record_page(record_id: str, url: str) -> SitePage:
     """The page for a bookseller or Google Books record, which links to their copy at ``url``."""
-    title = _("Record details of") + " " + record_id
+    title = _("Record details of %(id)s", id=record_id)
     return SitePage(render_jinja_template("showexternal.html.jinja", url=url, title=title), page=PageMeta(title=title))
 
 

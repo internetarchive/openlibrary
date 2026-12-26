@@ -14,7 +14,7 @@ $putctx("cssfile", "admin")
 
     $# Each status links to the items table filtered to it; s=None is "All".
     $def status_count_label(s, count):
-        $ label = s or _("All")
+        $ label = import_status_label(s) if s else _("All")
         $if s == status and not error:
             <strong>$label</strong>: $count
         $else:
@@ -83,7 +83,7 @@ $putctx("cssfile", "admin")
                 <tr>
                     <td>$datestr(row.added_time)</td>
                     <td>$(datestr(row.import_time) if row.import_time else _('Not yet imported'))</td>
-                    <td>$row.status</td>
+                    <td>$import_status_label(row.status)</td>
                     <td>$row.error</td>
                     <td>$row.ia_id</td>
                     <td>

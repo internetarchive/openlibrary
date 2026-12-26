@@ -61,7 +61,7 @@ def test_index_page(client: TestClient):
     html = response.text
     assert "<h1>Publishers</h1>" in html
     # No explicit title, so the shell uses the path
-    assert "<title>publishers | Open Library</title>" in html
+    assert "<title>Publishers | Open Library</title>" in html
     assert 'action="/search/publishers"' in html
     assert 'name="q"' in html
 
@@ -104,7 +104,7 @@ def test_publisher_without_works_is_404(client: TestClient, monkeypatch: pytest.
     # The "Try something else?" search box has an accessible name
     assert 'aria-label="Search publishers"' in html
     # No explicit title, so the shell uses the path
-    assert "<title>publishers/Penguin_Books | Open Library</title>" in html
+    assert "<title>/publishers/Penguin Books is not found | Open Library</title>" in html
 
 
 def test_concurrent_requests_each_get_only_their_own_page(

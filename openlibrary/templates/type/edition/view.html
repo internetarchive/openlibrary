@@ -30,7 +30,7 @@ $ book_subtitle = edition.get('subtitle', '')
 $# Fall back to the edition's authors when the work has none linked
 $ authors = (work and work.get_authors()) or edition.get_authors()
 $# Only display the first / primary author
-$ title_suffix = "by " + authors[0].name if authors else ""
+$ title_suffix = _("by %(name)s", name=authors[0].name) if authors else ""
 $# Same year the page heading shows: first published, else this edition's
 $ pub_year = (work and work.first_publish_year) or extract_year(edition.publish_date or "")
 $ title = " ".join(s for s in [book_title, "(%s)" % pub_year if pub_year else "", title_suffix] if s)
@@ -61,7 +61,7 @@ $code:
         else:
             published = ""
         # Language only matters to a reader when it isn't English
-        languages = ", ".join(lang.name for lang in book.languages or [] if lang.name and lang.key != "/languages/eng")
+        languages = ", ".join(get_language_name(lang, get_lang() or "en") for lang in book.languages or [] if lang.name and lang.key != "/languages/eng")
         return " · ".join(s for s in [published, languages] if s)
     description = get_description(edition)
     putctx("description", description)
@@ -255,13 +255,14 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
 
       $ seen = set()
       $if previews and any([len(e.languages) for e in previews]):
+        $ user_lang = get_lang() or 'en'
+        $ language_links = []
+        $for e in previews:
+          $if e.languages[0].name not in seen:
+            $ seen.add(e.languages[0].name)
+            $ language_links.append('<a href="%s?edition=%s">%s</a>' % (websafe(work.key), websafe(e.ocaid), websafe(get_language_name(e.languages[0].key, user_lang))))
         <p class="preview-languages">
-          Previews available in:
-          $ user_lang = get_lang() or 'en'
-          $for e in previews:
-            $if e.languages[0].name not in seen:
-              $ seen.add(e.languages[0].name)
-              <a href="$work.key?edition=$(e.ocaid)">$get_language_name(e.languages[0].key, user_lang)</a>
+          $:_("Previews available in: %(languages)s", languages=commify_list(language_links))
         </p>
 
     <div class="subjects">
@@ -390,7 +391,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
             </dl>
             <h3>$_("Work Identifiers")</h3>
             <dl class="meta">
-                $:display_identifiers("Work ID", [storage(url=None, value=work.key.split("/")[-1])])
+                $:display_identifiers(_("Work ID"), [storage(url=None, value=work.key.split("/")[-1])])
                 $for name, values in work.get_identifiers().multi_items():
                     $ identifier_label = values[0].label
                     $:display_identifiers(identifier_label, values)
@@ -419,8 +420,7 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
 
             $if work.original_languages:
               <div class="sansserif smallest">$_("Original languages")</div>
-              $# TODO: Double check that these language names are localized
-              $', '.join(lang.name for lang in work.original_languages)<p>
+              $commify_list(get_language_name(lang, get_lang() or 'en') for lang in work.original_languages)<p>
 
             $if work.excerpts:
               <h4>$_("Excerpts")</h4>

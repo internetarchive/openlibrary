@@ -193,6 +193,12 @@ class TestGenreTiles:
         assert [g["name"] for g in genres] == ["Featured", "Horror", "Histoire", "Absurd"]
         assert [s["name"] for s in genres[2]["subgenres"]] == ["Seconde Guerre mondiale"]
 
+    def test_every_genre_and_subgenre_has_a_label(self):
+        genres = home.home_genres.load_home_genres()
+        named = home.home_genres.genre_labels() | home.home_genres.subject_tile_labels()
+        assert {g["slug"] for g in genres} <= set(named)
+        assert {s["slug"] for g in genres for s in g["subgenres"]} <= set(home.home_genres.subgenre_labels())
+
     def test_thin_subgenre_rows_are_dropped_per_page_language(self):
         assert self.tiles(marc="jpn")[2]["subgenres"] == []
 

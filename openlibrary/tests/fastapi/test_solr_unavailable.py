@@ -39,7 +39,7 @@ def test_page_route_answers_503_in_the_site_shell(site_page_app: Callable[..., F
     assert response.status_code == 503
     assert response.headers["retry-after"] == "30"
     assert response.headers["cache-control"] == "no-store"
-    assert "<title>solr-down-page | Open Library</title>" in response.text
+    assert "<title>Temporarily unavailable | Open Library</title>" in response.text
     assert "temporarily unavailable" in response.text
 
 

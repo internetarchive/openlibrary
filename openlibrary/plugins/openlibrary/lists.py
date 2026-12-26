@@ -310,14 +310,14 @@ class lists_edit(delegate.page):
         list_type = "list" if list_type_plural == "lists" else "series"
         if user_key and list_type == "series":
             # Not allowed to have user-specific series
-            return web.badrequest("Invalid URL.")
+            return web.badrequest(_("Invalid URL."))
 
         key = (user_key or "") + f"/{list_type_plural}/{list_id}"
         if not site.get().can_write(key):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                f"Permission denied to edit {key}.",
+                _("Permission denied to edit %(path)s.", path=key),
             )
 
         lst = cast(List | None, site.get().get(key))
@@ -332,16 +332,16 @@ class lists_edit(delegate.page):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                f"Permission denied to edit {list_key}.",
+                _("Permission denied to edit %(path)s.", path=list_key),
             )
 
         list_record = ListRecord.from_input()
         if not list_record.name:
-            raise web.badrequest("A list name is required.")
+            raise web.badrequest(_("A list name is required."))
 
         # Block spam lists at creation time (issue #11905)
         if spamcheck.is_spam(list_record.to_thing_json()):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+            return render_template("message.html", _("Oops"), _("Something went wrong. Please try again later."))
 
         # Creating a new list
         if not list_id:
@@ -435,13 +435,13 @@ class lists_add(delegate.page):
 
         if list_type == "series" and user_key:
             # Not allowed to have user-specific series
-            return web.badrequest("Invalid URL.")
+            return web.badrequest(_("Invalid URL."))
 
         if user_key and not site.get().can_write(user_key):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                f"Permission denied to edit {user_key}.",
+                _("Permission denied to edit %(path)s.", path=user_key),
             )
         list_record = ListRecord.from_input()
         return render_template(

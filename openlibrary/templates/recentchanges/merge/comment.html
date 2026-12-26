@@ -3,7 +3,12 @@ $def with (change, page=None)
 $ type = change.kind.replace("merge-","")[:-1]
 
 $if page is None:
-    $_('Merged duplicate %(record_type)s records.', record_type=type)
+    $if type == "author":
+        $_("Merged duplicate author records.")
+    $elif type == "work":
+        $_("Merged duplicate work records.")
+    $else:
+        $_('Merged duplicate %(record_type)s records.', record_type=type)
 $else:
     $ primary = change.data.get("master")
     $ duplicates = change.data.get("duplicates", [])

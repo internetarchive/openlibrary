@@ -23,13 +23,15 @@ from openlibrary.plugins.openlibrary.home_member import greeting_name
 
 pages = APIRouter(route_class=SitePageRoute)
 
-OPEN_GRAPH = {
-    "og:title": "OpenLibrary.org",
-    "og:description": "Open Library is an open, editable library catalog, building towards a web page for every book ever published.",
-    "og:image": "https://openlibrary.org/static/images/ol-banner.png",
-    "og:url": "https://openlibrary.org",
-    "og:site_name": "Open Library",
-}
+
+def open_graph() -> dict[str, str]:
+    return {
+        "og:title": "OpenLibrary.org",
+        "og:description": _("Open Library is an open, editable library catalog, building towards a web page for every book ever published."),
+        "og:image": "https://openlibrary.org/static/images/ol-banner.png",
+        "og:url": "https://openlibrary.org",
+        "og:site_name": "Open Library",
+    }
 
 
 @pages.get("/")
@@ -42,5 +44,5 @@ async def home_page(user: CurrentUserDep) -> SitePage:
         stats=get_library_stats(library_counts),
         blog_posts=blog_posts or [],
     )
-    metatags = tuple(Markup('<meta property="{}" content="{}" />').format(name, content) for name, content in OPEN_GRAPH.items())
+    metatags = tuple(Markup('<meta property="{}" content="{}" />').format(name, content) for name, content in open_graph().items())
     return SitePage(body, page=PageMeta(title=_("Welcome to Open Library"), cssfile="home", metatags=metatags))

@@ -14,6 +14,7 @@ import httpx2
 
 from openlibrary.core import db  # noqa: TID251
 from openlibrary.core.helpers import days_since
+from openlibrary.i18n import gettext as _
 from openlibrary.utils import server_timing
 
 logger = logging.getLogger("core.wikidata")
@@ -111,19 +112,21 @@ class WikidataEntity:
             language: The preferred language code (e.g., 'en')
 
         Returns:
-            List of dicts containing url, icon_url, and label for Wikipedia and Wikidata profiles
+            List of dicts containing url, icon_url, and label for Wikipedia and Wikidata profiles, and
+            track, an untranslated name for analytics, where the label is translated
         """
         profiles = []
 
         # Add Wikipedia link if available
         if wiki_link := self._get_wikipedia_link(language):
             url, lang = wiki_link
-            label = "Wikipedia" if lang == language else f"Wikipedia (in {lang})"
+            label = "Wikipedia" if lang == language else _("Wikipedia (in %(lang)s)", lang=lang)
             profiles.append(
                 {
                     "url": url,
                     "icon_url": "/static/images/identifier_icons/wikipedia.svg",
                     "label": label,
+                    "track": "Wikipedia" if lang == language else f"Wikipedia (in {lang})",
                 }
             )
 

@@ -1,13 +1,15 @@
 {# Renders the comment on a list change. #}
 {% set list = change.get_list() %}
 {% if list.revision == 1 %}
-    Created a new list.
+    {{ _("Created a new list.") }}
 {% elif change.get_added_seed() %}
     {% set seed = change.get_added_seed() %}
-    Added <a href="{{ seed.url }}">{{ seed.title }}</a> to the list.
+    {% set seed_link %}<a href="{{ seed.url }}">{{ seed.title }}</a>{% endset %}
+    {{ _("Added %(item)s to the list.", item=seed_link) }}
 {% elif change.get_removed_seed() %}
     {% set seed = change.get_removed_seed() %}
-    Removed <a href="{{ seed.url }}">{{ seed.title }}</a> from the list.
+    {% set seed_link %}<a href="{{ seed.url }}">{{ seed.title }}</a>{% endset %}
+    {{ _("Removed %(item)s from the list.", item=seed_link) }}
 {% else %}
     {{ change.comment or "" }}
 {% endif %}

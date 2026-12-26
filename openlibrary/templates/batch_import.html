@@ -28,7 +28,7 @@ $var title: $_("Batch Imports")
         <li><strong>$_('Line %d:', error.line_number)</strong> $error.error_message</li>
 
     $if batch_result and batch_result.batch:
-      <p>$_('Import results for batch:') Batch #$batch_result.batch.id ($batch_result.batch.name)</p>
+      <p>$_('Import results for batch:') $_('Batch #%(id)s', id=batch_result.batch.id) ($batch_result.batch.name)</p>
       <p>$_('Records submitted:') $batch_result.batch.total_submitted</p>
       <p>$_('Total queued:') $batch_result.batch.total_queued</p>
       <p>$_('Total skipped:') $batch_result.batch.total_skipped</p>

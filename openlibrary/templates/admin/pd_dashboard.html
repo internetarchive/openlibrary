@@ -7,6 +7,8 @@ $code:
   emailed_total = dashboard_data.get('totals').get('emailed')
   fulfilled_total = dashboard_data.get('totals').get('fulfilled')
 
+$var title: $_("Print Disability Access Requests")
+
 <div id="contentHead">
     $:render_template("admin/menu")
     <h1>$_("Print Disability Access Requests")</h1>
@@ -16,19 +18,19 @@ $code:
     <h2>$_("Summary")</h2>
     <div class="dashboard-summary">
         <div class="pd-access-stat">
-            Total number of patrons awaiting follow-up email: <span class="pd-access-total">$requested_total</span>
+            $_("Total number of patrons awaiting follow-up email:") <span class="pd-access-total">$requested_total</span>
         </div>
         <hr>
         <div class="pd-access-stat">
-            Total number of patrons emailed: <span class="pd-access-total">$emailed_total</span>
+            $_("Total number of patrons emailed:") <span class="pd-access-total">$emailed_total</span>
         </div>
         <hr>
         <div class="pd-access-stat">
-            Total number of patron requests fulfilled: <span class="pd-access-total">$fulfilled_total</span>
+            $_("Total number of patron requests fulfilled:") <span class="pd-access-total">$fulfilled_total</span>
         </div>
         <hr>
         <div class="pd-access-stat">
-            Total patrons that have requested print-disability access: <span class="pd-access-total">$totals['total']</span>
+            $_("Total patrons that have requested print-disability access:") <span class="pd-access-total">$totals['total']</span>
         </div>
     </div>
 

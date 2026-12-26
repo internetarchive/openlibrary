@@ -8,19 +8,19 @@ $def with (change)
         $ doc = change.get_changes()[0]
         $# show book title/author name instead of key
         $if doc.type.key == '/type/edition':
-            $ name = doc.title or 'Title unknown'
+            $ name = doc.title or _('Title unknown')
         $elif doc.type.key == '/type/work':
-            $ name = doc.title or 'Title unknown'
+            $ name = doc.title or _('Title unknown')
         $elif doc.type.key == '/type/author':
-            $ name = doc.name or 'Author name unknown'
+            $ name = doc.name or _('Author name unknown')
         $elif doc.type.key == '/type/list':
-            $ name = (doc.name or doc.key) + " (list)"
+            $ name = _("%(name)s (list)", name=doc.name or doc.key)
         $else:
             $ name = doc.key
         <a href="$homepath()$doc.key" class="datalink" title="$doc.key">$name</a>
         $if doc.revision != 1:
             <span class="smallest sansserif"> - <a style="text-decoration: none;" href="$homepath()$doc.key?m=diff&amp;b=$doc.revision" title="$_('Review what\'s changed from the previous revision')">$_("diff")</a></span>
     $else:
-        $len(change.changes) records
+        $ungettext('%(count)d record', '%(count)d records', len(change.changes), count=len(change.changes))
         <span class="smallest sansserif"> - <a href="$change.url()" style="text-decoration: none;">$_("expand")</a></span>
 </div>

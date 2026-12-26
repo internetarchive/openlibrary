@@ -16,6 +16,7 @@ from markupsafe import Markup, escape
 
 from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, sanitize, urlsafe
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, entity_decode, get_language, get_language_name, subject_name_to_key, today
@@ -70,6 +71,16 @@ class FeedEntry:
     @property
     def shelf_url(self) -> str:
         return f"/people/{self.username}/books/{self.shelf.replace(' ', '-')}"
+
+    @property
+    def shelf_label(self) -> str:
+        labels = {
+            "want to read": _("Want to Read"),
+            "currently reading": _("Currently Reading"),
+            "already read": _("Already Read"),
+            "stopped reading": _("Stopped Reading"),
+        }
+        return labels.get(self.shelf, self.shelf)
 
 
 @dataclass(frozen=True)

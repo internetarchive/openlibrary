@@ -34,6 +34,7 @@ from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
 from openlibrary.core.shell.user import ShellUser, load_shell_user
+from openlibrary.i18n import gettext as _
 from openlibrary.utils.request_context import req_context, site
 from openlibrary.utils.solr import SolrUnavailableError
 
@@ -204,7 +205,12 @@ class SitePageRoute(APIRoute):
                 response = await handler(request)
             except SolrUnavailableError as exc:
                 log_solr_unavailable(exc)
-                response = SitePage(render_jinja_template("solr_unavailable.html.jinja"), status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
+                response = SitePage(
+                    render_jinja_template("solr_unavailable.html.jinja"),
+                    page=PageMeta(title=_("Temporarily unavailable")),
+                    status_code=503,
+                    headers=SOLR_UNAVAILABLE_HEADERS,
+                )
             if isinstance(response, SitePage):
                 user = await get_shell_user(request)
                 # The shell is built from values loaded already, so it does no I/O on the event loop.

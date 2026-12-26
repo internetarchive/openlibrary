@@ -1,5 +1,7 @@
 $def with (md_provider_factory, req, result=None)
 
+$var title: $_("Import Preview")
+
 <div id="contentHead">
     <h1>$_("Import Preview")</h1>
 </div>
@@ -7,16 +9,16 @@ $def with (md_provider_factory, req, result=None)
 <div id="contentBody">
     $ is_json = bool(req) and req.metadata_provider.id_name == 'json'
     <form method="POST" action="/import/preview" class="import-preview__form">
-        <select aria-label="select provider" name="provider" required>
+        <select aria-label="$_('Select provider')" name="provider" required>
             $for prefix, provider in md_provider_factory.metadata_providers.items():
                 <option
                     value="$prefix"
                     $:cond(req and req.metadata_provider == provider, 'selected')
-                >$provider.full_name</option>
+                >$provider.display_name()</option>
         </select>
         $# Only the enabled one of these two is submitted (and required).
         <input
-            aria-label="input provider identifier"
+            aria-label="$_('Provider identifier')"
             type="text"
             name="identifier"
             required
@@ -24,7 +26,7 @@ $def with (md_provider_factory, req, result=None)
             $:cond(is_json, 'hidden disabled')
         >
         <textarea
-            aria-label="input raw import record json"
+            aria-label="$_('Raw import record JSON')"
             name="identifier"
             required
             placeholder='{"title": "...", "authors": [{"name": "..."}], "publish_date": "...", "source_records": ["..."]}'
@@ -55,7 +57,7 @@ $def with (md_provider_factory, req, result=None)
             $if status == 'created':
                 <h3>$headings['created']</h3>
                 $if edit:
-                    <textarea readonly aria-label="json preview of new record" style="width: 100%; height: 200px;">$json_encode(edit, indent=2)</textarea>
+                    <textarea readonly aria-label="$_('JSON preview of the new record')" style="width: 100%; height: 200px;">$json_encode(edit, indent=2)</textarea>
             $else:
                 <h3>$:headings[status]</h3>
                 $ prev = get_document(key)
@@ -73,7 +75,7 @@ $def with (md_provider_factory, req, result=None)
         <h2>$_("Preview")</h2>
         <details $cond(not result.get('success'), 'open')>
             <summary>$_("Show Raw Import Data")</summary>
-            <textarea readonly aria-label="json preview of import record" style="width: 100%; height: 300px;">$json_encode(result, indent=2)</textarea>
+            <textarea readonly aria-label="$_('JSON preview of the import record')" style="width: 100%; height: 300px;">$json_encode(result, indent=2)</textarea>
         </details>
 
         $if result.get('success'):

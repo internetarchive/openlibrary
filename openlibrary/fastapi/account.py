@@ -120,7 +120,7 @@ def _follows_page(username: str, key: str, page: str, request: Request) -> SiteP
 
     mb = MyBooksTemplate(username, "following")
     pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
-    title = _(key.capitalize())
+    title = _("Followers") if key == "followers" else _("Following")
     body = render_jinja_template(
         "account/follows.html.jinja",
         mb=mb,
@@ -500,13 +500,13 @@ async def _perform_post_login_action(response: Response, action: str, ol_account
     """
     if not action:
         return
-    op, _, args = action.partition(":")
+    op, _sep, args = action.partition(":")
     if op != "follow" or not args or not ol_account:
         return
     if publisher_account := OpenLibraryAccount.get_by_username(args):
         await PubSub.subscribe(subscriber=ol_account.username, publisher=args)
         publisher_name = publisher_account["data"]["displayname"]
-        set_flash_cookie(response, "note", f"You are now following {publisher_name}!")
+        set_flash_cookie(response, "note", _("You are now following %(name)s!", name=publisher_name))
 
 
 def _login_error_response(
@@ -937,8 +937,8 @@ async def otp_service_issue(
             web.sendmail,
             config.from_address,
             email,
-            subject="Your One Time Password",
-            message=web.safestr(f"Your one time password is: {otp.upper()}"),
+            subject=_("Your One Time Password"),
+            message=web.safestr(_("Your one time password is: %(code)s", code=otp.upper())),
         )
     # Logged so an issue can be correlated with its later redeem. `service_ip`
     # is an ingredient of the OTP's HMAC, so when a redeem fails with
@@ -1317,13 +1317,13 @@ class _LookupFailed(Exception):
 def _linked_ia_email(email: str, password: str) -> str:
     """The archive.org email linked to this Open Library login."""
     if not valid_email(email):
-        raise _LookupFailed("Please enter a valid Open Library email")
+        raise _LookupFailed(_("Please enter a valid Open Library email"))
     if not (ol_account := OpenLibraryAccount.get_by_email(email)):
-        raise _LookupFailed("Sorry, this Open Library account does not exist")
+        raise _LookupFailed(_("Sorry, this Open Library account does not exist"))
     if OpenLibraryAccount.authenticate(email, password) != "ok":
-        raise _LookupFailed("Incorrect password")
+        raise _LookupFailed(_("Incorrect password"))
     if not (ia_account := ol_account.get_linked_ia_account()):
-        raise _LookupFailed("Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account")
+        raise _LookupFailed(_("Open Library Account not linked. Login with your Open Library credentials to connect or create an Archive.org account"))
     return ia_account.email
 
 

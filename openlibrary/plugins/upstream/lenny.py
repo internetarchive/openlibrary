@@ -184,7 +184,7 @@ class ProviderLoans(NamedTuple):
 
     ``unreachable`` and ``unauthorized`` are kept apart because they ask the
     patron to do different things -- wait, or reconnect the library -- the same
-    reason :data:`BORROW_ERRORS` does not collapse "all copies are out" into
+    reason :func:`borrow_errors` does not collapse "all copies are out" into
     "you have too many books out". Both are provider names, not counts, so a
     caller can name the library.
     """
@@ -784,15 +784,16 @@ def provider_loans(username: str) -> ProviderLoans:
     return ProviderLoans(loans, unreachable, unauthorized)
 
 
-BORROW_ERRORS = {
-    "not_found": "This book is not in that library's collection.",
-    "unavailable": "Every copy is currently on loan. Please try again later.",
-    "loan_limit_reached": "You have reached the loan limit for this library.",
-    "not_lendable": "This book is not available to borrow.",
-}
-"""Lenny's typed borrow failures. Distinct messages on purpose: "all copies are
-out" and "you have too many books out" ask the patron to do different things,
-and collapsing them into one generic failure loses that."""
+def borrow_errors() -> dict[str, str]:
+    """Lenny's typed borrow failures. Distinct messages on purpose: "all copies are
+    out" and "you have too many books out" ask the patron to do different things,
+    and collapsing them into one generic failure loses that."""
+    return {
+        "not_found": _("This book is not in that library's collection."),
+        "unavailable": _("Every copy is currently on loan. Please try again later."),
+        "loan_limit_reached": _("You have reached the loan limit for this library."),
+        "not_lendable": _("This book is not available to borrow."),
+    }
 
 
 def borrow(pending: dict[str, Any], token: str, edition_id: int) -> dict[str, Any]:
@@ -826,7 +827,7 @@ class LennyBorrowError(Exception):
 
     @property
     def message(self) -> str:
-        return BORROW_ERRORS.get(self.error, "That library could not lend this book right now.")
+        return borrow_errors().get(self.error, _("That library could not lend this book right now."))
 
 
 RETURN_NOT_NEEDED = frozenset({"no_active_loan", "not_lendable"})
@@ -847,11 +848,11 @@ about what the patron is *told*, not whether the cache is dropped. Matched on th
 error *code*, never the status: ``not_lendable`` and a genuinely malformed
 request both arrive as 400 and want opposite messages."""
 
-RETURN_ERRORS = {
-    "not_found": "This book is not in that library's collection.",
-}
-"""Typed return failures worth a specific message. The :data:`RETURN_NOT_NEEDED`
-codes are absent on purpose -- they are handled as a success, not shown."""
+
+def return_errors() -> dict[str, str]:
+    """Typed return failures worth a specific message. The :data:`RETURN_NOT_NEEDED`
+    codes are absent on purpose -- they are handled as a success, not shown."""
+    return {"not_found": _("This book is not in that library's collection.")}
 
 
 def return_loan(issuer: str, token: str, edition_id: int) -> dict[str, Any]:
@@ -908,7 +909,7 @@ class LennyReturnError(Exception):
 
     @property
     def message(self) -> str:
-        return RETURN_ERRORS.get(self.error, "That library could not return this book right now. Please try again later.")
+        return return_errors().get(self.error, _("That library could not return this book right now. Please try again later."))
 
 
 def authorize_url(
@@ -1052,7 +1053,7 @@ class lenny_borrow(delegate.page):
             metadata = discover(node["issuer"])
         except Exception:
             logger.exception("lenny discovery failed for %s", provider_name)
-            return render_error("That library is not reachable right now. Please try again later.")
+            return render_error(_("That library is not reachable right now. Please try again later."))
 
         verifier, challenge = pkce_pair()
         state = secrets.token_urlsafe(32)
@@ -1201,26 +1202,26 @@ class lenny_callback(delegate.page):
         if not i.state or not (pending := take_state(i.state)):
             # Expired, replayed, or forged: all indistinguishable, and all mean
             # there is no authorization in flight to complete.
-            return render_error("That borrow request expired. Please try borrowing again.")
+            return render_error(_("That borrow request expired. Please try borrowing again."))
 
         if i.error:
             logger.info("lenny authorization declined for %s: %s", pending["provider_name"], i.error)
-            return render_error("The library did not authorize this loan.", pending["edition_key"])
+            return render_error(_("The library did not authorize this loan."), pending["edition_key"])
 
         try:
             check_issuer(pending, i.iss)
         except ValueError:
             logger.exception("lenny callback failed the issuer check")
-            return render_error("That borrow request could not be verified. Please try again.", pending["edition_key"])
+            return render_error(_("That borrow request could not be verified. Please try again."), pending["edition_key"])
 
         if not i.code:
-            return render_error("That borrow request expired. Please try borrowing again.", pending["edition_key"])
+            return render_error(_("That borrow request expired. Please try borrowing again."), pending["edition_key"])
 
         try:
             grant = exchange_code(pending, i.code)
         except Exception:
             logger.exception("lenny token exchange failed for %s", pending["provider_name"])
-            return render_error("That library could not complete the loan. Please try again later.", pending["edition_key"])
+            return render_error(_("That library could not complete the loan. Please try again later."), pending["edition_key"])
 
         # Stored before the loan is created, not after. A loan made with a grant
         # Open Library failed to keep is a live credential at a third-party
@@ -1231,7 +1232,7 @@ class lenny_callback(delegate.page):
             ProviderToken.upsert(pending["username"], pending["provider_name"], grant)
         except Exception:
             logger.exception("lenny grant could not be stored for %s", pending["provider_name"])
-            return render_error("That library could not complete the loan. Please try again later.", pending["edition_key"])
+            return render_error(_("That library could not complete the loan. Please try again later."), pending["edition_key"])
 
         edition_id = int(extract_numeric_id_from_olid(pending["edition_key"]))
         try:
@@ -1241,7 +1242,7 @@ class lenny_callback(delegate.page):
             return render_error(e.message, pending["edition_key"])
         except Exception:
             logger.exception("lenny borrow failed for %s", pending["provider_name"])
-            return render_error("That library could not complete the loan. Please try again later.", pending["edition_key"])
+            return render_error(_("That library could not complete the loan. Please try again later."), pending["edition_key"])
 
         logger.info("lenny loan created on %s for %s", pending["provider_name"], pending["edition_key"])
         return borrowed_page(

@@ -5,6 +5,7 @@
             :key="item + type"
             :ref="'chip-' + item"
             :text="item"
+            :label="labelFor(item)"
             selectable
             :selected="selectedValues.includes(item)"
             class="value-chip"
@@ -23,6 +24,7 @@ export default {
     components: {
         OLChip
     },
+    inject: ['labelFor'],
     props: {
         /**
          * @type {string[]} All possible values for the current book tag type.
@@ -92,7 +94,7 @@ export default {
          * POSTs message to the server, adding or deleting a book tag.
          *
          * @param {boolean} isSelected `true` if a chip is selected, `false` otherwise.
-         * @param {String} text The text that the updated chip is displaying.
+         * @param {String} text The updated chip's value.
          */
         updateSelected: function (isSelected, text) {
             let updatedValues = this.allSelectedValues[this.type] ? this.allSelectedValues[this.type] : [];

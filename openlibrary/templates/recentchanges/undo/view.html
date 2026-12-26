@@ -1,13 +1,15 @@
 $def with (change)
 
+$var title: $_("Recent Changes")
+
 <div id="contentHead">
-    $:render_template("recentchanges/header", change, label="Undo")
+    $:render_template("recentchanges/header", change, label=_("Undo"))
 </div>
 
 <div id="contentBody">
     <div id="mergeHead" class="sansserif">
         $ parent = change.get_parent_changeset()
-        $:_('Undo of <a href="$parent.url()">%(kind)s</a>.', kind=parent.kind)
+        $:_('Undo of <a href="%(url)s">%(kind)s</a>.', url=websafe(parent.url()), kind=websafe(change_kind_label(parent.kind)))
 
         <p class="smallest gray sansserif">$_('%(count)d records modified.', count=len(change.changes))</p>
     </div>

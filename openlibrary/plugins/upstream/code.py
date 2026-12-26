@@ -28,6 +28,7 @@ from openlibrary import accounts  # noqa: F401 side effects may be needed
 from openlibrary.contribute import book_page
 from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import lending
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream import (
     addbook,
     addtag,
@@ -72,7 +73,7 @@ class history(delegate.mode):
         query["sort"] = "-created"
         # Possibly use infogami.plugins.upstream.utils get_changes to avoid json load/dump?
         history = json.loads(infogami_request("/versions", data={"query": json.dumps(query)}))
-        for _, row in enumerate(history):
+        for _index, row in enumerate(history):
             row.pop("ip")
         return json.dumps(history)
 
@@ -104,7 +105,7 @@ class edit(core.edit):
             raise web.badrequest()
         is_profile = re.match("/people/[^/]+", key)
         if spamcheck.is_spam(web.input(), allow_privileged_edits=not is_profile):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+            return render_template("message.html", _("Oops"), _("Something went wrong. Please try again later."))
         return core.edit.POST(self, key)
 
 
@@ -416,7 +417,7 @@ class revert(delegate.mode):
 
         user = site.get().get_user()
         if not site.get().can_write(key) or not (user and user.is_super_librarian_or_higher()):
-            return render.permission_denied(web.ctx.fullpath, "Permission denied to edit " + key + ".")
+            return render.permission_denied(web.ctx.fullpath, _("Permission denied to edit %(path)s.", path=key))
 
         thing = site.get().get(key, i.v)
 

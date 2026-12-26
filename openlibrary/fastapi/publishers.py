@@ -36,7 +36,7 @@ async def publisher_json(
 
 @pages.get("/publishers")
 async def publishers_index() -> SitePage:
-    return SitePage(render_jinja_template("publishers/index.html.jinja"))
+    return SitePage(render_jinja_template("publishers/index.html.jinja"), page=PageMeta(title=_("Publishers")))
 
 
 @pages.get("/publishers/{name}")
@@ -47,7 +47,7 @@ async def publisher_page(name: str) -> SitePage:
 
     if not page or page.work_count == 0:
         body = render_jinja_template("publishers/notfound.html.jinja", key=key)
-        return SitePage(body, status_code=404)
+        return SitePage(body, page=PageMeta(title=_("%(path)s is not found", path=key)), status_code=404)
 
     body = render_jinja_template(
         "publishers/view.html.jinja",
