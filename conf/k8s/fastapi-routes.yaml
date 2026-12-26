@@ -18,6 +18,10 @@ fastapiRoutes:
     - GET HEAD /lists
     - GET HEAD /people/{username}/followers
     - GET HEAD /people/{username}/following
+    - GET HEAD /people/{username}/lists/{list_id}/export
+    - GET HEAD /people/{username}/lists/{list_id}/{title}/export
+    - GET HEAD /people/{username}/series/{list_id}/export
+    - GET HEAD /people/{username}/series/{list_id}/{title}/export
     - GET HEAD /publishers
     - GET HEAD /publishers/{name}
     - GET HEAD /recentchanges

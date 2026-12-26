@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, Response, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from markupsafe import Markup
 from pydantic import BaseModel
 
 from infogami.infobase import client
 from openlibrary.accounts import get_current_user
+from openlibrary.core import formats
+from openlibrary.core.helpers import texsafe, urlsafe
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
@@ -19,13 +23,14 @@ from openlibrary.plugins.openlibrary.lists import (
     SpamListError,
     get_list,
     get_list_editions,
+    get_list_exports,
     get_list_seeds,
     get_list_subjects,
 )
 from openlibrary.plugins.openlibrary.lists import list_seeds_process_update as _process_seeds_update
 from openlibrary.plugins.openlibrary.lists import lists_delete as _LegacyListsDelete
 from openlibrary.plugins.openlibrary.lists_landing import landing_context
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import get_request_lang, site, web_ctx_ip
 
 if TYPE_CHECKING:
     from starlette.datastructures import URL
@@ -437,3 +442,82 @@ def lists_home(user: CurrentUserDep) -> SitePage:
     owner = site.get().get(user.key) if user else None
     body = render_jinja_template("lists/home.html.jinja", **landing_context(owner))
     return SitePage(body, page=PageMeta(title=_("Lists"), cssfile="lists-home", bodyclass=("full-width",)))
+
+
+def _book_export_authors(book) -> list:
+    works = book.get("works")
+    return (works[0].get_authors() if works else book.get_authors()) or []
+
+
+def _list_export_notfound(request: Request) -> SitePage:
+    return SitePage(
+        render_jinja_template("notfound.html.jinja", path=request.url.path),
+        page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
+        status_code=status.HTTP_404_NOT_FOUND,
+    )
+
+
+def _list_export(request: Request, key: str, title: str = "") -> Response:
+    """Serve a list's HTML, BibTeX, JSON or YAML export, at its readable URL."""
+    lst = site.get().get(key)
+    if not lst:
+        return _list_export_notfound(request)
+
+    if title != (slug := urlsafe(lst.name or "unnamed")):
+        url = request.url.replace(path=f"{key}/{slug}/export")
+        return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
+
+    export_format = request.query_params.get("format", "html")
+    if export_format == "json":
+        return JSONResponse(get_list_exports(lst, raw=True))
+    if export_format == "yaml":
+        return Response(formats.dump_yaml(get_list_exports(lst, raw=True)), media_type="application/yaml")
+    if export_format not in ("html", "bibtex"):
+        return _list_export_notfound(request)
+
+    data = get_list_exports(lst)
+    authors_by_book = {book.key: _book_export_authors(book) for book in data["editions"] + data["works"]}
+
+    if export_format == "bibtex":
+        bibtex_authors = {key: Markup(" and ".join(texsafe(a.get("name") or "unnamed") for a in authors)) for key, authors in authors_by_book.items()}
+        body = render_jinja_template(
+            "lists/export_as_bibtex.html.jinja",
+            editions=data["editions"],
+            works=data["works"],
+            authors=data["authors"],
+            bibtex_authors=bibtex_authors,
+            texsafe=lambda value: Markup(texsafe(str(value))),
+        )
+        return Response(body, media_type="text/html; charset=utf-8")
+
+    body = render_jinja_template(
+        "lists/export_as_html.html.jinja",
+        list=lst,
+        editions=data["editions"],
+        works=data["works"],
+        authors=data["authors"],
+        authors_by_book=authors_by_book,
+        home=str(request.base_url).rstrip("/"),
+        lang=get_request_lang(),
+    )
+    return HTMLResponse(body)
+
+
+@pages.get("/people/{username}/lists/{list_id}/export")
+def people_list_export(request: Request, username: str, list_id: ListOLID) -> Response:
+    return _list_export(request, f"/people/{username}/lists/{list_id}")
+
+
+@pages.get("/people/{username}/lists/{list_id}/{title}/export")
+def people_list_export_with_title(request: Request, username: str, list_id: ListOLID, title: str) -> Response:
+    return _list_export(request, f"/people/{username}/lists/{list_id}", title)
+
+
+@pages.get("/people/{username}/series/{list_id}/export")
+def people_series_export(request: Request, username: str, list_id: ListOLID) -> Response:
+    return _list_export(request, f"/people/{username}/series/{list_id}")
+
+
+@pages.get("/people/{username}/series/{list_id}/{title}/export")
+def people_series_export_with_title(request: Request, username: str, list_id: ListOLID, title: str) -> Response:
+    return _list_export(request, f"/people/{username}/series/{list_id}", title)
