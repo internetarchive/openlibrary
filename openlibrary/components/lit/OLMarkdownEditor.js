@@ -817,8 +817,8 @@ export class OLMarkdownEditor extends LitElement {
         if (this._errorMsg) {
             return html`
                 <div class="error-state">
-                    <strong>Editor Initialization Failed:</strong> ${this._errorMsg}<br />
-                    <small>The standard text input has been kept active as a fallback.</small>
+                    <strong>${_('Editor Initialization Failed:')}</strong> ${this._errorMsg}<br />
+                    <small>${_('The standard text input has been kept active as a fallback.')}</small>
                 </div>
             `;
         }
