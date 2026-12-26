@@ -1,0 +1,32 @@
+{# The community edit request queue. Takes `total`, `librarians`, `merge_requests`, `user`, `form`, `changequery` and `total_pages`. #}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+{% from "merge_request_table/table_header.html.jinja" import table_header %}
+{% from "merge_request_table/table_row.html.jinja" import table_row %}
+{% set username = user.key.split('/')[-1] if user else none %}
+{% set can_merge = user and user.is_super_librarian %}
+{% set reviewer = form.reviewer %}
+{% set submitter = form.submitter %}
+{% set mode = form.mode %}
+{% set status = form.status %}
+<div class="librarian-queue-page">
+    <h1>{{ _("Community Edit Requests") }}</h1>
+    {% if user and user.is_librarian %}
+        <p class="description"><a href="/stats/merges">{{ _("View reviewer and submitter statistics") }}</a></p>
+    {% endif %}
+    <div class="librarian-queue-wrapper" data-username="{{ username }}">
+        {{ table_header(total, librarians, mode, username, submitter, reviewer, status, changequery, form.order) }}
+        <table class="mr-table no-table-collapse">
+            <tbody>
+                {% if not merge_requests %}
+                    <tr>
+                        <td colspan="5">{{ _("No entries here!") }}</td>
+                    </tr>
+                {% endif %}
+                {% for r in merge_requests %}
+                    {{ table_row(r, username, can_merge) }}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ ol_pagination(form.page, total_pages) }}
+</div>

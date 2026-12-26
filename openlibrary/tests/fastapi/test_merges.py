@@ -1,0 +1,145 @@
+"""The /merges community edit request queue on FastAPI."""
+
+from __future__ import annotations
+
+import datetime as dt
+from unittest.mock import MagicMock
+
+import pytest
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+
+from openlibrary.core.edits import CommunityEditsQueue
+from openlibrary.core.shell.user import ShellUser
+from openlibrary.fastapi import merges as fastapi_merges
+
+ROWS = [
+    {
+        "id": 7,
+        "title": "A merge request",
+        "mr_type": 1,
+        "status": 1,
+        "url": "/works/merge?records=OL1W,OL2W",
+        "submitter": "alice",
+        "reviewer": None,
+        "created": dt.datetime(2026, 1, 1),
+        "comments": {"comments": [{"username": "alice", "message": "please merge"}]},
+    }
+]
+
+
+def shell_user(is_librarian: bool) -> ShellUser:
+    return ShellUser(key="/people/u", created=None, ia_id=None, is_librarian=is_librarian, is_super_librarian=False, open_merges_count=0)
+
+
+@pytest.fixture
+def merge_queries(monkeypatch):
+    get_requests = MagicMock()
+    get_requests.return_value.list.return_value = ROWS
+    monkeypatch.setattr(CommunityEditsQueue, "get_requests", get_requests)
+    counts = MagicMock(side_effect=lambda mode, **kwargs: 30 if mode == "open" else 4)
+    monkeypatch.setattr(CommunityEditsQueue, "get_counts_by_mode", counts)
+    monkeypatch.setattr(CommunityEditsQueue, "get_submitters", MagicMock(return_value=[{"submitter": "alice"}]))
+    monkeypatch.setattr(CommunityEditsQueue, "get_reviewers", MagicMock(return_value=[{"reviewer": "bob"}]))
+    return get_requests, counts
+
+
+@pytest.fixture
+def client(site_page_app, merge_queries, monkeypatch):
+    roles = {"visitor": None, "member": shell_user(False), "librarian": shell_user(True)}
+    role = {"now": "librarian"}
+    monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
+    test_client = TestClient(site_page_app(fastapi_merges.pages), headers={"x-user": "reader"}, follow_redirects=False)
+    test_client.as_role = lambda name: role.update(now=name)  # type: ignore[attr-defined]
+    return test_client
+
+
+def test_a_visitor_is_sent_to_login(client):
+    client.as_role("visitor")
+
+    response = client.get("/merges?mode=closed&page=2")
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/account/login?redirect=%2Fmerges%3Fmode%3Dclosed%26page%3D2"
+
+
+def test_the_queue_renders(client, merge_queries):
+    response = client.get("/merges")
+
+    assert response.status_code == 200
+    assert "Community Edit Requests" in response.text
+    assert "A merge request" in response.text
+    assert "please merge" in response.text
+    assert 'href="/stats/merges"' in response.text
+    assert "<ol-pagination" in response.text
+
+
+def test_mode_all_renders(client, merge_queries):
+    response = client.get("/merges?mode=all")
+
+    assert response.status_code == 200
+    assert "Community Edit Requests" in response.text
+
+
+def test_filters_reach_the_queries(client, merge_queries):
+    get_requests, counts = merge_queries
+
+    response = client.get("/merges?mode=closed&submitter=alice&reviewer=bob&order=asc&page=2&limit=50&status=2")
+
+    assert response.status_code == 200
+    get_requests.assert_called_once_with(
+        page=2,
+        limit=50,
+        mode="closed",
+        submitter="alice",
+        reviewer="bob",
+        order_by_updated="asc",
+        status="2",
+    )
+    assert counts.call_args_list[0].kwargs == {"mode": "open", "submitter": "alice", "reviewer": "bob"}
+    assert counts.call_args_list[1].kwargs == {"mode": "closed", "submitter": "alice", "reviewer": "bob"}
+
+
+@pytest.mark.parametrize(
+    ("query", "detail"),
+    [
+        ("mode=other", 'Invalid mode parameter: "other".'),
+        ("order=sideways", 'Invalid order parameter: "sideways".'),
+        ("page=abc", 'Invalid page parameter: "abc".'),
+        ("limit=abc", 'Invalid limit parameter: "abc".'),
+    ],
+)
+def test_invalid_inputs_are_400(client, merge_queries, query, detail):
+    response = client.get("/merges?" + query)
+
+    assert response.status_code == 400
+    assert detail in response.json()["detail"]
+    merge_queries[0].assert_not_called()
+
+
+def test_links_keep_the_query_and_reset_the_page(client):
+    response = client.get("/merges?mode=closed&extra=kept&page=3&order=asc")
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    links = {a.get_text(strip=True): a["href"] for a in soup.select(".table-header a")}
+    assert links["30 Open"] == "/merges?mode=open&extra=kept&order=asc"
+    assert links["✓alice"] == "/merges?mode=closed&extra=kept&order=asc&submitter=alice"
+
+
+def test_post_dispatches_a_create_request(client, monkeypatch):
+    seen = []
+    monkeypatch.setattr(fastapi_merges, "process_merge_request", lambda rtype, data: seen.append((rtype, data)) or {"status": "ok"})
+
+    response = client.post("/merges", json={"rtype": "create-request", "action": "create-pending", "olids": "OL1W,OL2W"})
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert seen == [("create-request", {"action": "create-pending", "olids": "OL1W,OL2W"})]
+
+
+def test_post_requires_a_librarian(client):
+    client.as_role("member")
+
+    response = client.post("/merges", json={"rtype": "create-request"})
+
+    assert response.status_code == 401

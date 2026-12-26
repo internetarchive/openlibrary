@@ -181,7 +181,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: batch_import_list.html batch_import_view.html merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html
+#: batch_import_list.html batch_import_view.html merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html.jinja
 msgid "Submitter"
 msgstr ""
 
@@ -4925,7 +4925,7 @@ msgstr ""
 msgid "%(genre)s subgenres"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue home/genre_shelf.html.jinja merge_request_table/table_header.html
+#: LibraryExplorer/components/LibraryToolbar.vue home/genre_shelf.html.jinja merge_request_table/table_header.html.jinja
 msgid "Newest"
 msgstr ""
 
@@ -5561,11 +5561,11 @@ msgstr ""
 msgid "Requests"
 msgstr ""
 
-#: merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html openlibrary/core/edits.py
+#: merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html.jinja openlibrary/core/edits.py
 msgid "Merged"
 msgstr ""
 
-#: merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html openlibrary/core/edits.py
+#: merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html.jinja openlibrary/core/edits.py
 msgid "Declined"
 msgstr ""
 
@@ -5589,7 +5589,7 @@ msgstr ""
 msgid "Submitters"
 msgstr ""
 
-#: merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html
+#: merge_request_table/merge_request_stats.html.jinja merge_request_table/table_header.html.jinja
 msgid "Reviewer"
 msgstr ""
 
@@ -5601,130 +5601,113 @@ msgstr ""
 msgid "Work requests"
 msgstr ""
 
-#: merge_request_table/merge_request_stats.html.jinja merge_request_table/merge_request_table.html
+#: merge_request_table/merge_request_stats.html.jinja merge_request_table/merge_request_table.html.jinja
 msgid "No entries here!"
 msgstr ""
 
-#: merge_request_table/merge_request_table.html
-#, python-format
-msgid "Showing %(username)s's requests only."
-msgstr ""
-
-#: merge_request_table/merge_request_table.html
-msgid "Show all requests"
-msgstr ""
-
-#: merge_request_table/merge_request_table.html
-msgid "Showing all requests."
-msgstr ""
-
-#: merge_request_table/merge_request_table.html
-msgid "Show my requests"
-msgstr ""
-
-#: merge_request_table/merge_request_table.html
+#: merge_request_table/merge_request_table.html.jinja
 msgid "Community Edit Requests"
 msgstr ""
 
-#: merge_request_table/merge_request_table.html
+#: merge_request_table/merge_request_table.html.jinja
 msgid "View reviewer and submitter statistics"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Open"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Closed"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Status ▾"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Request Status"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Submitter ▾"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Filter submitters"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Submitted by me"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Reviewer ▾"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Filter reviewers"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Assigned to nobody"
 msgstr ""
 
-#: merge_request_table/table_header.html
+#: merge_request_table/table_header.html.jinja
 msgid "Sort ▾"
 msgstr ""
 
 #. A tab that opens the options for ordering the books shown.
-#: LibraryExplorer/components/LibraryToolbar.vue merge_request_table/table_header.html
+#: LibraryExplorer/components/LibraryToolbar.vue merge_request_table/table_header.html.jinja
 msgid "Sort"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue merge_request_table/table_header.html
+#: LibraryExplorer/components/LibraryToolbar.vue merge_request_table/table_header.html.jinja
 msgid "Oldest"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "An untitled work"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "An unnamed author"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "Open request"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "Closed request"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "No comments yet."
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "Add a comment..."
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "Reply"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 #, python-format
 msgid "MR #%(id)s opened %(date)s by <a href=\"/people/%(submitter)s\" class=\"commenter\">@%(submitter)s</a>"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "Click to close this Merge Request"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "Review <!-- (merge request) -->"
 msgstr ""
 
-#: merge_request_table/table_row.html
+#: merge_request_table/table_row.html.jinja
 msgid "comments"
 msgstr ""
 
