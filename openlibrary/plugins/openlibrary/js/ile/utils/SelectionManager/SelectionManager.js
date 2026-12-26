@@ -7,6 +7,20 @@ const EDITION_TABLE_SELECTOR = 'table:is(#editions, #listResults)';
 const EDITION_CELL_SELECTOR = `${EDITION_TABLE_SELECTOR} td.book`;
 
 /**
+ * Status text standing in for a link action the selection is too big for.
+ *
+ * @param {{over_max_message: (max: number, count: number) => string, max_items: number}} action
+ * @param {number} count - how many records the action would act on
+ * @returns {HTMLSpanElement}
+ */
+function createOverLimitStatus(action, count) {
+    const status = document.createElement('span');
+    status.className = 'ile-action-status';
+    status.textContent = action.over_max_message(action.max_items, count);
+    return status;
+}
+
+/**
  * The SelectionManager is responsible for making things (e.g. books in search results,
  * or authors on books pages) on Open Library selectable and drag/droppable from one
  * Open Library window to another.
@@ -219,7 +233,9 @@ export default class SelectionManager {
             }
             const olids = this.getActionOlids(action);
             if (!olids) continue;
-            if (action.href) {
+            if (action.href && action.max_items && olids.length > action.max_items) {
+                this.ile.actions.append(createOverLimitStatus(action, olids.length));
+            } else if (action.href) {
                 const link = document.createElement('a');
                 link.target = '_blank';
                 link.href = action.href(olids);
@@ -587,7 +603,10 @@ SelectionManager.ACTIONS = [
         multiple_only: true,
         name: 'Merge Works...',
         label: _('Merge Works...'),
-        href: olids => `/works/merge?records=${olids.join(',')}`
+        href: olids => `/works/merge?records=${olids.join(',')}`,
+        // The merge page loads every record in a single query.json GET, whose URL is too long past this.
+        max_items: 50,
+        over_max_message: (max, count) => fmt(_('Merge up to %(max)s works at a time (%(count)s selected)'), { max, count })
     },
     /* Uncomment this when edition merging is available.
     {
