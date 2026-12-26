@@ -3,6 +3,7 @@
 # HAProxy pattern file: the method and path pairs to send to FastAPI, matched against the request's method and path.
 ^DELETE /check-ins/[^/]+$
 ^DELETE /snippets/[^/]+$
+^DELETE /works/OL[^/]+W/observations$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+\.json$
 ^GET /api/volumes/[^/]+/json/[^/]+$
@@ -51,10 +52,18 @@
 ^GET /tasks/fill/[^/]+/[^/]+$
 ^GET /trending/[^/]+$
 ^GET /trending/[^/]+\.json$
+^GET /works/OL[^/]+W/[^/]+\.json$
+^GET /works/OL[^/]+W/[^/]+\.rdf$
+^GET /works/OL[^/]+W/[^/]+\.yml$
 ^GET /works/OL[^/]+W/bookshelves\.json$
 ^GET /works/OL[^/]+W/editions\.json$
 ^GET /works/OL[^/]+W/lists\.json$
+^GET /works/OL[^/]+W/observations$
 ^GET /works/OL[^/]+W/ratings\.json$
+^GET /works/OL[^/]+W/widget$
+^GET /works/OL[^/]+W\.json$
+^GET /works/OL[^/]+W\.rdf$
+^GET /works/OL[^/]+W\.yml$
 ^GET /works/[^/]+/covers\.json$
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /people/[^/]+/followers$
@@ -90,11 +99,13 @@
 ^POST /tasks/admin/[^/]+/unhide$
 ^POST /tasks/fill/[^/]+/[^/]+$
 ^POST /tasks/fill/[^/]+/[^/]+/undo$
+^POST /works/OL[^/]+W/add-cover$
 ^POST /works/OL[^/]+W/awards\.json$
 ^POST /works/OL[^/]+W/bookshelves\.json$
 ^POST /works/OL[^/]+W/check-ins$
 ^POST /works/OL[^/]+W/check-ins\.json$
 ^POST /works/OL[^/]+W/notes$
 ^POST /works/OL[^/]+W/notes\.json$
+^POST /works/OL[^/]+W/observations$
 ^POST /works/OL[^/]+W/ratings\.json$
 ^POST /works/[^/]+/covers\.json$
