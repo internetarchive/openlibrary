@@ -1,6 +1,7 @@
 """Lists implementation."""
 
 import json
+import logging
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
@@ -17,7 +18,7 @@ from infogami.utils.app import find_mode
 from infogami.utils.view import public, query_param, render_template, require_login, safeint
 from openlibrary.accounts import get_current_user
 from openlibrary.core import cache, formats, infobase_async
-from openlibrary.core.lending import get_availabilities
+from openlibrary.core.lending import add_ebook_access_availability, edition_or_work
 from openlibrary.core.lists.model import (
     AnnotatedSeedDict,
     List,
@@ -40,13 +41,15 @@ from openlibrary.plugins.upstream import spamcheck, utils
 from openlibrary.plugins.upstream.account import MyBooksTemplate
 from openlibrary.plugins.upstream.addbook import safe_seeother
 from openlibrary.plugins.worksearch import subjects
-from openlibrary.plugins.worksearch.code import get_solr_works
+from openlibrary.plugins.worksearch.code import get_solr_edition_access, get_solr_works
 from openlibrary.utils import olid_to_key
 from openlibrary.utils.request_context import site
 
 # One pattern for every seed type: delegate keys its `pages` registry by the raw
 # regex text, so both handlers below must register the identical string.
 SEED_LISTS_PATH = r"(/(?:people|books|works|authors|subjects)/[^/]+)/lists"
+
+logger = logging.getLogger("openlibrary.lists")
 
 
 def subject_key_to_seed(key: subjects.SubjectPseudoKey) -> SeedSubjectString:
@@ -656,31 +659,35 @@ class ResolvedListItem:
 def _resolve_list_view_items(seeds: list[ListSeed]) -> list[ResolvedListItem]:
     """Batch-resolve a page of list/series seeds into renderable items.
 
-    Solr work docs carry an `editions` block, and get_availabilities keys
-    its result by whichever doc it is handed - so for a work seed we prefer
-    its first Solr edition (the edition's ocaid is authoritative) and fall
-    back to the work doc or the seed's own document.
+    Availability comes from Solr's ebook_access, so the page never waits on archive.org;
+    load-availability.js checks in the browser whether borrowable copies are free.
+    An edition Solr hasn't indexed gets none, and shows Learn More.
     """
     if not seeds:
         return []
 
     solr_works = get_solr_works({s.key for s in seeds if s.type == "work"}, editions=True, request_label="LIST_SEEDS")
-    first_edition = {key: work_doc["editions"]["docs"][0] for key, work_doc in solr_works.items() if work_doc and work_doc.get("editions", {}).get("docs")}
+    edition_keys = [s.key for s in seeds if s.type == "edition"]
+    try:
+        edition_access = get_solr_edition_access(edition_keys) if edition_keys else {}
+    except Exception:
+        logger.exception("Failed to fetch ebook_access for %s", edition_keys)
+        edition_access = {}
 
-    def doc_for(seed: ListSeed) -> dict | Thing | None:
-        return solr_works.get(seed.key) or seed.document
-
-    availabilities = get_availabilities([d for d in (first_edition.get(s.key) or doc_for(s) for s in seeds if s.type in ("edition", "work")) if d])
+    def availability(seed: ListSeed) -> dict | None:
+        if seed.type == "work":
+            work = solr_works.get(seed.key)
+            doc = edition_or_work(work) if work else None
+        else:
+            doc = {"ocaid": seed.document.get("ocaid"), "ebook_access": edition_access.get(seed.key)} if seed.document else None
+        return doc and add_ebook_access_availability([doc])[0].get("availability")
 
     items = []
     for seed in seeds:
         if seed.type not in ("edition", "work"):
             items.append(ResolvedListItem(seed=seed, doc=None, availability=None))
             continue
-        doc = doc_for(seed)
-        av_doc = first_edition.get(seed.key) or doc
-        availability = availabilities.get(av_doc["key"]) if av_doc else None
-        items.append(ResolvedListItem(seed=seed, doc=doc, availability=availability))
+        items.append(ResolvedListItem(seed=seed, doc=solr_works.get(seed.key) or seed.document, availability=availability(seed)))
     return items
 
 

@@ -334,107 +334,93 @@ class TestSortListSeeds:
 
 
 class TestResolveListViewItems:
-    """Unit tests for the seed -> Solr doc -> availability batching."""
+    """Seeds resolve to Solr docs, with availability from Solr's ebook_access."""
 
-    def test_empty_seeds_skips_solr_and_availability(self, monkeypatch):
+    @pytest.fixture(autouse=True)
+    def no_archive_org(self, monkeypatch):
+        """The list page never waits on archive.org for availability."""
+        for name in ("get_availability", "get_availability_async"):
+            monkeypatch.setattr(f"openlibrary.core.lending.{name}", Mock(side_effect=AssertionError("asked archive.org")))
+
+    def test_empty_seeds_skips_solr(self, monkeypatch):
         solr_mock = Mock()
-        availability_mock = Mock()
+        edition_access_mock = Mock()
         monkeypatch.setattr(legacy_lists, "get_solr_works", solr_mock)
-        monkeypatch.setattr(legacy_lists, "get_availabilities", availability_mock)
+        monkeypatch.setattr(legacy_lists, "get_solr_edition_access", edition_access_mock)
 
-        items = legacy_lists._resolve_list_view_items([])
-
-        assert items == []
+        assert legacy_lists._resolve_list_view_items([]) == []
         solr_mock.assert_not_called()
-        availability_mock.assert_not_called()
+        edition_access_mock.assert_not_called()
 
-    def test_work_seed_resolved_via_solr(self, monkeypatch):
-        work_doc = {"key": "/works/OL1W", "editions": {"docs": [{"key": "/books/OL1M"}]}}
+    def test_work_seed_takes_its_first_solr_editions_availability(self, monkeypatch):
+        edition = {"key": "/books/OL1M", "ia": ["lentscan"], "ebook_access": "borrowable"}
+        work_doc = {"key": "/works/OL1W", "ebook_access": "public", "editions": {"docs": [edition]}}
         seed = _make_seed("/works/OL1W", "work")
-
         monkeypatch.setattr(legacy_lists, "get_solr_works", Mock(return_value={"/works/OL1W": work_doc}))
-        monkeypatch.setattr(
-            legacy_lists,
-            "get_availabilities",
-            Mock(return_value={"/books/OL1M": {"status": "available"}}),
-        )
+        edition_access_mock = Mock()
+        monkeypatch.setattr(legacy_lists, "get_solr_edition_access", edition_access_mock)
 
-        items = legacy_lists._resolve_list_view_items([seed])
+        [item] = legacy_lists._resolve_list_view_items([seed])
 
-        assert len(items) == 1
-        assert items[0].seed is seed
-        assert items[0].doc == work_doc
-        assert items[0].availability == {"status": "available"}
+        assert item.seed is seed
+        assert item.doc == work_doc
+        assert item.availability["identifier"] == "lentscan"
+        assert item.availability["status"] == "borrow_available"
+        assert item.availability["from_ebook_access"]
+        edition_access_mock.assert_not_called()
 
-    def test_edition_seed_stays_edition_and_is_excluded_from_solr_query(self, monkeypatch):
-        edition_doc = {"key": "/books/OL2M"}
-        seed = _make_seed("/books/OL2M", "edition", document=edition_doc)
+    def test_work_seed_without_editions_uses_the_work_doc(self, monkeypatch):
+        work_doc = {"key": "/works/OL1W", "ia": ["openscan"], "ebook_access": "public"}
+        monkeypatch.setattr(legacy_lists, "get_solr_works", Mock(return_value={"/works/OL1W": work_doc}))
 
+        [item] = legacy_lists._resolve_list_view_items([_make_seed("/works/OL1W", "work")])
+
+        assert item.availability["identifier"] == "openscan"
+        assert item.availability["status"] == "open"
+
+    def test_edition_seed_takes_ebook_access_from_solrs_edition_index(self, monkeypatch):
+        edition = {"key": "/books/OL2M", "ocaid": "editionscan"}
+        seed = _make_seed("/books/OL2M", "edition", document=edition)
         solr_mock = Mock(return_value={})
         monkeypatch.setattr(legacy_lists, "get_solr_works", solr_mock)
-        monkeypatch.setattr(
-            legacy_lists,
-            "get_availabilities",
-            Mock(return_value={"/books/OL2M": {"status": "available"}}),
-        )
+        monkeypatch.setattr(legacy_lists, "get_solr_edition_access", Mock(return_value={"/books/OL2M": "borrowable"}))
 
-        items = legacy_lists._resolve_list_view_items([seed])
+        [item] = legacy_lists._resolve_list_view_items([seed])
 
-        # get_solr_works is only ever queried with `work`-type seed keys
         solr_mock.assert_called_once_with(set(), editions=True, request_label="LIST_SEEDS")
-        assert items[0].doc == edition_doc
-        assert items[0].availability == {"status": "available"}
+        assert item.doc == edition
+        assert item.availability["identifier"] == "editionscan"
+        assert item.availability["status"] == "borrow_available"
+
+    @pytest.mark.parametrize("edition_access", [Mock(return_value={}), Mock(side_effect=RuntimeError("Solr is down"))], ids=["not_in_solr", "solr_down"])
+    def test_edition_seed_solr_cant_answer_for_has_no_availability(self, monkeypatch, edition_access):
+        edition = {"key": "/books/OL2M", "ocaid": "editionscan"}
+        monkeypatch.setattr(legacy_lists, "get_solr_works", Mock(return_value={}))
+        monkeypatch.setattr(legacy_lists, "get_solr_edition_access", edition_access)
+
+        [item] = legacy_lists._resolve_list_view_items([_make_seed("/books/OL2M", "edition", document=edition)])
+
+        assert item.doc == edition
+        assert item.availability is None
 
     def test_orphan_seed_falls_back_to_document_without_crashing(self, monkeypatch):
-        seed = _make_seed("/works/OL3W", "work", document=None)
-
         monkeypatch.setattr(legacy_lists, "get_solr_works", Mock(return_value={}))
-        monkeypatch.setattr(legacy_lists, "get_availabilities", Mock(return_value={}))
 
-        items = legacy_lists._resolve_list_view_items([seed])
+        [item] = legacy_lists._resolve_list_view_items([_make_seed("/works/OL3W", "work", document=None)])
 
-        assert items[0].doc is None
-        assert items[0].availability is None
+        assert item.doc is None
+        assert item.availability is None
 
-    def test_non_work_edition_seed_has_no_doc_or_availability(self, monkeypatch):
-        seed = _make_seed("subject:foo", "subject")
-
-        availability_mock = Mock(return_value={})
+    def test_non_book_seed_has_no_doc_or_availability(self, monkeypatch):
         monkeypatch.setattr(legacy_lists, "get_solr_works", Mock(return_value={}))
-        monkeypatch.setattr(legacy_lists, "get_availabilities", availability_mock)
+        edition_access_mock = Mock()
+        monkeypatch.setattr(legacy_lists, "get_solr_edition_access", edition_access_mock)
 
-        items = legacy_lists._resolve_list_view_items([seed])
+        [item] = legacy_lists._resolve_list_view_items([_make_seed("subject:foo", "subject")])
 
-        assert items[0].doc is None
-        assert items[0].availability is None
-        # subject/person/place/time seeds never enter the availability batch
-        availability_mock.assert_called_once_with([])
-
-    def test_mixed_list_batches_availability_exactly_once(self, monkeypatch):
-        work_doc = {"key": "/works/OL1W"}  # no editions block -> falls back to the work doc itself
-        seeds = [
-            _make_seed("/works/OL1W", "work"),
-            _make_seed("/books/OL2M", "edition", document={"key": "/books/OL2M"}),
-            _make_seed("subject:foo", "subject"),
-        ]
-
-        availability_mock = Mock(
-            return_value={
-                "/works/OL1W": {"status": "available"},
-                "/books/OL2M": {"status": "borrowable"},
-            }
-        )
-        monkeypatch.setattr(legacy_lists, "get_solr_works", Mock(return_value={"/works/OL1W": work_doc}))
-        monkeypatch.setattr(legacy_lists, "get_availabilities", availability_mock)
-
-        items = legacy_lists._resolve_list_view_items(seeds)
-
-        assert availability_mock.call_count == 1
-        assert [item.availability for item in items] == [
-            {"status": "available"},
-            {"status": "borrowable"},
-            None,
-        ]
+        assert item.doc is None
+        assert item.availability is None
+        edition_access_mock.assert_not_called()
 
 
 class TestListViewGet:

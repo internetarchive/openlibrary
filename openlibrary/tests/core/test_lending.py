@@ -40,31 +40,31 @@ class TestGroundtruthAvailability:
 
 @pytest.mark.usefixtures("request_context_fixture")
 class TestAddAvailability:
-    def test_reads_ocaids(self, monkeypatch):
+    @pytest.mark.asyncio
+    async def test_reads_ocaids(self, monkeypatch):
         async def mock_get_availability_async(id_type, ocaids):
             return {"foo": {"status": "available"}}
 
         monkeypatch.setattr(lending, "get_availability_async", mock_get_availability_async)
 
-        f = lending.add_availability
-        assert f([{"ocaid": "foo"}]) == [{"ocaid": "foo", "availability": {"status": "available"}}]
-        assert f([{"identifier": "foo"}]) == [{"identifier": "foo", "availability": {"status": "available"}}]
-        assert f([{"ia": "foo"}]) == [{"ia": "foo", "availability": {"status": "available"}}]
-        assert f([{"ia": ["foo"]}]) == [{"ia": ["foo"], "availability": {"status": "available"}}]
+        f = lending.add_availability_async
+        assert await f([{"ocaid": "foo"}]) == [{"ocaid": "foo", "availability": {"status": "available"}}]
+        assert await f([{"identifier": "foo"}]) == [{"identifier": "foo", "availability": {"status": "available"}}]
+        assert await f([{"ia": "foo"}]) == [{"ia": "foo", "availability": {"status": "available"}}]
+        assert await f([{"ia": ["foo"]}]) == [{"ia": ["foo"], "availability": {"status": "available"}}]
 
-    def test_handles_ocaid_none(self):
-        f = lending.add_availability
-        assert f([{}]) == [{}]
+    @pytest.mark.asyncio
+    async def test_handles_ocaid_none(self):
+        assert await lending.add_availability_async([{}]) == [{}]
 
-    def test_handles_availability_none(self, monkeypatch):
+    @pytest.mark.asyncio
+    async def test_handles_availability_none(self, monkeypatch):
         async def mock_get_availability_async(id_type, ocaids):
             return {"foo": {"status": "error"}}
 
         monkeypatch.setattr(lending, "get_availability_async", mock_get_availability_async)
 
-        f = lending.add_availability
-        r = f([{"ocaid": "foo"}])
-        print(r)
+        r = await lending.add_availability_async([{"ocaid": "foo"}])
         assert r[0]["availability"]["status"] == "error"
 
     def test_ebook_access_availability_never_asks_the_service(self, monkeypatch):
