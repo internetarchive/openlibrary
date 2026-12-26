@@ -160,7 +160,7 @@ def render_selected_search_facets(
     query = query or {}
     # Built per call (not at module level) so gettext resolves the current
     # request's language rather than whatever was active at startup.
-    fulltext_names = {"true": "Ebooks", "false": "Exclude ebooks"}
+    fulltext_names = {"true": _("Ebooks"), "false": _("Exclude ebooks")}
     facet_tooltips = {
         "first_publish_year": _("First published in"),
         "publisher_facet": _("Published by"),

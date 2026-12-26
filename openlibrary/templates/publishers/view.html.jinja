@@ -1,5 +1,5 @@
 {# Takes `page` (a publisher subject from subjects.get_subject(details=True)), `commify` (for localized counts) and `query_carousel` (the lazy carousel helper). #}
-{% set subject_list = [('subjects', 20), ('places', 20), ('people', 10), ('times', 10)] %}
+{% set subject_list = [('subjects', _('Subjects'), 20), ('places', _('Places'), 20), ('people', _('People'), 10), ('times', _('Times'), 10)] %}
 {% macro render_subjects(subjects) %}
     {% if subjects | length > 0 %}
         <ol-chip-group gap="small">
@@ -66,9 +66,9 @@
             <span class="count"><a href="/search?{{ page.subject_type }}_facet={{ page.name | replace('&', '%26') }}">{{ _("Search for books published by %(publisher)s", publisher=page.name) }}</a></span>
         </h2>
     </div>
-    {% for s, limit in subject_list %}
+    {% for s, label, limit in subject_list %}
         <div class="contentQuarter link-box link-box--with-header">
-            <h3>{{ s }}</h3>
+            <h3>{{ label }}</h3>
             {{ render_subjects((page[s] | default([]))[:limit]) }}
         </div>
         {% if s != "times" %}
