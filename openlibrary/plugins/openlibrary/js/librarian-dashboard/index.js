@@ -1,4 +1,4 @@
-import { _ } from '../i18n.js';
+import { _, fmt } from '../i18n.js';
 
 /**
  * Initializes the given librarian dashboard component.
@@ -125,12 +125,15 @@ function renderResultsCells(results, totalCount, failingHref) {
     const numFound = results.numFound;
     const percentage = Math.floor(((totalCount - numFound) / totalCount) * 100);
 
+    const progress = fmt(_('%(count)s of %(total)s'), { count: numFound, total: totalCount });
+    const failing = fmt(_('%(count)s failing'), { count: numFound });
+
     return `<td class="dq-table__results-cell">
-        <meter title="${numFound} of ${totalCount}" min="0" max="100" value="${percentage}"></meter>
+        <meter title="${progress}" min="0" max="100" value="${percentage}"></meter>
         <span>${percentage}%</span>
     </td>
     <td style="text-align:right">
-        <a href="${failingHref}">${numFound} ${_('failing')}</a>
+        <a href="${failingHref}">${failing}</a>
     </td>`;
 }
 

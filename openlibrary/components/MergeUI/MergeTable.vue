@@ -4,7 +4,7 @@
             <tr>
                 <th />
                 <th v-for="field in fields" :key="field">
-                    {{ field.replace(/\_/g, ' ').replace(/\|/g, ', ') }}
+                    {{ fieldLabel(field) }}
                 </th>
             </tr>
         </thead>
@@ -59,7 +59,18 @@
 /* eslint no-console: 0 */
 import { _ } from '../../plugins/openlibrary/js/i18n.js';
 import MergeRow from './MergeRow.vue';
-import { merge, get_editions, get_lists, get_bookshelves, get_ratings, get_author_names, fetchWithRetry, cloneJSON, isEditionListTruncated } from './utils.js';
+import {
+    merge,
+    get_editions,
+    get_lists,
+    get_bookshelves,
+    get_ratings,
+    get_author_names,
+    fetchWithRetry,
+    cloneJSON,
+    fieldLabel,
+    isEditionListTruncated
+} from './utils.js';
 import CONFIGS from '../configs.js';
 
 function olidToKey(olid) {
@@ -242,6 +253,7 @@ export default {
         }
     },
     methods: {
+        fieldLabel,
         isCellUsed(record, field) {
             if (!this.merge) return false;
             return field in this.merge.sources ? this.merge.sources[field].includes(record.key) : record.key === this.master_key;
