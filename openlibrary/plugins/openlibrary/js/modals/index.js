@@ -280,14 +280,16 @@ function initObservationLists(id, lists) {
 }
 
 function renderObservations(list, button, observations) {
+    // The response has the English names; the page has their translations.
+    const labels = JSON.parse(list.closest('[data-observation-labels]')?.dataset.observationLabels ?? '{}');
     const items = document.createDocumentFragment();
     for (const [category, values] of Object.entries(observations)) {
         if (!values.length) continue;
         const item = document.createElement('li');
         const label = document.createElement('span');
         label.className = 'observation-category';
-        label.textContent = `${capitalize(category)}:`;
-        item.append(label, ` ${capitalize(values.join(', '))}`);
+        label.textContent = `${labels[category] ?? category}:`;
+        item.append(label, ` ${values.map(value => labels[value] ?? value).join(', ')}`);
         items.append(item);
     }
     const empty = !items.firstChild;
@@ -303,8 +305,4 @@ function renderObservations(list, button, observations) {
         button.parentElement.classList.toggle('observation-buttons', !empty);
         button.classList.toggle('hidden', empty);
     }
-}
-
-function capitalize(value) {
-    return value.charAt(0).toUpperCase() + value.slice(1);
 }

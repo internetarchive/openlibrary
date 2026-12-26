@@ -12,6 +12,6 @@ $ username = ctx.user and ctx.user.key.split('/')[-1]
 
   $if ctx.user:
     <ol-dialog id="$id-metadata-form" label="$_('My Book Review')" label-close="$_('Close')" width="large" data-reload-id="$(reload_id or '')">
-      $:render_component('ObservationForm', asyncDefer=True, attrs={'schema': dict(get_observations()), 'observations': dict(work.get_users_observations(username)), 'work-key': work.key, 'username': username})
+      $:render_component('ObservationForm', asyncDefer=True, attrs={'schema': dict(get_observations()), 'labels': observation_labels(), 'observations': dict(work.get_users_observations(username)), 'work-key': work.key, 'username': username})
     </ol-dialog>
 </div>

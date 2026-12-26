@@ -1,6 +1,7 @@
 $def with (observations, user, num_found, page=1, results_per_page=25)
 
-<div class="my-observations">
+$ labels = observation_labels()
+<div class="my-observations" data-observation-labels="$json_encode(labels)">
   <div class="list-container">
     $if observations:
       <ul>
@@ -17,7 +18,7 @@ $def with (observations, user, num_found, page=1, results_per_page=25)
                   <a itemprop="url" href="$i.work_key" class="results">$i.work_details['title']</a>
                 </h3>
                 $if i.work_details['authors']:
-                  By: $', '.join(i.work_details['authors'])
+                  $_('by %(authors)s', authors=', '.join(i.work_details['authors']))
                 $else:
                   $_('Unknown author')
               </span>
@@ -29,8 +30,8 @@ $def with (observations, user, num_found, page=1, results_per_page=25)
               <h3 class="observations-header">$_('Reviews')</h3>
               <ul class="observations-list" id="$list_id">
                 $for k in sorted(i['observations']):
-                  $ category = k.capitalize()
-                  $ formatted_observations = ', '.join(i['observations'][k]).capitalize()
+                  $ category = labels.get(k, k)
+                  $ formatted_observations = ', '.join(labels.get(v, v) for v in i['observations'][k])
                   <li>
                     <span class="observation-category">$category:</span> $formatted_observations
                   </li>

@@ -8,6 +8,7 @@
                 :key="o.id"
                 :ref="'chip' + o.id"
                 :text="o.label"
+                :label="labelFor(o.label)"
                 selectable
                 :selected="isSelected(o.id)"
                 class="category-chip"
@@ -32,6 +33,7 @@ export default {
     components: {
         OLChip
     },
+    inject: ['labelFor'],
     props: {
         /**
          * An array containing all of the observations.
@@ -92,7 +94,7 @@ export default {
          * Updates the currently selected book tag type.
          *
          * @param {boolean} isSelected Whether or not a chip is currently selected.
-         * @param {String} text The text displayed by a chip.
+         * @param {String} text A chip's value.
          */
         updateSelected: function (isSelected, text) {
             if (isSelected) {
