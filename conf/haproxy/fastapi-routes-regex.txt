@@ -63,6 +63,10 @@
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
+^HEAD /people/[^/]+/lists/[^/]+/[^/]+/export$
+^HEAD /people/[^/]+/lists/[^/]+/export$
+^HEAD /people/[^/]+/series/[^/]+/[^/]+/export$
+^HEAD /people/[^/]+/series/[^/]+/export$
 ^HEAD /publishers/[^/]+$
 ^HEAD /show-marc/.+$
 ^HEAD /show-records/.+:[^/]+:[^/]+$
