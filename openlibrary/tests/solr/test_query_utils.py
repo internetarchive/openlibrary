@@ -11,6 +11,7 @@ from openlibrary.solr.query_utils import (
     luqum_replace_child,
     luqum_replace_field,
     luqum_traverse,
+    query_dict_to_str,
 )
 
 
@@ -147,3 +148,8 @@ REMOVE_UNFIELDED_TESTS = {
 def test_luqum_remove_unfielded(query: str, expected: str | None):
     result = luqum_remove_unfielded(parser.parse(query))
     assert (result if result is None else str(result).strip()) == expected
+
+
+def test_quoted_publisher_query_preserves_boolean_words_in_name():
+    query = query_dict_to_str({"publisher_facet": "NORTH AND SOUTH PRESS"}, phrase=True)
+    assert query == 'publisher_facet:"NORTH AND SOUTH PRESS"'
