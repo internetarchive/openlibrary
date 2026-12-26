@@ -2,6 +2,7 @@
 
 * ``ol_event_loop_lag_seconds``: how late the event loop wakes a task that asked for a 0.1s sleep.
   Anything blocking the loop (sync calls in ``async def`` handlers, e.g. Valkey) shows up here.
+* ``ol_gc_pause_seconds``: how long each garbage collection stopped the process. Generation 2 is a full collection.
 * ``ol_http_requests_in_flight``: requests being handled right now.
 * ``ol_threadpool_in_use``: threads busy in anyio's default thread pool, which runs FastAPI's sync handlers.
 * ``ol_async_db_pool_*``: the async DB pool's connections and the requests waiting for one.
@@ -13,6 +14,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gc
+from collections import deque
 from timeit import default_timer
 from typing import TYPE_CHECKING
 
@@ -30,6 +33,7 @@ SAMPLE_INTERVAL = 0.1  # seconds
 LAG_BUCKETS = (0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5)
 
 EVENT_LOOP_LAG = Histogram("ol_event_loop_lag_seconds", "How much later than requested the event loop woke a task.", buckets=LAG_BUCKETS)
+GC_PAUSE = Histogram("ol_gc_pause_seconds", "How long a garbage collection stopped the process.", ("generation",), buckets=LAG_BUCKETS)
 # "livesum": in multiprocess mode, the sum over live workers (prometheus_multiprocess deletes dead workers' files)
 IN_FLIGHT = Gauge("ol_http_requests_in_flight", "Requests being handled right now.", multiprocess_mode="livesum")
 THREADPOOL_IN_USE = Gauge("ol_threadpool_in_use", "Threads busy in anyio's default thread pool.", multiprocess_mode="livesum")
@@ -48,6 +52,20 @@ HTTP_POOL_WAITING = Gauge(
     ("client",),
     multiprocess_mode="livesum",
 )
+
+
+_gc_started = 0.0
+_gc_pauses: deque[tuple[int, float]] = deque()
+
+
+def _time_gc(phase: str, info: dict[str, int]) -> None:
+    """A ``gc.callbacks`` entry. It only queues the pause: a collection can start while prometheus_client holds its
+    lock, so observing the histogram here could deadlock."""
+    global _gc_started
+    if phase == "start":
+        _gc_started = default_timer()
+    else:
+        _gc_pauses.append((info["generation"], default_timer() - _gc_started))
 
 
 class InFlightMiddleware:
@@ -83,15 +101,21 @@ async def _sample_forever() -> None:
         await asyncio.sleep(SAMPLE_INTERVAL)
         EVENT_LOOP_LAG.observe(max(default_timer() - start - SAMPLE_INTERVAL, 0.0))
         sample_pools()
+        while _gc_pauses:
+            generation, seconds = _gc_pauses.popleft()
+            GC_PAUSE.labels(generation).observe(seconds)
 
 
 @contextlib.asynccontextmanager
 async def sampling():
-    """Measure the event loop lag, and sample the pools, every ``SAMPLE_INTERVAL`` during the block. For FastAPI's lifespan."""
+    """Measure the event loop lag and garbage collections, and sample the pools, every ``SAMPLE_INTERVAL`` during the
+    block. For FastAPI's lifespan."""
+    gc.callbacks.append(_time_gc)
     task = asyncio.create_task(_sample_forever(), name="saturation-metrics")
     try:
         yield
     finally:
+        gc.callbacks.remove(_time_gc)
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task

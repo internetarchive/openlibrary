@@ -184,6 +184,12 @@ def test_image_path(image_dir):
         # Standard Ebooks feed covers (#14748)
         "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg",
         "https://standardebooks.org/ebooks/leo-tolstoy/what-is-art/aylmer-maude/downloads/cover-thumbnail.jpg",
+        # DOAB cover bitstreams (#14819)
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/62823/Pieruccini_cover_rotomail.jpg?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/178529.2/3D_978-1-968794-04-0.jpeg?sequence=2",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/58032/9783034315760.png%3f200603?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/COVER.JPG?sequence=12",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/Calidad%20de%20la%20educaci%c3%b3n.webp?sequence=1",
     ],
 )
 def test_is_allowed_cover_url_allowed(url):
@@ -225,6 +231,24 @@ def test_is_allowed_cover_url_allowed(url):
         "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice",
         "https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg?evil=1",
         "https://standardebooks.org.evil.com/ebooks/x/downloads/cover.jpg",
+        # directory.doabooks.org: not an image, not the direct bitstream form, extra query,
+        # encoded path separators, a broken escape, whitespace, plain http or a look-alike host
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/172262/PORTADA%2069.pdf?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/48528/bitstream_1?sequence=1",
+        "https://directory.doabooks.org/bitstream/20.500.12854/62823/1/Pieruccini_cover_rotomail.jpg",
+        "https://directory.doabooks.org/handle/20.500.12854/62823",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/cover.jpg",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/cover.jpg?sequence=1&x=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/cover.jpg?sequence=1#x",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/..%2F..%2Fcover.jpg?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/..%5Ccover.jpg?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/../cover.jpg?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1..2/cover.jpg?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/cover.jpg?sequence=1\n",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/x%zz.jpg?sequence=1",
+        "https://directory.doabooks.org/bitstream/handle/20.500.12854/1/my cover.jpg?sequence=1",
+        "http://directory.doabooks.org/bitstream/handle/20.500.12854/1/cover.jpg?sequence=1",
+        "https://directory.doabooks.org.evil.com/bitstream/handle/20.500.12854/1/cover.jpg?sequence=1",
         # empty string and bare domain
         "",
         "https://archive.org",
