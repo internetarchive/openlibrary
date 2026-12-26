@@ -30,7 +30,7 @@ from openlibrary.plugins.openlibrary.lists import (
 from openlibrary.plugins.openlibrary.lists import list_seeds_process_update as _process_seeds_update
 from openlibrary.plugins.openlibrary.lists import lists_delete as _LegacyListsDelete
 from openlibrary.plugins.openlibrary.lists_landing import landing_context
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import get_request_lang, site, web_ctx_ip
 
 if TYPE_CHECKING:
     from starlette.datastructures import URL
@@ -498,6 +498,7 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
         authors=data["authors"],
         authors_by_book=authors_by_book,
         home=str(request.base_url).rstrip("/"),
+        lang=get_request_lang(),
     )
     return HTMLResponse(body)
 

@@ -1017,9 +1017,6 @@ class export(delegate.page):
     def get_exports(self, lst: List, raw: bool = False) -> dict[str, list]:
         return get_list_exports(lst, raw=raw)
 
-    def make_doc(self, rawdata):
-        return make_list_export_doc(rawdata)
-
 
 class feeds(delegate.page):
     path = r"((?:/people/[^/]+)?/lists/OL\d+L)/feeds/(updates).(atom)"

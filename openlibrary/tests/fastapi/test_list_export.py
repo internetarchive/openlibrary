@@ -103,6 +103,19 @@ def test_a_wrong_title_redirects_to_the_readable_url(client, export):
     assert response.headers["Location"] == "/people/alice/lists/OL1L/My_List/export"
 
 
+def test_a_non_ascii_list_name_redirects_to_the_percent_encoded_url(client, export, monkeypatch):
+    class AccentedList(FakeList):
+        name = "Éditions 日本語"
+
+    monkeypatch.setattr(fastapi_lists, "site", MagicMock(get=lambda: FakeSite(AccentedList())))
+
+    response = client.get("/people/alice/lists/OL1L/export?format=json", follow_redirects=False)
+
+    assert response.status_code == 301
+    assert response.headers["Location"] == "/people/alice/lists/OL1L/%C3%89ditions_%E6%97%A5%E6%9C%AC%E8%AA%9E/export?format=json"
+    assert client.get(response.headers["Location"]).status_code == 200
+
+
 def test_json_is_the_raw_export_data(client, export):
     response = client.get("/people/alice/lists/OL1L/My_List/export?format=json")
 
@@ -125,9 +138,18 @@ def test_html_links_the_records_at_the_site_root(client, export):
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
+    assert '<html lang="en">' in response.text
     assert "<title>My List - Editions</title>" in response.text
     assert 'href="http://testserver/books/OL1M"' in response.text
     assert 'href="http://testserver/authors/OL1A"' in response.text
+
+
+def test_html_uses_the_request_language(client, export, monkeypatch):
+    monkeypatch.setattr(fastapi_lists, "get_request_lang", lambda: "es")
+
+    response = client.get("/people/alice/lists/OL1L/My_List/export?format=html")
+
+    assert '<html lang="es">' in response.text
 
 
 def test_html_escapes_a_record_title(client, export):
