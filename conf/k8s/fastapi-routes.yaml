@@ -91,6 +91,8 @@ fastapiRoutes:
     - GET /browse.json
     - GET HEAD /docs
     - GET HEAD /docs/oauth2-redirect
+    - GET HEAD OPTIONS /files/pageviews/{name:path}.parquet
+    - GET HEAD OPTIONS /files/search-test/{folder}/{name}.parquet
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
@@ -140,6 +142,7 @@ fastapiRoutes:
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - DELETE /snippets/{snippet_id}
+    - GET HEAD /static/sitemaps/{filename}
     - GET HEAD /static/{path:path}
     - GET /status.json
     - GET /subjects/{key:path}.json
