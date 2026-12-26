@@ -503,20 +503,20 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
 
 
 @pages.get("/people/{username}/lists/{list_id}/export")
-def people_list_export(request: Request, username: str, list_id: str) -> Response:
+def people_list_export(request: Request, username: str, list_id: ListOLID) -> Response:
     return _list_export(request, f"/people/{username}/lists/{list_id}")
 
 
 @pages.get("/people/{username}/lists/{list_id}/{title}/export")
-def people_list_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
+def people_list_export_with_title(request: Request, username: str, list_id: ListOLID, title: str) -> Response:
     return _list_export(request, f"/people/{username}/lists/{list_id}", title)
 
 
 @pages.get("/people/{username}/series/{list_id}/export")
-def people_series_export(request: Request, username: str, list_id: str) -> Response:
+def people_series_export(request: Request, username: str, list_id: ListOLID) -> Response:
     return _list_export(request, f"/people/{username}/series/{list_id}")
 
 
 @pages.get("/people/{username}/series/{list_id}/{title}/export")
-def people_series_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
+def people_series_export_with_title(request: Request, username: str, list_id: ListOLID, title: str) -> Response:
     return _list_export(request, f"/people/{username}/series/{list_id}", title)
