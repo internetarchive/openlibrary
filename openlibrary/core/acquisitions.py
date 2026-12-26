@@ -18,6 +18,7 @@ import functools
 import json
 import logging
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import web
 
@@ -359,7 +360,17 @@ as in, because rows harvested before this existed are already in the table."""
 
 
 def _is_safe_url(href: object) -> bool:
-    return isinstance(href, str) and href.lower().startswith(SAFE_URL_SCHEMES)
+    if not isinstance(href, str) or not href.lower().startswith(SAFE_URL_SCHEMES):
+        return False
+    # Reject any href carrying embedded userinfo (``user[:pass]@host``): such a
+    # URL leaks a provider credential to every patron it is served to. Checked
+    # here, not only at ingest (``bookworm/opds.py::_strip_credentials``),
+    # because rows harvested before that guard existed may still carry one -- so
+    # a pre-existing credential row is withheld on the way out until remediated.
+    try:
+        return "@" not in urlsplit(href).netloc
+    except ValueError:
+        return False
 
 
 def _squash(name: str) -> str:

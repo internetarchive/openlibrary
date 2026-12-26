@@ -1,9 +1,18 @@
 import json
+import logging
 from pathlib import Path
 
 import pytest
 
-from openlibrary.bookworm.opds import Feed, Link, Publication, extract_local_id, to_import_record
+from openlibrary.bookworm.opds import (
+    Feed,
+    Link,
+    Publication,
+    _strip_credentials,
+    build_acquisitions,
+    extract_local_id,
+    to_import_record,
+)
 
 SAMPLES = Path(__file__).parent / "samples"
 
@@ -368,3 +377,81 @@ def test_unrecognised_author_identifiers_are_ignored(identifier):
         links=[Link(rel="self", href="https://lenny/v1/api/opds/pub/1")],
     )
     assert to_import_record(pub, LENNY)["authors"] == [{"name": "Jane Doe"}]
+
+
+# ---------------------------------------------------------------------------
+# Embedded-credential scrubbing on ingest (#14974)
+# ---------------------------------------------------------------------------
+
+BUY_REL = "http://opds-spec.org/acquisition/buy"
+
+
+@pytest.mark.parametrize(
+    ("href", "expected"),
+    [
+        # No userinfo -- returned unchanged.
+        ("https://standardebooks.org/ebooks/x/downloads/x.epub", "https://standardebooks.org/ebooks/x/downloads/x.epub"),
+        # user:pass@host -- both parts stripped, path/query/fragment kept.
+        ("https://KEY:@standardebooks.org/ebooks/x.epub?a=1#f", "https://standardebooks.org/ebooks/x.epub?a=1#f"),
+        ("https://user:secret@host.test/path", "https://host.test/path"),
+        # user-only (no colon) userinfo -- still stripped.
+        ("https://TOKEN@host.test/path", "https://host.test/path"),
+        # host:port is preserved; only userinfo is removed.
+        ("https://KEY@host.test:8443/path", "https://host.test:8443/path"),
+        # Unusable inputs -> None (caller drops the acquisition).
+        (None, None),
+        ("", None),
+        (123, None),
+        # Userinfo but no host left -> cannot prove safe -> None.
+        ("https://KEY@/path", None),
+    ],
+)
+def test_strip_credentials(href, expected):
+    assert _strip_credentials(href) == expected
+
+
+def _pub_with_hrefs(buy_href, self_href):
+    return Publication(
+        metadata={"title": "X", "identifier": "urn:isbn:9781737408802"},
+        links=[
+            Link(rel=BUY_REL, href=buy_href),
+            Link(rel="self", href=self_href),
+        ],
+    )
+
+
+def test_build_acquisitions_strips_credentials_from_url():
+    pub = _pub_with_hrefs("https://KEY:@buy.test/b.epub", "https://feed.test/pub/1")
+    acqs = build_acquisitions(pub, BWB, "9781737408802")
+    assert len(acqs) == 1
+    data = acqs[0]["data"]
+    # The flat url, the raw link blob, and nothing else carries the key.
+    assert data["url"] == "https://buy.test/b.epub"
+    assert data["link"]["href"] == "https://buy.test/b.epub"
+    assert "KEY" not in json.dumps(data)
+
+
+def test_build_acquisitions_strips_credentials_from_source_url():
+    pub = _pub_with_hrefs("https://buy.test/b.epub", "https://KEY:@feed.test/pub/1")
+    acqs = build_acquisitions(pub, BWB, "9781737408802")
+    assert acqs[0]["data"]["source_url"] == "https://feed.test/pub/1"
+    assert "KEY" not in json.dumps(acqs[0]["data"])
+
+
+def test_build_acquisitions_keeps_a_clean_href_untouched():
+    pub = _pub_with_hrefs("https://buy.test/b.epub", "https://feed.test/pub/1")
+    data = build_acquisitions(pub, BWB, "9781737408802")[0]["data"]
+    assert data["url"] == "https://buy.test/b.epub"
+    assert data["link"]["href"] == "https://buy.test/b.epub"
+    assert data["source_url"] == "https://feed.test/pub/1"
+
+
+def test_build_acquisitions_warns_without_emitting_the_secret(caplog):
+    pub = _pub_with_hrefs("https://SECRETKEY:@buy.test/b.epub", "https://feed.test/pub/1")
+    with caplog.at_level(logging.WARNING, logger="openlibrary.bookworm.opds"):
+        build_acquisitions(pub, BWB, "9781737408802")
+    assert caplog.records, "expected a warning when a credential is stripped"
+    for record in caplog.records:
+        assert "SECRETKEY" not in record.getMessage()
+        assert "buy.test" not in record.getMessage()
+        assert "9781737408802" in record.getMessage()
