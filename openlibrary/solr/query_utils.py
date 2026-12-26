@@ -107,7 +107,7 @@ def escape_unknown_fields(
     return escaped_query
 
 
-def fully_escape_query(query: str) -> str:
+def fully_escape_query(query: str, phrase: bool = False) -> str:
     """
     Try to convert a query to basically a plain lucene string.
 
@@ -127,8 +127,11 @@ def fully_escape_query(query: str) -> str:
     escaped = query
     # Escape special characters
     escaped = re.sub(r'[\[\]\(\)\{\}:"\-+?~^/\\,\']', r"\\\g<0>", escaped)
-    # Remove boolean operators by making them lowercase
-    escaped = re.sub(r"AND|OR|NOT", lambda _1: _1.group(0).lower(), escaped)
+    # Remove boolean operators by making them lowercase. Inside a quoted phrase
+    # Lucene does not read AND/OR/NOT as operators, and lowercasing the text
+    # breaks exact-match fields such as publisher_facet.
+    if not phrase:
+        escaped = re.sub(r"\b(?:AND|OR|NOT)\b", lambda _1: _1.group(0).lower(), escaped)
     return escaped
 
 
@@ -239,7 +242,7 @@ def query_dict_to_str(
     """
     result = ""
     if escaped:
-        result += f" {op} ".join((f'{k}:"{fully_escape_query(v)}"' if phrase else f"{k}:({fully_escape_query(v)})") for k, v in escaped.items())
+        result += f" {op} ".join((f'{k}:"{fully_escape_query(v, phrase=True)}"' if phrase else f"{k}:({fully_escape_query(v)})") for k, v in escaped.items())
     if unescaped:
         if result:
             result += f" {op} "
