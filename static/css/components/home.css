@@ -1,6 +1,6 @@
 /* Homepage about section */
 
-/* <ol-carousel> sets the card's width (home/welcome.html). */
+/* <ol-carousel> sets the card's width (home/welcome.html.jinja). */
 div.tutorial__item {
   background-color: var(--book-cover-carousel-cards);
   border: var(--border-card);
@@ -15,7 +15,7 @@ div.tutorial__item {
 }
 
 /* Pre-upgrade skeleton: the generic one in ol-components.css assumes 8 book columns,
-   which squeezes these cards to a sliver. Mirror the 3/2/1 breakpoints in home/welcome.html. */
+   which squeezes these cards to a sliver. Mirror the 3/2/1 breakpoints in home/welcome.html.jinja. */
 ol-carousel:not(:defined) > .tutorial__item {
   flex-basis: 30.6%;
 }

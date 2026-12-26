@@ -3,6 +3,7 @@
 fastapiRoutes:
   default:
     # Pages (SitePageRoute)
+    - GET HEAD /
     - GET HEAD /about/team
     - GET HEAD POST /account/create
     - GET HEAD POST /account/email/forgot-ia
