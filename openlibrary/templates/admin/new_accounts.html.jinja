@@ -159,7 +159,7 @@
                                     <ol class="new-accounts__edits">
                                         {#- One line for the record, one for when and why; long text is cut short, in full on hover. -#}
                                         {% for edit in row.recent_edits %}
-                                            {%- set when = _("%(duration)s ago", duration=edit.ago) ~ (" · " ~ edit.comment if edit.comment else "") -%}
+                                            {%- set when = _("%(duration)s ago", duration=edit.ago) ~ (" · " ~ (edit.comment | edit_comment_label) if edit.comment else "") -%}
                                             <li>
                                                 <span class="new-accounts__edit-head">
                                                     <span class="new-accounts__kind">{{ edit.kind }}</span>

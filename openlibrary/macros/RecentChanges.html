@@ -42,7 +42,7 @@ $def render_changes(bot, hash=""):
                     <td class="history"><a href="/recentchanges?ip=$v.ip" title="$_('When you see numbers here, that\'s the IP address of the anonymous editor')">$v.ip</a></td>
                 $else:
                     <td class="history">$v.ip</td>
-                <td class="comment">$v.comment</td>
+                <td class="comment">$edit_comment_label(v.comment)</td>
             </tr>
         </tbody>
     </table>

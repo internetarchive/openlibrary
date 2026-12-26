@@ -11,5 +11,5 @@
     {% set seed_link %}<a href="{{ seed.url }}">{{ seed.title }}</a>{% endset %}
     {{ _("Removed %(item)s from the list.", item=seed_link) }}
 {% else %}
-    {{ change.comment or "" }}
+    {{ change.comment | edit_comment_label }}
 {% endif %}

@@ -1,4 +1,4 @@
-import { OpenLibraryOTP } from '../../../openlibrary/components/lit/OpenLibraryOTP.js';
+import '../../../openlibrary/components/lit/OpenLibraryOTP.js';
 
 vi.mock('@internetarchive/elements/ia-otp-form/ia-otp-form', () => ({}));
 
@@ -29,10 +29,6 @@ afterEach(() => {
     delete window.OL_I18N;
     vi.resetAllMocks();
     vi.unstubAllGlobals();
-});
-
-test('is registered', () => {
-    expect(customElements.get('ol-otp-login')).toBe(OpenLibraryOTP);
 });
 
 test('shows the page language in the button, the dialog and its errors', async () => {

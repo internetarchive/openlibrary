@@ -20,7 +20,7 @@ export async function initUniqueLoginCounts(containerElem) {
     const countDiv = document.createElement('DIV');
     countDiv.innerHTML = _('<span class="login-counts">0</span> patrons have logged in at least once over the past 30 days.');
     const countSpan = countDiv.querySelector('.login-counts');
-    countSpan.textContent = counts.loginCount;
+    countSpan.textContent = counts.loginCount.toLocaleString(document.documentElement.lang || undefined);
     loadingIndicator.replaceWith(countDiv);
 }
 

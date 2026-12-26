@@ -13,4 +13,4 @@ $elif change.get_removed_seed():
     $ seed_link = '<a href="%s">%s</a>' % (websafe(seed.url), websafe(seed.title))
     $:_("Removed %(item)s from the list.", item=seed_link)
 $else:
-    $change.comment
+    $edit_comment_label(change.comment)

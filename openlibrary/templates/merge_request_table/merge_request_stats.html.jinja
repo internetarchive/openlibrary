@@ -39,12 +39,12 @@
                 {% for row in data.rows %}
                     <tr>
                         <td><a href="/merges?mode=closed&amp;{{ filter_name }}={{ row.username|urlencode }}">{{ row.username }}</a></td>
-                        <td>{{ row.total }}</td>
-                        <td>{{ row.merged }}</td>
-                        <td>{{ row.declined }}</td>
-                        <td>{{ '%.0f'|format(row.merge_rate) }}%</td>
-                        <td>{{ row.author_requests }}</td>
-                        <td>{{ row.work_requests }}</td>
+                        <td>{{ row.total | commify }}</td>
+                        <td>{{ row.merged | commify }}</td>
+                        <td>{{ row.declined | commify }}</td>
+                        <td>{{ (row.merge_rate / 100) | format_percent(0) }}</td>
+                        <td>{{ row.author_requests | commify }}</td>
+                        <td>{{ row.work_requests | commify }}</td>
                     </tr>
                 {% endfor %}
             </tbody>

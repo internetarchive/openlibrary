@@ -615,7 +615,7 @@ msgstr ""
 msgid "Created new work record."
 msgstr ""
 
-#: messages.html
+#: messages.html openlibrary/core/edit_comments.py
 msgid "Added new book."
 msgstr ""
 
@@ -911,7 +911,7 @@ msgstr ""
 msgid "Filter by availability"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue LibraryExplorer/ddc.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
+#: LibraryExplorer/components/LibraryToolbar.vue LibraryExplorer/ddc.js openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py search-modal/constants.js search/inside.html.jinja type/edition/view.html type/work/view.html work_search.html.jinja
 msgid "Language"
 msgstr ""
 
@@ -1223,7 +1223,7 @@ msgstr[1] ""
 msgid "Download the books that could not be imported"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue account/import.html openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py search/advancedsearch.html.jinja
+#: BulkSearch/components/MatchTable.vue account/import.html openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py openlibrary/plugins/openlibrary/contribute.py search/advancedsearch.html.jinja
 msgid "ISBN"
 msgstr ""
 
@@ -3688,7 +3688,7 @@ msgstr ""
 msgid "Not sure"
 msgstr ""
 
-#: books/edit/about.html openlibrary/contribute/field_guides.py openlibrary/core/observations.py
+#: books/edit/about.html openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py openlibrary/core/observations.py
 msgid "Genres"
 msgstr ""
 
@@ -5958,7 +5958,7 @@ msgstr ""
 msgid "See more books by, and learn about, this author"
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py publishers/view.html.jinja search/advancedsearch.html.jinja type/edition/view.html type/work/view.html
+#: openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/worksearch/code.py publishers/view.html.jinja search/advancedsearch.html.jinja type/edition/view.html type/work/view.html
 msgid "Publisher"
 msgstr ""
 
@@ -6080,7 +6080,7 @@ msgstr ""
 msgid "Admin view"
 msgstr ""
 
-#: recentchanges/render.html recentchanges/render.html.jinja
+#: openlibrary/core/edit_comments.py recentchanges/render.html recentchanges/render.html.jinja
 msgid "Added new cover"
 msgstr ""
 
@@ -6145,8 +6145,8 @@ msgstr ""
 
 #: recentchanges/default/path.html recentchanges/default/path.html.jinja
 #, python-format
-msgid "%(count)d record"
-msgid_plural "%(count)d records"
+msgid "%(count)s record"
+msgid_plural "%(count)s records"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -16166,7 +16166,7 @@ msgstr ""
 msgid "For example English"
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
+#: openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Page count"
 msgstr ""
 
@@ -16199,7 +16199,7 @@ msgstr ""
 msgid "For example 320"
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py
+#: openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py
 msgid "Literary form"
 msgstr ""
 
@@ -16292,7 +16292,7 @@ msgstr ""
 msgid "Publisher as printed"
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/contribute.py
+#: openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py openlibrary/plugins/openlibrary/contribute.py
 msgid "Publish date"
 msgstr ""
 
@@ -16362,7 +16362,7 @@ msgstr ""
 msgid "I checked that the publisher, year and format match this edition."
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py
+#: openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py
 msgid "Library of Congress number (LCCN)"
 msgstr ""
 
@@ -16403,7 +16403,7 @@ msgstr ""
 msgid "I opened the record and its publisher and edition match this one."
 msgstr ""
 
-#: openlibrary/contribute/field_guides.py
+#: openlibrary/contribute/field_guides.py openlibrary/core/edit_comments.py
 msgid "OCLC/WorldCat number"
 msgstr ""
 
@@ -16709,17 +16709,17 @@ msgstr ""
 msgid "This field can't be filled in here."
 msgstr ""
 
-#: openlibrary/contribute/save.py
+#: openlibrary/contribute/save.py openlibrary/core/edit_comments.py
 #, python-format
 msgid "Filled in %(field)s from the book page"
 msgstr ""
 
-#: openlibrary/contribute/save.py
+#: openlibrary/contribute/save.py openlibrary/core/edit_comments.py
 #, python-format
 msgid "Filled in %(field)s from Open Library Tasks"
 msgstr ""
 
-#: openlibrary/contribute/save.py
+#: openlibrary/contribute/save.py openlibrary/core/edit_comments.py
 #, python-format
 msgid "Undid filling in %(field)s"
 msgstr ""
@@ -16746,6 +16746,98 @@ msgstr ""
 
 #: openlibrary/core/bookshelves.py
 msgid "[Record deleted]"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Added new photo"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Bulk tagging works"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Created new list."
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Delete spam"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Deleted list."
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "New Author"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "New Tag"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Revert"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Reverted Spam"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Update covers"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Update photos"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Updated edit policy."
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Updated list."
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "import existing book"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "import new book"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "merge authors"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "overwrite existing edition"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "updated blocked IPs"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py openlibrary/plugins/openlibrary/contribute.py
+#, python-format
+msgid "%(first)s and %(second)s"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+#, python-format
+msgid "reverted to revision %(revision)s"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+#, python-format
+msgid "Added an %(name)s identifier."
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+#, python-format
+msgid "undo %(comment)s"
 msgstr ""
 
 #: openlibrary/core/fulltext.py
@@ -18754,11 +18846,6 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py
 msgid "Nothing to fill in here"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/contribute.py
-#, python-format
-msgid "%(first)s and %(second)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/contribute.py openlibrary/plugins/openlibrary/lists.py openlibrary/plugins/upstream/addbook.py openlibrary/plugins/upstream/addtag.py openlibrary/plugins/upstream/code.py

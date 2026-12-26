@@ -22,7 +22,7 @@
     title="{{ _('Review what\'s changed from the previous revision') }}">{{ _("diff") }}</a></span>
         {% endif %}
     {% else %}
-        {{ ngettext('%(count)d record', '%(count)d records', change.changes | length, count=change.changes | length) }}
+        {{ ngettext('%(count)s record', '%(count)s records', change.changes | length, count=change.changes | length | commify) }}
         <span class="smallest sansserif"> - <a href="{{ change.url() }}" style="text-decoration: none;">{{ _("expand") }}</a></span>
     {% endif %}
 </div>

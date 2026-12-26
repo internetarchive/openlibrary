@@ -458,7 +458,7 @@
                 </div>
                 <div class="contrib-feed__line">
                     <span class="contrib-feed__editor">{{ row.editor }}</span>
-                    <span>{{ row.comment or row.action }}</span>
+                    <span>{{ row.comment | edit_comment_label or row.action }}</span>
                 </div>
             </div>
         </div>
