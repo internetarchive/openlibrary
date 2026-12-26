@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -86,7 +86,7 @@ def store_ddl():
 @pytest.mark.asyncio
 async def test_read_count_docs_by_day(pg_db, store_ddl):
     await async_db.execute(store_ddl)
-    today = date.today()
+    today = datetime.now(UTC).date()
     earlier = today - timedelta(days=2)
     await async_db.execute(
         """INSERT INTO store (id, key, json) VALUES

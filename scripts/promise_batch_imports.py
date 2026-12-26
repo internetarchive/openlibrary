@@ -250,7 +250,7 @@ def find_promise_ids(dates: str | None) -> list[str]:
     :return: Identifiers of the matching promise items, newest first.
     """
     if not dates:
-        dates = f"{dt.date.today() - dt.timedelta(weeks=1)}:*"
+        dates = f"{dt.datetime.now(dt.UTC).date() - dt.timedelta(weeks=1)}:*"
     start_date, _, end_date = dates.partition(":")
     r = requests.get(get_promise_items_url(start_date, end_date or start_date), timeout=HTTP_TIMEOUT)
     r.raise_for_status()

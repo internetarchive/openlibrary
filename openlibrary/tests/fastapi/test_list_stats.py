@@ -18,7 +18,7 @@ from openlibrary.fastapi.list_stats import pages
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-TODAY = dt.date.today()
+TODAY = dt.datetime.now(dt.UTC).date()
 
 
 def count_docs(days: int, **values) -> list[dict]:
