@@ -94,8 +94,8 @@ def test_marc_record_page(client: TestClient):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     html = response.text
-    assert "<title>MARC Record from marc_test | Open Library</title>" in html
-    assert "<h1>MARC Record from marc_test</h1>" in html
+    assert "<title>MARC record from marc_test | Open Library</title>" in html
+    assert "<h1>MARC record from marc_test</h1>" in html
     # The record id, and a link to the raw record.
     assert f"marc_test/records.mrc:0:{LENGTH}" in html
     assert f'href="/show-records/marc_test/records.mrc:0:{LENGTH}?format=raw"' in html

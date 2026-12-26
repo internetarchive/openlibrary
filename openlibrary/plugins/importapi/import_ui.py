@@ -18,6 +18,7 @@ from openlibrary.catalog import add_book
 from openlibrary.catalog.marc.marc_binary import MarcBinary
 from openlibrary.catalog.marc.parse import read_edition
 from openlibrary.core.vendors import get_amazon_metadata
+from openlibrary.i18n import gettext as _
 from openlibrary.utils.request_context import site
 
 
@@ -61,7 +62,7 @@ class import_preview(delegate.page):
             return render_template("import_preview.html", metadata_provider_factory, req=req)
 
         if req.save:
-            add_flash_message("success", "Import successful")
+            add_flash_message("success", _("Import successful"))
             return web.seeother(result["edition"]["key"])
         else:
             return render_template(
@@ -84,12 +85,12 @@ class ImportPreviewRequest:
         provider = cast(str | None, i.get("provider"))
 
         if not source and not provider:
-            raise ValueError("No provider specified")
+            raise ValueError(_("No provider specified"))
 
         identifier: str | None = None
         if source:
             if ":" not in source:
-                raise ValueError("Invalid source provided")
+                raise ValueError(_("Invalid source provided"))
 
             provider_prefix, identifier = source.split(":", 1)
         elif provider:
@@ -99,7 +100,7 @@ class ImportPreviewRequest:
         metadata_provider = metadata_provider_factory.get_metadata_provider(provider_prefix)
 
         if not metadata_provider:
-            raise ValueError("Invalid source provided")
+            raise ValueError(_("Invalid source provided"))
 
         return ImportPreviewRequest(
             metadata_provider=metadata_provider,
@@ -111,6 +112,9 @@ class ImportPreviewRequest:
 class AbstractMetadataProvider:
     full_name: str
     id_name: str
+
+    def display_name(self) -> str:
+        return self.full_name
 
     def do_import(self, identifier: str, save: bool):
         """Import metadata from the source."""
@@ -228,19 +232,19 @@ def _validate_marc_url(url: str) -> None:
     # Without this, the allowlist/public-IP checks can be satisfied for archive.org
     # while requests connects to an attacker host.
     if _MARC_URL_DISALLOWED_CHARS.search(url) or not _marc_host_parsers_agree(url):
-        raise ValueError("Unsupported MARC record URL")
+        raise ValueError(_("Unsupported MARC record URL"))
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not _marc_host_is_allowed(parts.hostname):
-        raise ValueError("Unsupported MARC record URL")
+        raise ValueError(_("Unsupported MARC record URL"))
     if not _resolves_to_public_host(parts.hostname):
-        raise ValueError("Unsupported MARC record URL")
+        raise ValueError(_("Unsupported MARC record URL"))
 
 
 def _fetch_marc(url: str, headers: dict[str, str]) -> requests.Response:
     """Restricted GET for Raw MARC import: allowlisted public host only, with a
     timeout and no automatic redirects — each redirect hop is re-validated against
     the same allowlist before it is followed."""
-    for _ in range(MARC_MAX_REDIRECTS + 1):
+    for _hop in range(MARC_MAX_REDIRECTS + 1):
         _validate_marc_url(url)
         response = requests.get(
             url,
@@ -253,16 +257,20 @@ def _fetch_marc(url: str, headers: dict[str, str]) -> requests.Response:
             location = response.headers.get("Location")
             response.close()
             if not location:
-                raise ValueError("Failed to fetch MARC record")
+                raise ValueError(_("Failed to fetch MARC record"))
             url = urljoin(url, location)
             continue
         return response
-    raise ValueError("Failed to fetch MARC record")
+    raise ValueError(_("Failed to fetch MARC record"))
 
 
 class RawMarcMetadataProvider(AbstractMetadataProvider):
     full_name = "Raw MARC"
     id_name = "marc"
+
+    @override
+    def display_name(self) -> str:
+        return _("Raw MARC")
 
     @override
     def do_import(self, identifier: str, save: bool):
@@ -275,12 +283,12 @@ class RawMarcMetadataProvider(AbstractMetadataProvider):
         if response.status_code != 206:
             # Generic on purpose: echoing the upstream status back to the caller
             # turns this into an oracle that probes which internal hosts respond.
-            raise ValueError("Failed to fetch MARC record")
+            raise ValueError(_("Failed to fetch MARC record"))
 
         # The first 5 bytes are the length of the MARC record.
         marc_data = response.raw.read(5)
         if len(marc_data) < 5:
-            raise ValueError("Invalid MARC record data: less than 5 bytes received")
+            raise ValueError(_("Invalid MARC record data: less than 5 bytes received"))
         length = int(marc_data[:5])
         marc_data += response.raw.read(length - 5)
         marc_record = MarcBinary(marc_data)
@@ -314,7 +322,7 @@ class GutenbergMetadataProvider(AbstractMetadataProvider):
 
         match = self.ID_RE.match(identifier.strip())
         if not match:
-            raise ValueError(f"Invalid Project Gutenberg id: {identifier!r}")
+            raise ValueError(_("Invalid Project Gutenberg id: %(id)s", id=repr(identifier)))
 
         response = build_session().get(self.PUBLICATION_URL.format(match[1]), timeout=20)
         response.raise_for_status()
@@ -333,6 +341,10 @@ class RawJsonMetadataProvider(AbstractMetadataProvider):
     id_name = "json"
 
     @override
+    def display_name(self) -> str:
+        return _("Raw import JSON")
+
+    @override
     def do_import(self, identifier: str, save: bool):
         # Avoids the same circular import as IaMetadataProvider.
         from openlibrary.plugins.importapi.code import json_edition_builder
@@ -340,9 +352,9 @@ class RawJsonMetadataProvider(AbstractMetadataProvider):
         try:
             obj = json.loads(identifier)
         except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid JSON: {e}") from e
+            raise ValueError(_("Invalid JSON: %(error)s", error=e)) from e
         if not isinstance(obj, dict):
-            raise ValueError("The import record must be a JSON object")
+            raise ValueError(_("The import record must be a JSON object"))
         # Built like a JSON POST to /api/import, so the preview shows what that would do.
         import_record = json_edition_builder(obj).get_dict()
         return add_book.load(
