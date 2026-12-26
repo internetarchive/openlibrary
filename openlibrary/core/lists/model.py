@@ -1,11 +1,13 @@
 """Helper functions used by the List model."""
 
+import asyncio
 import contextlib
 import logging
 import re
 import typing
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cached_property
 from typing import Literal, NotRequired, TypedDict, cast
 
@@ -30,6 +32,7 @@ from openlibrary.core.models import (
     does_seed_have_metadata,
     update_list_seed_metadata,
 )
+from openlibrary.core.stored_documents import StoredList, StoredSeed, StoredUser
 from openlibrary.plugins.upstream.models import (
     Author,
     Changeset,
@@ -118,11 +121,7 @@ def get_list_owner_key(key: str) -> str | None:
     return match.group(1) if match else None
 
 
-_SHOWCASE_IMAGE_FIELDS = {
-    "/type/work": ("w", "covers"),
-    "/type/edition": ("b", "covers"),
-    "/type/author": ("a", "photos"),
-}
+_IMAGE_CATEGORIES = {"/type/work": "w", "/type/edition": "b", "/type/author": "a"}
 
 
 async def get_patron_showcase_async(lst: ListDict) -> dict:
@@ -134,17 +133,16 @@ async def get_patron_showcase_async(lst: ListDict) -> dict:
     seeds = lst.get("seeds", [])
     preview_seeds = seeds[:3]
     references = {index: _seed_key(seed) for index, seed in enumerate(preview_seeds) if isinstance(seed, dict)}
-    documents = await infobase_async.get_many(references.values()) if references else {}
+    documents = cast(dict[str, StoredSeed], await infobase_async.get_many(references.values()) if references else {})
     covers: list[str | Literal[False]] = []
     for index, seed in enumerate(preview_seeds):
         if isinstance(seed, str):
             subject = await get_subject_async(f"/subjects/{seed.removeprefix('subject:')}", request_label="LIST_SEED_SUBJECT", raise_on_error=False)
             cover = subject.get_default_cover()
         else:
-            document = documents.get(references[index], {})
-            category, field = _SHOWCASE_IMAGE_FIELDS.get(document.get("type", {}).get("key"), ("", ""))
-            cover_id = next((cid for cid in document.get(field, []) if cid and cid > 0), None)
-            cover = Image(None, category, cover_id) if cover_id else None
+            document = documents.get(references[index])
+            cover_id = _cover_id(document)
+            cover = Image(None, _IMAGE_CATEGORIES[document["type"]["key"]], cover_id) if document and cover_id else None
         covers.append(cover.url("s") if cover else False)
 
     showcase = {"title": lst.get("name") or "Unnamed List", "count": len(seeds), "covers": covers}
@@ -152,11 +150,16 @@ async def get_patron_showcase_async(lst: ListDict) -> dict:
     return showcase
 
 
+async def _get_lists(keys: list[str]) -> list[StoredList]:
+    """The lists and series in ``keys``, in that order, leaving out any that are deleted."""
+    documents = cast(dict[str, StoredList], await infobase_async.get_many(keys))
+    return [doc for key in keys if (doc := documents.get(key)) and doc["type"]["key"] in ("/type/list", "/type/series")]
+
+
 async def get_list_summaries(keys: list[str]) -> list[ListSummary]:
     """A summary of each list and series in ``keys``, leaving out any that are deleted. A page of lists can hold tens of
     thousands of seeds, so their documents are never loaded, only when they were last modified."""
-    documents = await infobase_async.get_many(keys)
-    lists = [doc for key in keys if (doc := documents.get(key)) and doc["type"]["key"] in ("/type/list", "/type/series")]
+    lists = await _get_lists(keys)
     series_keys = [lst["key"] for lst in lists if lst["type"]["key"] == "/type/series"]
     series_works = await infobase_async.get_referrers(series_keys, "/type/work", "series.series", Series.SEED_LIMIT)
 
@@ -180,6 +183,102 @@ async def get_list_summaries(keys: list[str]) -> list[ListSummary]:
             }
         )
     return summaries
+
+
+CARD_COVER_SEEDS = 25
+"""How many of a list's first seeds are checked for a cover to put on its card. Old lists can start with many merged works,
+which are redirects and have none."""
+
+
+async def get_list_cards(keys: list[str], current_user_key: str | None = None) -> list[ListPreview]:
+    """The card of each list and series in ``keys``, leaving out any that are deleted; ``current_user_key`` is the viewer's,
+    if logged in."""
+    lists = await _get_lists(keys)
+    series_keys = [lst["key"] for lst in lists if lst["type"]["key"] == "/type/series"]
+    series_works = await infobase_async.get_referrers(series_keys, "/type/work", "series.series", Series.SEED_LIMIT)
+
+    seeds: dict[ThingKey, list[ThingKey | SeedSubjectString]] = {
+        lst["key"]: [seed if isinstance(seed, str) else _seed_key(seed) for seed in lst.get("seeds", [])] for lst in lists if lst["key"] not in series_keys
+    }
+    owner_keys = {lst["key"]: owner_key for lst in lists if (owner_key := get_list_owner_key(lst["key"]))}
+    # A series' works are all needed, to put them in order
+    needed = {key for list_seeds in seeds.values() for key in list_seeds[:CARD_COVER_SEEDS] if key.startswith("/")}
+    needed.update(owner_keys.values(), *series_works.values())
+    things = await infobase_async.get_many(needed)
+    owners = cast(dict[str, StoredUser], things)
+    seed_documents = cast(dict[str, StoredSeed], things)
+    for key in series_keys:
+        seeds[key] = _sorted_series_works(key, [seed_documents[work] for work in series_works.get(key, []) if work in things])
+
+    covers = await asyncio.gather(*(_card_cover_id(lst, seeds[lst["key"]][:CARD_COVER_SEEDS], seed_documents) for lst in lists))
+    return [
+        _list_card(
+            key=lst["key"],
+            name=lst.get("name"),
+            description=description["value"] if isinstance(description := lst.get("description"), dict) else description,
+            last_modified=datetime.fromisoformat(lst["last_modified"]["value"]),
+            item_count=len(seeds[lst["key"]]),
+            cover=Image(None, "b", cover_id) if cover_id else None,
+            owner=(owner["key"], owner.get("displayname") or owner["key"].split("/")[-1]) if (owner := owners.get(owner_keys.get(lst["key"], ""))) else None,
+            current_user_key=current_user_key,
+        )
+        for lst, cover_id in zip(lists, covers, strict=True)
+    ]
+
+
+async def _card_cover_id(lst: StoredList, seeds: list[ThingKey | SeedSubjectString], documents: dict[str, StoredSeed]) -> int | None:
+    """The list's own cover, or the first one among ``seeds``. Only the first subject is looked up, as each takes a Solr query."""
+    if cover_id := lst.get("cover"):
+        return cover_id
+    for seed in seeds:
+        if not seed.startswith("/"):
+            subject = await get_subject_async(f"/subjects/{seed.removeprefix('subject:')}", request_label="LIST_SEED_SUBJECT", raise_on_error=False)
+            return (cover := subject.get_default_cover()) and cover.id
+        if cover_id := _cover_id(documents.get(seed)):
+            return cover_id
+    return None
+
+
+def _cover_id(document: StoredSeed | None) -> int | None:
+    """The first cover of a work or edition, or photo of an author."""
+    if not document or not (category := _IMAGE_CATEGORIES.get(document["type"]["key"])):
+        return None
+    cover_ids = document.get("photos", []) if category == "a" else document.get("covers", [])
+    return next((cover_id for cover_id in cover_ids if cover_id and cover_id > 0), None)
+
+
+def _sorted_series_works(series_key: str, works: list[StoredSeed]) -> list[ThingKey]:
+    """The keys of the ``works`` that are in the series, in its order."""
+    positions = {
+        work["key"]: edge.get("position") for work in works if (edge := next((e for e in work.get("series", []) if e["series"]["key"] == series_key), None))
+    }
+    return sorted(positions, key=lambda key: _position_sort_key(positions[key], key))
+
+
+def _list_card(
+    *,
+    key: str,
+    name: str | None,
+    description: str | None,
+    last_modified: datetime,
+    item_count: int,
+    cover: Image | None,
+    owner: tuple[str, str] | None,
+    current_user_key: str | None,
+) -> ListPreview:
+    """``owner`` is the owner's key and name."""
+    owner_key, owner_name = owner or (None, "")
+    return ListPreview(
+        key=key,
+        name=name or "",
+        cover_url=cover.url("M") if cover else "/static/images/icons/avatar_book-sm.png",
+        owner_key=owner_key,
+        owner_name=h.truncate(owner_name, 40),
+        is_owner=bool(owner_key and owner_key == current_user_key),
+        item_count=item_count,
+        modified=h.datestr(last_modified),
+        description_html=get_markdown(description, macros=False).convert() if description else "",
+    )
 
 
 def _seed_key(seed: ThingReferenceDict | AnnotatedSeedDict) -> ThingKey:
@@ -222,18 +321,16 @@ class List(Thing):
 
     def card(self, current_user_key: str | None = None) -> ListPreview:
         """The values for this list's card (search results, a user's lists); ``current_user_key`` is the viewer's, if logged in."""
-        cover = self.get_cover() or self.get_default_cover()
         owner = self.get_owner()
-        return ListPreview(
+        return _list_card(
             key=self.key,
-            name=self.name or "",
-            cover_url=(cover and cover.url("M")) or "/static/images/icons/avatar_book-sm.png",
-            owner_key=owner.key if owner else None,
-            owner_name=h.truncate(owner.name, 40) if owner else "",
-            is_owner=bool(owner and current_user_key and current_user_key == owner.key),
+            name=self.name,
+            description=self.description,
+            last_modified=self.last_modified,
             item_count=len(self.seeds),
-            modified=h.datestr(self.last_modified),
-            description_html=get_markdown(self.description, macros=False).convert() if self.description else "",
+            cover=self.get_cover() or self.get_default_cover(),
+            owner=(owner.key, owner.name) if owner else None,
+            current_user_key=current_user_key,
         )
 
     def get_tags(self):
@@ -753,18 +850,21 @@ def get_work_sort_key(
     tpl: tuple[Work, WorkSeriesEdgeDB],
 ) -> tuple[str, int, float, str]:
     work, edge = tpl
-    position = edge.get("position")
+    return _position_sort_key(edge.get("position"), work.key)
+
+
+def _position_sort_key(position: str | None, work_key: str) -> tuple[str, int, float, str]:
     pos_str = str(position or "").strip()
 
     with contextlib.suppress(ValueError):
-        return ("A: Numeric", 1, float(pos_str), work.key)
+        return ("A: Numeric", 1, float(pos_str), work_key)
 
     if match := re.fullmatch(r"(\d+)\s*-\s*(\d+)", pos_str):
         lower = int(match.group(1))
         upper = int(match.group(2))
-        return ("C: Range", upper - lower, float(lower), work.key)
+        return ("C: Range", upper - lower, float(lower), work_key)
 
-    return ("B: Non-numeric", 0, 0.0, work.key)
+    return ("B: Non-numeric", 0, 0.0, work_key)
 
 
 class Series(List):

@@ -26,7 +26,7 @@ from openlibrary.core.fulltext import fulltext_search_async, resolve_language
 from openlibrary.core.helpers import commify, urlsafe
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async
-from openlibrary.core.lists.model import get_list_summaries
+from openlibrary.core.lists.model import get_list_cards, get_list_summaries
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.models import (
     Pagination,
@@ -930,7 +930,6 @@ async def search_lists(
     # With no message to print, the template would report that no lists matched.
     if response.num_found is None and not response.error:
         raise SolrUnavailableError("Solr query failed", solr_select=response.solr_select)
-    lists = site.get().get_many([doc["key"] for doc in response.docs])
 
     body = render_jinja_template(
         "search/lists.html.jinja",
@@ -939,7 +938,7 @@ async def search_lists(
         sort_menu=sort_links.menu(sort, scheme="lists"),
         type_menu=sort_links.menu(list_type, scheme="list_types", param="type", default_sort="all"),
         search_response=response,
-        previews=[lst.card(user.key if user else None) for lst in lists],
+        previews=await get_list_cards([doc["key"] for doc in response.docs], user.key if user else None),
         commified_num_found=commify(response.num_found or 0),
         page=page,
         total_pages=ceil((response.num_found or 0) / limit),
