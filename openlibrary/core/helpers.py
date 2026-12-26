@@ -213,12 +213,21 @@ def format_decimal(number, decimal_places=1, lang=None):
 
 
 def format_compact(number: int, lang: str | None = None) -> str:
-    """1234 is "1.2K" in English and "1,2 mil" in Spanish. A decimal is kept only below ten thousand, million and so on."""
+    """1234 is "1.2K" in English and "1,2 mil" in Spanish. A decimal is kept only after a single digit: "96K", not "96.4K"."""
     lang = lang or get_request_lang()
-    leading_digits = (len(str(number)) - 1) % 3 + 1
-    text = babel.numbers.format_compact_decimal(number, format_type="short", locale=_get_babel_locale(lang), fraction_digits=1 if leading_digits == 1 else 0)
+    locale = _get_babel_locale(lang)
+
+    def compact(fraction_digits: int) -> str:
+        return babel.numbers.format_compact_decimal(number, format_type="short", locale=locale, fraction_digits=fraction_digits)
+
+    text = compact(0)
     # German and others have no short form for thousands, and Babel then leaves out the separators.
-    return commify(number, lang) if text.isdecimal() else localize_digits(text, lang)
+    if text.isdecimal():
+        return commify(number, lang)
+    # Languages group differently (Marathi has lakhs), so the digits are counted in the result.
+    if sum(c.isdecimal() for c in text) == 1:
+        text = compact(1)
+    return localize_digits(text, lang)
 
 
 def format_percent(fraction: float, decimal_places: int = 1, lang: str | None = None) -> str:
