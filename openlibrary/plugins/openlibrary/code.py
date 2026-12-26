@@ -139,7 +139,7 @@ class hooks(client.hook):
         user = get_current_user()
         account = user and user.get_account()
         if account and account.is_blocked():
-            raise ValidationException("Your account has been suspended. You are not allowed to make any edits.")
+            raise ValidationException(_("Your account has been suspended. You are not allowed to make any edits."))
 
         if page.key.startswith("/a/") or page.key.startswith("/authors/"):
             if page.type.key == "/type/author":
@@ -149,11 +149,18 @@ class hooks(client.hook):
             books = books or s.things({"type": "/type/work", "authors": {"author": {"key": page.key}}})
             if page.type.key == "/type/delete" and books:
                 raise ValidationException(
-                    "This Author page cannot be deleted as %d record(s) still reference this id. Please remove or reassign before trying again. Referenced by: %s"
-                    % (len(books), books)
+                    ungettext(
+                        "This author page cannot be deleted because %(count)d record still references it. "
+                        "Please remove or reassign it before trying again. Referenced by: %(books)s",
+                        "This author page cannot be deleted because %(count)d records still reference it. "
+                        "Please remove or reassign them before trying again. Referenced by: %(books)s",
+                        len(books),
+                        count=len(books),
+                        books=", ".join(books),
+                    )
                 )
             elif page.type.key != "/type/author" and books:
-                raise ValidationException("Changing type of author pages is not allowed.")
+                raise ValidationException(_("Changing type of author pages is not allowed."))
 
 
 @infogami.action
@@ -441,7 +448,7 @@ class batch_imports(delegate.page):
         user_key = delegate.context.user and delegate.context.user.key
 
         if not user_key:
-            raise Forbidden("Must be logged in to create a batch import.")
+            raise Forbidden(_("Must be logged in to create a batch import."))
 
         import_status = "pending" if user_key in _get_members_of_group("/usergroup/admin") else "needs_review"
 
@@ -458,7 +465,7 @@ class batch_imports(delegate.page):
         else:
             add_flash_message(
                 "error",
-                "Either attach a JSONL file or copy/paste JSONL into the text area.",
+                _("Either attach a JSONL file or copy/paste JSONL into the text area."),
             )
 
         return render_template("batch_import.html", batch_result=batch_result)
@@ -468,7 +475,7 @@ def _require_admin():
     """Raise 403 unless the current user is logged in and an admin."""
     user_key = delegate.context.user and delegate.context.user.key
     if not user_key or user_key not in _get_members_of_group("/usergroup/admin"):
-        raise Forbidden("Permission Denied.")
+        raise Forbidden(_("Permission denied."))
 
 
 class BatchImportView(delegate.page):
@@ -482,13 +489,13 @@ class BatchImportView(delegate.page):
         user = delegate.context.user
         user_key = user and user.key
         if not user_key:
-            raise Forbidden("Permission Denied.")
+            raise Forbidden(_("Permission denied."))
         is_admin = user_key in _get_members_of_group("/usergroup/admin")
 
         batch_rows = db.select("import_batch", where="id=$batch_id", vars=locals())
         batch = batch_rows[0] if batch_rows else None
         if not is_admin and (batch is None or batch.submitter != user.get_username()):
-            raise Forbidden("Permission Denied.")
+            raise Forbidden(_("Permission denied."))
         if batch is None:
             raise web.notfound()
 
@@ -591,7 +598,7 @@ class BatchImportApprove(delegate.page):
     def POST(self, batch_id):
         user_key = delegate.context.user and delegate.context.user.key
         if user_key not in _get_members_of_group("/usergroup/admin"):
-            raise Forbidden("Permission Denied.")
+            raise Forbidden(_("Permission denied."))
 
         db.query(
             """
@@ -908,7 +915,7 @@ class _yaml_edit(_yaml):
     def GET(self, key):
         # only allow admin users to edit yaml
         if not self.is_admin():
-            return render.permission_denied(key, "Permission Denied")
+            return render.permission_denied(key, _("Permission Denied"))
 
         try:
             d = self.get_data(key)
@@ -922,7 +929,7 @@ class _yaml_edit(_yaml):
     def POST(self, key):
         # only allow admin users to edit yaml
         if not self.is_admin():
-            return render.permission_denied(key, "Permission Denied")
+            return render.permission_denied(key, _("Permission Denied"))
 
         i = web.input(body="", _comment=None)
 
@@ -936,10 +943,10 @@ class _yaml_edit(_yaml):
                 return render.edit_yaml(key, i.body)
             raise web.seeother(key + ".yml")
         elif "_preview" in i:
-            add_flash_message("Preview not supported")
+            add_flash_message("info", _("Preview not supported"))
             return render.edit_yaml(key, i.body)
         else:
-            add_flash_message("unknown action")
+            add_flash_message("error", _("Unknown action"))
             return render.edit_yaml(key, i.body)
 
 
@@ -1026,7 +1033,7 @@ class new:
 
     def POST(self):
         if not can_write():
-            raise Forbidden("Permission Denied.")
+            raise Forbidden(_("Permission denied."))
 
         try:
             query = json.loads(web.data())

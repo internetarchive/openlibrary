@@ -6,6 +6,7 @@ from openlibrary.core.fulltext import (
     fulltext_page,
     is_auto_phrased_query,
     phrase_query,
+    search_error_label,
 )
 from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import render_jinja_template
@@ -88,6 +89,6 @@ def render_inside_body(
         was_auto_phrased=phrase and not used_fallback and is_auto_phrased_query(query),
         used_fallback=used_fallback,
         opted_out=not phrase and is_auto_phrased_query(query),
-        error=data.get("error"),
+        error=search_error_label(data.get("error")),
         empty_reason=empty_reason(query, rows, total, filtered=readable or bool(language)),
     )

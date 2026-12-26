@@ -856,7 +856,7 @@ class TestBookPageListsPartial:
             result = await BookPageListsPartial.generate_async(workId="/works/OL1W", editionId="", user=None)
 
         assert result["hasLists"] is True
-        assert result["partials"] == [BookPageListsPartial.RENDER_FALLBACK]
+        assert result["partials"] == ["Unable to render this page."]
 
 
 def _stores(bwb=None, amz=None, title="A Title", isbn="9780190906764", asin="0190906766", author=None) -> dict:
