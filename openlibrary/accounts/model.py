@@ -435,8 +435,7 @@ class Account(web.storage):
             code = e.get_data().get("code")
             return code
         else:
-            self["last_login"] = dt.datetime.now(dt.UTC).replace(tzinfo=None).isoformat()
-            self._save()
+            self._update_last_login_best_effort()
             return "ok"
 
     @classmethod
@@ -450,6 +449,57 @@ class Account(web.storage):
     def _save(self) -> None:
         """Saves this account in store."""
         site.get().store[self._key] = self
+
+    def _get_last_login_time(self) -> dt.datetime | None:
+        value = self.get("last_login")
+        if not value:
+            return None
+        if isinstance(value, dt.datetime):
+            last_login = value
+        elif isinstance(value, str):
+            try:
+                last_login = helpers.parse_datetime(value)
+            except TypeError, ValueError:
+                logger.warning("Invalid last_login timestamp for %s", self._key)
+                return None
+        else:
+            return None
+
+        if last_login.tzinfo is not None:
+            last_login = last_login.astimezone(dt.UTC).replace(tzinfo=None)
+        return last_login
+
+    @staticmethod
+    def _is_last_login_lock_conflict(exc: BaseException) -> bool:
+        sqlstate = getattr(exc, "sqlstate", None) or getattr(getattr(exc, "orig", None), "sqlstate", None)
+        if sqlstate == "55P03":
+            return True
+        return type(exc).__name__ == "LockNotAvailable"
+
+    def _update_last_login_best_effort(self) -> None:
+        now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
+        if (last_login := self._get_last_login_time()) is not None:
+            age = now - last_login
+            if dt.timedelta(0) <= age <= dt.timedelta(hours=1):
+                return
+
+        timestamp = now.isoformat()
+        try:
+            account_doc = site.get().store.get(self._key)
+            if not account_doc:
+                logger.warning("Skipping last_login update for missing account %s", self._key)
+                return
+            account_doc["last_login"] = timestamp
+            site.get().store[self._key] = account_doc
+        except Exception as exc:
+            # Best-effort only: a timestamp write must never prevent successful login.
+            if self._is_last_login_lock_conflict(exc):
+                logger.warning("Skipping last_login update for %s due to lock conflict", self._key)
+            else:
+                logger.exception("Failed to update last_login for %s; continuing login", self._key)
+            return
+
+        self["last_login"] = timestamp
 
     @property
     def last_login(self) -> dt.datetime:
@@ -811,11 +861,7 @@ class OpenLibraryAccount(Account):
         self.s3_keys = s3_keys
 
     def update_last_login(self):
-        _ol_account = site.get().store.get(self._key)
-        last_login = dt.datetime.now(dt.UTC).replace(tzinfo=None).isoformat()
-        _ol_account["last_login"] = last_login
-        site.get().store[self._key] = _ol_account
-        self.last_login = last_login
+        self._update_last_login_best_effort()
 
     @property
     def pd_authority(self):
