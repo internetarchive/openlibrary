@@ -17,6 +17,7 @@ from infogami.utils import delegate
 from infogami.utils.view import add_flash_message, safeint
 from openlibrary import accounts
 from openlibrary.contribute import pitch
+from openlibrary.core.edit_comments import ADDED_BOOK
 from openlibrary.core.helpers import uniq
 from openlibrary.core.tags import GENRES, get_tags_of_type, work_tag_keys
 from openlibrary.i18n import gettext as _
@@ -494,8 +495,7 @@ class addbook(delegate.page):
         edition = self._make_edition(work, i)
 
         saveutil.save(edition)
-        comment = utils.get_message("comment_add_book")
-        saveutil.commit(comment=comment, action="add-book")
+        saveutil.commit(comment=ADDED_BOOK, action="add-book")
         copy_scan_cover(edition, user=accounts.get_current_user())
 
         raise safe_seeother(edition.url("/edit?mode=add-book"))
@@ -526,8 +526,7 @@ class addbook(delegate.page):
         saveutil.save(work)
         saveutil.save(edition)
 
-        comment = utils.get_message("comment_add_book")
-        saveutil.commit(action="add-book", comment=comment)
+        saveutil.commit(action="add-book", comment=ADDED_BOOK)
         copy_scan_cover(edition, user=accounts.get_current_user())
 
         raise safe_seeother(edition.url("/edit?mode=add-work"))

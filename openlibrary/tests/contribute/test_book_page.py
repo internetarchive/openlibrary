@@ -81,7 +81,7 @@ def test_marks_on_another_edition_do_not_count():
 def test_a_book_page_save_is_a_tasks_save_that_names_its_door(monkeypatch):
     site = FakeSite()
     monkeypatch.setattr(save, "site", SimpleNamespace(get=lambda: site))
-    save.save_answer(FakeEdition(), "publishers", " Penguin ", "Publisher", door=book_page.DOOR)
+    save.save_answer(FakeEdition(), "publishers", " Penguin ", door=book_page.DOOR)
     (change,) = site.saved
     assert change.doc["publishers"] == ["Penguin"]
     assert change.action == save.ACTION
@@ -89,10 +89,18 @@ def test_a_book_page_save_is_a_tasks_save_that_names_its_door(monkeypatch):
     assert change.comment == "Filled in Publisher from the book page"
 
 
+def test_comments_are_saved_in_english_whatever_language_the_editor_reads(monkeypatch):
+    site = FakeSite()
+    monkeypatch.setattr(save, "site", SimpleNamespace(get=lambda: site))
+    monkeypatch.setattr(save, "_", lambda text, **kwargs: "translated")
+    save.save_answer(FakeEdition(), "number_of_pages", "300", door=book_page.DOOR)
+    assert site.saved[0].comment == "Filled in Page count from the book page"
+
+
 def test_a_tasks_page_save_names_no_door(monkeypatch):
     site = FakeSite()
     monkeypatch.setattr(save, "site", SimpleNamespace(get=lambda: site))
-    save.save_answer(FakeEdition(), "publishers", "Penguin", "Publisher")
+    save.save_answer(FakeEdition(), "publishers", "Penguin")
     assert site.saved[0].data == {"source": save.SOURCE, "field": "publishers"}
     assert site.saved[0].comment == "Filled in Publisher from Open Library Tasks"
 
@@ -136,7 +144,7 @@ def test_undo_empties_the_field_the_member_just_filled(monkeypatch):
     site = FakeVersions(ME)
     monkeypatch.setattr(save, "site", SimpleNamespace(get=lambda: site))
     edition = FakeEdition(publishers=["Penguin"], publish_date="2001")
-    assert save.undo_answer(edition, "publishers", "Penguin", "Publisher", ME)
+    assert save.undo_answer(edition, "publishers", "Penguin", ME)
     assert "publishers" not in site.saved[0].doc
     assert site.saved[0].doc["publish_date"] == "2001"
     assert "source" not in site.saved[0].data
@@ -146,7 +154,7 @@ def test_undo_leaves_a_record_someone_else_edited_since(monkeypatch):
     for author, value in (("/people/other", "Penguin"), (ME, "Puffin")):
         site = FakeVersions(author)
         monkeypatch.setattr(save, "site", SimpleNamespace(get=lambda site=site: site))
-        assert not save.undo_answer(FakeEdition(publishers=["Penguin"]), "publishers", value, "Publisher", ME)
+        assert not save.undo_answer(FakeEdition(publishers=["Penguin"]), "publishers", value, ME)
         assert site.saved == []
 
 

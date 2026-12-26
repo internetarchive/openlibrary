@@ -1071,10 +1071,10 @@ class contribute_task(delegate.page):
                 save.save_cover(edition, i.file, from_amazon=i.get("cover_choice") == "suggested", initiative=initiative.slug)
             elif fld in tasks.WORK_FIELDS:
                 answers = build_work_answers(edition, fld, i)
-                save.save_work_answers(work_of(edition), answers, answers_label(list(answers)), i.note, initiative=initiative.slug)
+                save.save_work_answers(work_of(edition), answers, i.note, initiative=initiative.slug)
                 picked = picked_param(answers)
             else:
-                save.save_answer(edition, fld, i.value, field_guide.label, i.note, initiative=initiative.slug, shared_ok=i.shared_isbn)
+                save.save_answer(edition, fld, i.value, i.note, initiative=initiative.slug, shared_ok=i.shared_isbn)
         except save.InvalidAnswer as e:
             shared = build_shared_isbn(e) if isinstance(e, save.SharedIsbn) else None
             context = build_task_context(

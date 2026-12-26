@@ -1,13 +1,40 @@
-"""Edit comments that Open Library writes itself. They are stored in English and translated when shown."""
+"""Edit comments that Open Library writes itself.
+
+Save them in English, never through ``_()``: everyone sees them, so ``edit_comment_label`` translates them when shown.
+"""
 
 import re
 
 from openlibrary.i18n import gettext as _
 
+ADDED_BOOK = "Added new book."
+
+# The English label of each field guide (openlibrary.contribute.field_guides) whose answers are saved with a comment.
+FIELD_NAMES = {
+    "number_of_pages": "Page count",
+    "languages": "Language",
+    "literary_forms": "Literary form",
+    "genres": "Genres",
+    "publishers": "Publisher",
+    "publish_date": "Publish date",
+    "isbn": "ISBN",
+    "lccn": "Library of Congress number (LCCN)",
+    "oclc_numbers": "OCLC/WorldCat number",
+}
+
+
+def filled_in_comment(fields: list[str], from_book_page: bool = False) -> str:
+    names = " and ".join(FIELD_NAMES[f] for f in fields)
+    return f"Filled in {names} from {'the book page' if from_book_page else 'Open Library Tasks'}"
+
+
+def undid_filling_in_comment(field: str) -> str:
+    return f"Undid filling in {FIELD_NAMES[field]}"
+
 
 def _fixed_comments() -> dict[str, str]:
     return {
-        "Added new book.": _("Added new book."),
+        ADDED_BOOK: _("Added new book."),
         "Added new cover": _("Added new cover"),
         "Added new photo": _("Added new photo"),
         "Bulk tagging works": _("Bulk tagging works"),
@@ -31,7 +58,7 @@ def _fixed_comments() -> dict[str, str]:
 
 
 def _field_labels() -> dict[str, str]:
-    """The names Open Library Tasks gives fields in its comments."""
+    """The names in the comments above, translated."""
     return {
         "Page count": _("Page count"),
         "Language": _("Language"),

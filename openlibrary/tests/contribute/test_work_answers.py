@@ -27,7 +27,7 @@ def work():
 
 
 def test_both_answers_save_as_one_revision_in_the_order_picked_without_repeats(saved):
-    save.save_work_answers(work(), {"literary_forms": [FICTION], "genres": ["/tags/OL3T", "/tags/OL2T", "/tags/OL3T"]}, "Literary form and Genres")
+    save.save_work_answers(work(), {"literary_forms": [FICTION], "genres": ["/tags/OL3T", "/tags/OL2T", "/tags/OL3T"]})
     [call] = saved
     assert call["doc"] == {"key": "/works/OL1W", "title": "T", "literary_forms": [{"key": FICTION}], "genres": [{"key": "/tags/OL3T"}, {"key": "/tags/OL2T"}]}
     assert call["comment"] == "Filled in Literary form and Genres from Open Library Tasks"
@@ -36,26 +36,26 @@ def test_both_answers_save_as_one_revision_in_the_order_picked_without_repeats(s
 
 
 def test_a_genre_answer_alone_names_only_itself(saved):
-    save.save_work_answers(work(), {"genres": ["/tags/OL2T"]}, "Genres", note="From the back cover")
+    save.save_work_answers(work(), {"genres": ["/tags/OL2T"]}, note="From the back cover")
     assert saved[0]["doc"]["genres"] == [{"key": "/tags/OL2T"}]
     assert saved[0]["comment"] == "From the back cover"
     assert saved[0]["data"] == {"source": "contribute", "field": "genres", "fields": ["genres"]}
 
 
 def test_a_save_names_the_initiative_it_counts_toward(saved):
-    save.save_work_answers(work(), {"genres": ["/tags/OL2T"]}, "Genres", initiative="genres-2026-11")
+    save.save_work_answers(work(), {"genres": ["/tags/OL2T"]}, initiative="genres-2026-11")
     assert saved[0]["data"] == {"source": "contribute", "field": "genres", "initiative": "genres-2026-11", "fields": ["genres"]}
-    save.save_answer(SimpleNamespace(dict=dict, get=lambda k: None), "publishers", "Penguin", "Publisher", initiative="most-read-2026-11")
+    save.save_answer(SimpleNamespace(dict=dict, get=lambda k: None), "publishers", "Penguin", initiative="most-read-2026-11")
     assert saved[1]["data"] == {"source": "contribute", "field": "publishers", "initiative": "most-read-2026-11"}
 
 
 def test_empty_and_unknown_picks_are_refused(saved):
     with pytest.raises(save.InvalidAnswer, match="at least one genre"):
-        save.save_work_answers(work(), {"genres": ["", "  "]}, "Genres")
+        save.save_work_answers(work(), {"genres": ["", "  "]})
     with pytest.raises(save.InvalidAnswer, match="one of the options"):
-        save.save_work_answers(work(), {"literary_forms": [""]}, "Literary form")
+        save.save_work_answers(work(), {"literary_forms": [""]})
     with pytest.raises(save.InvalidAnswer, match="one of the options"):
-        save.save_work_answers(work(), {"genres": ["/nope"]}, "Genres")
+        save.save_work_answers(work(), {"genres": ["/nope"]})
     assert saved == []
 
 

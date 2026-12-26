@@ -1,7 +1,8 @@
 import pytest
 
+from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import edit_comments
-from openlibrary.core.edit_comments import edit_comment_label
+from openlibrary.core.edit_comments import FIELD_NAMES, edit_comment_label, filled_in_comment, undid_filling_in_comment
 
 WRITTEN_BY_OPEN_LIBRARY = [
     *edit_comments._fixed_comments(),
@@ -43,3 +44,22 @@ def test_field_names_are_translated(translated):
 
 def test_no_comment():
     assert edit_comment_label(None) == ""
+
+
+def test_field_names_match_the_field_guides(request_context_fixture):
+    request_context_fixture(lang="en")
+    # A cover's comment is the image's address.
+    assert {f: guide.label for f, guide in get_field_guides().items() if f != "covers"} == FIELD_NAMES
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        *(filled_in_comment([f]) for f in FIELD_NAMES),
+        *(filled_in_comment([f], from_book_page=True) for f in FIELD_NAMES),
+        *(undid_filling_in_comment(f) for f in FIELD_NAMES),
+        filled_in_comment(["literary_forms", "genres"]),
+    ],
+)
+def test_saved_tasks_comments_are_translated_when_shown(comment, translated):
+    assert edit_comment_label(comment).startswith("[")

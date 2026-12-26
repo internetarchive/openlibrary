@@ -252,21 +252,6 @@ def icon_sprite_url() -> str:
         return "/static/icons/sprite.svg"
 
 
-def get_message(name: str, *args) -> str:
-    """Return message with given name from messages.tmpl template"""
-    return get_message_from_template("messages", name, args)
-
-
-def get_message_from_template(template_name: str, name: str, args: tuple[(Any, ...)]) -> str:
-    d = render_template(template_name).get("messages", {})
-    msg = d.get(name) or name.lower().replace("_", " ")
-
-    if msg and args:
-        return msg % args
-    else:
-        return msg
-
-
 @public
 def commify_list(items: Iterable[Any]) -> str:
     # Not sure why lang is sometimes ''

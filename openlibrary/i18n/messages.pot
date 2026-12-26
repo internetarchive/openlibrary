@@ -603,22 +603,6 @@ msgstr ""
 msgid "Don't have an account? <a href=\"/account/create\">Sign up now</a>."
 msgstr ""
 
-#: messages.html
-msgid "Created new author record."
-msgstr ""
-
-#: messages.html
-msgid "Created new edition record."
-msgstr ""
-
-#: messages.html
-msgid "Created new work record."
-msgstr ""
-
-#: messages.html openlibrary/core/edit_comments.py
-msgid "Added new book."
-msgstr ""
-
 #: LibraryExplorer/components/LibraryToolbar.vue ObservationsModal.html confirm-template.js contribute/fill_done.html.jinja contribute/parts.html.jinja lit/OlBanner.js lit/OlToast.js lit/OpenLibraryOTP.js modals/index.js native_dialog.html.jinja reading_goals/yearly_goal_dialog.html.jinja
 msgid "Close"
 msgstr ""
@@ -16709,21 +16693,6 @@ msgstr ""
 msgid "This field can't be filled in here."
 msgstr ""
 
-#: openlibrary/contribute/save.py openlibrary/core/edit_comments.py
-#, python-format
-msgid "Filled in %(field)s from the book page"
-msgstr ""
-
-#: openlibrary/contribute/save.py openlibrary/core/edit_comments.py
-#, python-format
-msgid "Filled in %(field)s from Open Library Tasks"
-msgstr ""
-
-#: openlibrary/contribute/save.py openlibrary/core/edit_comments.py
-#, python-format
-msgid "Undid filling in %(field)s"
-msgstr ""
-
 #: openlibrary/contribute/save.py
 msgid "Pick at least one genre, or choose “Not sure”."
 msgstr ""
@@ -16746,6 +16715,10 @@ msgstr ""
 
 #: openlibrary/core/bookshelves.py
 msgid "[Record deleted]"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+msgid "Added new book."
 msgstr ""
 
 #: openlibrary/core/edit_comments.py
@@ -16823,6 +16796,21 @@ msgstr ""
 #: openlibrary/core/edit_comments.py openlibrary/plugins/openlibrary/contribute.py
 #, python-format
 msgid "%(first)s and %(second)s"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+#, python-format
+msgid "Undid filling in %(field)s"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+#, python-format
+msgid "Filled in %(field)s from the book page"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+#, python-format
+msgid "Filled in %(field)s from Open Library Tasks"
 msgstr ""
 
 #: openlibrary/core/edit_comments.py
