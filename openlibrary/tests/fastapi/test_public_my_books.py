@@ -9,10 +9,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 import web
 
 if TYPE_CHECKING:
-    import pytest
     from fastapi.testclient import TestClient
 
 
@@ -35,6 +35,20 @@ class TestReadingLogRoute:
         resp = fastapi_client.get("/people/testuser/books/want-to-read.json")
         # If it reaches the reading-log handler with a public user, it returns 200
         assert resp.status_code == 200
+
+    @pytest.mark.parametrize(("q", "searched"), [("鲁迅", "鲁迅"), ("li", ""), ("lord", "lord")])
+    def test_too_short_filter_is_ignored(self, fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, q, searched):
+        mock_user = MagicMock()
+        mock_user.preferences.return_value = {"public_readlog": "yes"}
+        monkeypatch.setattr("openlibrary.fastapi.public_my_books.site", MagicMock(get=lambda: MagicMock(get=lambda key: mock_user)))
+        readlog = MagicMock()
+        readlog.get_works_async = AsyncMock(return_value=MagicMock(docs=[]))
+        monkeypatch.setattr("openlibrary.fastapi.public_my_books.ReadingLog", lambda user: readlog)
+
+        response = fastapi_client.get("/people/testuser/books/want-to-read.json", params={"q": q})
+
+        assert response.status_code == 200
+        assert readlog.get_works_async.call_args.kwargs["q"] == searched
 
     def test_later_page_awaits_async_shelf_count(self, fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
         mock_user = MagicMock()

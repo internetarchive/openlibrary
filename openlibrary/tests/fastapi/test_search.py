@@ -324,13 +324,17 @@ class TestSearchEndpoint:
             ("lord", 200),  # valid
             ("ab", 422),  # too short
             ("a", 422),  # too short
+            ("鲁迅", 200),  # two-character author name
+            ("李", 200),  # one-character surname
+            ("김구", 200),
+            ("\uff21\uff22", 422),  # fullwidth letters match the same terms as "ab"
             ("the", 422),  # blocked word
             ("THE", 422),  # blocked word (case-insensitive)
             ("the hobbit", 200),  # "the" allowed when not alone
         ],
     )
     def test_q_param_validation(self, client, mock_work_search, q_value, expected_status):
-        """Test that the 'q' parameter is optional, ≥3 chars when present, and not exactly 'the'."""
+        """Test that the 'q' parameter is optional, not too short when present, and not exactly 'the'."""
         params = {} if q_value is None else {"q": q_value}
         response = search(client, **params)
 

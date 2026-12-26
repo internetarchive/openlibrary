@@ -31,6 +31,7 @@ from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.plugins.worksearch.sort_menu import SortMenu, SortMenuItem
+from openlibrary.solr.query_utils import is_too_short_to_search
 from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import current_year
@@ -355,9 +356,8 @@ class mybooks_readinglog(delegate.page):
             results_per_page=RESULTS_PER_PAGE,
             mode="everything",
         )
-        # Limit reading log filtering to queries of 3+ characters
-        # because filtering the reading log can be computationally expensive.
-        if len(i.q) < 3:
+        # Filtering the reading log can be computationally expensive.
+        if is_too_short_to_search(i.q):
             i.q = ""
 
         # Construct fq parameter for ebooks filtering

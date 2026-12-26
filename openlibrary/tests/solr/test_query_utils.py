@@ -4,6 +4,7 @@ from luqum.parser import parser
 from openlibrary.solr.query_utils import (
     EmptyTreeError,
     escape_unknown_fields,
+    is_too_short_to_search,
     luqum_parser,
     luqum_remove_child,
     luqum_remove_field,
@@ -12,6 +13,16 @@ from openlibrary.solr.query_utils import (
     luqum_replace_field,
     luqum_traverse,
 )
+
+
+@pytest.mark.parametrize("query", ["", "a", "li", "ñu", "Я", "\uff21\uff22", "\u099c\u09df", "。", "😀"])
+def test_too_short_to_search(query):
+    assert is_too_short_to_search(query)
+
+
+@pytest.mark.parametrize("query", ["鲁迅", "李", "の", "ㅠㅠ", "\u3007\u3007", "ゆき", "ﾕｷ", "김", "김구", "李 a", "li bai", "abc"])
+def test_long_enough_to_search(query):
+    assert not is_too_short_to_search(query)
 
 
 def test_escape_unknown_fields_with_spaced_colons():

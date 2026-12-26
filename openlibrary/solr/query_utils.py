@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from collections.abc import Callable
 from typing import Literal
 
@@ -8,6 +9,23 @@ from luqum.tree import BaseGroup, BaseOperation, Group, Item, OrOperation, Plus,
 
 class EmptyTreeError(Exception):
     pass
+
+
+def is_too_short_to_search(query: str) -> bool:
+    """
+    Whether a query is so short that it matches too much of the index to be worth running.
+
+    One or two letters match hundreds of thousands of records. One Chinese, Japanese or
+    Korean character carries a syllable or a whole word, so it matches far fewer than many
+    longer Latin words, and is often someone's full surname.
+
+    >>> [is_too_short_to_search(q) for q in ("li", "smith", "鲁迅", "李", "김")]
+    [True, False, False, False, False]
+    """
+    if len(query) >= 3:
+        return False
+    # Wide and halfwidth are the CJK scripts. Not "F": those are fullwidth Latin letters, which Solr matches as plain ones.
+    return not any(c.isalnum() and unicodedata.east_asian_width(c) in ("W", "H") for c in query)
 
 
 def luqum_remove_child(child: Item, parents: list[Item]):

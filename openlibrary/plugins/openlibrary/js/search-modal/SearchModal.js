@@ -8,6 +8,7 @@ import { repeat } from 'lit/directives/repeat.js';
 // modules here — re-running customElements.define() throws NotSupportedError,
 // which aborts the rest of that bundle and unregisters every other component.
 import { debounce } from '../nonjquery_utils.js';
+import { queryWidth } from '../query-width.js';
 import { fmt } from '../i18n.js';
 import { trackEvent } from '../ol.analytics.js';
 import { buildPartialsUrl } from '../utils.js';
@@ -85,21 +86,20 @@ const READABLE_ACCESS = new Set(['public', 'borrowable']);
 const PRINT_DISABLED_ACCESS = 'printdisabled';
 
 const RESULTS_LIMIT = 10;
-// Matches the legacy SearchBar autocomplete threshold: fire the header
-// autocomplete only at 3+ chars (see _shouldAutocomplete for the "the" skip).
-const MIN_QUERY_LENGTH = 3;
+// Narrowest query (see queryWidth) worth a Solr round-trip on every pause in typing.
+const MIN_AUTOCOMPLETE_WIDTH = 3;
 /** "/works/OL1W" → "OL1W" */
 const olidOf = key => key.split('/').pop();
 const COVER_PLACEHOLDER = '/static/images/icons/avatar_book-sm.png';
-// Idle time before a query's outcome counts, so partials typed on the way don't.
-const OUTCOME_DEBOUNCE_MS = 1200;
+// Idle time before a query counts as the one the patron settled on, not a partial typed on the way.
+const SETTLED_QUERY_MS = 1200;
 
 // How long superseded results hold before they're dimmed, so fast answers never flicker.
 const STALE_DELAY_MS = 300;
 
 // The bare common-word "the" matches almost everything and isn't worth a Solr
 // round-trip, so the legacy SearchBar skipped it for autocomplete. Navigation
-// to /search is still allowed for it (handled by the length-only gates).
+// to /search is still allowed for it (submitting only needs a query).
 const AUTOCOMPLETE_STOPWORDS = new Set(['the']);
 
 // Narrow footer labels only; Intl localizes the suffix ("135K", "13万").
@@ -1157,6 +1157,7 @@ export class SearchModal extends LitElement {
         this._recentSearches = readRecentSearches(this._mode);
 
         this._debouncedFetch = debounce(() => this._fetchResults(), 400, false);
+        this._debouncedReadableCount = debounce((query, fetchKey) => this._fetchReadableCount(query, fetchKey), SETTLED_QUERY_MS, false);
         this._activeFetchKey = null;
         // The search the rows on screen answer; _activeFetchKey moves as soon as a fetch starts.
         this._resultsKey = null;
@@ -1288,23 +1289,28 @@ export class SearchModal extends LitElement {
 
     // Empties the result list and its derived counts. `hasSearched` records
     // whether this is a post-search empty state (true) or a pre-search reset
-    // (false); `clearReadableCount` is false in the main fetch's error path,
-    // where the separate readable-count request owns that field.
-    _resetResults({ hasSearched, clearReadableCount = true } = {}) {
+    // (false).
+    _resetResults({ hasSearched } = {}) {
         this._clearOutcomeTimers();
         this._results = [];
         this._resultsKey = null;
         this._authorSuggestions = [];
         this._numFound = null;
-        if (clearReadableCount) this._readableCount = null;
+        this._readableCount = null;
         this._loading = false;
         this._hasSearched = hasSearched;
     }
 
+    // For a query that gets no inline results. Drops _activeFetchKey so an
+    // in-flight fetch for the previous query can't repopulate them.
+    _abandonSearch() {
+        this._activeFetchKey = null;
+        this._resetResults({ hasSearched: false });
+        this._ftBand.clear();
+    }
+
     // The small X inside the field: clear the query without closing the modal,
-    // then refocus so the patron can keep typing. Mirrors the reset
-    // _onQueryInput does when the query drops below the autocomplete threshold,
-    // and drops _activeFetchKey so an in-flight fetch can't repopulate results.
+    // then refocus so the patron can keep typing.
     _clearInput() {
         this._query = '';
         // The all-words choice belonged to the cleared query.
@@ -1312,9 +1318,7 @@ export class SearchModal extends LitElement {
         this._navigatingKey = null;
         this._seeAllLoading = false;
         this._ftSeeAllLoading = false;
-        this._activeFetchKey = null;
-        this._resetResults({ hasSearched: false });
-        this._ftBand.clear();
+        this._abandonSearch();
         const input = this.renderRoot.querySelector('.search-input');
         if (input) {
             input.value = '';
@@ -1793,12 +1797,7 @@ export class SearchModal extends LitElement {
         const counted = this._ftTotalIsCurrent() && this._ftTotal > 0;
         const href = `/search/inside?${fulltextSearchParams(q, this._fulltextFilters()).toString()}`;
         return html`
-            <ol-button
-                variant="primary"
-                href=${href}
-                ?disabled=${q.length < MIN_QUERY_LENGTH}
-                ?loading=${this._ftSeeAllLoading}
-                @click=${this._onFulltextSeeAll}
+            <ol-button variant="primary" href=${href} ?disabled=${!q} ?loading=${this._ftSeeAllLoading} @click=${this._onFulltextSeeAll}
                 >${counted ? this._seeAllInsideLabel() : this._i18n.seeAllInsidePlain}</ol-button
             >
         `;
@@ -1896,13 +1895,15 @@ export class SearchModal extends LitElement {
 
     // Clicking a recent-search row fills the input and kicks off a search,
     // rather than hard-navigating, so the patron sees inline results first.
+    // A query that gets no inline results goes straight to the full page.
     _onRecentSearchClick(query) {
         this._query = query;
         // Return to how it was last run; the interpretation line shows the choice and offers the way back.
         this._ftAllWordsQuery = recentSearchUsedAllWords(query, this._mode) ? query : null;
         const input = this.renderRoot.querySelector('.search-input');
         if (input) input.value = query;
-        this._scheduleSearch();
+        if (this._shouldAutocomplete()) this._scheduleSearch();
+        else this._goToFullSearch();
     }
 
     // role="button" rows activate on Enter and Space. Keydowns bubbling up
@@ -1917,7 +1918,7 @@ export class SearchModal extends LitElement {
     // Save the current query to recent searches. Called before any navigation.
     _saveCurrentSearch() {
         const trimmed = this._query.trim();
-        if (trimmed.length < MIN_QUERY_LENGTH) return;
+        if (!trimmed) return;
         saveRecentSearch(trimmed, this._mode, { allWords: this._fulltextFilters().allWords });
         this._recentSearches = readRecentSearches(this._mode);
     }
@@ -2202,12 +2203,7 @@ export class SearchModal extends LitElement {
         if (this._inside) return this._renderInsideSeeAll();
         const { wide, narrow } = this._seeAllLabels();
         return html`
-            <ol-button
-                variant="primary"
-                aria-label=${wide}
-                ?disabled=${this._query.trim().length < MIN_QUERY_LENGTH}
-                ?loading=${this._seeAllLoading}
-                @click=${this._onSeeAllResults}
+            <ol-button variant="primary" aria-label=${wide} ?disabled=${!this._query.trim()} ?loading=${this._seeAllLoading} @click=${this._onSeeAllResults}
                 >${this._responsiveLabel(wide, narrow)}</ol-button
             >
         `;
@@ -2215,7 +2211,7 @@ export class SearchModal extends LitElement {
 
     // The footer button shows the actual hit count once a search lands
     // (e.g. "See all 1,234 books"); the bare "See results" label is
-    // used before any results are in (initial open, query under MIN_QUERY_LENGTH,
+    // used before any results are in (initial open, query too short to autocomplete,
     // or fetch error). Zero hits gets "Go to full search" instead.
     _seeAllLabels() {
         const n = this._numFound;
@@ -2288,7 +2284,7 @@ export class SearchModal extends LitElement {
         };
         const pending = this._outcomeTimers.get(action);
         if (pending) clearTimeout(pending.id);
-        this._outcomeTimers.set(action, { id: setTimeout(fire, OUTCOME_DEBOUNCE_MS), fire });
+        this._outcomeTimers.set(action, { id: setTimeout(fire, SETTLED_QUERY_MS), fire });
     }
 
     // Keyed on the catalog fetch so the band counts the same unit as the catalog
@@ -2371,6 +2367,8 @@ export class SearchModal extends LitElement {
         if (input) input.value = text;
         if (this._shouldAutocomplete()) {
             this._scheduleSearch();
+        } else {
+            this._abandonSearch();
         }
     }
 
@@ -2378,8 +2376,7 @@ export class SearchModal extends LitElement {
         this._query = e.target.value;
         this._navigatingKey = null;
         if (!this._shouldAutocomplete()) {
-            this._resetResults({ hasSearched: false });
-            this._ftBand.clear();
+            this._abandonSearch();
             return;
         }
         // Drop the previous query's author suggestion immediately. Stale book
@@ -2392,10 +2389,12 @@ export class SearchModal extends LitElement {
     }
 
     _onInputKeydown(e) {
-        if (e.key === 'Enter' && this._query.trim().length >= MIN_QUERY_LENGTH) {
+        // 229 means an input method is using the key, e.g. Enter to accept 鲁迅. isComposing
+        // would also match a real Enter on Android, where Latin words are composed too.
+        if (e.keyCode === 229) return;
+        if (e.key === 'Enter' && this._query.trim()) {
             e.preventDefault();
-            if (this._inside) this._goToFulltextPage();
-            else this._onSeeAllResults();
+            this._goToFullSearch();
             return;
         }
         // ArrowDown/Up step from the input into the result rows — ↓ to the first
@@ -2512,6 +2511,11 @@ export class SearchModal extends LitElement {
         }
     }
 
+    _goToFullSearch() {
+        if (this._inside) this._goToFulltextPage();
+        else this._onSeeAllResults();
+    }
+
     _onSeeAllResults() {
         this._saveCurrentSearch();
         const url = this._buildSearchUrl();
@@ -2567,18 +2571,17 @@ export class SearchModal extends LitElement {
 
     // ── Data layer ───────────────────────────────────────────────────────
 
-    // Whether the current query should trigger the header autocomplete. Mirrors
-    // the legacy SearchBar gate: long enough, and not a bare autocomplete stopword.
+    // Whether the current query should trigger the header autocomplete:
+    // specific enough, and not a bare autocomplete stopword.
     _shouldAutocomplete() {
         const trimmed = this._query.trim();
-        return trimmed.length >= MIN_QUERY_LENGTH && !AUTOCOMPLETE_STOPWORDS.has(trimmed.toLowerCase());
+        return queryWidth(trimmed) >= MIN_AUTOCOMPLETE_WIDTH && !AUTOCOMPLETE_STOPWORDS.has(trimmed.toLowerCase());
     }
 
     _fetchResults() {
         const trimmed = this._query.trim();
         // Nothing to fetch (query too short, or a stopword) — make sure we don't
-        // leave a spinner spinning. _onRecentSearchClick can land here with a
-        // saved query that no longer autocompletes.
+        // leave a spinner spinning.
         if (!this._shouldAutocomplete()) {
             this._loading = false;
             return;
@@ -2586,16 +2589,19 @@ export class SearchModal extends LitElement {
 
         const url = this._buildSearchJsonUrl(trimmed);
         const fetchKey = url;
+        // Back to the same search, e.g. after typing a space: keep its results, or wait for them.
+        if (this._activeFetchKey === fetchKey && !this._searchFailed) {
+            if (this._resultsKey === fetchKey) {
+                this._loading = false;
+                this._authorSuggestions = deriveAuthors(this._results, trimmed);
+                this._ftBand.solrSettled(trimmed, this._results);
+                // Still typing, so the count waits again.
+                if (this._readableCount === null) this._debouncedReadableCount(trimmed, fetchKey);
+            }
+            return;
+        }
         this._activeFetchKey = fetchKey;
         this._searchFailed = false;
-
-        // When the readable filter is off, the main numFound is the all-books
-        // total and says nothing about the readable subset, so fetch that count
-        // separately. When it's on, the main numFound already *is* the readable
-        // count (set in the .then below) — no extra round-trip needed.
-        if (this._availability !== 'readable') {
-            this._fetchReadableCount(trimmed, fetchKey);
-        }
 
         fetch(url)
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(`Search failed: ${r.status}`))))
@@ -2605,7 +2611,14 @@ export class SearchModal extends LitElement {
                 this._resultsKey = fetchKey;
                 this._authorSuggestions = deriveAuthors(this._results, trimmed);
                 this._numFound = typeof data.numFound === 'number' ? data.numFound : null;
-                if (this._availability === 'readable') this._readableCount = this._numFound;
+                // With the readable filter on, or no hits at all, numFound already is
+                // the readable count. Otherwise it takes a second Solr query.
+                if (this._availability === 'readable' || this._numFound === 0) {
+                    this._readableCount = this._numFound;
+                } else {
+                    this._readableCount = null;
+                    this._debouncedReadableCount(trimmed, fetchKey);
+                }
                 this._loading = false;
                 this._hasSearched = true;
                 this._scrollResultsToTop();
@@ -2619,10 +2632,7 @@ export class SearchModal extends LitElement {
             .catch(() => {
                 if (this._activeFetchKey !== fetchKey) return;
                 this._searchFailed = true;
-                this._resetResults({
-                    hasSearched: true,
-                    clearReadableCount: this._availability === 'readable'
-                });
+                this._resetResults({ hasSearched: true });
                 this._ftBand.solrFailed(trimmed);
                 // After _resetResults, which cancels pending outcome timers.
                 this._scheduleOutcomeTrack('SearchFailed', fetchKey);
@@ -2636,6 +2646,8 @@ export class SearchModal extends LitElement {
     // toggle on actually yields (see the SEARCH_FIELDS note above). Shares the
     // main search's fetchKey so a stale count never lands after the query moves on.
     _fetchReadableCount(query, fetchKey) {
+        // The patron is already typing the next query, whose own fetch hasn't started.
+        if (this._buildSearchJsonUrl(this._query.trim()) !== fetchKey) return;
         fetch(this._buildReadableCountUrl(query))
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(`Count failed: ${r.status}`))))
             .then(data => {
@@ -2648,12 +2660,14 @@ export class SearchModal extends LitElement {
             });
     }
 
-    // q + spellcheck shared by every /search.json request the modal makes;
+    // Shared by every /search.json request the modal makes. `suggest` lets the server
+    // answer from its cache, so letters someone else just typed cost Solr nothing;
     // callers layer on limit/fields and the availability/language filters.
     _baseSearchParams(query) {
         const params = new URLSearchParams();
         params.set('q', query);
         params.set('_spellcheck_count', '0');
+        params.set('suggest', 'true');
         return params;
     }
 
@@ -2677,7 +2691,7 @@ export class SearchModal extends LitElement {
 
     _buildSearchUrl() {
         const trimmed = this._query.trim();
-        if (trimmed.length < MIN_QUERY_LENGTH) return null;
+        if (!trimmed) return null;
 
         const params = new URLSearchParams();
         params.set('q', trimmed);
