@@ -1,0 +1,68 @@
+{# RDF for a work. Takes `work`. #}
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:rdrel="http://RDVocab.info/RDARelationshipsWEMI/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcam="http://purl.org/dc/dcam/" xmlns:ov="http://open.vocab.org/terms/" xmlns:frbr="http://purl.org/vocab/frbr/core#" xmlns:foaf="http://xmlns.com/foaf/0.1/">
+{% set wuri = "http://openlibrary.org" + work.key %}
+{% if work.get('subtitle') %}
+    {% set title = work.get('title') + ": " + work.get('subtitle') %}
+{% else %}
+    {% set title = work.get('title') %}
+{% endif %}
+<frbr:Work rdf:about="{{ wuri }}">
+{% if title %}<dcterms:title>{{ title }}</dcterms:title>{% endif %}
+{% for a in work.get('authors', []) %}
+    <dcterms:creator>
+    <rdf:Description rdf:about="http://openlibrary.org{{ a.author.key }}">
+    <foaf:name>{{ a.author.name }}</foaf:name>
+    </rdf:Description>
+    </dcterms:creator>
+{% endfor %}
+{% for subject in work.get('subjects', []) %}<dcterms:subject>{{ subject }}</dcterms:subject>{% endfor %}
+{% for place in work.get('subject_places', []) %}<dcterms:coverage>{{ place }}</dcterms:coverage>{% endfor %}
+{% for time in work.get('subject_times', []) %}<dcterms:coverage>{{ time }}</dcterms:coverage>{% endfor %}
+{% if work.get('description') %}<dcterms:description>{{ work.get("description") }}</dcterms:description>{% endif %}
+{% for ddc in work.get('dewey_number', []) %}
+    <dcterms:subject>
+    <rdf:Description>
+    <dcam:memberOf rdf:resource="http://purl.org/dc/terms/DDC" />
+    <rdf:value>{{ ddc }}</rdf:value>
+    </rdf:Description>
+    </dcterms:subject>
+{% endfor %}
+{% for lcc in work.get('lc_classifications', []) %}
+    <dcterms:subject>
+    <rdf:Description>
+    <dcam:memberOf rdf:resource="http://purl.org/dc/terms/LCC" />
+    <rdf:value>{{ lcc }}</rdf:value>
+    </rdf:Description>
+    </dcterms:subject>
+{% endfor %}
+{% if work.get('first_publish_date') %}<dcterms:date>{{ work.get("first_publish_date") }}</dcterms:date>{% endif %}
+{% for other_title in work.get('other_titles', []) %}<dcterms:alternative>{{ other_title }}</dcterms:alternative>{% endfor %}
+{% for link in work.get('links', []) %}
+    <foaf:page>
+    <foaf:Document rdf:about="{{ link.url }}">
+    <rdfs:label>{{ link.title }}</rdfs:label>
+    </foaf:Document>
+    </foaf:page>
+{% endfor %}
+</frbr:Work>
+{% for edition in work.get('editions', []) %}
+    {% set eduri = "http://openlibrary.org" + edition.key %}
+    {% if edition.get('subtitle') %}
+        {% set etitle = edition.get('title') + ": " + edition.get('subtitle') %}
+    {% else %}
+        {% set etitle = edition.get('title') %}
+    {% endif %}
+    <rdf:Description rdf:about="{{ eduri }}">
+    <rdrel:workManifested rdf:resource="{{ wuri }}" />
+    <dcterms:title>{{ etitle }}</dcterms:title>
+    <dcterms:date>{{ edition.get("publish_date") }}</dcterms:date>
+    </rdf:Description>
+{% endfor %}
+<!-- administrative -->
+<rdf:Description rdf:about="">
+<dcterms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#dateTime">{{ work.last_modified.isoformat() }}</dcterms:modified>
+<dcterms:created rdf:datatype="http://www.w3.org/2001/XMLSchema#dateTime">{{ work.created.isoformat() }}</dcterms:created>
+<ov:versionnumber>{{ work.revision }}</ov:versionnumber>
+</rdf:Description>
+</rdf:RDF>

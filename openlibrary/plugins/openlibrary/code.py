@@ -27,7 +27,7 @@ from openlibrary.core.jinja import render_jinja_macro, render_jinja_template
 from openlibrary.core.shell import SiteLayoutTemplate
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
-from openlibrary.plugins.upstream.utils import get_coverstore_public_url, setup_requests
+from openlibrary.plugins.upstream.utils import setup_requests
 from openlibrary.utils.request_context import (
     req_context,
     set_context_from_legacy_web_py,
@@ -281,44 +281,15 @@ class addbook(delegate.page):
 
 
 class widget(delegate.page):
-    path = r"(/works/OL\d+W|/books/OL\d+M)/widget"
+    path = r"(/books/OL\d+M)/widget"
 
     def GET(self, key: str):  # type: ignore[override]
         olid = key.rsplit("/", maxsplit=1)[-1]
         item = site.get().get(key)
-        is_work = key.startswith("/works/")
         item["olid"] = olid
-        item["availability"] = get_availability(
-            "openlibrary_work" if is_work else "openlibrary_edition",
-            [olid],
-        ).get(olid)
+        item["availability"] = get_availability("openlibrary_edition", [olid]).get(olid)
         item["authors"] = [web.storage(key=a.key, name=a.name or None) for a in item.get_authors()]
-        return delegate.RawText(
-            render_template("widget", format_work_data(item) if is_work else item),
-            content_type="text/html",
-        )
-
-
-def format_work_data(work):
-    d = dict(work)
-
-    key = work.get("key", "")
-    # New solr stores the key as /works/OLxxxW
-    if not key.startswith("/works/"):
-        key = "/works/" + key
-
-    d["url"] = key
-    d["title"] = work.get("title", "")
-
-    if "author_key" in work and "author_name" in work:
-        d["authors"] = [{"key": key, "name": name} for key, name in zip(work["author_key"], work["author_name"])]
-
-    if "cover_edition_key" in work:
-        coverstore_url = get_coverstore_public_url()
-        d["cover_url"] = f"{coverstore_url}/b/olid/{work['cover_edition_key']}-M.jpg"
-
-    d["read_url"] = "//archive.org/stream/" + work["ia"][0]
-    return d
+        return delegate.RawText(render_template("widget", item), content_type="text/html")
 
 
 class addauthor(delegate.page):
