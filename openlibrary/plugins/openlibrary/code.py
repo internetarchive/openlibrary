@@ -11,7 +11,7 @@ import os
 import random
 import sys
 from time import time
-from urllib.parse import parse_qs, parse_qsl, quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode
 
 import web
 import yaml
@@ -52,10 +52,9 @@ from infogami.utils.view import (
 )
 from openlibrary.accounts import get_current_user
 from openlibrary.core.lending import get_availability
-from openlibrary.core.models import Edition
 from openlibrary.plugins.openlibrary import processors
 from openlibrary.utils import csp
-from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10
+from openlibrary.utils.isbn import isbn_13_to_isbn_10
 from openlibrary.utils.sentry import get_sentry
 
 
@@ -412,21 +411,6 @@ class health_webpy(delegate.page):
         return web.ok("OK")
 
 
-def remove_high_priority(query: str) -> str:
-    """
-    Remove `high_priority=true` and `high_priority=false` from query parameters,
-    as the API expects to pass URL parameters through to another query, and
-    these may interfere with that query.
-
-    >>> remove_high_priority('high_priority=true&v=1')
-    'v=1'
-    """
-    query_params = parse_qs(query)
-    query_params.pop("high_priority", None)
-    new_query = urlencode(query_params, doseq=True)
-    return new_query
-
-
 class batch_imports(delegate.page):
     """
     The batch import endpoint. Expects a JSONL file POSTed with multipart/form-data.
@@ -697,36 +681,6 @@ class BatchImportPendingView(delegate.page):
     def GET(self):
         query = [(k, v) for k, v in parse_qsl(web.ctx.query.lstrip("?"), keep_blank_values=True) if k != "status"]
         raise web.redirect("/import/batch?" + urlencode([("status", "needs_review"), *query]))
-
-
-class isbn_lookup(delegate.page):
-    """The endpoint for /isbn"""
-
-    path = r"/(?:isbn|ISBN)/(.{10,})"
-
-    def GET(self, isbn: str):
-        input = web.input(high_priority=False)
-        isbn = isbn if isbn.upper().startswith("B") else canonical(isbn)
-        high_priority = input.get("high_priority") == "true"
-        if "high_priority" in web.ctx.env.get("QUERY_STRING"):
-            web.ctx.env["QUERY_STRING"] = remove_high_priority(web.ctx.env.get("QUERY_STRING"))
-
-        # Preserve the url type (e.g. `.json`) and query params
-        ext = ""
-        if web.ctx.encoding and web.ctx.path.endswith("." + web.ctx.encoding):
-            ext = "." + web.ctx.encoding
-        if web.ctx.env.get("QUERY_STRING"):
-            ext += "?" + web.ctx.env["QUERY_STRING"]
-
-        try:
-            if ed := Edition.from_isbn(isbn_or_asin=isbn, high_priority=high_priority, allow_import=False):
-                return web.found(ed.key + ext)
-        except Exception as e:
-            logger.error(e)
-            return repr(e)
-
-        web.ctx.status = "404 Not Found"
-        return render.notfound(web.ctx.path, create=False)
 
 
 class bookpage(delegate.page):

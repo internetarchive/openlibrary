@@ -14,6 +14,8 @@ fastapiRoutes:
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
     - GET HEAD /explore
+    - GET HEAD /ISBN/{isbn:path}
+    - GET HEAD /isbn/{isbn:path}
     - GET HEAD /languages
     - GET HEAD /lists
     - GET HEAD /people/{username}/followers
