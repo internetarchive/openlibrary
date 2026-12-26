@@ -44,6 +44,26 @@ SUBJECT_SUB_TYPES = [
 TAG_TYPES = SUBJECT_SUB_TYPES + ["collection"]
 
 
+@public
+def tag_type_label(tag_type: str) -> str:
+    """The display name of a tag type, which is stored in English and used in URLs."""
+    labels = {
+        "subject": _("subject"),
+        "person": _("person"),
+        "place": _("place"),
+        "time": _("time"),
+        "genre": _("genre"),
+        "subgenre": _("subgenre"),
+        "content_format": _("content format"),
+        "content_warning": _("content warning"),
+        "literary_form": _("literary form"),
+        "mood": _("mood"),
+        "award": _("award"),
+        "collection": _("collection"),
+    }
+    return labels.get(tag_type, tag_type)
+
+
 def validate_tag(tag):
     return tag.get("name", "") and tag.get("tag_description", "") and tag.get("tag_type", "") in get_tag_types() and tag.get("body") and tag.get("slugs")
 
@@ -107,6 +127,7 @@ def render_tags_index(*, tags, page: int, has_next: bool, tag_type: str | None) 
         has_next=has_next,
         tag_type=tag_type,
         tag_types=TAG_TYPES,
+        tag_type_label=tag_type_label,
         subject_tag_types=SUBJECT_SUB_TYPES,
     )
 
@@ -140,6 +161,7 @@ def render_tag_form(
         can_delete=can_delete,
         comment=comment,
         tag_types=TAG_TYPES,
+        tag_type_label=tag_type_label,
     )
 
 
@@ -185,13 +207,13 @@ class addtag(delegate.page):
         )
 
         if spamcheck.is_spam(i, allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+            return render_template("message.html", _("Oops"), _("Something went wrong. Please try again later."))
 
         if not (patron := get_current_user()):
             raise web.seeother(f"/account/login?redirect={self.path}")
 
         if not self.has_permission(patron):
-            raise web.unauthorized(message="Permission denied to add tags")
+            raise web.unauthorized(message=_("Permission denied to add tags"))
 
         i["slugs"] = parse_slugs(i.name, i.slugs)
         if not self.validate_input(i):
@@ -201,7 +223,7 @@ class addtag(delegate.page):
             if match := find_match(slug, i.tag_type):
                 add_flash_message(
                     "error",
-                    f'A tag with slug "{slug}" and the same type already exists: <a href="{match}">{match}</a>',
+                    _('A tag with slug "%(slug)s" and the same type already exists: %(tag)s', slug=slug, tag=match),
                 )
                 return _render_tag_form(i)
 
@@ -226,7 +248,7 @@ class tag_edit(delegate.page):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                "Permission denied to edit " + key + ".",
+                _("Permission denied to edit %(path)s.", path=key),
             )
 
         i = web.input(redir=None)
@@ -249,7 +271,7 @@ class tag_edit(delegate.page):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                "Permission denied to edit " + key + ".",
+                _("Permission denied to edit %(path)s.", path=key),
             )
 
         i = web.input(_comment=None, redir=None)
@@ -273,7 +295,7 @@ class tag_edit(delegate.page):
                 if match := find_match(slug, formdata.tag_type):
                     add_flash_message(
                         "error",
-                        f'A tag with slug "{slug}" and the same type already exists: <a href="{match}">{match}</a>',
+                        _('A tag with slug "%(slug)s" and the same type already exists: %(tag)s', slug=slug, tag=match),
                     )
                     return _render_tag_form(formdata, is_editing=True, key=key, redirect=i.redir)
 

@@ -47,7 +47,7 @@ $ q = query_param('q')
             <ul>
                 $for i in page.disambiguations:
                     <li>
-                        <a href="$i.subject_key">$i.name ($i.tag_type)</a>
+                        <a href="$i.subject_key">$i.name ($tag_type_label(i.tag_type))</a>
                     </li>
             </ul>
         </div>
