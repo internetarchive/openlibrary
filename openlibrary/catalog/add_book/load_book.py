@@ -265,6 +265,9 @@ def import_record_to_edition(rec: dict[str, Any]) -> dict[str, Any]:
         "type": {"key": "/type/edition"},
     }
     for k, v in rec.items():
+        if k == "openlibrary_work":
+            continue
+
         if k == "authors":
             if v and v[0]:
                 book["authors"] = []
