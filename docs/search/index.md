@@ -247,7 +247,7 @@ All `*.json` endpoints are defined in `openlibrary/fastapi/search.py`, served by
 |-------|-------|
 | `q` | Main query. ISBN queries auto-detected and normalized by `WorkSearchScheme`. |
 | `title`, `author`, `subject`, `place`, `person`, `time`, `publisher`, `isbn` | Field-specific filters. Author accepts `OL123A` key or name string. |
-| `has_fulltext` | `true`/`false` → `ebook_access:[borrowable TO *]` |
+| `has_fulltext` | `true` → `ebook_access:[borrowable TO *]`, `false` → `-ebook_access:[borrowable TO *]`. Print-disabled patrons get `printdisabled` instead of `borrowable`. |
 | `public_scan` | `true`/`false` → `ebook_access:public` |
 | `language` | 3-letter ISO codes. Multiple values OR'd. |
 | `author_key` | OL author key (e.g. `OL1394244A`). |
