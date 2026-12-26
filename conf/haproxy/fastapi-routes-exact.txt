@@ -31,6 +31,7 @@ GET /languages.json
 GET /lists
 GET /observations.json
 GET /openapi.json
+GET /opensearch.xml
 GET /partials/AffiliateLinks.json
 GET /partials/BPListsSection.json
 GET /partials/CarouselLoadMore.json
@@ -102,6 +103,7 @@ HEAD /explore
 HEAD /languages
 HEAD /lists
 HEAD /openapi.json
+HEAD /opensearch.xml
 HEAD /publishers
 HEAD /query.json
 HEAD /recentchanges
