@@ -38,7 +38,7 @@ trap cleanup_on_exit EXIT
 
 # Reuse one connection per server for 5 minutes: every ssh goes through IA's ssh gateway,
 # so each new connection costs two handshakes. ssh fails if the socket's path is 104
-# bytes or longer. Exported for restart_servers.sh and are_servers_in_sync.sh.
+# bytes or longer. Exported for restart_servers.py and are_servers_in_sync.sh.
 # Skipped on MSYS2/Cygwin (e.g. Git Bash), whose ssh can't pass file descriptors over the
 # control socket, so every multiplexed session fails with "failed to receive fd 0 from client".
 case "$OSTYPE" in
@@ -304,6 +304,11 @@ check_for_local_changes() {
 preflight_checks() {
     echo ""
     echo "Pre-flight checks..."
+    # Downloads the Python it needs now, rather than at the restart
+    if ! uv sync -q --script "$SCRIPT_DIR/restart_servers.py"; then
+        echo "$(red "[Error] The restart needs a working uv: https://docs.astral.sh/uv/getting-started/installation/")"
+        return 1
+    fi
     local name
     for name in ${SERVERS:-$ALL_HOSTNAMES}; do
         queue_server_job "$name" access "sudo usermod -a -G docker \"\$USER\""
@@ -343,6 +348,25 @@ copy_to_servers() {
     run_server_jobs
 }
 
+# Prints the commands that put /opt/$1_new live on a server as /opt/$1, and keep the folder it replaces as /opt/$1_previous.
+# After a deploy that stopped before the restart, containers still use _previous and none use the live folder. Then the
+# live folder is the one to delete. mountinfo shows the folders in use by their current names, and //deleted ones.
+swap_commands() {
+    cat <<EOF
+        in_use() { sudo grep -hsE " /opt/\$1(/[^ ]*)? " /proc/[0-9]*/mountinfo | grep -qv //deleted; }
+        set -e
+        sudo chown -R root:staff /opt/$1_new
+        sudo chmod -R g+rwX /opt/$1_new
+        if in_use $1_previous && ! in_use $1; then
+            sudo rm -rf /opt/$1
+        elif [ -d /opt/$1 ]; then
+            sudo rm -rf /opt/$1_previous || true
+            sudo mv /opt/$1 /opt/$1_previous
+        fi
+        sudo mv /opt/$1_new /opt/$1
+EOF
+}
+
 deploy_olsystem() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
@@ -362,7 +386,6 @@ deploy_olsystem() {
     CLONE_URL=${CLONE_URL:-"git@github.com:internetarchive/olsystem.git"}
     REPO=${REPO:-"olsystem"}
     REPO_NEW="${REPO}_new"
-    REPO_PREVIOUS="${REPO}_previous"
 
     echo ""
     check_for_local_changes "/opt/$REPO"
@@ -392,17 +415,7 @@ deploy_olsystem() {
     for SERVER in $FQDNS; do
         echo -n "   $SERVER ... "
 
-        if OUTPUT=$(ssh $SERVER "
-            set -e
-            sudo chown -R root:staff /opt/$REPO_NEW
-            sudo chmod -R g+rwX /opt/$REPO_NEW
-
-            sudo rm -rf /opt/$REPO_PREVIOUS || true
-            if [ -d /opt/$REPO ]; then
-                sudo mv /opt/$REPO /opt/$REPO_PREVIOUS
-            fi
-            sudo mv /opt/$REPO_NEW /opt/$REPO
-        "); then
+        if OUTPUT=$(ssh $SERVER "$(swap_commands "$REPO")"); then
             echo "$(green ✓)"
         else
             echo "$(yellow ⚠)"
@@ -646,19 +659,9 @@ deploy_openlibrary() {
     for SERVER in $FQDNS; do
         echo -n "   $SERVER ... "
 
-        # Fix file ownership, back up the current copy to openlibrary_previous, swap in the
-        # new one, then make it into a git repo so local mods are easy to track.
+        # Make it into a git repo so local mods are easy to track.
         if OUTPUT=$(ssh $SERVER "
-            set -e
-            sudo chown -R root:staff /opt/openlibrary_new
-            sudo chmod -R g+rwX /opt/openlibrary_new
-
-            sudo rm -rf /opt/openlibrary_previous || true
-            if [ -d /opt/openlibrary ]; then
-                sudo mv /opt/openlibrary /opt/openlibrary_previous
-            fi
-            sudo mv /opt/openlibrary_new /opt/openlibrary
-
+            $(swap_commands openlibrary)
             cd /opt/openlibrary
             sudo git init 2>&1 > /dev/null
             sudo git add . > /dev/null
@@ -1128,9 +1131,8 @@ nginx_service_for() {
 #
 # This MUST use `run --rm`, not `exec`. A bind mount is resolved to an inode when
 # the container starts, and deploy_olsystem does not update /opt/olsystem in
-# place -- it does `mv /opt/olsystem /opt/olsystem_previous` followed by
-# `mv /opt/olsystem_new /opt/olsystem`. The running container keeps the old
-# inode, which is now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
+# place -- it moves a new folder there (see swap_commands). The running container
+# keeps the old inode, now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
 # parses the PREVIOUS ruleset, passes, and the crash still arrives at restart.
 # Being visible live is a property of editing a file inside a mounted directory,
 # not of directory mounts as such: `mv` orphans a directory mount for exactly the
@@ -1140,18 +1142,17 @@ nginx_service_for() {
 # Never pass --service-ports here: it republishes the service's ports and fails
 # with "port is already allocated" against the live container on :80/:443.
 #
-# This depends on the nginx services declaring `command:` and not `entrypoint:`
-# (compose.production.yaml:132, 222, 260). `run ... nginx -t` overrides `command`,
-# so the test runs directly. Were that key `entrypoint:`, the start script would
-# run instead with `nginx -t` as ignored arguments, sail past its own check,
-# reach `nginx -g "daemon off;"` and block forever -- a hung deploy holding a
-# --rm container open. Converting command -> entrypoint looks like a harmless
-# refactor and would silently break this gate.
+# This depends on nginx being started by the CMD in docker/Dockerfile.olnginx and not an
+# ENTRYPOINT. `run ... nginx -t` overrides the CMD, so the test runs directly. Were the
+# start script an entrypoint, it would run instead with `nginx -t` as ignored arguments,
+# sail past its own check, reach `nginx -g "daemon off;"` and block forever -- a hung
+# deploy holding a --rm container open. Converting CMD -> ENTRYPOINT looks like a
+# harmless refactor and would silently break this gate.
 #
 # `run` also sidesteps an `exec` edge case -- `exec` against a container that
 # happens to be down exits non-zero and would fail an otherwise healthy deploy.
 #
-# OLIMAGE is passed through for the same reason restart_servers.sh passes it: an
+# OLIMAGE is passed through for the same reason restart_servers.py passes it: an
 # operator who exports OLIMAGE=<tag> for a deploy gets it honoured at restart, so
 # the gate has to resolve the same tag or it parses the config against one nginx
 # build while a different one serves it. Unset is the normal case and still
@@ -1296,7 +1297,7 @@ recreate_services() {
     echo "$(bold "[Now] Restarting services, keep an eye on sentry/grafana")"
     echo "- Sentry: https://sentry.archive.org/organizations/ia-ux/issues/?project=7&statsPeriod=1d"
     echo "- Grafana: https://grafana.us.archive.org/d/000000176/open-library-dev?orgId=1&refresh=1m&from=now-6h&to=now"
-    time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.sh"
+    time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.py"
 }
 
 # Kubernetes (us-west-1-p01): see scripts/deployment/deploy_k8s.py.

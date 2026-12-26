@@ -17,6 +17,7 @@ from scripts.dump_tables_duckdb import (
     finished_chunks,
     judge,
     limit_resources,
+    pod_memory_limit,
     publish,
     publish_saved,
     read_chunks,
@@ -84,6 +85,22 @@ def test_compare_tells_an_empty_string_from_null(con, tmp_path):
     empty_string = file(tmp_path, "a.txt.gz", ['Q1\t""\t'])
     null = file(tmp_path, "b.txt.gz", ["Q1\t\t"])
     assert compare(con, "wikidata", empty_string, null) == (1, 1, 1, 1, [("Q1", "", None)], [("Q1", None, None)])
+
+
+def test_limit_resources_takes_most_of_the_pods_memory_when_none_is_set(con, monkeypatch, tmp_path):
+    monkeypatch.delenv("OL_DUCKDB_MEMORY_LIMIT", raising=False)
+    limit = tmp_path / "memory.max"
+    limit.write_text("10000000000\n")
+    monkeypatch.setattr("scripts.dump_tables_duckdb.pod_memory_limit", lambda: pod_memory_limit(str(limit)))
+    limit_resources(con)
+    assert con.execute("SELECT value FROM duckdb_settings() WHERE name = 'memory_limit'").fetchone()[0].startswith("6.5")
+
+
+def test_pod_memory_limit_is_none_without_a_limit(tmp_path):
+    unlimited = tmp_path / "memory.max"
+    unlimited.write_text("max\n")
+    assert pod_memory_limit(str(unlimited)) is None
+    assert pod_memory_limit(str(tmp_path / "missing")) is None
 
 
 def test_limit_resources(con, monkeypatch, tmp_path):

@@ -13,6 +13,7 @@ from infogami import config  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from openlibrary.core import admin, async_cache, cache, env
 from openlibrary.core.helpers import commify
+from openlibrary.core.infobase_async import latest_data_of_type
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_genres
 from openlibrary.plugins.upstream.utils import (
@@ -29,8 +30,10 @@ logger = logging.getLogger("openlibrary.home")
 
 
 # The page's slow inputs are cached for every visitor, so they must not depend on the request. `early` serves the last good
-# value while one caller refreshes it. The locked cache under it lets one caller fetch at a time, and remembers a
-# failure (None) for its ttl, which NOT_NONE keeps from replacing the good value.
+# value while one caller refreshes it. The cache under it remembers a failure (None),
+# which NOT_NONE keeps from replacing the good value.
+#
+# local_cache on top answers nearly every page view, failures included, without asking Valkey.
 #
 # A cold cache holds up the page for as long as its slowest input, hence the timeouts.
 BLOG_FEED_URL = "https://blog.openlibrary.org/feed/"
@@ -39,8 +42,10 @@ BLOG_POSTS_SHOWN = 3
 get_blog_client = cache_per_event_loop(lambda: server_timing.timed_async_client("blog-feed", timeout=3, follow_redirects=True))
 
 
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
-@async_cache.cache(ttl="1h", lock=True, lock_check_interval=0.2)
+# Keeps a failure too: while the feed can't be read, readers get the last failure at once and one caller an hour retries.
+@async_cache.cache.early(ttl="1d", early_ttl="1h", key="home.blog_posts.latest_attempt")
 async def get_blog_posts() -> list[dict] | None:
     """The latest posts on the Open Library blog, newest first, or None if it can't be read."""
     try:
@@ -134,8 +139,9 @@ def read_library_counts(stats: dict[str, admin.Stats]) -> dict[str, list[int]]:
     }
 
 
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="5m", condition=NOT_NONE)
-@async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
+@async_cache.cache(ttl="1m")
 async def get_library_counts() -> dict[str, list[int]] | None:
     """read_library_counts() of the current stats, or None if they can't be read."""
     try:
@@ -315,8 +321,9 @@ def get_cached_featured_subjects():
 GENRE_TILE_COVERS = 3
 
 
+@async_cache.local_cache.early(ttl="10m", early_ttl="1m")
 @async_cache.cache.early(ttl="7d", early_ttl="1d", condition=NOT_NONE)
-@async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
+@async_cache.cache(ttl="1m")
 async def get_featured_tile_covers() -> list[int] | None:
     """Covers for the Featured tile: its Trending row, live, unlike the other tiles' hand-picked ones. None if Solr can't be reached."""
     try:
@@ -335,18 +342,38 @@ async def get_featured_tile_covers() -> list[int] | None:
     return [doc["cover_i"] for doc in results.get("docs", []) if doc.get("cover_i")][:GENRE_TILE_COVERS]
 
 
-def get_genre_tiles(featured_covers: list[int] | None) -> list[dict]:
-    """Tiles for home/browse_stacks.html.jinja in the reader's language, Featured first. A genre without picked covers gets no tile.
+@async_cache.local_cache.early(ttl="1d", early_ttl="1h", condition=NOT_NONE)
+@async_cache.local_cache(ttl="1m")
+async def get_marc_codes() -> dict[str, str] | None:
+    """ISO 639-1 code -> MARC code, as convert_iso_to_marc() maps them, or None if the languages can't be read."""
+    try:
+        async with asyncio.timeout(3):
+            languages = await latest_data_of_type("/type/language")
+    except Exception:
+        logger.exception("Could not read the languages; showing every subgenre")
+        return None
+    codes: dict[str, str] = {}
+    for language in languages:
+        iso_codes = (language.get("identifiers") or {}).get("iso_639_1")
+        if iso_codes and language.get("code") and not language.get("deprecated"):
+            codes.setdefault(iso_codes[0], language["code"])
+    return codes
+
+
+async def get_shelf_marc() -> str | None:
+    """home_genres.language_marc() for the reader's language, without blocking the event loop."""
+    codes = await get_marc_codes()
+    return home_genres.shelf_marc((codes or {}).get(get_request_lang()))
+
+
+def get_genre_tiles(featured_covers: list[int] | None, marc: str | None) -> list[dict]:
+    """Tiles for home/browse_stacks.html.jinja, Featured first. A genre without picked covers gets no tile.
 
     :param featured_covers: the Featured tile's live covers; without any (Solr is down, or a dev index has no trending data) it uses picked ones
+    :param marc: the language to show subgenres for, from get_shelf_marc()
     """
     picked = home_genres.load_tile_covers()
     covers = {**picked, home_genres.FEATURED["slug"]: featured_covers or picked.get(home_genres.FEATURED["slug"], [])}
-    try:
-        marc = home_genres.language_marc(get_request_lang())
-    except Exception:
-        logger.exception("Could not read the languages; showing every subgenre")
-        marc = None
     return [
         {
             **genre,

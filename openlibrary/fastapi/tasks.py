@@ -1,4 +1,4 @@
-"""What the /tasks pages fetch after load (the "happening now" feed and the dashboard's list, both polled by contribute.js),
+"""What the /tasks pages fetch after load (the "happening now" feed, and the dashboard's rows that <ol-task-rows> polls for),
 and the /tasks/admin pages, where the community projects are run."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from openlibrary.contribute import book_page, feed, initiatives, manage, save, tasks
 from openlibrary.contribute.field_guides import get_field_guides
+from openlibrary.contribute.rows import TaskRowsResponse
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.core.shell.user import ShellUser
@@ -84,16 +85,19 @@ def tasks_feed(
 
 
 # Plain def: the Valkey read and the edition loads are blocking I/O, so they run in the threadpool.
-@router.get("/tasks/rows", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/tasks/rows.json", response_model=TaskRowsResponse, include_in_schema=False)
 def tasks_rows(
     _user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
     task: Annotated[str, Query(description="The dashboard filter; unknown values mean all tasks.")] = "",
     initiative: Annotated[str, Query(description="The initiative's slug; unknown values mean the headline one.")] = "",
-) -> Response:
-    """The dashboard's list on its own, for a page that rendered placeholders: 202 while the pool is still being built."""
+) -> TaskRowsResponse | Response:
+    """The dashboard's rows for <ol-task-rows>: 202 with no body while the pool is still being built.
+
+    Internal: the shape follows the component and can change without notice.
+    """
     if (rows := contribute.build_task_rows(contribute.normalize_filter(task), contribute.get_initiative(initiative))) is None:
         return Response(status_code=202)
-    return HTMLResponse(render_jinja_template("contribute/rows.html.jinja", rows=rows))
+    return TaskRowsResponse.model_validate({"rows": rows})
 
 
 SignedInDep = Annotated[AuthenticatedUser, Depends(require_authenticated_user)]
@@ -220,12 +224,14 @@ def back_to_project(slug: str, kind: FlashType, message: str) -> RedirectRespons
     return response
 
 
-def change_project(slug: str, user: ShellUser, rev: str, action: str, changes: dict, done: str) -> RedirectResponse:
+def change_project(slug: str, user: ShellUser, client_ip: str, rev: str, action: str, changes: dict, done: str) -> RedirectResponse:
     try:
-        if action == "headline":
-            initiatives.set_headline(site.get(), slug, user.key, rev)
-        else:
-            initiatives.change(site.get(), slug, changes, user.key, action, rev)
+        # The store stamps a write with web.ctx.ip, which a FastAPI worker thread doesn't have.
+        with web_ctx_ip(client_ip):
+            if action == "headline":
+                initiatives.set_headline(site.get(), slug, user.key, rev)
+            else:
+                initiatives.change(site.get(), slug, changes, user.key, action, rev)
     except initiatives.Conflict:
         return back_to_project(slug, "error", _("Someone else changed this project while you had it open. Check it below, then try again."))
     return back_to_project(slug, "note", done)
@@ -273,14 +279,15 @@ def tasks_admin_new() -> SitePage:
 
 
 @pages.post("/tasks/admin/new")
-def tasks_admin_create(form: Annotated[NewProject, Form()], user: ProjectManagerDep) -> Response:
+def tasks_admin_create(form: Annotated[NewProject, Form()], user: ProjectManagerDep, client_ip: ClientIpDep) -> Response:
     """Set up a project. A list someone named is read and frozen here; a picker's is picked afterwards, off the request."""
     values = form.model_dump()
     definition, resolved, error = manage.parse_create(values)
     if error:
         # Shown on the form as it was posted: a pasted list is too much to lose to a redirect.
         return new_project_page(manage.build_new_form(values, error), status.HTTP_400_BAD_REQUEST)
-    initiative = initiatives.create(site.get(), definition, resolved.picks if resolved else None, user.key)
+    with web_ctx_ip(client_ip):
+        initiative = initiatives.create(site.get(), definition, resolved.picks if resolved else None, user.key)
     return back_to_project(initiative.slug, "note", _("The project is set up. Check its books below."))
 
 
@@ -296,37 +303,38 @@ Rev = Annotated[str, Form(description="The definition's revision when the page w
 
 
 @pages.post("/tasks/admin/{slug}/hide")
-def tasks_admin_hide(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_hide(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
     find_project(slug)
-    return change_project(slug, user, rev, "hide", {"hidden": True}, _("The project is hidden from the Tasks and stats pages."))
+    return change_project(slug, user, client_ip, rev, "hide", {"hidden": True}, _("The project is hidden from the Tasks and stats pages."))
 
 
 @pages.post("/tasks/admin/{slug}/unhide")
-def tasks_admin_unhide(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_unhide(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
     find_project(slug)
-    return change_project(slug, user, rev, "unhide", {"hidden": False}, _("The project is visible again."))
+    return change_project(slug, user, client_ip, rev, "unhide", {"hidden": False}, _("The project is visible again."))
 
 
 @pages.post("/tasks/admin/{slug}/stop")
-def tasks_admin_stop(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_stop(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
     if find_project(slug).status() != "live":
         return back_to_project(slug, "error", _("Only a live project can be stopped."))
     ends_at = datetime.now(UTC).isoformat(timespec="seconds")
-    return change_project(slug, user, rev, "stop", {"ends_at": ends_at}, _("The project has ended. It hands out no more tasks."))
+    return change_project(slug, user, client_ip, rev, "stop", {"ends_at": ends_at}, _("The project has ended. It hands out no more tasks."))
 
 
 @pages.post("/tasks/admin/{slug}/headline")
-def tasks_admin_headline(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_headline(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
     initiative = find_project(slug)
     if initiative.status() != "live" or initiative.hidden:
         return back_to_project(slug, "error", _("Only a live project that isn't hidden can be featured."))
-    return change_project(slug, user, rev, "headline", {}, _("This is now the featured project."))
+    return change_project(slug, user, client_ip, rev, "headline", {}, _("This is now the featured project."))
 
 
 @pages.post("/tasks/admin/{slug}/edit")
 def tasks_admin_edit(
     slug: str,
     user: ProjectManagerDep,
+    client_ip: ClientIpDep,
     rev: Rev = "",
     title: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
@@ -342,15 +350,16 @@ def tasks_admin_edit(
         return back_to_project(slug, "error", error)
     if not changes:
         return back_to_project(slug, "note", _("Nothing changed."))
-    return change_project(slug, user, rev, "edit", changes, _("Saved."))
+    return change_project(slug, user, client_ip, rev, "edit", changes, _("Saved."))
 
 
 @pages.post("/tasks/admin/{slug}/delete")
-def tasks_admin_delete(slug: str, user: ProjectManagerDep) -> RedirectResponse:
+def tasks_admin_delete(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep) -> RedirectResponse:
     initiative = find_project(slug)
     if initiatives.is_builtin(initiative) or initiative.status() not in ("draft", "scheduled"):
         return back_to_project(slug, "error", _("Only a project that hasn't started can be deleted. Stop or hide this one."))
-    initiatives.delete(site.get(), initiative)
+    with web_ctx_ip(client_ip):
+        initiatives.delete(site.get(), initiative)
     response = RedirectResponse(manage.BASE_URL, status_code=status.HTTP_303_SEE_OTHER)
     set_flash_cookie(response, "note", _("The project is deleted."))
     return response

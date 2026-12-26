@@ -288,15 +288,17 @@ def test_loads_the_user_only_when_rendering_the_shell(client: TestClient, loads)
     assert len(loads) == 1
 
 
-def test_visitors_skip_the_user_lookup(client: TestClient, loads):
-    """Without a session there is no user to find, so the shell needs no worker thread."""
-    response = client.get("/plain")
+@pytest.mark.parametrize("path", ["/plain", "/whoami"])
+def test_visitors_skip_the_user_lookup(client: TestClient, loads, path: str):
+    """Without a session there is no user to find, so neither the shell nor ``CurrentUserDep`` needs a worker thread."""
+    response = client.get(path)
+    assert response.status_code == 200
     assert 'data-user-key="/people/bob"' not in response.text
     assert loads == []
 
 
 def test_current_user_dep_is_shared_with_the_shell(client: TestClient, loads):
-    response = client.get("/whoami")
+    response = client.get("/whoami", headers={"x-user": "bob"})
     assert "you are /people/bob" in response.text
     assert 'data-user-key="/people/bob"' in response.text
     assert len(loads) == 1  # one lookup for the route and the shell

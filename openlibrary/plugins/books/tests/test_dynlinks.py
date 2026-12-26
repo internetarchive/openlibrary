@@ -205,10 +205,20 @@ class Mock:
                 return _return
         return self.default
 
+    async def awaited(self, *a, **kw):
+        return self(*a, **kw)
+
     def setup_call(self, *a, **kw):
         _return = kw.pop("_return", None)
         call = a, kw, _return
         self.calls.append(call)
+
+
+def monkeypatch_docs(monkeypatch, *docs: dict):
+    async def get_many(keys):
+        return {doc["key"]: dict(doc) for doc in docs if doc["key"] in keys}
+
+    monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
 
 
 def monkeypatch_ol(monkeypatch, solr_overrides: list[dict] | None = None):
@@ -216,21 +226,13 @@ def monkeypatch_ol(monkeypatch, solr_overrides: list[dict] | None = None):
     mock.setup_call("isbn_", "1234567890", _return="/books/OL1M")
     mock.setup_call("key", "/books/OL2M", _return="/books/OL2M")
     mock.setup_call("ocaid", "ia-bar", _return="/books/OL2M")
-    ol_query = mock
+    monkeypatch.setattr(dynlinks, "ol_query", mock.awaited)
 
-    async def async_ol_query(name, value):
-        return ol_query(name, value)
-
-    monkeypatch.setattr(dynlinks, "ol_query", async_ol_query)
-
-    mock = Mock()
-    mock.setup_call(["/books/OL1M"], _return=[{"key": "/books/OL1M", "title": "foo"}])
-    mock.setup_call(
-        ["/books/OL2M"],
-        _return=[{"key": "/books/OL2M", "title": "bar", "ocaid": "ia-bar"}],
+    monkeypatch_docs(
+        monkeypatch,
+        {"key": "/books/OL1M", "title": "foo"},
+        {"key": "/books/OL2M", "title": "bar", "ocaid": "ia-bar"},
     )
-    mock.default = []
-    monkeypatch.setattr(dynlinks, "ol_get_many", mock)
 
     monkeypatch_solr(monkeypatch, solr_overrides)
 
@@ -319,8 +321,9 @@ def test_process_doc_for_view_api_with_base_url(monkeypatch):
     }
 
 
-def test_process_result_for_details_with_base_url(monkeypatch):
-    assert dynlinks.process_result_for_details(
+@pytest.mark.asyncio
+async def test_process_result_for_details_with_base_url(monkeypatch):
+    assert await dynlinks.process_result_for_details(
         {"isbn:1234567890": {"key": "/books/OL1M", "title": "foo", "preview": "noview"}},
         base_url="http://example.com",
     ) == {
@@ -334,8 +337,9 @@ def test_process_result_for_details_with_base_url(monkeypatch):
     }
 
 
-def test_process_result_for_details(monkeypatch):
-    assert dynlinks.process_result_for_details({"isbn:1234567890": {"key": "/books/OL1M", "title": "foo", "preview": "noview"}}) == {
+@pytest.mark.asyncio
+async def test_process_result_for_details(monkeypatch):
+    assert await dynlinks.process_result_for_details({"isbn:1234567890": {"key": "/books/OL1M", "title": "foo", "preview": "noview"}}) == {
         "isbn:1234567890": {
             "bib_key": "isbn:1234567890",
             "info_url": "https://openlibrary.org/books/OL1M/foo",
@@ -350,9 +354,7 @@ def test_process_result_for_details(monkeypatch):
         "type": {"key": "/type/author"},
         "name": "Mark Twain",
     }
-    mock = Mock()
-    mock.setup_call(["/authors/OL1A"], _return=[OL1A])
-    monkeypatch.setattr(dynlinks, "ol_get_many", mock)
+    monkeypatch_docs(monkeypatch, OL1A)
 
     result: dict[str, dynlinks.OpenLibraryEditionWithPreview] = {
         "isbn:1234567890": {
@@ -377,7 +379,7 @@ def test_process_result_for_details(monkeypatch):
         }
     }
 
-    assert dynlinks.process_result_for_details(result) == expected_result
+    assert await dynlinks.process_result_for_details(result) == expected_result
 
 
 @pytest.mark.asyncio
@@ -469,10 +471,47 @@ async def test_isbnx(monkeypatch):
         # infobase_async reads Postgres; serve the lookup from the mock site instead.
         return site.things(query)
 
+    async def get_many(keys):
+        return {key: site.docs[key] for key in keys}
+
     monkeypatch.setattr(dynlinks.infobase_async, "things", things)
+    monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
     json_data = await dynlinks.dynlinks(["isbn:123456789X"], {"format": "json"})
     d = json.loads(json_data)
     assert list(d) == ["isbn:123456789X"]
+
+
+@pytest.mark.asyncio
+async def test_get_edition_docs_reads_the_revision_asked_for(monkeypatch):
+    queries = []
+
+    async def get_many(keys):
+        return {key: {"key": key, "title": "latest"} for key in keys}
+
+    async def get_revisions(revisions):
+        queries.append(list(revisions))
+        return {("/books/OL1M", 2): {"key": "/books/OL1M", "title": "second"}}
+
+    monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
+    monkeypatch.setattr(dynlinks.infobase_async, "get_revisions", get_revisions)
+
+    assert await dynlinks.get_edition_docs(iter(["/books/OL1M@2", "/books/OL1M@x", "/books/OL1M@9"])) == {
+        "/books/OL1M@2": {"key": "/books/OL1M", "title": "second"},
+        "/books/OL1M@x": {"key": "/books/OL1M", "title": "latest"},
+        "/books/OL1M@9": None,
+    }
+    assert queries == [[("/books/OL1M", 2), ("/books/OL1M", 0), ("/books/OL1M", 9)]]
+
+
+@pytest.mark.asyncio
+async def test_docs_pad_short_microseconds(monkeypatch):
+    async def get_many(keys):
+        return {key: {"key": key, "last_modified": {"type": "/type/datetime", "value": "2008-08-20T18:00:31.26397"}} for key in keys}
+
+    monkeypatch.setattr(dynlinks.infobase_async, "get_many", get_many)
+
+    docs = await dynlinks.get_author_docs(["/authors/OL1A"])
+    assert docs["/authors/OL1A"]["last_modified"] == {"type": "/type/datetime", "value": "2008-08-20T18:00:31.026397"}
 
 
 @pytest.mark.asyncio
