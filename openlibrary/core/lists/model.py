@@ -81,6 +81,16 @@ class ListDict(TypedDict):
     seeds: NotRequired[list[ThingReferenceDict | SeedSubjectString | AnnotatedSeedDict]]
 
 
+class ListSummary(TypedDict):
+    """A list or series as the list APIs return it."""
+
+    url: str
+    full_url: str
+    name: str
+    seed_count: int
+    last_update: str | None  # when any of its seeds was last modified, in ISO format
+
+
 @dataclass(frozen=True)
 class ListPreview:
     """What a list's preview card (search results, a user's lists) shows, ready to render."""
@@ -123,11 +133,7 @@ async def get_patron_showcase_async(lst: ListDict) -> dict:
 
     seeds = lst.get("seeds", [])
     preview_seeds = seeds[:3]
-    references = {
-        index: cast(AnnotatedSeedDict, seed)["thing"]["key"] if "thing" in seed else cast(ThingReferenceDict, seed)["key"]
-        for index, seed in enumerate(preview_seeds)
-        if isinstance(seed, dict)
-    }
+    references = {index: _seed_key(seed) for index, seed in enumerate(preview_seeds) if isinstance(seed, dict)}
     documents = await infobase_async.get_many(references.values()) if references else {}
     covers: list[str | Literal[False]] = []
     for index, seed in enumerate(preview_seeds):
@@ -144,6 +150,41 @@ async def get_patron_showcase_async(lst: ListDict) -> dict:
     showcase = {"title": lst.get("name") or "Unnamed List", "count": len(seeds), "covers": covers}
     await cache.shared_set_multi({cache_key: showcase}, PATRON_SHOWCASE_TTL)
     return showcase
+
+
+async def get_list_summaries(keys: list[str]) -> list[ListSummary]:
+    """A summary of each list and series in ``keys``, leaving out any that are deleted. A page of lists can hold tens of
+    thousands of seeds, so their documents are never loaded, only when they were last modified."""
+    documents = await infobase_async.get_many(keys)
+    lists = [doc for key in keys if (doc := documents.get(key)) and doc["type"]["key"] in ("/type/list", "/type/series")]
+    series_keys = [lst["key"] for lst in lists if lst["type"]["key"] == "/type/series"]
+    series_works = await infobase_async.get_referrers(series_keys, "/type/work", "series.series", Series.SEED_LIMIT)
+
+    seeds: dict[ThingKey, list[ThingReferenceDict | AnnotatedSeedDict | SeedSubjectString]] = {
+        lst["key"]: [{"key": key} for key in series_works.get(lst["key"], [])] if lst["key"] in series_keys else lst.get("seeds", []) for lst in lists
+    }
+    # Subject seeds are strings, and have no last_modified
+    seed_keys = {key: [_seed_key(seed) for seed in list_seeds if not isinstance(seed, str)] for key, list_seeds in seeds.items()}
+    last_modified = await infobase_async.get_last_modified({key for keys in seed_keys.values() for key in keys})
+
+    summaries: list[ListSummary] = []
+    for lst in lists:
+        seed_updates = [last_modified[key] for key in seed_keys[lst["key"]] if key in last_modified]
+        summaries.append(
+            {
+                "url": lst["key"],
+                "full_url": f"{lst['key']}/{h.urlsafe(lst.get('name') or 'unnamed')}",
+                "name": lst.get("name") or "",
+                "seed_count": len(seeds[lst["key"]]),
+                "last_update": max(seed_updates).isoformat() if seed_updates else None,
+            }
+        )
+    return summaries
+
+
+def _seed_key(seed: ThingReferenceDict | AnnotatedSeedDict) -> ThingKey:
+    """The key of a stored seed that isn't a subject."""
+    return cast(AnnotatedSeedDict, seed)["thing"]["key"] if "thing" in seed else cast(ThingReferenceDict, seed)["key"]
 
 
 class List(Thing):
@@ -246,19 +287,6 @@ class List(Thing):
     @property
     def seed_count(self):
         return len(self.seeds)
-
-    def preview(self):
-        """Return data to preview this list.
-
-        Used in the API.
-        """
-        return {
-            "url": self.key,
-            "full_url": self.url(),
-            "name": self.name or "",
-            "seed_count": self.seed_count,
-            "last_update": (self.last_update and self.last_update.isoformat()) or None,
-        }
 
     def get_editions(self) -> Iterable[Edition]:
         """Returns the editions objects belonging to this list."""

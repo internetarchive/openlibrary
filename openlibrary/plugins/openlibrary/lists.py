@@ -24,6 +24,7 @@ from openlibrary.core.lists.model import (
     SeedSubjectString,
     Series,
     ThingReferenceDict,
+    get_list_summaries,
     patron_showcase_cache_key,
 )
 from openlibrary.core.lists.model import Seed as ListSeed
@@ -42,6 +43,7 @@ from openlibrary.plugins.upstream.addbook import safe_seeother
 from openlibrary.plugins.worksearch import subjects
 from openlibrary.plugins.worksearch.code import get_solr_works
 from openlibrary.utils import olid_to_key
+from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import site
 
 # One pattern for every seed type: delegate keys its `pages` registry by the raw
@@ -550,7 +552,7 @@ class lists_json:
         return {
             "links": links,
             "size": size,
-            "entries": [lst.preview() for lst in lists],
+            "entries": async_bridge.run(get_list_summaries([lst.key for lst in lists])),
         }
 
     @staticmethod
