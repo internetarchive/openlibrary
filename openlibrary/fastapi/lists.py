@@ -449,15 +449,19 @@ def _book_export_authors(book) -> list:
     return (works[0].get_authors() if works else book.get_authors()) or []
 
 
+def _list_export_notfound(request: Request) -> SitePage:
+    return SitePage(
+        render_jinja_template("notfound.html.jinja", path=request.url.path),
+        page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
+        status_code=status.HTTP_404_NOT_FOUND,
+    )
+
+
 def _list_export(request: Request, key: str, title: str = "") -> Response:
     """Serve a list's HTML, BibTeX, JSON or YAML export, at its readable URL."""
     lst = site.get().get(key)
     if not lst:
-        return SitePage(
-            render_jinja_template("notfound.html.jinja", path=request.url.path),
-            page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
+        return _list_export_notfound(request)
 
     if title != (slug := urlsafe(lst.name or "unnamed")):
         url = request.url.replace(path=f"{key}/{slug}/export")
@@ -469,7 +473,7 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
     if export_format == "yaml":
         return Response(formats.dump_yaml(get_list_exports(lst, raw=True)), media_type="application/yaml")
     if export_format not in ("html", "bibtex"):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        return _list_export_notfound(request)
 
     data = get_list_exports(lst)
     authors_by_book = {book.key: _book_export_authors(book) for book in data["editions"] + data["works"]}

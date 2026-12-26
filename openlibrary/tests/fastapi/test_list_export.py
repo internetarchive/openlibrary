@@ -139,10 +139,18 @@ def test_html_escapes_a_record_title(client, export):
     assert "First publish date unknown" not in response.text
 
 
-def test_an_unknown_format_is_404(client, export):
-    response = client.get("/people/alice/lists/OL1L/My_List/export?format=csv")
+def test_an_unknown_format_renders_the_notfound_page(client, export, monkeypatch):
+    url = "/people/alice/lists/OL1L/My_List/export?format=csv"
+    response = client.get(url)
 
     assert response.status_code == 404
+    assert response.headers["content-type"].startswith("text/html")
+    assert "404 - Page Not Found" in response.text
+    assert "/people/alice/lists/OL1L/My_List/export does not exist." in response.text
+
+    monkeypatch.setattr(fastapi_lists, "site", MagicMock(get=lambda: FakeSite(None)))
+    missing = client.get(url)
+    assert response.text == missing.text
 
 
 def test_bibtex_has_its_content_type_and_escaped_fields(client, export):

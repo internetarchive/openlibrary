@@ -610,11 +610,11 @@ msgstr ""
 msgid "%(path)s is not found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: account/follows_notfound.html.jinja notfound.html notfound.html.jinja
 msgid "404 - Page Not Found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: account/follows_notfound.html.jinja notfound.html notfound.html.jinja
 #, python-format
 msgid "%(path)s does not exist."
 msgstr ""
