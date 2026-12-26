@@ -137,7 +137,7 @@ def test_empty_search_renders_the_form(client: TestClient):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     html = response.text
-    assert "<title>search | Open Library</title>" in html
+    assert "<title>Search | Open Library</title>" in html
     assert 'action="/search"' in html
     assert 'id="search-filter-row"' in html
     assert 'class="search-page' in html  # bodyclass

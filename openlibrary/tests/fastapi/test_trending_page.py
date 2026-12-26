@@ -157,7 +157,7 @@ def test_each_period_is_served(client: TestClient, row_builder, trending_data, p
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
-    assert f"<title>trending/{period} | Open Library</title>" in response.text
+    assert "<title>Trending Books | Open Library</title>" in response.text
     assert f"<h1>Trending Books: {label}</h1>" in response.text
     assert f'<a href="/trending/{period}">{label}</a>' in response.text
 

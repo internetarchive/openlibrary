@@ -19,6 +19,7 @@ from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.fastapi.search import SearchNavDep, SortLinksDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.fastapi.status import search_status
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.librarian_dashboard import get_quality_criteria
 from openlibrary.plugins.upstream.mybooks import get_reading_states_async
 from openlibrary.plugins.worksearch.author_suggestion import derive_authors
@@ -123,4 +124,6 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             series_totals=series_totals,
         )
     )
-    return SitePage(body, page=PageMeta(bodyclass=("search-page",)))
+    # search.js replaces this with the title render_selected_search_facets() builds, in the same format.
+    title = _("%(title)s - search", title=q_param) if q_param else _("Search")
+    return SitePage(body, page=PageMeta(title=title, bodyclass=("search-page",)))

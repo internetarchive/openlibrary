@@ -15,6 +15,7 @@ from openlibrary.accounts import get_current_user
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.helpers import datestr
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
@@ -44,7 +45,7 @@ def trending_page(period: str, user: CurrentUserDep, page: Annotated[int, Query(
     if period not in SINCE_DAYS:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     # The row needs the full account (print-disabled status), not the shell's summary of it.
-    return SitePage(render_trending(period, page, get_current_user() if user else None))
+    return SitePage(render_trending(period, page, get_current_user() if user else None), page=PageMeta(title=_("Trending Books")))
 
 
 def render_trending(period: str, page: int, user: User | None) -> str:
