@@ -14,7 +14,7 @@ $def list_card(list):
                 <img src="$img_url" loading="lazy" width="80">
         </div>
         <div class="list-card__name-tag">
-            <div class="list-card__title">$cached_info["title"]</div>
+            <div class="list-card__title">$(cached_info["title"] or _("Unnamed List"))</div>
             <div class="list-card__num-books">
                 $ungettext("%(count)d book", "%(count)d books", count, count=count)
             </div>

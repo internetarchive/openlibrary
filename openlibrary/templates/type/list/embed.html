@@ -84,7 +84,18 @@ $def render_seed_count(seed_count):
                                 $ authors = seed.document.get_authors()
                         <span class="small">$:_('by %(name)s', name=render_authors(authors))</span>
                     <span class="meta">
-                        <span class="type $seed.type small">$seed.type</span>
+                        <span class="type $seed.type small">
+                            $if seed.type == "work":
+                                $_("Work")
+                            $elif seed.type == "edition":
+                                $_("Edition")
+                            $elif seed.type == "author":
+                                $_("Author")
+                            $elif seed.type == "subject":
+                                $_("Subject")
+                            $else:
+                                $seed.type
+                        </span>
                     </span>
                 </div>
             </div>
