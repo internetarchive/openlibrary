@@ -328,6 +328,23 @@ def get_field_guides() -> dict[str, FieldGuide]:
             placeholder=_("Digits only, for example 47810608"),
             confirm=_("I opened a print record and its publisher and edition match this one."),
         ),
+        "goodreads": FieldGuide(
+            field="goodreads",
+            label=_("Goodreads ID"),
+            action=_("Fill in Goodreads ID"),
+            question=_("What is this edition's Goodreads ID?"),
+            how=_(
+                "Search Goodreads for this ISBN, or the title and author, and open the book whose publisher, year and format match this edition. "
+                "Its ID is the number in the web address after /book/show/."
+            ),
+            sources=[LookupSource(_("Goodreads"), GOODREADS, GOODREADS_BY_TITLE)],
+            traps=[
+                _("The ID belongs to another edition: a hardcover, paperback, ebook, audiobook and translation each have their own page."),
+                _("Copying the number from the work's “All editions” page instead of the edition's own page."),
+            ],
+            placeholder=_("Digits only, for example 2767052"),
+            confirm=_("I checked that the publisher, year and format match this edition."),
+        ),
     }
 
 
