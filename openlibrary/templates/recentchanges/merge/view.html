@@ -1,10 +1,13 @@
 $def with (change)
+
+$var title: $_("Recent Changes")
+
 $ primary = change.get_master()
 $ type = primary.type.key.replace("/type/","")
 $ label = primary.name if type == "author" else primary.title
 
 <div id="contentHead">
-    $:render_template("recentchanges/header", change, label=type.capitalize() + ' Merge')
+    $:render_template("recentchanges/header", change, label=_("Author Merge") if type == "author" else _("Work Merge"))
 </div>
 
 

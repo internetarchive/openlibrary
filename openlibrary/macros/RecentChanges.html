@@ -22,11 +22,11 @@ $def render_changes(bot, hash=""):
                 <td class="time">$datestr(v.created)</td>
                 $# show book title/author name instead of key
                 $if v.thing.type.key == '/type/edition':
-                    $ name = v.thing.title or 'Title unknown'
+                    $ name = v.thing.title or _('Title unknown')
                 $elif v.thing.type.key == '/type/work':
-                    $ name = v.thing.title or 'Title unknown'
+                    $ name = v.thing.title or _('Title unknown')
                 $elif v.thing.type.key == '/type/author':
-                    $ name = v.thing.name or 'Author name unknown'
+                    $ name = v.thing.name or _('Author name unknown')
                 $else:
                     $ name = v.key
                 <td class="path">

@@ -1,2 +1,8 @@
 {# Renders the comment for a merge change. #}
-{{ _('Merged duplicate %(record_type)s records.', record_type=change.kind.replace("merge-", "")[:-1]) }}
+{% if change.kind == "merge-authors" %}
+    {{ _("Merged duplicate author records.") }}
+{% elif change.kind == "merge-works" %}
+    {{ _("Merged duplicate work records.") }}
+{% else %}
+    {{ _('Merged duplicate %(record_type)s records.', record_type=change.kind.replace("merge-", "")[:-1]) }}
+{% endif %}
