@@ -105,8 +105,30 @@ def load_tile_covers() -> dict[str, list[int]]:
     return {slug: [book["cover_id"] for book in books] for slug, books in data["covers"].items()}
 
 
+def genre_labels() -> dict[str, str]:
+    """Display names of the genres in home_genres.json, by slug."""
+    return {
+        "absurd": _("Absurd"),
+        "action": _("Action"),
+        "adventure": _("Adventure"),
+        "crime": _("Crime"),
+        "drama": _("Drama"),
+        "fantasy": _("Fantasy"),
+        "historical": _("Historical"),
+        "horror": _("Horror"),
+        "humor": _("Humor"),
+        "lgbtq": _("LGBTQ+"),
+        "literary": _("Literary"),
+        "mystery": _("Mystery"),
+        "mythology": _("Mythology"),
+        "romance": _("Romance"),
+        "sci-fi": _("Sci-Fi"),
+        "thriller": _("Thriller"),
+        "western": _("Western"),
+    }
+
+
 def subject_tile_labels() -> dict[str, str]:
-    """Genre names come from the tags vocabulary and aren't translated yet; these subject tiles are."""
     return {
         "kids": _("Kids"),
         "history": _("History"),
@@ -124,7 +146,7 @@ def subject_tile_labels() -> dict[str, str]:
 
 
 def subgenre_labels() -> dict[str, str]:
-    """Curated subgenres (CURATED_SUBGENRES in scripts/generate_home_genres.py), by slug. Vocabulary terms aren't translated yet."""
+    """Curated subgenres (CURATED_SUBGENRES in scripts/generate_home_genres.py), then vocabulary subgenres, by slug."""
     return {
         "friendship": _("Friendship"),
         "adventure": _("Adventure"),
@@ -151,6 +173,30 @@ def subgenre_labels() -> dict[str, str]:
         "royalty": _("Royalty"),
         "artists": _("Artists"),
         "presidents": _("Presidents"),
+        "apocalyptic": _("Apocalyptic"),
+        "biopunk": _("Biopunk"),
+        "cli-fi": _("Cli-fi"),
+        "coming-of-age": _("Coming of Age"),
+        "cult": _("Cult"),
+        "cyberpunk": _("Cyberpunk"),
+        "detective": _("Detective"),
+        "dystopian": _("Dystopian"),
+        "epic": _("Epic"),
+        "epistolary": _("Epistolary"),
+        "espionage": _("Espionage"),
+        "family-saga": _("Family Saga"),
+        "futurism": _("Futurism"),
+        "gonzo": _("Gonzo"),
+        "gothic": _("Gothic"),
+        "locked-room": _("Locked Room"),
+        "melodrama": _("Melodrama"),
+        "picaresque": _("Picaresque"),
+        "post-apocalyptic": _("Post-Apocalyptic"),
+        "psychological": _("Psychological"),
+        "space-opera": _("Space Opera"),
+        "steampunk": _("Steampunk"),
+        "true-crime": _("True Crime"),
+        "utopian": _("Utopian"),
     }
 
 
@@ -171,7 +217,8 @@ def subgenre_name(subgenre: GenreNode) -> str:
 def display_name(genre: Genre) -> str:
     if genre["kind"] == "featured":
         return _("Featured")
-    return subject_tile_labels().get(genre["slug"], genre["name"]) if genre["kind"] == "subject" else genre["name"]
+    labels = subject_tile_labels() if genre["kind"] == "subject" else genre_labels()
+    return labels.get(genre["slug"], genre["name"])
 
 
 def find_genre(slug: str) -> Genre | None:
