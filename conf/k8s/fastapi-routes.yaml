@@ -13,8 +13,6 @@ fastapiRoutes:
     - GET HEAD /barcodescanner
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
-    - GET HEAD /data/ol_cdump_{version}.txt.gz
-    - GET HEAD /data/ol_dump_{version}.txt.gz
     - GET HEAD /explore
     - GET HEAD /languages
     - GET HEAD /lists
@@ -157,6 +155,9 @@ fastapiRoutes:
     - POST /works/OL{work_id}W/ratings.json
     - GET POST /works/{olid}/covers.json
   nonblocking:
+    # Pages (SitePageRoute)
+    - GET HEAD /data/ol_cdump_{version}.txt.gz
+    - GET HEAD /data/ol_dump_{version}.txt.gz
     # JSON / API
     - POST /account/logout
     - GET /awards/count.json
