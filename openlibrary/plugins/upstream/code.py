@@ -55,6 +55,7 @@ if not config.get("coverstore_url"):
 
 import logging
 
+from openlibrary.utils import uniq
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.plugins.upstream.code")
@@ -154,6 +155,9 @@ class view(core.view):
         except Exception:
             logger.exception("prepare_book_page failed for %r; falling back to core.view", path)
             return core.view.GET(self, path)
+        if book_page_context.moved_to:
+            # Not a 301: browsers cache those, and a later move back would leave them looping between the two works.
+            raise web.seeother(book_page_context.moved_to + web.ctx.query)
         return render.viewpage(p, book_page_context)
 
 
@@ -247,6 +251,8 @@ class BookPageContext:
     # The empty fields this page offers the reader to fill in, each with its "Add" button's name. See contribute/book_page.py.
     fill_slots: dict[str, str]
     fill_url: str = book_page.URL
+    # The key of the work to redirect to, when a /works page's `?edition=` belongs to that work and not to this one.
+    moved_to: str | None = None
 
 
 def _resolve_work(page):
@@ -325,6 +331,28 @@ def _select_edition(editions, requested, provider, selected_id, page):
     return get_best_edition(editions)
 
 
+def _find_moved_to(page, query_params, editions, requested, provider, selected_id) -> str | None:
+    """Return the key of the work that a /works page's requested edition belongs to,
+    or None if that is this work, or no other work can show the edition."""
+    if not page.key.startswith("/works") or query_params.get("v"):
+        return None
+    if requested:
+        matches = [requested]
+    elif provider:
+        matches = [e for e in editions if selected_id in provider.get_identifiers(e)]
+    else:
+        return None
+
+    work_keys = uniq(w.key for e in matches if e.get("works") and e.type.key == "/type/edition" for w in e.works)
+    if page.key in work_keys:
+        return None
+    # An edition can still point to a work that was since merged, maybe into this one.
+    works = [work for key in work_keys if (work := get_document(key)) and work.type.key == "/type/work"]
+    if any(work.key == page.key for work in works):
+        return None
+    return works[0].key if works else None
+
+
 def _attach_availability(edition, availabilities):
     """Seed the selected edition's availability from the bulk map, falling
     back to the ground-truth API for that edition only when bulk errored."""
@@ -389,6 +417,7 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
         show_observations=show_observations,
         lending_state=lending_state,
         fill_slots=_fill_slots(page, edition, query_params, user),
+        moved_to=_find_moved_to(page, query_params, editions, requested, provider, selected_id),
     )
 
 
