@@ -16,7 +16,7 @@ $def with (notes, user, num_found, page=1, results_per_page=25)
                 <a itemprop="url" href="$i.work_key" class="results">$i.work_details['title']</a>
               </h3>
               $if i.work_details['authors']:
-                By: $', '.join(i.work_details['authors'])
+                $_('by %(authors)s', authors=', '.join(i.work_details['authors']))
               $else:
                 $_('Unknown author')
             </span>
@@ -53,7 +53,7 @@ $def with (notes, user, num_found, page=1, results_per_page=25)
                         <div>
                           $edition.physical_format.replace('[', '').replace(']','')
                           $if edition.languages:
-                            $_('in %(language)s', language=', '.join(l.name for l in edition.languages))
+                            $_('in %(language)s', language=commify_list(get_language_name(l, get_lang() or 'en') for l in edition.languages))
                           $if edition.edition_name:
                             -
                             $edition.edition_name

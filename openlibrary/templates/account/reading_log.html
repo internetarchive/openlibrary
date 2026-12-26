@@ -111,7 +111,7 @@ $add_metatag(property="og:image", content=meta_photo_url)
           <hr>
           $if q:
             <div>
-              <a href="/search?$urlencode(dict(q=query))">$_('Search all of Open Library for "%s"?' % query)</a>
+              <a href="/search?$urlencode(dict(q=query))">$_('Search all of Open Library for "%s"?', query)</a>
             </div>
         </div>
       $elif checkin_year:

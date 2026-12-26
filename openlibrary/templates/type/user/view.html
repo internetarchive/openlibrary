@@ -57,7 +57,7 @@ $ lists = page.get_lists(limit=3)
         $if is_public:
             <p>$:_('You are publicly sharing the books you are <a href="%(username)s/books/currently-reading">currently reading</a>, <a href="%(username)s/books/already-read">have already read</a>, <a href="%(username)s/books/want-to-read">want to read</a>, and have <a href="%(username)s/books/stopped-reading">stopped reading</a>!', username=websafe(page.key))</p>
         $else:
-            <span>$_('You have chosen to make your') <a href="/account/books">$_('Reading Log')</a> $_('private').</span>
+            <span>$:_('You have chosen to make your <a href="/account/books">Reading Log</a> private.')</span>
 
         <a href="/account/privacy">$_('Manage your privacy settings')</a>
     $else:
