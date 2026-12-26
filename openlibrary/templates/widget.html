@@ -22,7 +22,8 @@ $ book_title = item.get('title', '')
       $if item.get('authors'):
         <h2 class="author">
           $ primary_author = item.get('authors')[0]
-          by <a target="_blank" rel="noopener noreferrer" href="$(canonical_url(primary_author['key']))">$primary_author['name']</a>
+          $ author_link = '<a target="_blank" rel="noopener noreferrer" href="%s">%s</a>' % (websafe(canonical_url(primary_author['key'])), websafe(primary_author['name']))
+          $:_('by %(name)s', name=author_link)
         </h2>
       $if book_status == "open" :
         $ public_url = canonical_url("/books/" + item["availability"]["openlibrary_edition"] + "/x/borrow")

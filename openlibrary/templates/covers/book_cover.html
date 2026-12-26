@@ -3,7 +3,7 @@ $def with(book, preload=False, overlay=None)
 $ title = book.title
 $ author_names = None
 $if any(book.get_authors()):
-    $ author_names = ", ".join(a.get("name", "Name missing") for a in book.get_authors())
+    $ author_names = ", ".join(a.get("name") or _("name missing") for a in book.get_authors())
 $if not author_names:
     $ author_names = book.get('by_statement','')
 
@@ -51,5 +51,5 @@ $if preload:
 </div>
 
 <ol-dialog id="seeImage" label="$truncate(title or '', 70)" width="medium">
-    <img src="$cover_lg" loading="lazy" class="cover cover-preview" alt="$title $_('by') $author_names"/>
+    <img src="$cover_lg" loading="lazy" class="cover cover-preview" alt="$_('Cover of: %(title)s by %(authors)s', title=title, authors=author_names)"/>
 </ol-dialog>

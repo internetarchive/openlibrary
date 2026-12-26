@@ -48,6 +48,7 @@ from infogami.utils.view import (
 )
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
+from openlibrary.i18n import gettext as _
 from openlibrary.utils import ia_host_for_dev, normalize_subject_name, request_context
 
 if TYPE_CHECKING:
@@ -581,7 +582,7 @@ def set_share_links(url: str = "#", title: str = "", view_context: InfogamiConte
         view_context (object that has/can-have share_links attribute)
     """
     encoded_url = url_quote(url)
-    text = url_quote("Check this out: " + entity_decode(title))
+    text = url_quote(_("Check this out: %(title)s", title=entity_decode(title)))
     # `track` stays stable across renames so the Share|<track> analytics series doesn't split.
     links = [
         {
