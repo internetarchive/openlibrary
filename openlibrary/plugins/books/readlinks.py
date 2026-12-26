@@ -116,8 +116,7 @@ class ReadProcessor:
 
         return result
 
-    date_pat = r"\D*(\d\d\d\d)\D*"
-    date_re = re.compile(date_pat)
+    year_re = re.compile(r"\d{4}")
 
     def make_record(self, bib_keys):
         # XXX implement hathi no-match logic?
@@ -171,9 +170,9 @@ class ReadProcessor:
 
         def getdate(self, iaid):
             if edition := self.iaid_to_ed.get(iaid):
-                m = self.date_re.match(edition.get("publish_date", ""))
+                m = self.year_re.search(edition.get("publish_date", ""))
                 if m:
-                    return m.group(1)
+                    return m.group()
             return ""
 
         iaids_tosort = [(iaid, getstatus(self, iaid), getdate(self, iaid)) for iaid in iaids]
@@ -186,11 +185,12 @@ class ReadProcessor:
                 isexact = "999"
             # sort dateless to end
             if date == "":
-                date = 5000
-            date = int(date)
+                date = 10000
             # reverse-sort modern works by date
-            if status in {"lendable", "checked out"}:
-                date = 10000 - date
+            elif status in {"lendable", "checked out"}:
+                date = 10000 - int(date)
+            else:
+                date = int(date)
             statusvals = {
                 "full access": 1,
                 "lendable": 2,
