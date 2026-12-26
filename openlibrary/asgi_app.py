@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import logging
 import os
 import re
@@ -272,6 +273,10 @@ async def lifespan(app: FastAPI):
     await init_pool()
     # Here, not in create_app(): gunicorn calls the factory before the worker's loop runs.
     async_cache.configure(get_settings().async_cache_url)
+    # A full garbage collection stops the process while it checks every object. Most were created by now and live as
+    # long as the process, so leave them out of later collections.
+    gc.collect()
+    gc.freeze()
     try:
         async with saturation_metrics.sampling():
             yield
