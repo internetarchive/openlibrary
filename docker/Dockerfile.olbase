@@ -13,7 +13,7 @@ RUN make frontend
 
 # Installs what uv.lock says into a venv, which the final image copies. The compiler stays
 # here: psycopg2 has no Linux wheel on PyPI, so it's built against Debian's libpq and libssl.
-FROM python:3.14.5-slim-trixie AS python-deps
+FROM python:3.15.2-slim-trixie AS python-deps
 
 RUN apt-get -qq update && apt-get install -y --no-install-recommends build-essential git libpq-dev \
  && rm -rf /var/lib/apt/lists/*
@@ -40,7 +40,7 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
  && python -c "import luqum.parser" \
  && python -m compileall -q "$(python -c 'import luqum, os; print(os.path.dirname(luqum.__file__))')"
 
-FROM python:3.14.5-slim-trixie
+FROM python:3.15.2-slim-trixie
 
 ENV LANG=en_US.UTF-8
 
