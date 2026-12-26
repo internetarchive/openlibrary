@@ -289,7 +289,11 @@ def title_from_list(title_parts: list[str], delim: str = " ") -> str:
 
 
 def read_title(rec: MarcBase) -> dict[str, Any]:
-    fields = rec.get_fields("245") or rec.get_fields("740")
+    fields_tag = "245"
+    fields = rec.get_fields(fields_tag)
+    if not fields:
+        fields_tag = "740"
+        fields = rec.get_fields(fields_tag)
     if not fields:
         raise NoTitle("No Title found in either 245 or 740 fields.")
     # example MARC record with multiple titles:
@@ -300,7 +304,7 @@ def read_title(rec: MarcBase) -> dict[str, Any]:
     ret: dict[str, Any] = {}
     title = alternate = None
     if "6" in linkages:
-        alternate = rec.get_linkage("245", linkages["6"][0])
+        alternate = rec.get_linkage(fields_tag, linkages["6"][0])
     # MARC record with 245$a missing:
     # https://openlibrary.org/show-records/marc_western_washington_univ/wwu_bibs.mrc_revrev.mrc:516779055:1304
     if "a" in contents:
