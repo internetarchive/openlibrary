@@ -142,6 +142,56 @@ class TestUnchangedRecords:
         assert rows(import_db)["betterworldbooks:1"].status == "pending"
 
 
+class TestContentAddressed:
+    """``content_addressed=True`` -- the ia_id already encodes a content hash.
+
+    A matching ia_id then proves the content is identical, so an existing row is
+    always unchanged; a genuine change arrives under a different ia_id and inserts
+    as a new row. This is the feed registry's mode (#14923): without it, a
+    completed row (``data`` NULL) would be re-queued by the NULL-is-changed rule
+    even though its content never changed.
+    """
+
+    def test_a_completed_row_with_nulled_data_is_not_refreshed(self, import_db):
+        """The regression: in the default mode this same row IS refreshed
+        (``TestUnchangedRecords.test_a_completed_row_whose_data_was_nulled_is_refreshed``);
+        content-addressing must treat the matching ia_id as unchanged instead."""
+        batch = Batch.new("project_gutenberg-opds")
+        batch.add_or_refresh_items([item("project_gutenberg:1:abc123def456", 0)], content_addressed=True)
+        import_db.update("import_item", where="ia_id='project_gutenberg:1:abc123def456'", status="created", data=None)
+
+        result = batch.add_or_refresh_items([item("project_gutenberg:1:abc123def456", 0)], content_addressed=True)
+
+        assert result["refreshed"] == 0
+        assert result["unchanged"] == 1
+        assert rows(import_db)["project_gutenberg:1:abc123def456"].status == "created"  # left terminal
+
+    def test_a_changed_version_inserts_as_a_new_row(self, import_db):
+        """A content change is a new ia_id, so it inserts rather than refreshing --
+        the prior version's row stays (the audit trail)."""
+        batch = Batch.new("project_gutenberg-opds")
+        batch.add_or_refresh_items([item("project_gutenberg:1:aaaaaaaaaaaa", 0)], content_addressed=True)
+        import_db.update("import_item", where="ia_id='project_gutenberg:1:aaaaaaaaaaaa'", status="created", data=None)
+
+        result = batch.add_or_refresh_items([item("project_gutenberg:1:bbbbbbbbbbbb", 0)], content_addressed=True)
+
+        assert result["added"] == 1
+        assert result["refreshed"] == 0
+        assert set(rows(import_db)) == {"project_gutenberg:1:aaaaaaaaaaaa", "project_gutenberg:1:bbbbbbbbbbbb"}
+
+    def test_a_queued_row_is_still_left_alone(self, import_db):
+        """Content-addressing does not change the in-flight guard: a queued row is
+        still never touched."""
+        batch = Batch.new("project_gutenberg-opds")
+        batch.add_or_refresh_items([item("project_gutenberg:1:abc123def456", 0)], content_addressed=True)
+        import_db.query("UPDATE import_item SET status='pending'")
+
+        result = batch.add_or_refresh_items([item("project_gutenberg:1:abc123def456", 0)], content_addressed=True)
+
+        assert result["skipped_in_flight"] == 1
+        assert result["refreshed"] == 0
+
+
 class TestQueuedRecords:
     """Only TERMINAL rows are refreshed.
 
