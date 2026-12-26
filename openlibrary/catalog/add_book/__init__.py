@@ -1234,7 +1234,7 @@ def _load(
     existing_edition: Edition = site.get().get(match)
 
     # check for, and resolve, author redirects
-    for a in existing_edition.authors:
+    for a in list(existing_edition.authors):
         while is_redirect(a):
             if a in existing_edition.authors:
                 existing_edition.authors.remove(a)
