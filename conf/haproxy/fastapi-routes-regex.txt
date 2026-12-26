@@ -22,6 +22,7 @@
 ^GET /lists/[^/]+/seeds\.json$
 ^GET /lists/[^/]+/subjects\.json$
 ^GET /lists/[^/]+\.json$
+^GET /people/[^/]+/avatar$
 ^GET /people/[^/]+/books/[^/]+\.json$
 ^GET /people/[^/]+/followers$
 ^GET /people/[^/]+/following$
@@ -57,6 +58,7 @@
 ^GET /works/OL[^/]+W/ratings\.json$
 ^GET /works/[^/]+/covers\.json$
 ^HEAD /books/[^/]+/[^/]+/borrow$
+^HEAD /people/[^/]+/avatar$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
 ^HEAD /publishers/[^/]+$

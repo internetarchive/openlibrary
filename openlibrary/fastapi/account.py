@@ -39,6 +39,7 @@ from openlibrary.core.env import get_ol_env
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import AccountNotFoundError
+from openlibrary.core.models import User
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import (
     AuthenticatedUser,
@@ -150,6 +151,13 @@ def following(username: str, request: Request, page: Annotated[str, Query()] = "
 @pages.get("/account/waitlist")
 async def account_waitlist() -> RedirectResponse:
     return RedirectResponse("/account/loans", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@pages.get("/people/{username}/avatar")
+def avatar(username: str) -> RedirectResponse:
+    if not (url := User.get_avatar_url(username)):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return RedirectResponse(url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 class AccountLoansResponse(BaseModel):
