@@ -124,6 +124,11 @@ identifiers:
     notes: e.g. "10.1007/978-3-030-03515-0"
     url: https://doi.org/@@@
     webste: https://doi.org
+-   label: Directory of Open Access Books (DOAB)
+    name: doab
+    notes: The full DOAB handle, e.g. "20.500.12854/62823"
+    url: https://directory.doabooks.org/handle/@@@
+    website: https://directory.doabooks.org
 -   label: Discovereads
     name: discovereads
     notes: Discontinued
