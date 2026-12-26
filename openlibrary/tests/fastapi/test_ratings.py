@@ -117,3 +117,42 @@ class TestRatingsEndpoints:
         response = fastapi_client.post("/works/OL123W/ratings.json", data={"rating": invalid_rating})
 
         assert response.status_code == 422
+
+    def test_post_ratings_accepts_bare_edition_olid(
+        self,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
+        mock_ratings_model,
+    ):
+        add_mock, remove_mock = mock_ratings_model
+        response = fastapi_client.post(
+            "/works/OL123W/ratings.json",
+            data={"rating": "5", "edition_id": "OL42M"},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"success": "rating added"}
+        add_mock.assert_awaited_once_with(
+            username="testuser",
+            work_id=123,
+            rating=5,
+            edition_id=42,
+        )
+        remove_mock.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "invalid_edition_id",
+        ["bad", "/books/not-a-number", "OL", "/", "OL123W", "/works/OL123W"],
+    )
+    def test_post_ratings_invalid_edition_id_returns_422(
+        self,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
+        invalid_edition_id,
+    ):
+        response = fastapi_client.post(
+            "/works/OL123W/ratings.json",
+            data={"rating": "4", "edition_id": invalid_edition_id},
+        )
+
+        assert response.status_code == 422
