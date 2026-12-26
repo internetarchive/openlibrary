@@ -51,10 +51,16 @@
 ^GET /tasks/fill/[^/]+/[^/]+$
 ^GET /trending/[^/]+$
 ^GET /trending/[^/]+\.json$
+^GET /works/OL[^/]+W/[^/]+\.json$
+^GET /works/OL[^/]+W/[^/]+\.rdf$
+^GET /works/OL[^/]+W/[^/]+\.yml$
 ^GET /works/OL[^/]+W/bookshelves\.json$
 ^GET /works/OL[^/]+W/editions\.json$
 ^GET /works/OL[^/]+W/lists\.json$
 ^GET /works/OL[^/]+W/ratings\.json$
+^GET /works/OL[^/]+W\.json$
+^GET /works/OL[^/]+W\.rdf$
+^GET /works/OL[^/]+W\.yml$
 ^GET /works/[^/]+/covers\.json$
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /people/[^/]+/followers$

@@ -201,6 +201,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.tasks import router as tasks_router
     from openlibrary.fastapi.trending import pages as trending_pages
     from openlibrary.fastapi.work_search import pages as work_search_pages
+    from openlibrary.fastapi.works import router as works_router
     from openlibrary.fastapi.yearly_reading_goals import (
         router as yearly_reading_goals_router,
     )
@@ -231,6 +232,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(status_router)
     app.include_router(subjects_router)
     app.include_router(tasks_router)
+    app.include_router(works_router)
     app.include_router(yearly_reading_goals_router)
 
     # HTML pages, wrapped in the site shell (SitePageRoute).
