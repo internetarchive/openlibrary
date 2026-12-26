@@ -2,15 +2,18 @@
 {% set work = change.get_work() %}
 {% set edition = change.get_edition() %}
 {% set author = change.get_author() %}
-{% set ns = namespace(edition_name="Unknown publisher") %}
+{% set ns = namespace(edition_name=_("Unknown publisher")) %}
 {% if edition.publishers %}
     {% set ns.edition_name = "; ".join(edition.publishers) %}
 {% endif %}
 {% if edition.publish_date %}
     {% set ns.edition_name = edition.publish_date ~ " " ~ truncate(ns.edition_name, 20) %}
 {% endif %}
+{% set edition_link %}<a href="{{ edition.url() }}">{{ ns.edition_name }}</a>{% endset %}
+{% set work_link %}<a href="{{ work.url() }}">{{ work.title }}</a>{% endset %}
 {% if author %}
-    Added <a href="{{ edition.url() }}">{{ ns.edition_name }}</a> edition of <a href="{{ work.url() }}">{{ work.title }}</a>, and added a new author <a href="{{ author.url() }}">{{ author.name }}</a>.
+    {% set author_link %}<a href="{{ author.url() }}">{{ author.name }}</a>{% endset %}
+    {{ _("Added %(edition)s edition of %(work)s, and added a new author %(author)s.", edition=edition_link, work=work_link, author=author_link) }}
 {% else %}
-    Added <a href="{{ edition.url() }}">{{ ns.edition_name }}</a> edition of <a href="{{ work.url() }}">{{ work.title }}</a>.
+    {{ _("Added %(edition)s edition of %(work)s.", edition=edition_link, work=work_link) }}
 {% endif %}

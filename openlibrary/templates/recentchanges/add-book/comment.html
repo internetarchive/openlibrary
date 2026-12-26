@@ -7,19 +7,22 @@ $ author = change.get_author()
 $if edition.publishers:
     $ edition_name = "; ".join(edition.publishers)
 $else:
-    $ edition_name = "Unknown publisher"
+    $ edition_name = _("Unknown publisher")
 
 $if edition.publish_date:
     $ edition_name = edition.publish_date + " " + truncate(edition_name, 20)
 
 $if page and page.type.key == "/type/edition":
-    Added new edition.
+    $_("Added new edition.")
 $elif page and page.type.key == "/type/work":
-    Added new work.
+    $_("Added new work.")
 $elif page and page.type.key == "/type/author":
-    Added new author.
+    $_("Added new author.")
 $else:
+    $ edition_link = '<a href="%s">%s</a>' % (websafe(edition.url()), websafe(edition_name))
+    $ work_link = '<a href="%s">%s</a>' % (websafe(work.url()), websafe(work.title))
     $if author:
-        Added <a href="$edition.url()">$edition_name</a> edition of <a href="$work.url()">$work.title</a>, and added a new author <a href="$author.url()">$author.name</a>.
+        $ author_link = '<a href="%s">%s</a>' % (websafe(author.url()), websafe(author.name))
+        $:_("Added %(edition)s edition of %(work)s, and added a new author %(author)s.", edition=edition_link, work=work_link, author=author_link)
     $else:
-        Added <a href="$edition.url()">$edition_name</a> edition of <a href="$work.url()">$work.title</a>.
+        $:_("Added %(edition)s edition of %(work)s.", edition=edition_link, work=work_link)

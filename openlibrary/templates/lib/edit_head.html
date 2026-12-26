@@ -6,8 +6,10 @@ $def with (page)
         <span class="cancelThis go-back-link"><a href="javascript:;">$_('Cancel, and go back.')</a></span>
     </h2>
 $ author = get_recent_author(page)
+$ edited = datestr(page.last_modified) if page.last_modified else ""
 $if author:
-    <p>$_("This doc was last edited by") <a href="$author.key" rel="nofollow">$author.displayname</a> $(page.last_modified and datestr(page.last_modified)).</p>
+    $ author_link = '<a href="%s" rel="nofollow">%s</a>' % (websafe(author.key), websafe(author.displayname))
+    <p>$:_("This doc was last edited by %(user)s %(date)s.", user=author_link, date=websafe(edited))</p>
 $else:
-    <p>$_("This doc was last edited anonymously") $(page.last_modified and datestr(page.last_modified)).</p>
+    <p>$_("This doc was last edited anonymously %(date)s.", date=edited)</p>
 </div>

@@ -1,6 +1,6 @@
 $def with (change, label=None)
 
-$ label = label or change.kind.replace("_", " ").replace("-", " ").title()
+$ label = label or change_kind_label(change.kind)
 
 <div id="editTools" class="edit">
     <div id="editInfo">
@@ -25,7 +25,7 @@ $def breadcrumbs():
     $ d = dict(recentchanges=_("Recent Changes"))
     $ p = ""
     $for k in path.split("/"):
-        $ label = d.get(k, k)
+        $ label = d.get(k) or change_kind_label(k)
         $if loop.last:
             $label
         $else:
