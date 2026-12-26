@@ -198,44 +198,54 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
           <div class="edition-omniline">
             $if edition.publish_date:
               <div class="edition-omniline-item">
-                <div>$_("Publish Date")</div>
-                <span itemprop="datePublished">$edition.publish_date</span>
+                <div class="edition-omniline-item__label">$_("Publish Date")</div>
+                <div class="edition-omniline-item__contents">
+                  <span itemprop="datePublished">$edition.publish_date</span>
+                </div>
               </div>
             $elif "publish_date" in fill_slots:
               $:render_jinja_template("books/fill/slot.html.jinja", field="publish_date", label=_("Publish Date"), action=fill_slots["publish_date"])
             $if edition.publishers:
               <div class="edition-omniline-item">
-                <div>$_("Publisher")</div>
-                <span>
-                $for p in edition.publishers:
-                  <a itemprop="publisher" href="/publishers/$p.replace(' ', '_')"
-                     title="$_('Show other books from %(publisher)s', publisher=p)"
-                     >$p</a>$cond(loop.last, "", ", ")
-                </span>
+                <div class="edition-omniline-item__label">$_("Publisher")</div>
+                <div class="edition-omniline-item__contents">
+                  <span>
+                    $for p in edition.publishers:
+                      <a itemprop="publisher" href="/publishers/$p.replace(' ', '_')"
+                        title="$_('Show other books from %(publisher)s', publisher=p)"
+                        >$p</a>$cond(loop.last, "", ", ")
+                  </span>
+                </div>
               </div>
             $elif "publishers" in fill_slots:
               $:render_jinja_template("books/fill/slot.html.jinja", field="publishers", label=_("Publisher"), action=fill_slots["publishers"])
             $if edition.languages:
               <div class="edition-omniline-item">
-                <div class="language">$_("Language")</div>
-                <span itemprop="inLanguage">$:thingrepr(edition.languages)</span>
+                <div class="edition-omniline-item__label">$_("Language")</div>
+                <div class="edition-omniline-item__contents">
+                  <span itemprop="inLanguage">$:thingrepr(edition.languages)</span>
+                </div>
               </div>
             $elif "languages" in fill_slots:
               $:render_jinja_template("books/fill/slot.html.jinja", field="languages", label=_("Language"), action=fill_slots["languages"])
             $if edition.number_of_pages:
               <div class="edition-omniline-item">
-                <div class="pages">$_("Pages")</div>
-                <span class="edition-pages"
-                      itemprop="numberOfPages"
-                      >$edition.number_of_pages</span>
+                <div class="edition-omniline-item__label">$_("Pages")</div>
+                <div class="edition-omniline-item__contents">
+                  <span class="edition-pages"
+                        itemprop="numberOfPages"
+                        >$edition.number_of_pages</span>
+                </div>
               </div>
             $elif "number_of_pages" in fill_slots:
               $:render_jinja_template("books/fill/slot.html.jinja", field="number_of_pages", label=_("Pages"), action=fill_slots["number_of_pages"])
             $if is_librarian:
               $if ocaid:
                 <div class="edition-omniline-item">
-                 <div>$_("Internet Archive")</div>
-                  <span><a href="https://archive.org/details/$ocaid">$ocaid</a></span>
+                  <div class="edition-omniline-item__label">$_("Internet Archive")</div>
+                  <div class="edition-omniline-item__contents">
+                    <a href="https://archive.org/details/$ocaid">$ocaid</a>
+                  </div>
                 </div>
 
               $ edition_identifiers = edition.get_identifiers()
@@ -246,9 +256,11 @@ $ component_times['affiliate_links component'] = time() - component_times['affil
                     $isbns.append(value['value'])
               $if isbns:
                 <div class="edition-omniline-item">
-                  <div>$_("ISBNs")</div>
-                  $for isbn in isbns:
-                    <span>$isbn</span>
+                  <div class="edition-omniline-item__label">$_("ISBNs")</div>
+                  <div class="edition-omniline-item__contents edition-omniline-item__contents--stacked">
+                    $for isbn in isbns:
+                      <span>$isbn</span>
+                  </div>
                 </div>
           </div>
       </div>
