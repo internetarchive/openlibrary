@@ -25,7 +25,7 @@ $else:
                 $sprintf(msg, total_loans)
 
                 $if total_loans > len(loans):
-                    (Showing $stats["begin"]-$stats["end"])
+                    $_("(Showing %(begin)s-%(end)s)", begin=stats["begin"], end=stats["end"])
 
                 $if show_percent:
                     <br/>
@@ -82,7 +82,7 @@ $else:
                 </td>
                 <td class="what">
                     $if waiting_loan:
-                        $loan['status']
+                        $waiting_loan_status_label(loan['status'])
                     $elif loan['resource_type'] == 'pdf':
                         $_('PDF')
                     $elif loan['resource_type'] == 'epub':

@@ -60,7 +60,7 @@ $if provider_unauthorized:
                     </span>
                     $if loan['loaned_at']:
                         <div class="date">
-                        Borrowed $datestr(datetime_from_utc_timestamp(loan['loaned_at']))
+                        $_('Borrowed %(date)s', date=datestr(datetime_from_utc_timestamp(loan['loaned_at'])))
                         </div>
                     $ wlsize = book.get_waitinglist_size()
                     $if wlsize:
@@ -105,7 +105,6 @@ $if provider_unauthorized:
                   </tr>
               </thead>
               <tbody>
-              <!-- FIXME: Not internationalized. Uses internal status string directly -->
               $for record in waitinglist:
                 $ book = record.get_book()
                 $ status = record['status']
@@ -135,7 +134,7 @@ $if provider_unauthorized:
                           </div>
                       </td>
                       <td class="status">
-                          <span class="status-value">$record['status'].title()</span><br/>
+                          <span class="status-value">$waiting_loan_status_label(record['status'])</span><br/>
                           $if status == "available":
                               $ delta_hours = record.get_expiry_in_hours()
                               <div class="smaller" style="padding-top: 5px;">
