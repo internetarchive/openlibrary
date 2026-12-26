@@ -3500,7 +3500,7 @@ msgstr ""
 msgid "Help"
 msgstr ""
 
-#: books/edit.html type/edition/view.html type/work/view.html
+#: books/edit.html
 msgid "Work Identifiers"
 msgstr ""
 
@@ -6888,7 +6888,7 @@ msgstr ""
 msgid "For example: Lev Nikolayevich Tolstoy was also known as Leo Tolstoy. Please list one name per line."
 msgstr ""
 
-#: openlibrary/plugins/openlibrary/contribute.py type/author/edit.html
+#: openlibrary/plugins/openlibrary/contribute.py type/author/edit.html type/edition/view.html type/work/view.html
 msgid "Identifiers"
 msgstr ""
 
@@ -6940,7 +6940,7 @@ msgstr ""
 msgid "Inventaire.io:"
 msgstr ""
 
-#: type/author/view.html type/edition/view.html type/work/view.html
+#: type/author/view.html
 msgid "Links <span class=\"gray small sansserif\">outside Open Library</span>"
 msgstr ""
 
@@ -7022,6 +7022,10 @@ msgid "First published in %s"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
+msgid "Wikipedia"
+msgstr ""
+
+#: type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s by %(publishers)s"
 msgstr ""
@@ -7100,7 +7104,7 @@ msgid "Translated From"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
-msgid "External Links"
+msgid "Original languages"
 msgstr ""
 
 #: lit/OlPagination.js type/edition/view.html type/work/view.html
@@ -7116,7 +7120,11 @@ msgid "Weight"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
-msgid "Edition Identifiers"
+msgid "Work ID"
+msgstr ""
+
+#: type/edition/view.html type/work/view.html
+msgid "External Links"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
@@ -7125,10 +7133,6 @@ msgstr ""
 
 #: type/edition/view.html type/work/view.html
 msgid "Work Description"
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Original languages"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
@@ -7147,10 +7151,6 @@ msgstr ""
 
 #: type/edition/view.html type/work/view.html
 msgid "added anonymously."
-msgstr ""
-
-#: type/edition/view.html type/work/view.html
-msgid "Wikipedia"
 msgstr ""
 
 #: type/edition/view.html type/work/view.html
