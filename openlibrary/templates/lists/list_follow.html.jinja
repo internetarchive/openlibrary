@@ -2,10 +2,11 @@
    `cards` is built by BookPageListsPartial.get_list_card(): all DB lookups happen there. #}
 {% macro list_card(card, current_user_key) %}
     {% set cached_info = card.showcase %}
+    {% set title = cached_info['title'] or _('Unnamed List') %}
     {% set owner = card.owner %}
     <div class="list-follow-card">
         <a class="list-follow-card__header" href="{{ card.url }}">
-            <div class="list-follow-card__title" title="{{ cached_info['title'] }}">{{ cached_info['title'] }}</div>
+            <div class="list-follow-card__title" title="{{ title }}">{{ title }}</div>
             <div class="list-follow-card__num-books">{{ ngettext("%(count)d book", "%(count)d books", cached_info['count'], count=cached_info['count']) }}</div>
         </a>
         <a class="list-follow-card__covers" href="{{ card.url }}">
