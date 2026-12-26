@@ -1,0 +1,89 @@
+{# Takes `list`, `editions`, `works`, `authors`, `authors_by_book`, and `home`. #}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="description" content="Exported list from Open Library">
+        <title>{{ _('%(list)s - Editions', list=list.name) }}</title>
+        <style type="text/css">
+        h3.title {
+            display: inline;
+        }
+        </style>
+    </head>
+    <body>
+        {% macro render_authors(book) %}
+            <span class="author">
+                {% set book_authors = authors_by_book.get(book.key, []) %}
+                {% if book_authors %}
+                    {% for a in book_authors %}
+                        <a href="{{ home }}{{ a.url() }}">{{ a.get("name") or _('Name unknown') }}</a>{% if not loop.last %}, {% endif %}
+                    {% endfor %}
+                {% else %}
+                    <em>{{ _("Unknown authors") }}</em>
+                {% endif %}
+            </span>
+        {% endmacro %}
+        <ul>
+            {% for book in editions %}
+                <li>
+                    <h3 class="title">
+                        <a href="{{ home }}{{ book.url() }}">{{ book.get("title") or 'Title unknown' }}</a>
+                    </h3>
+                    by {{ render_authors(book) }}
+                    <div class="published">
+                        {% set publishers = book.get('publishers') %}
+                        {% if publishers and book.get('publish_date') %}
+                            {{ book.get("publish_date") }}, {{ publishers | join(", ") }}
+                        {% elif book.get('first_publish_date') %}
+                            {{ book.get("publish_date") }}
+                        {% elif publishers %}
+                            <em>{{ _("Publish date unknown") }}</em>, {{ publishers | join(", ") }}
+                        {% else %}
+                            <em>{{ _("Publisher unknown") }}</em>
+                        {% endif %}
+                    </div>
+                    <br />
+                </li>
+            {% endfor %}
+        </ul>
+        <ul>
+            {% for book in works %}
+                <li>
+                    <h3 class="title">
+                        <a href="{{ home }}{{ book.url() }}">{{ book.get("title") or _('Title unknown') }}</a>
+                    </h3>
+                    by {{ render_authors(book) }}
+                    <div class="published">
+                        {% if book.first_publish_year %}
+                            {{ book.first_publish_year }}
+                        {% else %}
+                            <em>{{ _("First publish date unknown") }}</em>
+                        {% endif %}
+                    </div>
+                    <br />
+                </li>
+            {% endfor %}
+        </ul>
+        <ul>
+            {% for author in authors %}
+                <li>
+                    <h3 class="title">
+                        <a href="{{ home }}{{ author.url() }}">{{ author.get("name") or _('Name unknown') }}</a>
+                    </h3>
+                    {% if author.get('birth_date') %}
+                        ( {{ author.get("birth_date") }}
+                    {% else %}
+                        <em>( -</em>
+                    {% endif %}
+                    {% if author.get('death_date') %}
+                        - {{ author.get("death_date") }} )
+                    {% else %}
+                        <em>)</em>
+                    {% endif %}
+                    <br />
+                </li>
+            {% endfor %}
+        </ul>
+    </body>
+</html>

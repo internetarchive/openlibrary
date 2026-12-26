@@ -194,11 +194,15 @@ class SitePageRoute(APIRoute):
         kwargs["include_in_schema"] = False
         super().__init__(path, endpoint, dependencies=dependencies, **kwargs)
 
+    def needs_human_check(self, request: Request) -> bool:
+        """Whether this request goes through the human check; a route class serving more than HTML overrides it."""
+        return True
+
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()
 
         async def site_page_handler(request: Request) -> Response:
-            if (rejection := _human_check_response(request)) is not None:
+            if self.needs_human_check(request) and (rejection := _human_check_response(request)) is not None:
                 return rejection
             try:
                 response = await handler(request)

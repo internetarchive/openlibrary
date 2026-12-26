@@ -16,8 +16,14 @@ fastapiRoutes:
     - GET HEAD /explore
     - GET HEAD /languages
     - GET HEAD /lists
+    - GET HEAD /lists/{list_id}/export
+    - GET HEAD /lists/{list_id}/{title}/export
     - GET HEAD /people/{username}/followers
     - GET HEAD /people/{username}/following
+    - GET HEAD /people/{username}/lists/{list_id}/export
+    - GET HEAD /people/{username}/lists/{list_id}/{title}/export
+    - GET HEAD /people/{username}/series/{list_id}/export
+    - GET HEAD /people/{username}/series/{list_id}/{title}/export
     - GET HEAD /publishers
     - GET HEAD /publishers/{name}
     - GET HEAD /recentchanges
@@ -28,6 +34,8 @@ fastapiRoutes:
     - GET HEAD /search/lists
     - GET HEAD /search/publishers
     - GET HEAD /search/subjects
+    - GET HEAD /series/{list_id}/export
+    - GET HEAD /series/{list_id}/{title}/export
     - GET HEAD /show-marc/{param:path}
     - GET HEAD /show-records/amazon:{asin}
     - GET HEAD /show-records/bwb:{isbn}
