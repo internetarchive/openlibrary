@@ -15,6 +15,7 @@ from infogami import config
 from openlibrary.core import ia
 from openlibrary.core.carousels import format_book_data
 from openlibrary.core.lending import get_availability_async
+from openlibrary.i18n import gettext as _
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import req_context, site
 
@@ -288,6 +289,16 @@ def _literal_fields(q: str) -> str:
     parts = q.split('"')
     parts[::2] = [re.sub(r"\s*:+\s*", " ", part) for part in parts[::2]]
     return '"'.join(parts).strip()
+
+
+def search_error_label(error: Any) -> Any:
+    """An error from fulltext_search_api() in the reader's language; the JSON API returns it in English."""
+    labels = {
+        "Unable to prepare search engine": _("Unable to prepare search engine"),
+        "Unable to query search engine": _("Unable to query search engine"),
+        "Error converting search engine data to JSON": _("Error converting search engine data to JSON"),
+    }
+    return labels.get(error, error) if isinstance(error, str) else error
 
 
 async def fulltext_search_api(params):

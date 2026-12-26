@@ -189,7 +189,7 @@ class TestBorrowErrors:
     def test_each_typed_failure_has_its_own_message(self):
         """ "All copies are out" and "you have too many out" ask the patron to do
         different things."""
-        messages = {e: lenny.LennyBorrowError(e, 409).message for e in lenny.BORROW_ERRORS}
+        messages = {e: lenny.LennyBorrowError(e, 409).message for e in lenny.borrow_errors()}
         assert len(set(messages.values())) == len(messages)
 
     def test_an_unknown_error_still_has_a_message(self):
@@ -343,7 +343,7 @@ class TestBorrowCall:
         with pytest.raises(lenny.LennyBorrowError) as excinfo:
             lenny.borrow(self._pending(), "at-123", 1)
         assert excinfo.value.error == error
-        assert excinfo.value.message == lenny.BORROW_ERRORS[error]
+        assert excinfo.value.message == lenny.borrow_errors()[error]
 
     def test_a_non_json_failure_does_not_crash(self, monkeypatch):
         """A proxy or WAF between us and the node returns HTML, not JSON."""
