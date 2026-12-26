@@ -18,6 +18,10 @@ fastapiRoutes:
     - GET HEAD /lists
     - GET HEAD /people/{username}/followers
     - GET HEAD /people/{username}/following
+    - GET HEAD /people/{username}/lists
+    - GET HEAD POST /people/{username}/lists/add
+    - GET HEAD POST /people/{username}/lists/{list_id}/edit
+    - GET HEAD /people/{username}/lists/{list_id}/embed
     - GET HEAD /publishers
     - GET HEAD /publishers/{name}
     - GET HEAD /recentchanges
@@ -120,6 +124,8 @@ fastapiRoutes:
     - GET POST /people/{username}/lists.json
     - GET /people/{username}/lists/{list_id}.json
     - POST /people/{username}/lists/{list_id}/delete.json
+    - GET /people/{username}/lists/{list_id}/feeds/updates.atom
+    - GET /people/{username}/lists/{list_id}/preview.png
     - GET /people/{username}/lists/{olid}/editions.json
     - GET POST /people/{username}/lists/{olid}/seeds.json
     - GET /people/{username}/lists/{olid}/subjects.json

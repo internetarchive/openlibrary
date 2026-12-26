@@ -2,29 +2,41 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, RedirectResponse
+from markupsafe import Markup
 from pydantic import BaseModel
 
 from infogami.infobase import client
 from openlibrary.accounts import get_current_user
+from openlibrary.core.helpers import datestr
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
+from openlibrary.coverstore.code import render_list_preview_image
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import lists as legacy_lists
 from openlibrary.plugins.openlibrary.lists import (
     ListEditionsModel,
+    ListRecord,
     ListSubjectsModel,
     SpamListError,
     get_list,
     get_list_editions,
     get_list_seeds,
     get_list_subjects,
+    save_list_record,
 )
 from openlibrary.plugins.openlibrary.lists import list_seeds_process_update as _process_seeds_update
 from openlibrary.plugins.openlibrary.lists import lists_delete as _LegacyListsDelete
 from openlibrary.plugins.openlibrary.lists_landing import landing_context
+from openlibrary.plugins.upstream import utils
+from openlibrary.plugins.upstream.addbook import encode_url_path
+from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, shelf_ids
+from openlibrary.plugins.upstream.utils import format_user_text
+from openlibrary.utils.dateutil import current_year
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 if TYPE_CHECKING:
@@ -437,3 +449,236 @@ def lists_home(user: CurrentUserDep) -> SitePage:
     owner = site.get().get(user.key) if user else None
     body = render_jinja_template("lists/home.html.jinja", **landing_context(owner))
     return SitePage(body, page=PageMeta(title=_("Lists"), cssfile="lists-home", bodyclass=("full-width",)))
+
+
+@pages.get("/people/{username}/lists")
+def people_lists(username: str, request: Request, user: CurrentUserDep) -> SitePage:
+    """A patron's lists, inside the My Books layout."""
+    if not site.get().get(f"/people/{username}"):
+        body = render_jinja_template("account/follows_notfound.html.jinja", path=request.url.path)
+        return SitePage(body, page=PageMeta(title=_("Page not found")), status_code=status.HTTP_404_NOT_FOUND)
+
+    mb = MyBooksTemplate(username, "lists")
+    current_user_key = mb.me.key if mb.me else None
+    lists = [lst.card(current_user_key=current_user_key) for lst in mb.user.get_lists()]
+    changes = site.get().recentchanges({"author": mb.user.key, "limit": 5})
+    request_path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    pending_action_msg = mb.get_pending_action_banner(request.cookies.get("pending_action") or "") if mb.me else ""
+    body = render_jinja_template(
+        "lists/lists.html.jinja",
+        mb=mb,
+        lists=lists,
+        changes=changes,
+        request_path=request_path,
+        shelf_ids=shelf_ids(),
+        year=current_year(),
+        pending_action_msg=pending_action_msg,
+        datestr=datestr,
+        header_title=_("Lists (%(count)d)", count=len(mb.lists)),
+    )
+    return SitePage(
+        body,
+        page=PageMeta(
+            title=_("Lists (%(count)d)", count=len(mb.lists)),
+            bodyclass=("user-lists-page",),
+        ),
+    )
+
+
+def _list_seed_fields(lst) -> list[dict]:
+    """The seeds the edit form renders, as {key, position, notes}."""
+    seeds = []
+    for seed in getattr(lst, "seeds", None) or []:
+        if isinstance(seed, str):
+            seeds.append({"key": seed if seed.startswith("/") else f"/subjects/{seed}", "position": None, "notes": None})
+        elif "thing" in seed:
+            seeds.append({"key": seed["thing"]["key"], "position": seed.get("position"), "notes": seed.get("notes")})
+        else:
+            seeds.append({"key": seed.get("key", ""), "position": seed.get("position"), "notes": seed.get("notes")})
+    return seeds or [{"key": "", "position": None, "notes": None}]
+
+
+def _render_list_edit(lst, new: bool, user: CurrentUserDep) -> SitePage:
+    body = render_jinja_template(
+        "type/list/edit.html.jinja",
+        lst=lst,
+        new=new,
+        seeds=_list_seed_fields(lst),
+        comment=getattr(lst, "comment_", ""),
+    )
+    title = _("Editing list: %(list_name)s", list_name=lst.name) if not new else _("Create a list")
+    return SitePage(body, page=PageMeta(title=title, cssfile="list-edit", robots="noindex,nofollow"))
+
+
+def _permission_denied(request: Request, user: CurrentUserDep, message: str) -> SitePage:
+    body = render_jinja_template(
+        "permission_denied.html.jinja",
+        path=request.url.path,
+        error=message,
+        user=user,
+        login_url="/account/login?" + utils.urlencode({"redirect": request.url.path}),
+    )
+    return SitePage(body, page=PageMeta(title=_("Permission Denied")), status_code=status.HTTP_403_FORBIDDEN)
+
+
+async def _list_form_data(request: Request) -> dict:
+    if (request.headers.get("content-type") or "").startswith("application/json"):
+        data = await request.json()
+        return data if isinstance(data, dict) else {}
+    form = await request.form()
+    data = utils.unflatten({key: form[key] for key in form})
+    return data if isinstance(data, dict) else {}
+
+
+def _list_saved_response(request: Request, list_key: str) -> Response:
+    if (request.headers.get("content-type") or "").startswith("application/json"):
+        return JSONResponse({"key": list_key})
+    return RedirectResponse(encode_url_path(list_key), status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _list_spam_response() -> SitePage:
+    body = render_jinja_template("message.html.jinja", title=_("Oops"), message=_("Something went wrong. Please try again later."))
+    return SitePage(body, page=PageMeta(title=_("Oops")))
+
+
+@pages.get("/people/{username}/lists/add")
+def lists_add_form(request: Request, username: str, user: CurrentUserDep) -> SitePage:
+    user_key = f"/people/{username}"
+    if not site.get().can_write(user_key):
+        return _permission_denied(request, user, f"Permission denied to edit {user_key}.")
+    if request.query_params:
+        params: dict[str, str | list[str]] = {}
+        for key in request.query_params:
+            values = request.query_params.getlist(key)
+            params[key] = values if len(values) > 1 else values[0]
+        data = utils.unflatten(params)
+        record = ListRecord.from_mapping(data if isinstance(data, dict) else {})
+    else:
+        record = ListRecord.from_mapping({})
+    return _render_list_edit(record, new=True, user=user)
+
+
+@pages.get("/people/{username}/lists/{list_id}/edit")
+def lists_edit_form(request: Request, username: str, list_id: str, user: CurrentUserDep) -> SitePage:
+    list_key = f"/people/{username}/lists/{list_id}"
+    if not site.get().can_write(list_key):
+        return _permission_denied(request, user, f"Permission denied to edit {list_key}.")
+    if not (lst := site.get().get(list_key)):
+        body = render_jinja_template("account/follows_notfound.html.jinja", path=request.url.path)
+        return SitePage(body, page=PageMeta(title=_("Page not found")), status_code=status.HTTP_404_NOT_FOUND)
+    return _render_list_edit(lst, new=False, user=user)
+
+
+@pages.post("/people/{username}/lists/add")
+async def lists_add(request: Request, username: str, user: CurrentUserDep) -> Response:
+    user_key = f"/people/{username}"
+    if not await run_in_threadpool(lambda: site.get().can_write(user_key)):
+        return _permission_denied(request, user, f"Permission denied to edit {user_key}.")
+
+    data = await _list_form_data(request)
+    record = ListRecord.from_mapping(data)
+    try:
+        list_key = await run_in_threadpool(save_list_record, record, f"{user_key}/lists", None, data.get("_comment"))
+    except SpamListError:
+        return _list_spam_response()
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A list name is required.")
+    return _list_saved_response(request, list_key)
+
+
+@pages.post("/people/{username}/lists/{list_id}/edit")
+async def lists_edit(request: Request, username: str, list_id: str, user: CurrentUserDep) -> Response:
+    list_key = f"/people/{username}/lists/{list_id}"
+    if not await run_in_threadpool(lambda: site.get().can_write(list_key)):
+        return _permission_denied(request, user, f"Permission denied to edit {list_key}.")
+
+    data = await _list_form_data(request)
+    record = ListRecord.from_mapping(data)
+    try:
+        list_key = await run_in_threadpool(save_list_record, record, list_key, list_id, data.get("_comment"))
+    except SpamListError:
+        return _list_spam_response()
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A list name is required.")
+    return _list_saved_response(request, list_key)
+
+
+def _embed_item(seed) -> dict:
+    doc = seed.document
+    cover = seed.get_cover()
+    ebook = doc.get_ebook_info() if seed.type in ("edition", "work") else {}
+    if seed.type == "work":
+        authors = doc.get_authors()
+    elif seed.type == "edition":
+        authors = doc.works[0].get_authors() if doc.works else doc.get_authors()
+    else:
+        authors = []
+    return {
+        "url": seed.url,
+        "title": seed.title,
+        "type": seed.type,
+        "cover_url": cover.url("M") if cover else "/static/images/icons/avatar_book-sm.png",
+        "ebook": ebook,
+        "authors": [{"url": a.url(), "name": a.name} for a in authors],
+    }
+
+
+@pages.get("/people/{username}/lists/{list_id}/embed")
+def list_embed(request: Request, username: str, list_id: str, page: Annotated[str, Query()] = "1") -> SitePage:
+    key = f"/people/{username}/lists/{list_id}"
+    if not (lst := site.get().get(key)) or lst.type.key != "/type/list":
+        body = render_jinja_template("account/follows_notfound.html.jinja", path=request.url.path)
+        return SitePage(body, page=PageMeta(title=_("Page not found")), status_code=status.HTTP_404_NOT_FOUND)
+
+    page_size = 10
+    page_number = int(page) if page.isdigit() and int(page) > 0 else 1
+    seeds = lst.get_seeds(sort=True)
+    page_seeds = seeds[(page_number - 1) * page_size : page_number * page_size]
+    body = render_jinja_template(
+        "type/list/embed.html.jinja",
+        list=lst,
+        owner=lst.get_owner(),
+        items=[_embed_item(seed) for seed in page_seeds],
+        page=page_number,
+        total_pages=max(1, (len(seeds) + page_size - 1) // page_size),
+        description_html=Markup(format_user_text(lst.description)) if lst.description else "",
+    )
+    return SitePage(body, page=PageMeta(title=lst.name, cssfile="form", show_ol_shell=False))
+
+
+@router.get("/people/{username}/lists/{list_id}/feeds/updates.atom")
+def list_feed_updates(request: Request, username: str, list_id: str) -> Response:
+    key = f"/people/{username}/lists/{list_id}"
+    if not (lst := site.get().get(key)):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
+    editions = lst.get_editions()
+    lst.load_changesets(editions)
+    entries = []
+    for edition in editions:
+        change = edition.recent_changeset
+        entries.append(
+            {
+                "title": edition.title,
+                "url": edition.url(),
+                "key": edition.key,
+                "updated": change.timestamp,
+                "summary": change.comment,
+                "author": {"name": change.author.displayname, "key": change.author.key} if change.author else None,
+            }
+        )
+    last_update = lst.last_update or lst.last_modified
+    body = render_jinja_template(
+        "lists/feed_updates.xml.jinja",
+        list=lst,
+        entries=entries,
+        home=str(request.base_url).rstrip("/"),
+        updated=last_update,
+    )
+    return Response(body, media_type='application/atom+xml; charset="utf-8"')
+
+
+@router.get("/people/{username}/lists/{list_id}/preview.png")
+def list_preview(username: str, list_id: str) -> Response:
+    image_bytes = render_list_preview_image(f"/people/{username}/lists/{list_id}")
+    return Response(image_bytes, media_type="image/png")
