@@ -72,6 +72,7 @@ fastapiRoutes:
     - POST /admin/people/{username}
     - GET /api/books
     - GET /api/books.json
+    - GET /api/likes
     - POST /api/link
     - GET /api/monthly_logins.json
     - POST /api/unlink
