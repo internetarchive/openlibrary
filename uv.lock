@@ -904,9 +904,27 @@ wheels = [
 
 [[package]]
 name = "mwparserfromhell"
-version = "0.7.2"
+version = "0.7.3"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/eb/e1/4e4b53fd838b82061243222d6123ddaf6176278b1ad7058382a1312cb7ae/mwparserfromhell-0.7.2.tar.gz", hash = "sha256:f4193072e9ea93b9e88f772f60a02125c0602d32890d0bbdcb275ed58c8b3763", size = 196317, upload-time = "2025-07-01T05:27:09.697Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/84/dfdd4ef77d40c0abf3ad9b45cc6298ff5ce086edecb950255821cd20c917/mwparserfromhell-0.7.3.tar.gz", hash = "sha256:e94bb2e4ea5ab28d8849acc2df08dcc760e73b809aa80e659fbb98ea75e817d6", size = 214344, upload-time = "2026-12-09T02:46:55.032Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/57/95/0437ea29f507386addd2c0c63b9c7ee159085536f414579ab5b7c5008b80/mwparserfromhell-0.7.3-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:365f72e90286e638bc9898155ee1e36e5e2d72dec8e5d76fe4b6ad2968cd9ea1", size = 154950, upload-time = "2026-12-09T02:46:18.73Z" },
+    { url = "https://files.pythonhosted.org/packages/60/f9/9b8aad5b965a8e1882c6c6607fdcaa2518bfd0e23cfb0daa6327e84dd065/mwparserfromhell-0.7.3-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:0d02a84c37940f217c7bccfa1a122b68ca62985f367c8ebb73b96aab23358b2f", size = 155013, upload-time = "2026-12-09T02:46:19.795Z" },
+    { url = "https://files.pythonhosted.org/packages/02/83/929bd341811e663cf3e3f5da8dc654ad729154381cd3d2b6f566e37f5819/mwparserfromhell-0.7.3-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:cf07d716fafde6236f6c39d1e10926054a12d71a2c686eea8a104436ecaf4362", size = 260939, upload-time = "2026-12-09T02:46:20.858Z" },
+    { url = "https://files.pythonhosted.org/packages/39/b5/be8f853f32362644ed7816a8779dcc4b54824e645d56a6e9c5d2494b5f34/mwparserfromhell-0.7.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ef42f4430f5d5a31a419df30a516237a195d636fd5fbe60c33673391bece0906", size = 255887, upload-time = "2026-12-09T02:46:21.948Z" },
+    { url = "https://files.pythonhosted.org/packages/80/9a/717b91c3df8230e6c15afdf26f899f1dabace92ee0ba1e66dfdb69d21f36/mwparserfromhell-0.7.3-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:afbb6d78b75055885a5f10bce58b19db06f054a1c79386ecc7f2d67af3a29bdb", size = 256954, upload-time = "2026-12-09T02:46:23.036Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/72/98f26cf1c1abe4c18cb11483d944e29f4a5c403867dd15341fc649526149/mwparserfromhell-0.7.3-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:3dd8cd83f5af15804f875ff9a3b7990ca882233e85501f49683f2e9b18f050e8", size = 253184, upload-time = "2026-12-09T02:46:24.128Z" },
+    { url = "https://files.pythonhosted.org/packages/86/ac/9e1b3147c1ddf8795124c154c441cb85d772daa20816c1d3d87e99343091/mwparserfromhell-0.7.3-cp314-cp314-win32.whl", hash = "sha256:c129b494f59cd2ed61c526aa3ed7cff51a4992a1da2e855dd1d4b6771a4ac1f0", size = 154229, upload-time = "2026-12-09T02:46:25.248Z" },
+    { url = "https://files.pythonhosted.org/packages/55/ac/6818543a41625adfe3161ec2937342670185f4f98776f7af645ff2e85fe5/mwparserfromhell-0.7.3-cp314-cp314-win_amd64.whl", hash = "sha256:66a730b87c9b5a3e1e82581bc2a1efba377e4cfaac0944506d7658ba01c0405e", size = 156480, upload-time = "2026-12-09T02:46:26.294Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/92/6798c1e1742c9042bdb826e371a2b707dddc13ad6660865543b75eff3cb3/mwparserfromhell-0.7.3-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:dcd797c57bef0b390979910cfd1bab85a6a1f701795346bd6eda868b4a97662c", size = 156418, upload-time = "2026-12-09T02:46:27.356Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/fd/433cdde13588db6ab240e8772987269f66edf6fc3c7f19bb6b517b3d3f44/mwparserfromhell-0.7.3-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:3eeb255b17444863c5e192cb0f518f6696bb6fc56fed9f5b6a4495ba36f8f6da", size = 156444, upload-time = "2026-12-09T02:46:28.411Z" },
+    { url = "https://files.pythonhosted.org/packages/53/40/e255f77514702f9a3ecab8ab608452a5ff76c10ffd5ca97be45c8aa1a714/mwparserfromhell-0.7.3-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:6c2ce2053721744290895f272138c86e690efe37a54a08c1c68d49900faeedc1", size = 279857, upload-time = "2026-12-09T02:46:29.437Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/ae/aa5a787c2295dbef214071aa3fcaea97ceac28f57ce0527643b3a21873dd/mwparserfromhell-0.7.3-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b5c8b13ffedea09ca05eeb61f29be1f825df58936a0123ef654876601f9fd0bf", size = 272845, upload-time = "2026-12-09T02:46:30.973Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/5c/833a03ba698a2f47f1ca37264cdef3c044d9a03bc1f64928d53f65554b0b/mwparserfromhell-0.7.3-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:c994c9726216a17ded9ef45c1a42b733564441c6babf996ae1136f7285ad53b5", size = 274681, upload-time = "2026-12-09T02:46:32.753Z" },
+    { url = "https://files.pythonhosted.org/packages/22/bc/58d1f085018b5957042d948938ee9d3a78fa6773f2397c0e049cc5599202/mwparserfromhell-0.7.3-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:995000e6d22906bc08bc3191b3b05dbe750256afbe14326feeed2811a92761fb", size = 269191, upload-time = "2026-12-09T02:46:34.021Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/d4/5c44f96cfd362fcdb390de37f8b81d7b0e103af6c417cc8493fa0e22828a/mwparserfromhell-0.7.3-cp314-cp314t-win32.whl", hash = "sha256:bcfa738630972f6d50660007060410d9341ce3bd4aea5238a3a6d0ff6452570e", size = 155076, upload-time = "2026-12-09T02:46:35.154Z" },
+    { url = "https://files.pythonhosted.org/packages/00/05/cf179c43ca0ed7b4a85f30c7be3da50ca1ca7764c2b7c3463814ac88a006/mwparserfromhell-0.7.3-cp314-cp314t-win_amd64.whl", hash = "sha256:577854f2f3a1d8be1a43daf91af376033663a023b13e789a8d03495b3528c2c8", size = 157629, upload-time = "2026-12-09T02:46:36.127Z" },
+]
 
 [[package]]
 name = "mypy"
@@ -948,11 +966,11 @@ wheels = [
 
 [[package]]
 name = "nameparser"
-version = "1.1.3"
+version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ee/f6/418a49f9e7a6d98f938e712b1356eaff2247bc1ce679a851ac0d02022330/nameparser-1.1.3.tar.gz", hash = "sha256:aa2400ad71ccf8070675b40311a257c934659f91854b154e1ba6c264761c049d", size = 36504, upload-time = "2023-09-21T00:12:05.522Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ed/6b/c3b4bdf39cd427143939a6f4ad012575e76c78755ceb88c0587899c598df/nameparser-1.4.0.tar.gz", hash = "sha256:a5b9105de7b879909656b6954e7066f06bc7a743a6e6771b19465b0bbbe6a4cf", size = 103018, upload-time = "2026-07-12T19:33:56.835Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5c/41/dd01b1f0ccffe618efe2d66ecde6964b0fada9d0f4891542675a9e722498/nameparser-1.1.3-py2.py3-none-any.whl", hash = "sha256:08ccda98681d59751c82052d52f185bc52f99d43e87d46b85c015a9096ecfa66", size = 24669, upload-time = "2023-09-21T00:12:04.174Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/54/4531fc2cdec0aed15c7b329c42ec66d57ecb1139fd6f205f42d9ce993808/nameparser-1.4.0-py3-none-any.whl", hash = "sha256:b6fef3c8e9cf35e6195bfe7e1387f192b808003dac254896bd593442cd1cf906", size = 49377, upload-time = "2026-07-12T19:33:55.317Z" },
 ]
 
 [[package]]
@@ -1097,8 +1115,8 @@ dev = [
 ]
 monitoring = [{ name = "py-spy", specifier = "==0.4.2" }]
 scripts = [
-    { name = "mwparserfromhell", specifier = "==0.7.2" },
-    { name = "nameparser", specifier = "==1.1.3" },
+    { name = "mwparserfromhell", specifier = "==0.7.3" },
+    { name = "nameparser", specifier = "==1.4.0" },
     { name = "wikitextparser", specifier = "==0.56.4" },
 ]
 
