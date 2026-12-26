@@ -39,7 +39,7 @@ $ component_times['TotalTime'] = time()
         <strong>$_("ETA:")</strong>
         $if rate:
             $ eta = pending_count*1.0 / rate
-            ${"%.2f" % eta} hours
+            $_("%(hours)s hours", hours="%.2f" % eta)
         $else: -
     </p>
 
@@ -91,7 +91,7 @@ $ component_times['TotalTime'] = time()
                     $else:
                         -
                 </td>
-                <td>$row.status</td>
+                <td>$import_status_label(row.status)</td>
                 <td>${row.error or '-'}</td>
                 <td>$datestr(row.added_time)</td>
                 <td>$datestr(row.import_time)</td>
