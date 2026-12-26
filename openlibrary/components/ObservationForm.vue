@@ -34,6 +34,10 @@ export default {
         SavedTags,
         ValueCard
     },
+    provide() {
+        const labels = decodeAndParseJSON(this.labels);
+        return { labelFor: name => labels[name] ?? name };
+    },
     props: {
         /**
          * URI encoded JSON string representation of the book tags schema.
@@ -43,6 +47,16 @@ export default {
         schema: {
             type: String,
             required: true
+        },
+        /**
+         * URI encoded JSON object from each name in the schema to its translation.
+         *
+         * The names themselves are what the server stores, so only what is shown is translated.
+         */
+        labels: {
+            type: String,
+            required: false,
+            default: '%7B%7D'
         },
         /**
          * URI encoded JSON string representation of all of a patron's selected book tags.

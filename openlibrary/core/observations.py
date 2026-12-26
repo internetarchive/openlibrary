@@ -6,6 +6,7 @@ from typing import Literal
 
 from infogami.utils.view import public
 from openlibrary.core.async_db import fetch_all, fetch_one, fetch_val
+from openlibrary.i18n import gettext as _
 from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import DATE_ONE_MONTH_AGO, DATE_ONE_WEEK_AGO
@@ -426,7 +427,7 @@ OBSERVATIONS = {
         {
             "id": 18,
             "label": "Features",
-            "description": "What text features does this book utilize?does this book make use of?",
+            "description": "What text features does this book make use of?",
             "multi_choice": True,
             "order": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
             "values": [
@@ -537,6 +538,209 @@ def get_observations():
             observations_list.append(list_item)
 
     return {"observations": observations_list}
+
+
+@public
+def observation_labels() -> dict[str, str]:
+    """
+    Maps every label, description and value of the book tags to its translation.
+
+    The English names are what forms submit, URLs and JSON carry, and lookups compare,
+    so translate a name only where it is shown.
+    """
+    return {
+        # Pace
+        "Pace": _("Pace"),
+        "How would you rate the pacing of this book?": _("How would you rate the pacing of this book?"),
+        "Slow paced": _("Slow paced"),
+        "Medium paced": _("Medium paced"),
+        "Fast paced": _("Fast paced"),
+        "Meandering": _("Meandering"),
+        # Enjoyability
+        "Enjoyability": _("Enjoyability"),
+        "How much did you enjoy reading this book?": _("How much did you enjoy reading this book?"),
+        "Boring": _("Boring"),
+        "Engaging": _("Engaging"),
+        "Exciting": _("Exciting"),
+        "Neutral": _("Neutral"),
+        # Clarity
+        "Clarity": _("Clarity"),
+        "How clearly was this book written and presented?": _("How clearly was this book written and presented?"),
+        "Succinct": _("Succinct"),
+        "Dense": _("Dense"),
+        "Incomprehensible": _("Incomprehensible"),
+        "Confusing": _("Confusing"),
+        "Clearly written": _("Clearly written"),
+        "Effective explanations": _("Effective explanations"),
+        "Well organized": _("Well organized"),
+        "Disorganized": _("Disorganized"),
+        # Difficulty
+        "Difficulty": _("Difficulty"),
+        "How would you rate the difficulty of this book for a general audience?": _("How would you rate the difficulty of this book for a general audience?"),
+        "Beginner": _("Beginner"),
+        "Intermediate": _("Intermediate"),
+        "Advanced": _("Advanced"),
+        "Expert": _("Expert"),
+        "University": _("University"),
+        "Layman": _("Layman"),
+        "Juvenile": _("Juvenile"),
+        # Breadth
+        "Breadth": _("Breadth"),
+        "How would you describe the breadth and depth of this book?": _("How would you describe the breadth and depth of this book?"),
+        "Comprehensive": _("Comprehensive"),
+        "Not comprehensive": _("Not comprehensive"),
+        "Focused": _("Focused"),
+        "Interdisciplinary": _("Interdisciplinary"),
+        "Extraneous": _("Extraneous"),
+        "Shallow": _("Shallow"),
+        "Introductory": _("Introductory"),
+        # Genres
+        "Genres": _("Genres"),
+        "What are the genres of this book?": _("What are the genres of this book?"),
+        "Sci-fi": _("Sci-fi"),
+        "Satire": _("Satire"),
+        "Poetry": _("Poetry"),
+        "Memoir": _("Memoir"),
+        "Paranormal": _("Paranormal"),
+        "Mystery": _("Mystery"),
+        "Humor": _("Humor"),
+        "Horror": _("Horror"),
+        "Fantasy": _("Fantasy"),
+        "Drama": _("Drama"),
+        "Crime": _("Crime"),
+        "Graphical": _("Graphical"),
+        "Classic": _("Classic"),
+        "Anthology": _("Anthology"),
+        "Action": _("Action"),
+        "Romance": _("Romance"),
+        "How-to": _("How-to"),
+        "Encyclopedia": _("Encyclopedia"),
+        "Dictionary": _("Dictionary"),
+        "Technical": _("Technical"),
+        "Reference": _("Reference"),
+        "Textbook": _("Textbook"),
+        "Biographical": _("Biographical"),
+        "Fiction": _("Fiction"),
+        "Nonfiction": _("Nonfiction"),
+        "Biography": _("Biography"),
+        "Based on a true story": _("Based on a true story"),
+        "Exploratory": _("Exploratory"),
+        "Research": _("Research"),
+        "Philosophical": _("Philosophical"),
+        "Essay": _("Essay"),
+        "Review": _("Review"),
+        # Mood
+        "Mood": _("Mood"),
+        "What are the moods of this book?": _("What are the moods of this book?"),
+        "Scientific": _("Scientific"),
+        "Dry": _("Dry"),
+        "Emotional": _("Emotional"),
+        "Strange": _("Strange"),
+        "Suspenseful": _("Suspenseful"),
+        "Sad": _("Sad"),
+        "Dark": _("Dark"),
+        "Lonely": _("Lonely"),
+        "Tense": _("Tense"),
+        "Fearful": _("Fearful"),
+        "Angry": _("Angry"),
+        "Hopeful": _("Hopeful"),
+        "Lighthearted": _("Lighthearted"),
+        "Calm": _("Calm"),
+        "Informative": _("Informative"),
+        "Ominous": _("Ominous"),
+        "Mysterious": _("Mysterious"),
+        "Romantic": _("Romantic"),
+        "Whimsical": _("Whimsical"),
+        "Idyllic": _("Idyllic"),
+        "Melancholy": _("Melancholy"),
+        "Humorous": _("Humorous"),
+        "Gloomy": _("Gloomy"),
+        "Reflective": _("Reflective"),
+        "Inspiring": _("Inspiring"),
+        "Cheerful": _("Cheerful"),
+        # Impressions
+        "Impressions": _("Impressions"),
+        "How did you feel about this book and do you recommend it?": _("How did you feel about this book and do you recommend it?"),
+        "Recommend": _("Recommend"),
+        "Highly recommend": _("Highly recommend"),
+        "Don't recommend": _("Don't recommend"),
+        "Field defining": _("Field defining"),
+        "Actionable": _("Actionable"),
+        "Forgettable": _("Forgettable"),
+        "Quotable": _("Quotable"),
+        "Citable": _("Citable"),
+        "Original": _("Original"),
+        "Unremarkable": _("Unremarkable"),
+        "Life changing": _("Life changing"),
+        "Best in class": _("Best in class"),
+        "Overhyped": _("Overhyped"),
+        "Underrated": _("Underrated"),
+        # Length
+        "Length": _("Length"),
+        "How would you rate or describe the length of this book?": _("How would you rate or describe the length of this book?"),
+        "Short": _("Short"),
+        "Medium": _("Medium"),
+        "Long": _("Long"),
+        # Credibility
+        "Credibility": _("Credibility"),
+        "How factually accurate and reliable is the content of this book?": _("How factually accurate and reliable is the content of this book?"),
+        "Accurate": _("Accurate"),
+        "Inaccurate": _("Inaccurate"),
+        "Outdated": _("Outdated"),
+        "Evergreen": _("Evergreen"),
+        "Biased": _("Biased"),
+        "Objective": _("Objective"),
+        "Subjective": _("Subjective"),
+        "Rigorous": _("Rigorous"),
+        "Misleading": _("Misleading"),
+        "Controversial": _("Controversial"),
+        "Trendy": _("Trendy"),
+        # Features
+        "Features": _("Features"),
+        "What text features does this book make use of?": _("What text features does this book make use of?"),
+        "Tables, diagrams, and figures": _("Tables, diagrams, and figures"),
+        "Problem sets": _("Problem sets"),
+        "Proofs": _("Proofs"),
+        "Interviews": _("Interviews"),
+        "Table of contents": _("Table of contents"),
+        "Illustrations": _("Illustrations"),
+        "Index": _("Index"),
+        "Glossary": _("Glossary"),
+        "Chapters": _("Chapters"),
+        "Appendix": _("Appendix"),
+        "Bibliography": _("Bibliography"),
+        # Content Warnings
+        "Content Warnings": _("Content Warnings"),
+        "Does this book contain objectionable content?": _("Does this book contain objectionable content?"),
+        "Adult themes": _("Adult themes"),
+        "Trigger warnings": _("Trigger warnings"),
+        "Offensive language": _("Offensive language"),
+        "Graphic imagery": _("Graphic imagery"),
+        "Insensitivity": _("Insensitivity"),
+        "Racism": _("Racism"),
+        "Sexual themes": _("Sexual themes"),
+        "Drugs": _("Drugs"),
+        # Style
+        "Style": _("Style"),
+        "What type of verbiage, nomenclature, or symbols are employed in this book?": _(
+            "What type of verbiage, nomenclature, or symbols are employed in this book?"
+        ),
+        "Jargony": _("Jargony"),
+        "Neologisms": _("Neologisms"),
+        "Slang": _("Slang"),
+        "Olde": _("Olde"),
+        # Purpose
+        "Purpose": _("Purpose"),
+        "Why should someone read this book?": _("Why should someone read this book?"),
+        "Entertainment": _("Entertainment"),
+        "Broaden perspective": _("Broaden perspective"),
+        "Learn about": _("Learn about"),
+        "Self-help": _("Self-help"),
+        "Hope": _("Hope"),
+        "Inspiration": _("Inspiration"),
+        "Fact checking": _("Fact checking"),
+        "Problem solving": _("Problem solving"),
+    }
 
 
 def _sort_values(order_list, values_list):
