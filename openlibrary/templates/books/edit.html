@@ -71,12 +71,15 @@ $:macros.HiddenSaveButton("addWork")
             <a slot="tab" href="#about">$_("Work Details")</a>
             $if edition:
                 $if edition.publishers:
-                    $ edition_name = "; ".join(edition.publishers) + ' edition'
+                    $ publisher = "; ".join(edition.publishers)
+                    $if edition.publish_date:
+                        $ publisher = truncate(publisher, 20)
+                    $ edition_name = _('%(publisher)s edition', publisher=publisher)
                 $else:
                     $ edition_name = _('Unknown publisher edition')
 
                 $if edition.publish_date:
-                    $ edition_name = truncate(edition_name, 20) + ", " + edition.publish_date
+                    $ edition_name = edition_name + ", " + edition.publish_date
 
                 <a slot="tab" href="#edition">$edition_name</a>
 

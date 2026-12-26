@@ -487,7 +487,7 @@ class Edition(models.Edition):
             if url and not is_safe_provider_url(url):
                 raise client.ClientException(
                     "400 Bad Request",
-                    f"Invalid provider URL: {url!r}. Must start with http:// or https://.",
+                    _("Invalid provider URL: %(url)s. Must start with http:// or https://.", url=repr(url)),
                 )
         self.providers = providers
 

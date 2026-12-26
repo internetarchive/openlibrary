@@ -282,7 +282,7 @@ class addbook(delegate.page):
         i.title = i.book_title
 
         if spamcheck.is_spam(i, allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+            return render_template("message.html", _("Oops"), _("Something went wrong. Please try again later."))
 
         i.web_book_url = i.web_book_url.strip()
         if not is_valid_web_book_url(i.web_book_url):
@@ -300,8 +300,8 @@ class addbook(delegate.page):
         if recap and not recap.validate_response(i.get("g-recaptcha-response"), web.ctx.ip, fail_open=False):
             return render_template(
                 "message.html",
-                "Recaptcha solution was incorrect",
-                'Please <a href="javascript:history.back()">go back</a> and try again.',
+                _("Recaptcha solution was incorrect"),
+                _('Please <a href="javascript:history.back()">go back</a> and try again.'),
             )
 
         i = utils.unflatten(i)
@@ -719,7 +719,7 @@ class SaveBookHelper:
             try:
                 self.edition.set_toc_text(edition_data.pop("table_of_contents", None))
             except TocParseError as e:
-                raise ClientException("400 Bad Request", f"Table of contents parse error: {e}")
+                raise ClientException("400 Bad Request", _("Table of contents parse error: %(error)s", error=e))
 
             if edition_data.pop("translation", None) != "yes":
                 edition_data.translation_of = None
@@ -862,7 +862,7 @@ class SaveBookHelper:
                 self.edition.get("ocaid"),
                 ocaid,
             )
-            raise ValidationException("Changing Internet Archive ID is not allowed.")
+            raise ValidationException(_("Changing Internet Archive ID is not allowed."))
 
     @staticmethod
     def use_work_edits(formdata: web.Storage) -> bool:
@@ -898,7 +898,7 @@ class book_edit(delegate.page):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                "Permission denied to edit " + key + ".",
+                _("Permission denied to edit %(path)s.", path=key),
             )
 
         edition = site.get().get(key, v)
@@ -914,14 +914,14 @@ class book_edit(delegate.page):
         form_data = web.input()
 
         if spamcheck.is_spam(form_data, allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+            return render_template("message.html", _("Oops"), _("Something went wrong. Please try again later."))
 
         recap = get_recaptcha()
         if recap and not recap.validate_response(form_data.get("g-recaptcha-response"), web.ctx.ip):
             return render_template(
                 "message.html",
-                "Recaptcha solution was incorrect",
-                'Please <a href="javascript:history.back()">go back</a> and try again.',
+                _("Recaptcha solution was incorrect"),
+                _('Please <a href="javascript:history.back()">go back</a> and try again.'),
             )
         v = i.v and safeint(i.v, None)
         edition = site.get().get(key, v)
@@ -965,7 +965,7 @@ class work_edit(delegate.page):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                "Permission denied to edit " + key + ".",
+                _("Permission denied to edit %(path)s.", path=key),
             )
 
         work = site.get().get(key, v)
@@ -979,15 +979,15 @@ class work_edit(delegate.page):
         form_data = web.input()
 
         if spamcheck.is_spam(form_data, allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+            return render_template("message.html", _("Oops"), _("Something went wrong. Please try again later."))
 
         recap = get_recaptcha()
 
         if recap and not recap.validate_response(form_data.get("g-recaptcha-response"), web.ctx.ip):
             return render_template(
                 "message.html",
-                "Recaptcha solution was incorrect",
-                'Please <a href="javascript:history.back()">go back</a> and try again.',
+                _("Recaptcha solution was incorrect"),
+                _('Please <a href="javascript:history.back()">go back</a> and try again.'),
             )
 
         v = i.v and safeint(i.v, None)
@@ -1014,7 +1014,7 @@ class author_edit(delegate.page):
             return render_template(
                 "permission_denied",
                 web.ctx.fullpath,
-                "Permission denied to edit " + key + ".",
+                _("Permission denied to edit %(path)s.", path=key),
             )
 
         author = site.get().get(key)
@@ -1096,12 +1096,12 @@ class work_identifiers(delegate.view):
             typ = "ISBN 13"
             data = [{"name": "isbn_13", "value": isbn}]
         else:
-            add_flash_message("error", "The ISBN number you entered was not valid")
+            add_flash_message("error", _("The ISBN number you entered was not valid"))
             raise web.redirect(web.ctx.path)
         edition.set_identifiers(data)
         saveutil.save(edition)
         saveutil.commit(comment="Added an %s identifier." % typ, action="edit-book")
-        add_flash_message("info", "Thank you very much for improving that record!")
+        add_flash_message("info", _("Thank you very much for improving that record!"))
         raise web.redirect(web.ctx.path)
 
 

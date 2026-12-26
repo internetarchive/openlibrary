@@ -5,6 +5,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Required, TypedDict, TypeVar
 
 from infogami.infobase.client import Nothing, Thing
+from openlibrary.i18n import gettext as _
 
 if TYPE_CHECKING:
     from openlibrary.core.models import ThingReferenceDict
@@ -125,10 +126,10 @@ class TocEntry:
         try:
             extra_fields = json.loads(extra_fields or "{}")
         except json.JSONDecodeError as e:
-            raise TocParseError(f"Invalid JSON: {e}")
+            raise TocParseError(_("Invalid JSON: %(error)s", error=e))
 
         if not isinstance(extra_fields, dict):
-            raise TocParseError("Invalid formatting!")
+            raise TocParseError(_("Invalid formatting!"))
 
         return TocEntry(
             level=len(level),

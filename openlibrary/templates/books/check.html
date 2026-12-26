@@ -43,10 +43,7 @@ $var title: $_("Add a book")
                 <span class="details">
                     <span class="resultTitle">
                         <h3 class="booktitle"><a href="javascript:;" title="$_('Select this book')">$work.title</a></h3>
-                        <span class="bookauthor">$_('by')
-                            $for a in work.authors:
-                                $a.name$cond(not loop.last, ',')
-                        </span>
+                        <span class="bookauthor">$_('by %(authors)s', authors=', '.join(a.name for a in work.authors))</span>
                         $ edition_count = work.get('edition_count', 0)
                         <span class="resultPublisher">$ungettext('%(count)s edition', '%(count)s editions', edition_count, count=commify(edition_count))
                         $if work.first_publish_year:
