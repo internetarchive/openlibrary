@@ -4,7 +4,7 @@
             <tr>
                 <th class="author-index" />
                 <th v-for="field in fields" :key="field">
-                    {{ field }}
+                    {{ fieldLabel(field) }}
                 </th>
             </tr>
         </thead>
@@ -34,6 +34,8 @@
 </template>
 
 <script>
+import { fieldLabel } from './utils.js';
+
 export default {
     props: {
         roles: {
@@ -45,6 +47,9 @@ export default {
         fields() {
             return [...new Set(this.roles.flatMap(role => Object.keys(role)))].sort();
         }
+    },
+    methods: {
+        fieldLabel
     }
 };
 </script>
