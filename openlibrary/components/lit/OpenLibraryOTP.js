@@ -1,5 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import '@internetarchive/elements/ia-otp-form/ia-otp-form';
+import { _, fmt } from '../../plugins/openlibrary/js/i18n.js';
+import { escapeHtml } from '../../plugins/openlibrary/js/utils.js';
 
 /**
  * OTP login flow for Open Library.
@@ -174,7 +176,7 @@ export class OpenLibraryOTP extends LitElement {
         this._dialog.className = 'ol-otp-dialog';
         this._dialog.setAttribute('role', 'dialog');
         this._dialog.setAttribute('aria-modal', 'true');
-        this._dialog.setAttribute('aria-label', 'Sign in with a one-time code');
+        this._dialog.setAttribute('aria-label', _('Sign in with a one-time code'));
         this._dialog.setAttribute('tabindex', '-1');
 
         // Focus sentinels
@@ -189,7 +191,7 @@ export class OpenLibraryOTP extends LitElement {
         // Close button
         this._closeBtn = document.createElement('button');
         this._closeBtn.className = 'ol-otp-close-btn';
-        this._closeBtn.setAttribute('aria-label', 'Close');
+        this._closeBtn.setAttribute('aria-label', _('Close'));
         this._closeBtn.innerHTML = '&times;';
 
         // Content container — swapped between email and code step
@@ -246,7 +248,7 @@ export class OpenLibraryOTP extends LitElement {
     `;
 
     render() {
-        return html` <button class="trigger-btn" @click=${this._openModal}>Sign in with a one-time code</button> `;
+        return html` <button class="trigger-btn" @click=${this._openModal}>${_('Sign in with a one-time code')}</button> `;
     }
 
     // ---------------------------------------------------------------------------
@@ -278,7 +280,7 @@ export class OpenLibraryOTP extends LitElement {
             const submitBtn = this._contentContainer.querySelector('button[type="submit"]');
             if (submitBtn) {
                 submitBtn.disabled = this._submitting;
-                submitBtn.textContent = this._submitting ? 'Sending…' : 'Send me a code';
+                submitBtn.textContent = this._submitting ? _('Sending…') : _('Send me a code');
             }
             const emailInput = this._contentContainer.querySelector('input[type="email"]');
             if (emailInput && emailInput !== document.activeElement) {
@@ -306,17 +308,17 @@ export class OpenLibraryOTP extends LitElement {
         this._contentContainer.innerHTML = '';
 
         const h2 = document.createElement('h2');
-        h2.textContent = 'Sign in with a one-time code';
+        h2.textContent = _('Sign in with a one-time code');
 
         const p = document.createElement('p');
-        p.textContent = "Enter your Internet Archive email and we'll send you a login code.";
+        p.textContent = _("Enter your Internet Archive email and we'll send you a login code.");
 
         const form = document.createElement('form');
         form.className = 'ol-otp-email-form';
 
         const label = document.createElement('label');
         label.setAttribute('for', 'otp-email');
-        label.textContent = 'Email';
+        label.textContent = _('Email');
 
         const input = document.createElement('input');
         input.type = 'email';
@@ -329,7 +331,7 @@ export class OpenLibraryOTP extends LitElement {
         const submitBtn = document.createElement('button');
         submitBtn.type = 'submit';
         submitBtn.disabled = this._submitting;
-        submitBtn.textContent = this._submitting ? 'Sending…' : 'Send me a code';
+        submitBtn.textContent = this._submitting ? _('Sending…') : _('Send me a code');
 
         form.append(label, input, submitBtn);
         form.addEventListener('submit', this._boundHandleEmailSubmit);
@@ -360,10 +362,10 @@ export class OpenLibraryOTP extends LitElement {
         this._contentContainer.innerHTML = '';
 
         const h2 = document.createElement('h2');
-        h2.textContent = 'Enter your code';
+        h2.textContent = _('Enter your code');
 
         const p = document.createElement('p');
-        p.innerHTML = `We sent a 6-digit code to <strong>${this._email}</strong>.`;
+        p.innerHTML = fmt(_('We sent a 6-digit code to %(email)s.'), { email: `<strong>${escapeHtml(this._email)}</strong>` });
 
         const otpForm = document.createElement('ia-otp-form');
         otpForm.validationStatus = this._validationStatus;
@@ -460,12 +462,12 @@ export class OpenLibraryOTP extends LitElement {
                 this._step = 'code';
                 this._validationStatus = 'ready';
             } else if (resp.status === 429) {
-                this._issueError = 'Too many attempts. Please wait a moment and try again.';
+                this._issueError = _('Too many attempts. Please wait a moment and try again.');
             } else {
-                this._issueError = 'Unable to send code. Please try again.';
+                this._issueError = _('Unable to send code. Please try again.');
             }
         } catch {
-            this._issueError = 'A network error occurred. Please try again.';
+            this._issueError = _('A network error occurred. Please try again.');
         } finally {
             this._submitting = false;
         }
