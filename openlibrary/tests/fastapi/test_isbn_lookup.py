@@ -161,7 +161,15 @@ def test_an_unknown_isbn_404_shares_the_user_with_the_shell(isbn_client, monkeyp
 
     def fake_load_shell_user():
         loads.append(1)
-        return ShellUser(key="/people/bob", created=None, ia_id=None, is_librarian=False, is_super_librarian=False, open_merges_count=0)
+        return ShellUser(
+            key="/people/bob",
+            displayname="bob",
+            created=None,
+            ia_id=None,
+            is_librarian=False,
+            is_super_librarian=False,
+            open_merges_count=0,
+        )
 
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", fake_load_shell_user)
     monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", lambda **kwargs: None)
@@ -173,7 +181,7 @@ def test_an_unknown_isbn_404_shares_the_user_with_the_shell(isbn_client, monkeyp
     assert len(loads) == 1
 
 
-def test_an_anonymous_unknown_isbn_404_looks_up_the_user_once(isbn_client, monkeypatch):
+def test_an_anonymous_unknown_isbn_404_skips_the_user_lookup(isbn_client, monkeypatch):
     loads = []
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: loads.append(1))
     monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", lambda **kwargs: None)
@@ -181,7 +189,57 @@ def test_an_anonymous_unknown_isbn_404_looks_up_the_user_once(isbn_client, monke
     response = isbn_client.get("/isbn/9780306406157")
 
     assert response.status_code == 404
-    assert len(loads) == 1
+    assert loads == []
+
+
+@pytest.mark.parametrize("path", ["/isbn/", "/isbn/123", "/ISBN/123", "/isbn/123456789.json"])
+def test_short_segments_render_the_generic_404_without_a_lookup(isbn_client, monkeypatch, path):
+    def fail(**kwargs):
+        raise AssertionError("a short path must not reach Edition.from_isbn")
+
+    monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", fail)
+
+    response = isbn_client.get(path)
+
+    assert response.status_code == 404
+    assert f"{path} does not exist." in response.text
+
+
+def test_a_short_segment_offers_the_create_link_to_an_admin(isbn_client, monkeypatch):
+    admin = ShellUser(
+        key="/people/admin",
+        displayname="admin",
+        created=None,
+        ia_id=None,
+        is_librarian=True,
+        is_super_librarian=True,
+        open_merges_count=0,
+    )
+    monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: admin)
+
+    response = isbn_client.get("/isbn/123", headers={"x-user": "admin"})
+
+    assert response.status_code == 404
+    assert "Create it?" in response.text
+
+
+def test_an_unknown_isbn_hides_the_create_link_from_an_admin(isbn_client, monkeypatch):
+    admin = ShellUser(
+        key="/people/admin",
+        displayname="admin",
+        created=None,
+        ia_id=None,
+        is_librarian=True,
+        is_super_librarian=True,
+        open_merges_count=0,
+    )
+    monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: admin)
+    monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", lambda **kwargs: None)
+
+    response = isbn_client.get("/isbn/9780306406157", headers={"x-user": "admin"})
+
+    assert response.status_code == 404
+    assert "Create it?" not in response.text
 
 
 def test_a_lookup_error_keeps_the_webpy_response(isbn_client, monkeypatch):

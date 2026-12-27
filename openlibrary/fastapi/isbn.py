@@ -26,6 +26,9 @@ pages = APIRouter(route_class=SitePageRoute)
 #: Encodings infogami recognizes as path suffixes, preserved by web.py's isbn_lookup on redirect.
 ENCODINGS = ("json", "rdf", "opds", "marcxml", "yml")
 
+#: web.py's isbn_lookup matched only paths with at least 10 characters (an ISBN-10 or an ASIN).
+MIN_ISBN_LENGTH = 10
+
 
 def _redirect_encoding(request: Request) -> str | None:
     """Match infogami's find_encoding(): Accept wins on GET, Content-Type on other methods, else the path suffix."""
@@ -40,12 +43,22 @@ def _redirect_encoding(request: Request) -> str | None:
     return None
 
 
+def _not_found(request: Request, user: ShellUser | None, *, create: bool) -> Response:
+    path = request.url.path
+    body = render_jinja_template("notfound.html.jinja", path=path, create=create, user=user, page_list_html="")
+    return SitePage(body, page=PageMeta(title=_("%(path)s is not found", path=path)), status_code=status.HTTP_404_NOT_FOUND)
+
+
 def _lookup(request: Request, isbn: str, user: ShellUser | None) -> Response:
     # Strip the suffix before canonicalizing, even when the chosen encoding came from a header.
     for encoding in ENCODINGS:
         if isbn.endswith("." + encoding):
             isbn = isbn[: -len(encoding) - 1]
             break
+
+    if len(isbn) < MIN_ISBN_LENGTH:
+        # Shorter paths fell through to web.py's generic 404, which offers the create link to admins.
+        return _not_found(request, user, create=True)
 
     ext = ""
     if (redirect_encoding := _redirect_encoding(request)) and request.url.path.endswith("." + redirect_encoding):
@@ -68,9 +81,7 @@ def _lookup(request: Request, isbn: str, user: ShellUser | None) -> Response:
         logger.error(e)
         return HTMLResponse(repr(e))
 
-    path = request.url.path
-    body = render_jinja_template("notfound.html.jinja", path=path, create=False, user=user, page_list_html="")
-    return SitePage(body, page=PageMeta(title=_("%(path)s is not found", path=path)), status_code=status.HTTP_404_NOT_FOUND)
+    return _not_found(request, user, create=False)
 
 
 @pages.get("/isbn/{isbn:path}")
