@@ -37,7 +37,7 @@ class TestCheckTemplate:
         assert form.find(class_="g-recaptcha") is None
 
     def test_captcha_renders_inside_the_form_above_the_matches(self, render_template):
-        soup = self.render(render_template, recaptcha=web.storage(public_key="pk"))
+        soup = self.render(render_template, recaptcha=web.storage(public_key="pk", script_url="https://captcha.example/api.js"))
         form = soup.find("form", id="addbook")
         assert "hidden" not in form["class"]
         assert form.find(class_="g-recaptcha")["data-sitekey"] == "pk"

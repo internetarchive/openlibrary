@@ -18,11 +18,6 @@
     "enabled": true,
     "automerge": false
   },
-  "pip_requirements": {
-    "managerFilePatterns": [
-      "/(^|/)requirements[^/]*\\.txt$/"
-    ]
-  },
   "packageRules": [
     {
       "description": "Catch-all for pre-commit hook repos (rev:) not grouped below. Must stay before the more specific rules (last match wins).",
@@ -32,8 +27,8 @@
       "groupSlug": "pre-commit-hooks"
     },
     {
-      "description": "Catch-all for Python runtime deps (pyproject.toml and the standalone requirements.txt files) not in a group below. Patch/minor only: majors keep their own PR. Must stay before the more specific Python rules (last match wins).",
-      "matchManagers": ["pep621", "pip_requirements"],
+      "description": "Catch-all for Python runtime deps (pyproject.toml) not in a group below. Patch/minor only: majors keep their own PR. Must stay before the more specific Python rules (last match wins).",
+      "matchManagers": ["pep621"],
       "matchUpdateTypes": ["patch", "minor"],
       "groupName": "Python other runtime deps",
       "groupSlug": "python-other-runtime"
@@ -48,7 +43,7 @@
     },
     {
       "description": "Packages that tend to need matching bumps. Patch/minor only: majors keep their own PR. Also matches their pins in .pre-commit-config.yaml.",
-      "matchManagers": ["pep621", "pip_requirements", "pre-commit"],
+      "matchManagers": ["pep621", "pre-commit"],
       "matchUpdateTypes": ["patch", "minor"],
       "matchPackageNames": [
         "fastapi",

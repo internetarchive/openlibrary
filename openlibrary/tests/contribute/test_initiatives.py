@@ -1,3 +1,4 @@
+import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -454,6 +455,18 @@ def test_the_pool_s_thread_builds_on_a_fresh_site_that_is_also_its_request_site(
         initiatives.request_site.reset(token)
 
 
+def test_the_pool_s_thread_has_an_ip_for_the_store_to_stamp_its_writes_with(monkeypatch):
+    seen = []
+    monkeypatch.setattr(initiatives, "create_site", object)
+    monkeypatch.setattr(initiatives, "build_gaps", lambda initiative, site: seen.append(web.ctx.get("ip")) or ["gaps"])
+    monkeypatch.setattr(initiatives, "record_start", lambda initiative, site, gaps: seen.append(web.ctx.get("ip")))
+    # web.ctx is per thread, and a new thread starts without an ip.
+    thread = threading.Thread(target=initiatives.build_gaps_in_thread, args=(initiatives.TAGS,))
+    thread.start()
+    thread.join()
+    assert seen == ["127.0.0.1", "127.0.0.1"]
+
+
 NOW = datetime(2026, 12, 10, tzinfo=UTC)
 
 
@@ -636,6 +649,22 @@ def test_creating_freezes_the_list_and_writes_the_definition_with_its_first_log_
     doc = site.store[initiatives.definition_key(made.slug)]
     assert [(e["action"], e["by"], e["changes"]) for e in doc["log"]] == [("create", "/people/mek", {})]
     assert initiatives.load_or_freeze(made, site) == [["/books/OL1M", None]]
+
+
+class RevisionedStore(FakeStore):
+    """Like the real store, it won't write over a doc unless the write names the doc's revision."""
+
+    def __setitem__(self, key, doc):
+        if key in self and "_rev" not in doc:
+            raise initiatives.ClientException("409 Conflict", "Document update conflict")
+        super().__setitem__(key, doc)
+
+
+def test_creating_replaces_a_list_left_behind_by_a_create_that_failed(forgotten):
+    site = FakeSite()
+    site.store = RevisionedStore({"contribute-initiative-" + initiatives.make_slug("Winter Covers", set()): {"editions": [["/books/OL9M", None]]}})
+    made = initiatives.create(site, {"title": "Winter Covers", "fields": ["covers"]}, [["/books/OL1M", None]], "/people/mek")
+    assert site.store[made.store_key]["editions"] == [["/books/OL1M", None]]
 
 
 def test_a_definition_that_names_a_picker_gets_its_list_from_it():

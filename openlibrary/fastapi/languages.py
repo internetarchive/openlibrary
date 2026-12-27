@@ -13,8 +13,9 @@ from openlibrary.fastapi.search import SortLinksDep  # noqa: TC001
 from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.worksearch.languages import get_top_languages
+from openlibrary.plugins.worksearch.languages import get_languages_without_counts, get_top_languages
 from openlibrary.utils.request_context import get_request_lang
+from openlibrary.utils.solr import SolrUnavailableError
 
 
 class Language(BaseModel):
@@ -58,9 +59,16 @@ class LanguagesForm(BaseModel):
 @pages.get("/languages")
 async def languages_index(form: Annotated[LanguagesForm, Query()], sort_links: SortLinksDep) -> SitePage:
     user_lang = get_request_lang()
+    try:
+        languages = await get_top_languages(500, user_lang=user_lang, sort=form.sort)
+        has_counts = True
+    except SolrUnavailableError:
+        languages = await get_languages_without_counts(user_lang)
+        has_counts = False
     body = render_jinja_template(
         "languages/index.html.jinja",
-        languages=await get_top_languages(500, user_lang=user_lang, sort=form.sort),
+        languages=languages,
+        has_counts=has_counts,
         sort_menu=sort_links.menu(form.sort, scheme="languages", default_sort="count"),
         commify=functools.partial(commify, lang=user_lang),
     )

@@ -5,15 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote
 
 import pytest
+import web
 from fastapi.testclient import TestClient
 
 from openlibrary.contribute import booklist, initiatives, manage
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import tasks
+from openlibrary.fastapi.shared.dependencies import get_client_ip
 
 if TYPE_CHECKING:
     import httpx2
@@ -60,7 +62,7 @@ def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(initiatives, "read_definitions", lambda site: [DRAFT])
     monkeypatch.setattr(initiatives, "definition_doc", lambda site, slug: {"_rev": "7", "log": LOG} if slug == MOST_READ.slug else {})
     role = {"now": ""}
-    test_client = RoleTestClient(site_page_app(tasks.pages), follow_redirects=False)
+    test_client = RoleTestClient(site_page_app(tasks.pages), headers={"x-user": "u"}, follow_redirects=False)
     test_client.as_role = lambda name: role.update(now=name)
     return test_client
 
@@ -137,7 +139,7 @@ def test_concurrent_requests_each_get_only_their_own_project(
     fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
 ):
     slugs = [MOST_READ.slug, TAGS.slug, "winter-covers"] * 4
-    responses = fetch_concurrently(site_page_app(tasks.pages), [(f"/tasks/admin/{slug}", {}) for slug in slugs])
+    responses = fetch_concurrently(site_page_app(tasks.pages), [(f"/tasks/admin/{slug}", {"x-user": "u"}) for slug in slugs])
     for slug, response in zip(slugs, responses):
         assert response.status_code == 200
         assert webpy_leftovers not in response.text
@@ -413,6 +415,23 @@ def test_only_a_project_made_here_that_has_not_started_can_be_deleted(client: Ro
     assert deleted == ["winter-covers"]
     assert "/delete" in client.get("/tasks/admin/winter-covers").text
     assert "/delete" not in client.get(f"/tasks/admin/{MOST_READ.slug}").text
+
+
+def test_every_write_runs_with_the_client_ip_the_store_stamps_it_with(client: RoleTestClient, monkeypatch: pytest.MonkeyPatch):
+    seen = []
+    draft = initiatives.from_definition(DRAFT)
+    monkeypatch.setattr(initiatives, "create", lambda *args: seen.append(web.ctx.get("ip")) or draft)
+    monkeypatch.setattr(initiatives, "change", lambda *args: seen.append(web.ctx.get("ip")))
+    monkeypatch.setattr(initiatives, "set_headline", lambda *args: seen.append(web.ctx.get("ip")))
+    monkeypatch.setattr(initiatives, "delete", lambda *args: seen.append(web.ctx.get("ip")))
+    monkeypatch.setattr(booklist, "resolve", lambda site, entries, one_per_work=False: booklist.Resolved([["/books/OL1M", None]]))
+    cast("FastAPI", client.app).dependency_overrides[get_client_ip] = lambda: "203.0.113.7"
+    client.post("/tasks/admin/new", data=NEW)
+    client.post(f"/tasks/admin/{MOST_READ.slug}/hide", data={"rev": "7"})
+    client.post(f"/tasks/admin/{MOST_READ.slug}/headline", data={"rev": "7"})
+    client.post("/tasks/admin/winter-covers/delete")
+    assert seen == ["203.0.113.7"] * len(seen)
+    assert len(seen) >= 3
 
 
 def test_a_project_with_no_books_cannot_be_given_a_start_date(client: RoleTestClient, changes, monkeypatch: pytest.MonkeyPatch):

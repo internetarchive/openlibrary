@@ -11,6 +11,7 @@ import pytest
 import web
 
 from openlibrary.core.lending import get_loan_history_data
+from openlibrary.core.waitinglist import WaitingLoan
 from openlibrary.plugins.upstream import account as legacy_account
 
 if TYPE_CHECKING:
@@ -38,20 +39,25 @@ class TestAccountLoansJson:
 
         assert response.status_code == 401
 
-    def test_loans_json_returns_loans(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
+    def test_loans_json_returns_cached_loans_and_waiting_lists(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
         legacy_user = FakeLegacyUser()
         loans = [{"book": "/books/OL1M", "ocaid": "test_ocaid"}]
+        waiting = [WaitingLoan({"identifier": "other_ocaid", "position": 3, "wl_size": 7, "status": "waiting"})]
 
         with (
             patch("openlibrary.fastapi.account.accounts.get_current_user", return_value=legacy_user),
-            patch("openlibrary.plugins.upstream.account.lending.get_loans_of_user", return_value=loans) as get_loans_of_user,
+            patch("openlibrary.plugins.upstream.account.lending.get_cached_loans_of_user", return_value=loans) as get_loans,
+            patch("openlibrary.plugins.upstream.account.lending.get_cached_user_waiting_loans", return_value=waiting) as get_waiting,
+            patch("openlibrary.plugins.upstream.account.lending.get_loans_of_user") as get_fresh_loans,
         ):
             response = fastapi_client.get("/account/loans.json")
 
         assert response.status_code == 200
         assert response.headers["content-type"] == "application/json"
-        assert response.json() == {"loans": loans}
-        get_loans_of_user.assert_called_once_with(legacy_user.key)
+        assert response.json() == {"loans": loans, "waiting": [{"identifier": "other_ocaid", "position": 3, "wl_size": 7, "status": "waiting"}]}
+        get_loans.assert_called_once_with(legacy_user.key)
+        get_waiting.assert_called_once_with(legacy_user.key)
+        get_fresh_loans.assert_not_called()
 
     @pytest.mark.parametrize(
         ("path", "page"),
@@ -154,7 +160,7 @@ class TestAccountLoansJson:
         self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, monkeypatch: pytest.MonkeyPatch
     ):
         legacy_user = FakeLegacyUser()
-        expected = {"loans": [{"book": "/books/OL1M", "ocaid": "test_ocaid"}]}
+        expected = {"loans": [{"book": "/books/OL1M", "ocaid": "test_ocaid"}], "waiting": []}
         site = Mock()
         site.get_user.return_value = legacy_user
         web.ctx.headers = []

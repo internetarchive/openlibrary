@@ -1,5 +1,5 @@
 {# djlint:off H021 #}
-{# Takes `form` (RegisterForm), `pd_options`, `user` (ShellUser or None), `displayname`, `third_party_login_url`, `icon_sprite`, and `recaptcha_public_key`. #}
+{# Takes `form` (RegisterForm), `pd_options`, `user` (ShellUser or None), `displayname`, `third_party_login_url`, `icon_sprite`, and `recaptcha` (Recaptcha or None). #}
 {% macro field(input, input_id, suffix='') %}
     <div class="formElement ol-signup-form__input ol-signup-form__input--{{ input_id }}">
         <div class="label">
@@ -119,10 +119,10 @@
                             class="cta-btn cta-btn--primary">{{ _("Sign Up with Email") }}</button>
                     <small class="ol-signup-form__tos">{{ _("By signing up, you agree to the Internet Archive's <a class=\"ol-signup-form__link\" href=\"//archive.org/about/terms.php\" target=\"_blank\" rel=\"noopener noreferrer\">Terms of Service</a>.") | safe }}</small>
                     <p class="ol-signup-form__login-hint">{{ _("Already have an account? <a href=\"/account/login\">Log in</a>") | safe }}</p>
-                    {% if recaptcha_public_key %}
-                        <script src="https://www.recaptcha.net/recaptcha/api.js" async defer></script>
+                    {% if recaptcha %}
+                        <script src="{{ recaptcha.script_url }}" async defer></script>
                         <div class="g-recaptcha"
-                             data-sitekey="{{ recaptcha_public_key }}"
+                             data-sitekey="{{ recaptcha.public_key }}"
                              data-size="invisible"
                              data-callback="submitCreateAccountForm"
                              data-error-callback="handleSignupCaptchaFailure"

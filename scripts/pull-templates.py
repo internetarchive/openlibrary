@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Script to pull templates and macros from an openlibrary instance to repository."""
 
+import optparse
 import os
 from optparse import OptionParser
 
@@ -54,6 +55,9 @@ def delete(path):
     print("deleting", path)
     if os.path.exists(path):
         os.remove(path)
+
+
+options: optparse.Values
 
 
 def make_path(doc):

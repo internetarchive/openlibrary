@@ -1,7 +1,7 @@
 """Tests for deploy.sh's nexus warm and server access check.
 
 Each test sources deploy.sh's functions (everything above its CLI dispatch) with gh, curl,
-jq and ssh replaced by shell functions, so nothing touches the network or a server.
+jq, uv and ssh replaced by shell functions, so nothing touches the network or a server.
 """
 
 import os
@@ -24,6 +24,7 @@ PRELUDE = rf"""
 gh() {{ return 1; }}  # as if not logged in, so github_api uses curl
 curl() {{ echo "$CURL_ANSWER"; }}
 jq() {{ cat > /dev/null; echo "$JQ_ANSWER"; }}
+uv() {{ :; }}
 source "$DEPLOY_FUNCS"
 ssh() {{ echo "$*" >> "$SSH_LOG"; }}  # after the source, which defines its own ssh
 rm -rf "$DEPLOY_DIR"; DEPLOY_DIR=$(mktemp -d)  # the source made one; the EXIT trap deletes this one
@@ -846,3 +847,28 @@ def test_auto_stops_when_the_olbase_build_cannot_succeed(gh, sleeps, run):
     assert rc == 1, out
     assert calls == ["sleep 5"] * sleeps
     assert "Stopping the unattended deploy" in out
+
+
+@pytest.mark.parametrize(
+    ("mounted", "previous"),
+    [
+        ("olsystem", "live"),  # containers restarted after the last deploy
+        ("olsystem_previous", "previous"),  # the last deploy stopped before the restart
+        ("olsystem_previous/etc/haproxy.cfg", "previous"),
+        ("olsystem_previous//deleted", "live"),
+        ("other", "live"),
+    ],
+)
+def test_swap_keeps_the_folder_containers_use(run, tmp_path, mounted, previous):
+    for name in ("olsystem", "olsystem_previous", "olsystem_new"):
+        (tmp_path / "opt" / name).mkdir(parents=True)
+        (tmp_path / "opt" / name / "version").write_text(name.removeprefix("olsystem_").replace("olsystem", "live"))
+    (tmp_path / "proc/1").mkdir(parents=True)
+    (tmp_path / "proc/1/mountinfo").write_text(f"9 8 254:1 {tmp_path}/opt/{mounted} /olsystem rw - ext4 /dev/vda1 rw\n")
+    status, output, _ = run(f"""
+sudo() {{ [ "$1" = chown ] || "$@"; }}
+eval "$(swap_commands olsystem | sed 's#/opt/#{tmp_path}/opt/#g; s#/proc/#{tmp_path}/proc/#g')"
+""")
+    assert status == 0, output
+    assert (tmp_path / "opt/olsystem/version").read_text() == "new"
+    assert (tmp_path / "opt/olsystem_previous/version").read_text() == previous

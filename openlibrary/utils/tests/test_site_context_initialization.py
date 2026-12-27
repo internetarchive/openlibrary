@@ -87,7 +87,6 @@ def test_context_precedes_ol_processors_and_survives_layout(monkeypatch, first_r
         lambda: utils._get_changes_v1_raw({}),
         lambda: utils._get_changes_v2_raw({}),
         home.get_featured_subjects,
-        home.get_featured_genres,
         loanstats.reading_log_summary,
     ],
     ids=[
@@ -95,7 +94,6 @@ def test_context_precedes_ol_processors_and_survives_layout(monkeypatch, first_r
         "changes-v1",
         "changes-v2",
         "featured-subjects",
-        "featured-genres",
         "reading-summary",
     ],
 )
@@ -119,7 +117,6 @@ def test_fakeload_callers_synchronize_context(monkeypatch, fetch):
 
     monkeypatch.setattr(delegate, "fakeload", fakeload)
     monkeypatch.setattr(subjects, "get_subject", reached_data)
-    monkeypatch.setattr(home.home_genres, "load_tile_covers", reached_data)
     monkeypatch.setattr(loanstats.Bookshelves, "summary", reached_data)
 
     def run():

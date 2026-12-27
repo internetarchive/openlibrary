@@ -504,7 +504,11 @@ def _process_solr_response_and_enrich(
         if non_solr_fields:
             scheme.add_non_solr_fields(non_solr_fields, solr_result)
 
-    return SearchResponse.from_solr_result(solr_result, sort, url, time=duration)
+    search_response = SearchResponse.from_solr_result(solr_result, sort, url, time=duration)
+    # Solr sends no Server header; stand-ins such as minisolr name themselves in it.
+    if response is not None and (server := response.headers.get("Server")):
+        search_response.engine = server
+    return search_response
 
 
 async def run_solr_query_async(
@@ -584,6 +588,8 @@ class SearchResponse:
     error: str | None = None
     time: float | None = None
     """Seconds to execute the query"""
+    engine: str = "solr"
+    """Name of the search server that answered, with its version if it gives one. For display only."""
 
     @staticmethod
     def from_solr_result(
@@ -920,12 +926,14 @@ def build_search_rows(
     show_librarian_extras: bool,
     reading_states: dict[str, ReadingState],
     user: User | None,
+    language_filter: list[str],
     debug: bool,
+    series_totals: dict[str, int] | None = None,
 ) -> list[SearchResultRow]:
     """One result row per work, in the order the page lists them.
 
-    The reader, their reading states and the `?debug` flag are passed in, so building
-    and rendering the rows look nothing up.
+    The reader, their reading states, the series totals and the `?debug` flag are passed in,
+    so building and rendering the rows look nothing up.
     """
     # The subject keys are only in a doc when the patron has a sfw cookie.
     subject_keys = [doc.get("subject", []) for doc in search_response.docs]
@@ -940,7 +948,9 @@ def build_search_rows(
             blur=any(s.startswith("content_warning:") for s in subjects),
             highlighting=(search_response.highlighting or {}).get(work.key),
             seq_index=seq_index,
+            language_filter=language_filter,
             debug=debug,
+            series_totals=series_totals,
         )
         for seq_index, (work, subjects) in enumerate(zip(works, subject_keys))
     ]
@@ -972,6 +982,8 @@ class WorkSearchPageData:
     debug_fulltext: bool
     # Only FastAPI fills it; the notice above the results needs it.
     search_status: SearchStatus | None = None
+    # `get_series_totals()` for the page's works, for the "of 7" in a row's series chip.
+    series_totals: dict[str, int] | None = None
 
 
 def render_work_search_body(data: WorkSearchPageData) -> str:
@@ -1019,7 +1031,9 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
             show_librarian_extras=data.is_librarian,
             reading_states=data.reading_states,
             user=data.user,
+            language_filter=[lang for lang in data.param.get("language", []) if lang],
             debug=data.debug,
+            series_totals=data.series_totals,
         ),
         selected_facets_html=Markup(selected_facets.html),
         facets_html=Markup(facets),

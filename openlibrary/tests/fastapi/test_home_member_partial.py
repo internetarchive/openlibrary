@@ -652,16 +652,9 @@ def test_a_half_renders_itself_or_nothing(request_context_fixture: Callable[...,
 def test_the_heading_greets_the_reader_by_name(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     from openlibrary.core.jinja import render_jinja_template  # noqa: PLC0415
-    from openlibrary.plugins.openlibrary.home import greet  # noqa: PLC0415
 
-    # The page is cached and shared: the skeleton says "Welcome back" to everyone, before the halves arrive.
-    body = "<main>" + render_jinja_template("home/member_skeleton.html.jinja") + "<h2>Other</h2></main>"
-    assert ">Welcome back</h2>" in body
-    greeted = greet(body, SimpleNamespace(key="/people/mek", displayname="Mek <K>"))
-    assert ">Welcome back, Mek &lt;K&gt;</h2>" in greeted
-    assert "<h2>Other</h2>" in greeted
-    # No name worth greeting by: the page as it is.
-    assert greet(body, SimpleNamespace(key="/people/mek", displayname="mek")) == body
+    assert ">Welcome back</h2>" in render_jinja_template("home/member_skeleton.html.jinja", reader_name="")
+    assert ">Welcome back, Mek &lt;K&gt;</h2>" in render_jinja_template("home/member_skeleton.html.jinja", reader_name="Mek <K>")
 
 
 def test_a_ready_hold_shows_how_long_it_is_kept(request_context_fixture: Callable[..., None]):
