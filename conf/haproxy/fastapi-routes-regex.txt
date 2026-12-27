@@ -34,6 +34,7 @@
 ^GET /people/[^/]+/series/[^/]+/seeds\.json$
 ^GET /publishers/.+\.json$
 ^GET /publishers/[^/]+$
+^GET /recentchanges/goto/[^/]+$
 ^GET /series/[^/]+/editions\.json$
 ^GET /series/[^/]+/seeds\.json$
 ^GET /series/[^/]+/subjects\.json$
@@ -60,6 +61,7 @@
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
 ^HEAD /publishers/[^/]+$
+^HEAD /recentchanges/goto/[^/]+$
 ^HEAD /show-marc/.+$
 ^HEAD /show-records/.+:[^/]+:[^/]+$
 ^HEAD /show-records/amazon:[^/]+$

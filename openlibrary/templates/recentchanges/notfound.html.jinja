@@ -1,0 +1,10 @@
+{# Takes the requested path and an optional edit_url for admins. #}
+<div id="contentHead">
+    <h1>{{ _("404 - Page Not Found") }}</h1>
+</div>
+<div id="contentBody">
+    <p>{{ _("%(path)s does not exist.", path=path) }}</p>
+    {% if edit_url %}
+        <p><a class="adminOnly" href="{{ edit_url }}">{{ _("Create it?") }}</a></p>
+    {% endif %}
+</div>

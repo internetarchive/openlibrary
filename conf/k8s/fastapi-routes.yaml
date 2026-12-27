@@ -21,6 +21,7 @@ fastapiRoutes:
     - GET HEAD /publishers
     - GET HEAD /publishers/{name}
     - GET HEAD /recentchanges
+    - GET HEAD /recentchanges/goto/{change_id}
     - GET HEAD /search
     - GET HEAD /search/authors
     - GET HEAD /search/bulk
