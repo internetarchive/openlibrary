@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,6 +13,12 @@ from fastapi.testclient import TestClient
 from openlibrary.core.edits import CommunityEditsQueue
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import merges as fastapi_merges
+
+class RoleTestClient(TestClient):
+    """A client whose shell-user role a test can switch mid-test (see the client fixture)."""
+
+    as_role: Callable[[str], None]
+
 
 ROWS = [
     {
@@ -54,7 +61,7 @@ def merge_queries(monkeypatch):
 
 
 @pytest.fixture
-def client(site_page_app, merge_queries, monkeypatch):
+def client(site_page_app, merge_queries, monkeypatch) -> RoleTestClient:
     roles = {
         "visitor": None,
         "member": shell_user(False),
@@ -64,12 +71,12 @@ def client(site_page_app, merge_queries, monkeypatch):
     }
     role = {"now": "librarian"}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
-    test_client = TestClient(site_page_app(fastapi_merges.pages), headers={"x-user": "reader"}, follow_redirects=False)
-    test_client.as_role = lambda name: role.update(now=name)  # type: ignore[attr-defined]
+    test_client = RoleTestClient(site_page_app(fastapi_merges.pages), headers={"x-user": "reader"}, follow_redirects=False)
+    test_client.as_role = lambda name: role.update(now=name)
     return test_client
 
 
-def test_a_visitor_is_sent_to_login(client):
+def test_a_visitor_is_sent_to_login(client: RoleTestClient):
     client.as_role("visitor")
 
     response = client.get("/merges?mode=closed&page=2")
@@ -89,7 +96,7 @@ def test_the_queue_renders(client, merge_queries):
     assert "<ol-pagination" in response.text
 
 
-def test_a_super_librarian_gets_merge_controls(client):
+def test_a_super_librarian_gets_merge_controls(client: RoleTestClient):
     client.as_role("super_librarian")
 
     response = client.get("/merges")
@@ -99,7 +106,7 @@ def test_a_super_librarian_gets_merge_controls(client):
     assert "mr-review-actions__review-btn hidden" not in response.text
 
 
-def test_an_admin_without_super_librarian_gets_no_merge_controls(client):
+def test_an_admin_without_super_librarian_gets_no_merge_controls(client: RoleTestClient):
     client.as_role("admin")
 
     response = client.get("/merges")
@@ -171,7 +178,7 @@ def test_post_dispatches_a_create_request(client, monkeypatch):
     assert seen == [("create-request", {"action": "create-pending", "olids": "OL1W,OL2W"})]
 
 
-def test_post_requires_a_librarian(client):
+def test_post_requires_a_librarian(client: RoleTestClient):
     client.as_role("member")
 
     response = client.post("/merges", json={"rtype": "create-request"})
