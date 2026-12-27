@@ -77,8 +77,39 @@ def test_custom_shelf_becomes_a_list_without_duplicates(writes, user):
     writes.shelf.assert_not_called()
 
 
-def test_did_not_finish_is_skipped(writes, user):
-    result, ctx = process(user, shelves=["did-not-finish"])
+@pytest.mark.parametrize("shelves", [["did-not-finish"], ["did-not-finish", "read"], ["read", "did-not-finish"], ["to-read", "Did Not Finish"]])
+def test_did_not_finish_goes_to_stopped_reading(writes, user, shelves):
+    result, ctx = process(user, shelves=shelves)
     assert result["status"] == "success"
+    writes.shelf.assert_called_once_with("alice", 4, "2", edition_id="1")
     assert not ctx["lists_to_save"]
-    writes.shelf.assert_not_called()
+
+
+def test_did_not_finish_keeps_custom_shelves(writes, user):
+    _result, ctx = process(user, shelves=["did-not-finish", "read", "my-shelf"])
+    writes.shelf.assert_called_once_with("alice", 4, "2", edition_id="1")
+    assert ctx["lists_to_save"] == {"my_shelf"}
+
+
+def test_rated_did_not_finish_stays_on_stopped_reading(user):
+    """Runs the real Ratings.add(), which shelves some books as "Already Read"."""
+    shelf_of_work = {}
+
+    async def add(username, bookshelf_id, work_id, edition_id=None):
+        shelf_of_work[int(work_id)] = bookshelf_id
+
+    async def get_status(username, work_id):
+        return shelf_of_work.get(int(work_id))
+
+    with (
+        patch.object(data_import.Edition, "from_isbn", return_value=EDITION),
+        patch.object(data_import.Bookshelves, "add", side_effect=add),
+        patch.object(data_import.Bookshelves, "get_users_read_status_of_work", side_effect=get_status),
+        patch.object(data_import.Bookshelves, "reading_log_changed"),
+        patch("openlibrary.core.ratings.execute", new_callable=AsyncMock) as execute,
+    ):
+        result, _ctx = process(user, shelves=["did-not-finish", "read"], rating="2")
+
+    assert result == {"row_id": "1", "status": "success", "warnings": []}
+    execute.assert_awaited_once()
+    assert shelf_of_work == {2: 4}

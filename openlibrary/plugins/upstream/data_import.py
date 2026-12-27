@@ -22,9 +22,8 @@ _DEFAULT_SHELVES = {
     "to_read": 1,
     "currently_reading": 2,
     "read": 3,
+    "did_not_finish": Bookshelves.PRESET_BOOKSHELVES["Stopped Reading"],
 }
-
-_IGNORED_SHELVES = {"did_not_finish"}
 
 
 def _normalize_shelf_name(name: str) -> str:
@@ -72,11 +71,11 @@ def _process_this_books_shelves(book, user, username, work_id, work_key, edition
     """Maps Goodreads shelves to Open Library shelves/lists, and handles list/book insertions."""
     shelves = {_normalize_shelf_name(s) for s in book.get("shelves", [])}
 
-    for norm_shelf in shelves:
-        # Ignore the did_not_finish shelf
-        if norm_shelf in _IGNORED_SHELVES:
-            continue
+    # A work has one default shelf, and the export can list a did-not-finish book as "read" too.
+    if "did_not_finish" in shelves:
+        shelves -= _DEFAULT_SHELVES.keys() - {"did_not_finish"}
 
+    for norm_shelf in shelves:
         # 1. Handle creation of completely new custom lists
         if norm_shelf not in _DEFAULT_SHELVES and norm_shelf not in ctx["lists_map"]:
             new_list = user.new_list(
@@ -87,7 +86,7 @@ def _process_this_books_shelves(book, user, username, work_id, work_key, edition
             ctx["lists_map"][norm_shelf] = new_list
             ctx["lists_to_save"].add(norm_shelf)
 
-        # 2. Handle default Open Library shelves (Read, Currently Reading, Want to Read)
+        # 2. Handle default Open Library shelves (Want to Read, Currently Reading, Already Read, Stopped Reading)
         if norm_shelf in _DEFAULT_SHELVES:
             async_bridge.run(Bookshelves.add(username, _DEFAULT_SHELVES[norm_shelf], work_id, edition_id=edition_id))
 
