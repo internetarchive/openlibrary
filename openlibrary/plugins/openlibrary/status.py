@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_serializer
 from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts import get_current_user
-from openlibrary.core import async_cache, stats
+from openlibrary.core import async_cache
 from openlibrary.core.env import get_ol_env
 from openlibrary.plugins.openlibrary.github import (
     GitHubAPIError,
@@ -823,7 +823,3 @@ def setup():
         "Host": host,
         "Start time": dt.datetime.now(dt.UTC),
     }
-
-    # Host is e.g. ol-web4.blah.archive.org ; we just want the first subdomain
-    first_subdomain = host.split(".")[0] or "unknown"
-    stats.increment("ol.servers.%s.started" % first_subdomain)

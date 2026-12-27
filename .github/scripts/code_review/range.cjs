@@ -49,13 +49,6 @@ async function resolveRange({ github, context, core, require, process }) {
               : context.payload.issue.number;
 
     const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-    // issue_comment's payload has no draft field, so check here. A manual dispatch reviews drafts.
-    if (pr.draft && context.eventName !== 'workflow_dispatch') {
-        core.info(`PR #${prNumber} is a draft -- skipping.`);
-        core.setOutput('skip', 'true');
-        core.setOutput('skip_reason', 'draft');
-        return;
-    }
     if (pr.state !== 'open') {
         core.info(`PR #${prNumber} is ${pr.state} -- skipping.`);
         core.setOutput('skip', 'true');
@@ -212,7 +205,7 @@ async function resolveRange({ github, context, core, require, process }) {
             core.info(`Already reviewed this exact commit and the code-review status (${current.state}) matches the review verdict -- skipping.`);
             core.setOutput('skip', 'true');
             // Not head_sha: the status job reads that, and must not run for a skip.
-            core.setOutput('skip_reason', 'reviewed');
+            core.setOutput('skip_reason', pr.draft ? 'reviewed_draft' : 'reviewed');
             core.setOutput('skip_sha', head);
             return;
         }
@@ -261,7 +254,8 @@ async function resolveRange({ github, context, core, require, process }) {
     core.setOutput('inline_key_issues', String(settings.pr_reviewer.inline_key_issues));
     core.setOutput('ticket_analysis', String(settings.pr_reviewer.require_ticket_analysis_review));
     // Empty when push reviews are off. `post` words the review's tip from it.
-    const pushReviews = settings.github_action_config.handle_push_trigger;
+    // Also empty on a draft, whose pushes are reviewed only with the fast review label.
+    const pushReviews = !pr.draft && settings.github_action_config.handle_push_trigger;
     core.setOutput('push_review_minutes', pushReviews ? String(settings.openlibrary_reviewer.push_review_delay_minutes) : '');
     fs.writeFileSync(
         `${process.env.GITHUB_WORKSPACE}/review-range.json`,

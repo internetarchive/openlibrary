@@ -20,14 +20,11 @@
 # Testing (stats as of November 2021):
 # The cron job takes 18+ hours to process 192,000,000+ records in 29GB of data!!
 #
-# It is therefore essential to test with a subset of the full data so in the file
-# `openlibrary/data/dump.py`, the `read_data_file()` has a `max_lines` parameter which
-# can control the size of the subset.  In a production setting, leave `max_lines` set
-# to zero so that all records are processed.  When testing, set `max_lines` to a more
-# reasonable number such as 1_000_000.  The first step of this script will still take
-# 110 minutes to extract the 29GB of data from the database so it is highly
-# recommended to save a copy of data.txt.gz in another directory to accelerate the
-# testing of subsequent job steps.  See `TESTING:` comments below.
+# It is therefore essential to test with a subset of the full data. With OLDUMP_TESTING set
+# (below), `oldump.py cdump` reads only the first 1,000,000 lines of data.txt.gz
+# (`--max-lines`), and the steps after it work from that cdump. The first step of this
+# script still takes 110 minutes to extract the data from the database, so it is
+# recommended to save a copy of data.txt.gz in another directory and reuse it.
 #
 # Successful data dumps are transferred to:
 #     https://archive.org/details/ol_exports?sort=-publicdate
@@ -168,7 +165,7 @@ then
       # generate cdump, sort and generate dump
       log "generating $cdump.txt.gz -- takes approx. 500 minutes for 192,000,000+ records..."
       # if $OLDUMP_TESTING has been exported then `oldump.py cdump` will only process a subset.
-      time python $SCRIPTS/oldump.py cdump data.txt.gz $yyyymmdd | gzip -c > $cdump.txt.gz
+      time python $SCRIPTS/oldump.py cdump data.txt.gz $yyyymmdd ${OLDUMP_TESTING:+--max-lines 1000000} | gzip -c > $cdump.txt.gz
       log "generated $cdump.txt.gz"
   else
       log "Skipping: $(compgen -G "ol_cdump_$yyyymm*.txt.gz")"

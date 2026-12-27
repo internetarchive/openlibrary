@@ -19,6 +19,7 @@ from openlibrary.utils.async_utils import async_bridge
 from scripts.affiliate_server import (
     PrioritizedIdentifier,
     Priority,
+    fetch_google_book,
     get_editions_for_books,
     get_isbns_from_book,
     get_isbns_from_books,
@@ -26,6 +27,7 @@ from scripts.affiliate_server import (
     load_config,
     make_cache_key,
     process_google_book,
+    stage_from_google_books,
 )
 
 ol_editions = {
@@ -355,6 +357,111 @@ def test_process_google_book_multiple_items():
         ],
     }
     assert process_google_book(input_data) is None
+
+
+class TestFetchGoogleBook:
+    ISBN: ClassVar[str] = "9780140328721"
+    API_KEY: ClassVar[str] = "test-google-books-api-key"
+
+    def test_200_returns_json_and_sends_api_key_in_header(self):
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"kind": "books#volumes", "totalItems": 1}
+
+        with (
+            patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
+            patch("scripts.affiliate_server.stats.increment") as mock_increment,
+            patch(
+                "scripts.affiliate_server.config",
+                new={"google_books_api": {"key": self.API_KEY}},
+            ),
+        ):
+            result = fetch_google_book(self.ISBN)
+
+        assert result == response.json.return_value
+        mock_increment.assert_not_called()
+        assert mock_get.call_args.kwargs["headers"] == {
+            "User-Agent": "Open Library BookWorm/1.0",
+            "X-Goog-Api-Key": self.API_KEY,
+        }
+        assert self.API_KEY not in mock_get.call_args.args[0]
+
+    @pytest.mark.parametrize("status_code", [400, 403, 429, 500])
+    def test_non_200_is_counted(self, status_code):
+        response = MagicMock(status_code=status_code)
+
+        with (
+            patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
+            patch("scripts.affiliate_server.stats.increment") as mock_increment,
+            patch(
+                "scripts.affiliate_server.config",
+                new={"google_books_api": {"key": self.API_KEY}},
+            ),
+        ):
+            result = fetch_google_book(self.ISBN)
+
+        assert result is None
+        mock_increment.assert_any_call("ol.affiliate.google.total_fetch_errors")
+        mock_increment.assert_any_call(f"ol.affiliate.google.fetch_errors.{status_code}")
+        assert mock_increment.call_count == 2
+        assert self.API_KEY not in mock_get.call_args.args[0]
+
+    def test_no_api_key_is_sent_when_not_configured(self):
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"items": []}
+
+        with (
+            patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
+            patch("scripts.affiliate_server.config", new={}),
+        ):
+            fetch_google_book(self.ISBN)
+
+        assert mock_get.call_args.kwargs["headers"] == {
+            "User-Agent": "Open Library BookWorm/1.0",
+        }
+
+    def test_request_exception_is_logged_and_counted_separately(self, caplog):
+        with (
+            caplog.at_level("ERROR", logger="affiliate-server"),
+            patch(
+                "scripts.affiliate_server.requests.get",
+                side_effect=RuntimeError("network failure"),
+            ) as mock_get,
+            patch("scripts.affiliate_server.stats.increment") as mock_increment,
+            patch(
+                "scripts.affiliate_server.config",
+                new={"google_books_api": {"key": self.API_KEY}},
+            ),
+        ):
+            result = fetch_google_book(self.ISBN)
+
+        assert result is None
+        mock_increment.assert_called_once_with("ol.affiliate.google.total_fetch_exceptions")
+        assert "network failure" in caplog.text
+        assert self.API_KEY not in caplog.text
+        assert mock_get.call_args.kwargs["headers"]["X-Goog-Api-Key"] == self.API_KEY
+        assert self.API_KEY not in mock_get.call_args.args[0]
+
+
+class TestStageFromGoogleBooks:
+    ISBN: ClassVar[str] = "9780140328721"
+
+    def test_fetch_failure_does_not_count_as_not_found(self):
+        with (
+            patch("scripts.affiliate_server.fetch_google_book", return_value=None),
+            patch("scripts.affiliate_server.stats.increment") as mock_increment,
+        ):
+            assert stage_from_google_books(self.ISBN) is False
+
+        mock_increment.assert_not_called()
+
+    def test_successful_response_without_match_counts_as_not_found(self):
+        with (
+            patch("scripts.affiliate_server.fetch_google_book", return_value={"items": []}),
+            patch("scripts.affiliate_server.stats.increment") as mock_increment,
+        ):
+            assert stage_from_google_books(self.ISBN) is False
+
+        mock_increment.assert_called_once_with("ol.affiliate.google.total_items_not_found")
 
 
 class TestLoadConfigRequiresCreatorsAPI:

@@ -1,9 +1,5 @@
 $def with ()
 
 $ params = {'origin': request.home.replace('http:', 'https:')}
-<iframe
-    id="ia-third-party-logins"
-    title="$_('Sign in with a third-party account')"
-    src="https://$get_ia_host(allow_dev=True)/account/login.thirdparty.php?$(urlencode(params))"
-    style="border:0; width: auto; height: 44px"
-></iframe>
+$ url = 'https://%s/account/login.thirdparty.php?%s' % (get_ia_host(allow_dev=True), urlencode(params))
+$:render_jinja_template("account/ia_thirdparty_logins.html.jinja", third_party_login_url=url)

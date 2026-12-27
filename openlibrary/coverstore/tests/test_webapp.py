@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 from typing import ClassVar
 
@@ -5,8 +6,10 @@ import pytest
 import web
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
 
 from openlibrary.coverstore import code, config
+from openlibrary.utils import saturation_metrics
 
 
 def make_app() -> FastAPI:
@@ -311,14 +314,14 @@ class TestIaCoverUrl:
 
     @staticmethod
     def _patch_transport(monkeypatch, payload):
-        import httpx
+        import httpx2
 
         from openlibrary.coverstore import utils as cutils
 
         def handler(request):
-            return httpx.Response(200, json=payload)
+            return httpx2.Response(200, json=payload)
 
-        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
         monkeypatch.setattr(cutils, "get_async_session", lambda: client)
         monkeypatch.setattr(code, "get_async_session", lambda: client)
 
@@ -347,17 +350,17 @@ class TestIaCoverUrl:
 
     @pytest.mark.asyncio
     async def test_network_failure_is_swallowed(self, monkeypatch):
-        import httpx
+        import httpx2
 
         from openlibrary.coverstore import utils as cutils
 
         def boom(request):
-            raise httpx.ConnectTimeout("archive.org is down")
+            raise httpx2.ConnectTimeout("archive.org is down")
 
-        client = httpx.AsyncClient(transport=httpx.MockTransport(boom))
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(boom))
         monkeypatch.setattr(cutils, "get_async_session", lambda: client)
         monkeypatch.setattr(code, "get_async_session", lambda: client)
-        # httpx.RequestError is not an OSError, unlike requests' -- easy to miss when porting
+        # httpx2.RequestError is not an OSError, unlike requests' -- easy to miss when porting
         assert await code.get_ia_cover_url("someitem", "M") is None
 
 
@@ -401,3 +404,22 @@ class TestQueryCallback:
         response = client.get("/b/query", params={"callback": "alert(1)//"})
         assert response.status_code == 400
         assert "alert" not in response.text
+
+
+def test_database_queries_and_blocked_time_are_measured(monkeypatch, tmp_path):
+    from openlibrary.coverstore.asgi_app import create_app
+
+    db = web.database(dbn="sqlite", db=str(tmp_path / "covers.db"))
+    db.query("CREATE TABLE cover (id INTEGER)")
+    monkeypatch.setattr(code.db, "_db", db)
+
+    def count(name, **labels):
+        return REGISTRY.get_sample_value(name, labels) or 0
+
+    with TestClient(create_app()) as client:
+        queries = count("ol_backend_call_seconds_count", server="covers", call="db-legacy", outcome="ok")
+        lag_samples = count("ol_event_loop_lag_seconds_count")
+        assert client.get("/b/id/1.json").status_code == 404
+        client.portal.call(asyncio.sleep, 3 * saturation_metrics.SAMPLE_INTERVAL)
+    assert count("ol_backend_call_seconds_count", server="covers", call="db-legacy", outcome="ok") == queries + 1
+    assert count("ol_event_loop_lag_seconds_count") > lag_samples

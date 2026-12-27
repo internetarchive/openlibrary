@@ -1,9 +1,11 @@
 """Tests for the FastAPI → web.py fallback proxy (openlibrary/fastapi/proxy.py)."""
 
+from __future__ import annotations
+
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
@@ -22,7 +24,7 @@ def _make_app():
 
 
 class FakeResponse:
-    """Stand-in for an httpx response with a streamed body."""
+    """Stand-in for an httpx2 response with a streamed body."""
 
     def __init__(self, chunks, status_code=200, headers=None, events=None):
         self.chunks = chunks
@@ -41,7 +43,7 @@ class FakeResponse:
 
 
 class FakeClient:
-    """Stand-in for httpx.AsyncClient that records how the request was sent."""
+    """Stand-in for httpx2.AsyncClient that records how the request was sent."""
 
     def __init__(self, response):
         self.response = response
@@ -89,6 +91,16 @@ def test_request_body_is_streamed_not_buffered():
     assert fake_client.stream is True
 
 
+def test_no_body_is_sent_when_the_request_has_none():
+    """An empty stream would go out as a chunked body, which web.py doesn't read."""
+    fake_client = FakeClient(FakeResponse([b"ok"]))
+
+    with _proxy_client(fake_client) as client:
+        client.get("/books/OL1M")
+
+    assert fake_client.build_kwargs["content"] is None
+
+
 def test_response_body_is_streamed_and_closed_afterwards():
     """Chunks are yielded in order, and the upstream response is closed only after the body is consumed."""
     events = []
@@ -129,7 +141,7 @@ def test_hop_by_hop_headers_are_filtered():
 
 
 @pytest.mark.parametrize("status_code", [201, 301, 302, 303, 307, 308])
-def test_location_is_rewritten_to_client_host(status_code):
+def test_location_is_rewritten_to_client_host(status_code: int):
     """Any Location pointing at the internal web.py URL must point back at the public host."""
     fake_client = FakeClient(
         FakeResponse(
@@ -237,7 +249,7 @@ def test_upstream_failure_propagates():
 def test_multiple_set_cookie_headers_are_forwarded():
     """All upstream Set-Cookie headers must reach the client, not only the last one."""
 
-    upstream_headers = httpx.Headers(
+    upstream_headers = httpx2.Headers(
         [
             ("content-type", "text/plain"),
             ("set-cookie", "session=abc; Path=/"),

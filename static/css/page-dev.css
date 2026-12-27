@@ -21,3 +21,19 @@
   opacity: 0.2;
   height: 50px;
 }
+
+/* The language picker's command for fetching translations */
+.language-popover__dev-hint {
+  margin: 0;
+  padding: var(--spacing-inset-sm) var(--menu-row-padding-inline);
+  border-top: var(--border-divider);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.language-popover__dev-hint code {
+  display: block;
+  font-family: var(--font-family-code);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

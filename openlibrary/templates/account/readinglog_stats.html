@@ -10,30 +10,6 @@ $ }
 $ shelf_name = unicode(render_template('account/readinglog_shelf_name', shelf_key)).strip();
 $var title: $_('My %(shelf_name)s Stats', shelf_name=shelf_name)
 
-$jsdef render_works_list(works):
-    <ul class="works-list">
-    $for work in works:
-        $ full_title = work.title
-        $if work.subtitle:
-            $ full_title = work.title + ': ' + work.subtitle
-        <li>
-            <a class="works-list__title" href="$work.key">$full_title</a>
-            $ first_publish_year = work.first_publish_year or '????'
-            $# detect-missing-i18n-skip-line
-            <span title="First published in $first_publish_year">($first_publish_year)</span>
-            by
-            $for author in work.authors:
-                <a href="$author.key">$author.name</a>$cond(not loop.last, ', ', '')
-        </li>
-    </ul>
-
-$jsdef render_excluded_works_list(works, total):
-    $if len(works) > 0:
-        <details class="excluded-works">
-            <summary class="excluded-works__summary"><meter value="$(total - len(works))" max="$total"></meter> $len(works) works excluded due to missing data</summary>
-            $:render_works_list(works)
-        </details>
-
 
 <div id="contentHead">
     <div class="small sansserif grey account-settings-menu">

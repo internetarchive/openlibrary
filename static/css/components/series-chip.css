@@ -1,0 +1,23 @@
+/* A book's place in a series ("#3 of 7 in Harry Potter"), linking to the series. */
+a.series-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: var(--spacing-3xs) var(--spacing-xs);
+  border-radius: var(--border-radius-badge);
+  /* See-through ink, so the chip darkens a white page and a tinted result row alike. */
+  background: color-mix(in srgb, var(--ink-overlay) 9%, transparent);
+  color: var(--color-text);
+  font-family: var(--font-family-button);
+  font-size: var(--font-size-label-medium);
+  font-style: normal;
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-snug);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.series-chip:hover {
+    background: color-mix(in srgb, var(--ink-overlay) 14%, transparent);
+  }
+}

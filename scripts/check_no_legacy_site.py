@@ -6,13 +6,13 @@ import sys
 from pathlib import Path
 
 PATTERN = re.compile(r"\bweb\s*\.\s*ctx\s*\.\s*site\b")
-REQUIREMENTS = Path(__file__).resolve().parent.parent / "requirements.txt"
+PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
 
 
 def main(files: list[str]) -> int:
-    if "github.com/webpy/webpy" not in REQUIREMENTS.read_text(encoding="utf-8"):
+    if "github.com/webpy/webpy" not in PYPROJECT.read_text(encoding="utf-8"):
         sys.stderr.write(
-            "web.py is no longer in requirements.txt, so this check is obsolete. Delete the no-legacy-site hook from "
+            "web.py is no longer a dependency in pyproject.toml, so this check is obsolete. Delete the no-legacy-site hook from "
             ".pre-commit-config.yaml, scripts/check_no_legacy_site.py, and the web.db / web.database TID251 bans in pyproject.toml.\n"
         )
         return 1

@@ -8,10 +8,9 @@
         <ul class="fsi-quotes">
             {% for snippet in fulltext.snippets[:2] %}
                 <li>
-                    {# snippet.html is pre-escaped (core/fulltext.py). Never output snippet text directly. #}
                     <a class="fsi-quote"
                        href="{{ href }}"
-                       data-ol-link-track="SearchInsideCard|QuoteClick">…{{ snippet.html | safe }}…</a>
+                       data-ol-link-track="SearchInsideCard|QuoteClick">…{{ snippet.html }}…</a>
                 </li>
             {% endfor %}
         </ul>

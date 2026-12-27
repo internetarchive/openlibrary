@@ -5,11 +5,11 @@
  * Defined in:
  *  - openlibrary/templates/home/member.html.jinja
  *  - openlibrary/templates/home/member_skeleton.html.jinja
- *  - openlibrary/templates/home/welcome.html (hidden when signed in)
+ *  - openlibrary/templates/home/welcome.html.jinja (hidden when signed in)
  */
 
 /* The welcome cards introduce the site, so a signed-in reader doesn't get them.
-   The page is cached and shared; the shell marks the reader on <body>. */
+   The shell marks the reader on <body>. */
 body[data-user-key] .home-welcome {
   display: none;
 }

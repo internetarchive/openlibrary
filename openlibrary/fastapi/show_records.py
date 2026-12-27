@@ -10,14 +10,16 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal, NamedTuple
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from markupsafe import escape
 from pymarc.exceptions import PymarcException
 
+from openlibrary.catalog.get_ia import bulk_record_lengths
 from openlibrary.catalog.marc import html
+from openlibrary.catalog.marc.marc_base import BadMARC
 from openlibrary.core import infobase_async
 from openlibrary.core.ia import get_async_session
 from openlibrary.core.jinja import render_jinja_template
@@ -44,11 +46,11 @@ TIMEOUT = 10.0
 re_bad_meta_mrc = re.compile(r"^([^/]+)_meta\.mrc$")
 
 
-def archive_org_error(error: httpx.HTTPError) -> SitePage:
+def archive_org_error(error: httpx2.HTTPError) -> SitePage:
     """The one-line "ERROR: ..." page for a failed archive.org read."""
-    if isinstance(error, httpx.TimeoutException):
+    if isinstance(error, httpx2.TimeoutException):
         return SitePage("ERROR: archive.org timed out")
-    if isinstance(error, httpx.HTTPStatusError):
+    if isinstance(error, httpx2.HTTPStatusError):
         response = error.response
         kind = "Server" if response.status_code >= 500 else "Client"
         return SitePage(escape(f"ERROR:{response.status_code} {kind} Error: {response.reason_phrase} for url: {response.url}"))
@@ -122,18 +124,15 @@ async def show_marc(
             "https://archive.org/download/" + filename,
             {"Range": f"bytes={offset}-{offset + size + NEXT_LENGTH_BYTES - 1}"},
         )
-    except httpx.HTTPError as e:
+    except httpx2.HTTPError as e:
         return archive_org_error(e)
 
     try:
-        len_in_rec = int(result[:5])
-    except ValueError:
+        len_in_rec, next_length = bulk_record_lengths(result, length)
+    except BadMARC:
         return SitePage(escape("ERROR reading MARC for " + filename))
     if len_in_rec != length:
         return RedirectResponse(f"/show-records/{filename}:{offset}:{len_in_rec}", status_code=status.HTTP_303_SEE_OTHER)
-
-    following = result[length : length + NEXT_LENGTH_BYTES]
-    next_length = int(following) if len(following) == NEXT_LENGTH_BYTES and following.isdigit() else None
 
     if format == "raw":
         return Response(result[0:length], media_type="application/marc")
@@ -153,8 +152,8 @@ async def show_marc(
 async def show_ia(ia: str) -> Response:
     try:
         data = await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.mrc")
-    except httpx.HTTPError as e:
-        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == status.HTTP_404_NOT_FOUND:
+    except httpx2.HTTPError as e:
+        if isinstance(e, httpx2.HTTPStatusError) and e.response.status_code == status.HTTP_404_NOT_FOUND:
             return await show_item(ia)
         return archive_org_error(e)
 
@@ -185,7 +184,7 @@ async def show_item(ia: str) -> Response:
     """Send an item with no MARC file to its archive.org page, or show why it can't be read."""
     try:
         await fetch_bytes(f"https://archive.org/download/{ia}/{ia}_meta.xml")
-    except httpx.HTTPError as e:
+    except httpx2.HTTPError as e:
         return archive_org_error(e)
     return RedirectResponse("https://archive.org/details/" + ia, status_code=status.HTTP_303_SEE_OTHER)
 

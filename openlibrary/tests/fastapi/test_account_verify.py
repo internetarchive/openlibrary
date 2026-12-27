@@ -3,29 +3,35 @@
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 from urllib.parse import unquote
 
 import pytest
+from fastapi import FastAPI
 
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.fastapi import account as fastapi_account
 from openlibrary.fastapi.shared.dependencies import get_client_ip
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 URL = "/account/verify"
 _CLIENT_IP = "203.0.113.7"
 
 
 @pytest.fixture(autouse=True)
-def _client_ip(fastapi_client):
+def _client_ip(fastapi_client: TestClient):
     """The bare test app has no middleware to set req_context, which get_client_ip reads."""
-    fastapi_client.app.dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
+    # TestClient.app is typed as a bare ASGI app.
+    cast(FastAPI, fastapi_client.app).dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
     yield
-    fastapi_client.app.dependency_overrides.pop(get_client_ip, None)
+    cast(FastAPI, fastapi_client.app).dependency_overrides.pop(get_client_ip, None)
 
 
 @pytest.fixture(autouse=True)
-def _cookie_dependencies(monkeypatch):
+def _cookie_dependencies(monkeypatch: pytest.MonkeyPatch):
     """Keep the cookie setup off infobase and the real secret."""
     monkeypatch.setattr(fastapi_account, "generate_login_code_for_user", lambda username: "login-token")
     monkeypatch.setattr(fastapi_account, "encrypt_s3_keys", lambda access, secret: "encrypted-s3")
@@ -33,21 +39,21 @@ def _cookie_dependencies(monkeypatch):
 
 
 @pytest.fixture
-def current_user(monkeypatch):
+def current_user(monkeypatch: pytest.MonkeyPatch):
     mock = MagicMock(return_value=None)
     monkeypatch.setattr(fastapi_account.accounts, "get_current_user", mock)
     return mock
 
 
 @pytest.fixture
-def verify(monkeypatch):
+def verify(monkeypatch: pytest.MonkeyPatch):
     mock = MagicMock(return_value={"s3": {"access": "access", "secret": "secret"}})
     monkeypatch.setattr(fastapi_account.InternetArchiveAccount, "verify", mock)
     return mock
 
 
 @pytest.fixture
-def audit(monkeypatch):
+def audit(monkeypatch: pytest.MonkeyPatch):
     mock = MagicMock(
         return_value={
             "ol_username": "testuser",
@@ -71,7 +77,7 @@ def _flash_messages(response):
     return []
 
 
-def test_a_missing_token_redirects_to_signup(fastapi_client, verify):
+def test_a_missing_token_redirects_to_signup(fastapi_client: TestClient, verify):
     response = fastapi_client.get(URL, follow_redirects=False)
 
     assert response.status_code == 303
@@ -79,7 +85,7 @@ def test_a_missing_token_redirects_to_signup(fastapi_client, verify):
     verify.assert_not_called()
 
 
-def test_a_failed_verification_redirects_to_signup_with_a_flash(fastapi_client, verify, current_user):
+def test_a_failed_verification_redirects_to_signup_with_a_flash(fastapi_client: TestClient, verify, current_user):
     verify.return_value = {"error": "invalid_token"}
 
     response = fastapi_client.get(URL, params={"t": "bad-token"}, follow_redirects=False)
@@ -91,7 +97,7 @@ def test_a_failed_verification_redirects_to_signup_with_a_flash(fastapi_client, 
     ]
 
 
-def test_a_failed_verification_for_a_logged_in_patron_goes_to_their_books(fastapi_client, verify, current_user):
+def test_a_failed_verification_for_a_logged_in_patron_goes_to_their_books(fastapi_client: TestClient, verify, current_user):
     verify.return_value = {"error": "invalid_token"}
     current_user.return_value = MagicMock()
 
@@ -102,9 +108,9 @@ def test_a_failed_verification_for_a_logged_in_patron_goes_to_their_books(fastap
     assert _flash_messages(response) == []
 
 
-def test_a_verified_patron_is_logged_in(fastapi_client, verify, audit, monkeypatch):
-    increment = MagicMock()
-    monkeypatch.setattr(fastapi_account.stats, "increment", increment)
+def test_a_verified_patron_is_logged_in(fastapi_client: TestClient, verify, audit, monkeypatch: pytest.MonkeyPatch):
+    app_metrics = MagicMock()
+    monkeypatch.setattr(fastapi_account, "app_metrics", app_metrics)
 
     response = fastapi_client.get(URL, params={"t": "good-token", "redirect": "/works/OL1W"}, follow_redirects=False)
 
@@ -116,10 +122,11 @@ def test_a_verified_patron_is_logged_in(fastapi_client, verify, audit, monkeypat
     assert any(cookie.startswith(f"{LOGIN_COOKIE_NAME}=") for cookie in set_cookies)
     assert any(cookie.startswith("s3=") for cookie in set_cookies)
     assert any(cookie.startswith("ol_activation=1") and "Max-Age=300" in cookie for cookie in set_cookies)
-    assert [call.args[0] for call in increment.call_args_list] == ["ol.account.verify.success", "ol.account.xauth.login"]
+    app_metrics.email_verification.assert_called_once_with("ok")
+    app_metrics.login.assert_called_once_with("email_verification")
 
 
-def test_the_audit_gets_the_verified_s3_keys(fastapi_client, verify, audit):
+def test_the_audit_gets_the_verified_s3_keys(fastapi_client: TestClient, verify, audit):
     fastapi_client.get(URL, params={"t": "good-token"}, follow_redirects=False)
 
     _, kwargs = audit.call_args
@@ -133,7 +140,7 @@ def test_the_audit_gets_the_verified_s3_keys(fastapi_client, verify, audit):
     }
 
 
-def test_pending_action_is_cleared_only_for_a_valid_redirect(fastapi_client, verify, audit):
+def test_pending_action_is_cleared_only_for_a_valid_redirect(fastapi_client: TestClient, verify, audit):
     valid = fastapi_client.get(URL, params={"t": "good-token", "redirect": "/works/OL1W"}, follow_redirects=False)
     fallback = fastapi_client.get(URL, params={"t": "good-token", "redirect": "https://evil.example"}, follow_redirects=False)
 
@@ -141,7 +148,7 @@ def test_pending_action_is_cleared_only_for_a_valid_redirect(fastapi_client, ver
     assert not any(cookie.startswith("pending_action=") for cookie in _set_cookies(fallback))
 
 
-def test_a_print_disability_request_is_flashed_and_cleared(fastapi_client, verify, audit, monkeypatch):
+def test_a_print_disability_request_is_flashed_and_cleared(fastapi_client: TestClient, verify, audit, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(fastapi_account, "_set_login_cookies_on_response", MagicMock(return_value=MagicMock()))
     fastapi_client.cookies.set("pda", "bard")
 
@@ -155,7 +162,7 @@ def test_a_print_disability_request_is_flashed_and_cleared(fastapi_client, verif
     assert any(cookie.startswith('pda=""') for cookie in _set_cookies(response))
 
 
-def test_an_audit_error_returns_to_the_login_form_with_both_messages(fastapi_client, verify, audit):
+def test_an_audit_error_returns_to_the_login_form_with_both_messages(fastapi_client: TestClient, verify, audit):
     audit.return_value = {"error": "account_blocked"}
 
     response = fastapi_client.get(URL, params={"t": "good-token", "redirect": "/works/OL1W"}, follow_redirects=False)
@@ -171,7 +178,7 @@ def test_an_audit_error_returns_to_the_login_form_with_both_messages(fastapi_cli
     assert not any(cookie.startswith(f"{LOGIN_COOKIE_NAME}=") for cookie in set_cookies)
 
 
-def test_an_audit_without_a_username_returns_to_the_login_form(fastapi_client, verify, audit):
+def test_an_audit_without_a_username_returns_to_the_login_form(fastapi_client: TestClient, verify, audit):
     audit.return_value = {"ia_email": "patron@example.org"}
 
     response = fastapi_client.get(URL, params={"t": "good-token"}, follow_redirects=False)
@@ -194,7 +201,7 @@ def test_an_audit_without_a_username_returns_to_the_login_form(fastapi_client, v
         ("", "/account/books"),
     ],
 )
-def test_the_redirect_stays_on_this_site(fastapi_client, verify, audit, redirect, expected):
+def test_the_redirect_stays_on_this_site(fastapi_client: TestClient, verify, audit, redirect: str, expected: str):
     response = fastapi_client.get(URL, params={"t": "good-token", "redirect": redirect}, follow_redirects=False)
 
     assert response.status_code == 303

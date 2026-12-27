@@ -249,8 +249,8 @@ class TestAccountLoginRedirect:
     @mock.patch("openlibrary.plugins.upstream.account.audit_accounts")
     @mock.patch("openlibrary.plugins.upstream.account.OpenLibraryAccount")
     @mock.patch("openlibrary.plugins.upstream.account.web")
-    @mock.patch("openlibrary.plugins.upstream.account.stats")
-    def test_login_deletes_preserve_intent_cookie_on_valid_redirect(self, mock_stats, mock_web, mock_ol_account_cls, mock_audit_accounts):
+    @mock.patch("openlibrary.plugins.upstream.account.app_metrics")
+    def test_login_deletes_preserve_intent_cookie_on_valid_redirect(self, mock_app_metrics, mock_web, mock_ol_account_cls, mock_audit_accounts):
         handler = account_login()
         mock_audit_accounts.return_value = {"ia_email": "test@example.com"}
         mock_ol_account_cls.get_by_email.return_value = mock.MagicMock()

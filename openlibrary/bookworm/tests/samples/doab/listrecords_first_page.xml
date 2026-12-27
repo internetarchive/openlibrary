@@ -1,0 +1,1528 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<?xml-stylesheet type="text/xsl" href="static/style.xsl"?><OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd"><responseDate>2026-12-13T02:35:14Z</responseDate><request verb="ListRecords" metadataPrefix="xoai" set="com_20.500.12854_5">https://directory.doabooks.org/oai/request</request><ListRecords><record><header><identifier>oai:directory.doabooks.org:20.500.12854/62823</identifier><datestamp>2022-01-31T19:40:09Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="author">
+<element name="*">
+<field name="value">Cinzia Pieruccini</field>
+<field name="authority">8e2d579e-509c-4438-839c-f71c3ee55108</field>
+<field name="confidence">300</field>
+<field name="value">Paola M. Rossi</field>
+<field name="authority">dac9ca35-76c7-4173-a247-70e9769d3372</field>
+<field name="confidence">300</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2021-02-12T08:48:14Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2021-02-12T08:48:14Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="*">
+<field name="value">2016</field>
+</element>
+</element>
+<element name="submitted">
+<element name="*">
+<field name="value">2018-06-21 16:52:03</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="*">
+<field name="value">27052</field>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/62823</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="*">
+<field name="value">Today as in the past, perhaps no other great culture of humankind is so markedly characterised by traditions in the field of nutrition as that of South Asia. In India food has served to express religious values, philosophical positions or material power, and between norms and narration Indian literature has dedicated ample space to the subject, presenting a broad range of diverse or variously aligned positions, and evidence of their evolution over time. This book provides a collection of essays on the subject, taking a broad and varied approach ranging chronologically from Vedic antiquity to the evidence of our own day, thus exposing, as in a sort of comprehensive outline, many of the tendencies, tensions and developments that have occurred within the framework of constant self-analysis and reflection.</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="*">
+<field name="value">eng</field>
+</element>
+</element>
+<element name="relation">
+<element name="ispartofseries">
+<element name="*">
+<field name="value">Consonanze</field>
+</element>
+</element>
+</element>
+<element name="subject">
+<element name="*">
+<field name="value">PK1-9601</field>
+</element>
+</element>
+<element name="title">
+<element name="*">
+<field name="value">A World of Nourishment</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="relation">
+<element name="isPublishedBy">
+<element name="*">
+<field name="value">cb2a1db5-5754-4ab6-bb64-d635458e30c5</field>
+<field name="authority">cb2a1db5-5754-4ab6-bb64-d635458e30c5</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="*">
+<field name="value">9788867055432</field>
+</element>
+</element>
+</element>
+<element name="pages">
+<element name="*">
+<field name="value">352</field>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">Pieruccini_cover_rotomail.jpg</field>
+<field name="originalName">Pieruccini_cover_rotomail.jpg</field>
+<field name="format">image/jpeg</field>
+<field name="size">274114</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/62823/1/Pieruccini_cover_rotomail.jpg</field>
+<field name="checksum">143f1a3122034fd5a8ac95a12f07782f</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">http://www.ledizioni.it/stag/wp-content/uploads/2018/06/World_Nour_web1.pdf</field>
+<field name="dcidentifierurlwebshop">http://www.ledizioni.it/prodotto/c-pieruccini-p-rossi-a-cura-di-a-world-of-nourishment/</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by-nc-sa/4.0/</field>
+<field name="rights">CC-BY-NC-SA</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">00014477-3436-4c5b-a474-86652c86f110.marc.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">4682</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/62823/2/00014477-3436-4c5b-a474-86652c86f110.marc.xml</field>
+<field name="checksum">8a0d11f4d3a7940482b9c717dc5489ae</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">2</field>
+</element>
+<element name="bitstream">
+<field name="name">00014477-3436-4c5b-a474-86652c86f110.onix_3.0.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">5156</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/62823/3/00014477-3436-4c5b-a474-86652c86f110.onix_3.0.xml</field>
+<field name="checksum">f392c828b1d6ecf53ff3305d70154ce2</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">3</field>
+</element>
+<element name="bitstream">
+<field name="name">00014477-3436-4c5b-a474-86652c86f110.ris</field>
+<field name="format">application/octet-stream</field>
+<field name="size">1144</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/62823/4/00014477-3436-4c5b-a474-86652c86f110.ris</field>
+<field name="checksum">90f3cd979f2f28ea1f3dabc6b38706e3</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">4</field>
+</element>
+<element name="bitstream">
+<field name="name">00014477-3436-4c5b-a474-86652c86f110.tsv</field>
+<field name="format">application/octet-stream</field>
+<field name="size">361</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/62823/-1/00014477-3436-4c5b-a474-86652c86f110.tsv</field>
+<field name="checksum">9d8f8bc789b0aae33126a05c3a09c861</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">-1</field>
+</element>
+</element>
+</element>
+</element>
+<element name="others">
+<field name="uuid">00014477-3436-4c5b-a474-86652c86f110</field>
+<field name="handle">20.500.12854/62823</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/62823</field>
+<field name="lastModifyDate">2022-01-31 19:40:09.189</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">cb2a1db5-5754-4ab6-bb64-d635458e30c5</field>
+<field name="handle">20.500.12854/25373</field>
+<element name="publisher.name">
+<field name="value">Ledizioni</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><record><header><identifier>oai:directory.doabooks.org:20.500.12854/101067</identifier><datestamp>2024-04-02T13:58:53Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="editor">
+<element name="none">
+<field name="value">Patera, Maria</field>
+<field name="authority">c23bcaba-3416-47a9-ad22-617e67efa607</field>
+<field name="confidence">300</field>
+<field name="value">Perentidis, Stavros</field>
+<field name="authority">844a9f0b-9e56-4ed4-8e76-b6fbbae89e8b</field>
+<field name="confidence">300</field>
+<field name="value">Wallensten, Jenny</field>
+<field name="authority">86466dc5-31dc-42f8-9a65-4fbe83655c89</field>
+<field name="confidence">300</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2023-06-26T06:51:03Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2023-06-26T06:51:03Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="none">
+<field name="value">2023</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="none">
+<field name="value">ONIX_20230626_9782753591905_141</field>
+</element>
+<element name="issn">
+<element name="none">
+<field name="value">2111-496X</field>
+</element>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/101067</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="none">
+<field name="value">fre</field>
+</element>
+</element>
+<element name="relation">
+<element name="ispartofseries">
+<element name="none">
+<field name="value">Histoire</field>
+</element>
+</element>
+</element>
+<element name="subject">
+<element name="classification">
+<element name="en_US">
+<field name="value">thema EDItEUR::N History and Archaeology::NH History::NHC Ancient history</field>
+</element>
+</element>
+<element name="other">
+<element name="none">
+<field name="value">histoire de la peur</field>
+<field name="value">histoire des religions</field>
+<field name="value">émotions</field>
+<field name="value">archéologie</field>
+<field name="value">anthropologie</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="none">
+<field name="value">La peur chez les Grecs</field>
+</element>
+<element name="alternative">
+<element name="none">
+<field name="value">Usages et représentations de l’Antiquité à l’ère chrétienne</field>
+</element>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="abstract">
+<element name="otherlanguage">
+<element name="none">
+<field name="value">La peur est indissociable de notre manière d’expérimenter le monde, et elle détermine notre manière de voir. Processus à la fois cognitif et opérateur de choix décisionnels soumis aux normes sociales en vigueur, la peur n’est pourtant ni sémantiquement définie ni linguistiquement formée. Elle a besoin d’un complément qui l’ancre dans l’expérience : peur des dieux ou de Dieu, du pouvoir, de l’autre, de la guerre, de la mort, etc. L’ouvrage étudie les manières de nommer la peur, de la verbaliser, de la comprendre, de l’interpréter ; les manières de la somatiser, de la rêver, de la mettre en gestes, de la visualiser dans l’art et de la matérialiser dans des objets. À travers l’étude de la peur, de ses mécanismes mais aussi de ses usages sociaux et politiques, c’est toute une histoire des émotions qui est ici esquissée au sein des mondes de langue grecque, de l’Antiquité au xixe siècle. C’est aussi une histoire des sociétés concernées car, à travers la peur, se joue leur rapport au divin, aux autorités, aux ennemis, aux proches, aux étrangers et aux compatriotes, à soi-même enfin.</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="doi">
+<element name="none">
+<field name="value">10.4000/books.pur.190788</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="none">
+<field name="value">39788d67-70b5-4e83-ba77-a5692a861af6</field>
+<field name="authority">39788d67-70b5-4e83-ba77-a5692a861af6</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="none">
+<field name="value">9782753591905</field>
+<field name="value">9782753591882</field>
+</element>
+</element>
+</element>
+<element name="pages">
+<element name="none">
+<field name="value">360</field>
+</element>
+</element>
+<element name="place">
+<element name="publication">
+<element name="none">
+<field name="value">Rennes</field>
+</element>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">190788.png</field>
+<field name="originalName">190788.png</field>
+<field name="format">image/png</field>
+<field name="size">2773330</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/101067/1/190788.png</field>
+<field name="checksum">681df7ea84a4966e9c033417a31494cf</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">https://books.openedition.org/pur/190788</field>
+<field name="oapenrelationisbn">9782753591905</field>
+<field name="dcidentifierurlwebshop">https://www.7switch.com/fr/ebook/9782753591905/from/openedition</field>
+<field name="rightsuri">https://www.openedition.org/12554</field>
+<field name="rights">Other open license</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">0001b3ac-28b5-4232-9c32-17d11be7c6ed.marc.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">6952</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/101067/2/0001b3ac-28b5-4232-9c32-17d11be7c6ed.marc.xml</field>
+<field name="checksum">a3295b822dcde2502df042a3ad852784</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">2</field>
+</element>
+<element name="bitstream">
+<field name="name">0001b3ac-28b5-4232-9c32-17d11be7c6ed.onix_3.0.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">7017</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/101067/3/0001b3ac-28b5-4232-9c32-17d11be7c6ed.onix_3.0.xml</field>
+<field name="checksum">fe0daee7b0dbf531c7564412b34110da</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">3</field>
+</element>
+<element name="bitstream">
+<field name="name">0001b3ac-28b5-4232-9c32-17d11be7c6ed.ris</field>
+<field name="format">application/octet-stream</field>
+<field name="size">1763</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/101067/4/0001b3ac-28b5-4232-9c32-17d11be7c6ed.ris</field>
+<field name="checksum">86520ed8c84ca7bee987ed0eec22fb50</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">4</field>
+</element>
+<element name="bitstream">
+<field name="name">0001b3ac-28b5-4232-9c32-17d11be7c6ed.tsv</field>
+<field name="format">application/octet-stream</field>
+<field name="size">471</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/101067/-1/0001b3ac-28b5-4232-9c32-17d11be7c6ed.tsv</field>
+<field name="checksum">a61e4c24aded3fa40726b14f70ce9752</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">-1</field>
+</element>
+</element>
+</element>
+</element>
+<element name="others">
+<field name="uuid">0001b3ac-28b5-4232-9c32-17d11be7c6ed</field>
+<field name="handle">20.500.12854/101067</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/101067</field>
+<field name="lastModifyDate">2024-04-02 13:58:53.589</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">39788d67-70b5-4e83-ba77-a5692a861af6</field>
+<field name="handle">20.500.12854/25528</field>
+<element name="publisher.name">
+<field name="value">Presses universitaires de Rennes</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><record><header><identifier>oai:directory.doabooks.org:20.500.12854/42183</identifier><datestamp>2023-12-20T18:40:50Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="author">
+<element name="*">
+<field name="value">Pasquale Giustiniani</field>
+<field name="authority">735d9532-7435-497b-a47b-7d11de0e4f68</field>
+<field name="confidence">300</field>
+<field name="value">Francesco Del Pizzo</field>
+<field name="authority">c51b88f7-c0d2-41a6-af79-c08012e7f836</field>
+<field name="confidence">300</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2021-02-11T09:08:01Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2021-02-11T09:08:01Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="*">
+<field name="value">2014</field>
+</element>
+</element>
+<element name="submitted">
+<element name="*">
+<field name="value">2020-09-09 12:19:31</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="*">
+<field name="value">47551</field>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/42183</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="*">
+<field name="value">II C.I.R.B. (Centro Interuniversitario di Ricerca Bioetica), cui aderiscono tutte le Università campane, è un organismo di ricerca nel quale - con metodo rigorosamente scientifico, grazie al concorso di qualificati cultori delle varie discipline interessate e in un clima di costante e costruttivo dialogo con i rappresentanti delle diverse posizioni culturali - è possibile delineare le trame di una serena e ponderata riflessione comune su tematiche che coinvolgono l’identità stessa della persona umana e il destino delle generazioni future.</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="*">
+<field name="value">ita</field>
+</element>
+</element>
+<element name="subject">
+<element name="*">
+<field name="value">Q1-390</field>
+</element>
+<element name="classification">
+<element name="en_US">
+<field name="value">bic Book Industry Communication::G Reference, information &amp; interdisciplinary subjects::GP Research &amp; information: general</field>
+</element>
+</element>
+<element name="other">
+<element name="*">
+<field name="value">environment</field>
+<field name="value">nutrition</field>
+<field name="value">bioethics</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="*">
+<field name="value">Bioetica, ambiente e alimentazione : Per una nuova discussione</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="identifier">
+<element name="doi">
+<element name="*">
+<field name="value">10.4000/books.mimesis.2656</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="*">
+<field name="value">eb6ad84a-ba4e-43a9-8bf1-3a6ab1b9a1ad</field>
+<field name="authority">eb6ad84a-ba4e-43a9-8bf1-3a6ab1b9a1ad</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="*">
+<field name="value">9788857562612</field>
+</element>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">2656.png</field>
+<field name="originalName">2656.png</field>
+<field name="format">image/png</field>
+<field name="size">6410529</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/42183/1/2656.png</field>
+<field name="checksum">789a3d913c24138a4bae438c448247c7</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">http://books.openedition.org/mimesis/2656</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">0002d101-6c8f-4b8b-b56e-72c7ba377999.marc.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">5008</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/42183/2/0002d101-6c8f-4b8b-b56e-72c7ba377999.marc.xml</field>
+<field name="checksum">26980132751ae571bc4c03fe27d2ede3</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">2</field>
+</element>
+<element name="bitstream">
+<field name="name">0002d101-6c8f-4b8b-b56e-72c7ba377999.onix_3.0.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">4843</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/42183/3/0002d101-6c8f-4b8b-b56e-72c7ba377999.onix_3.0.xml</field>
+<field name="checksum">ad52b70902f5dbb44e95850055203401</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">3</field>
+</element>
+<element name="bitstream">
+<field name="name">0002d101-6c8f-4b8b-b56e-72c7ba377999.ris</field>
+<field name="format">application/octet-stream</field>
+<field name="size">985</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/42183/4/0002d101-6c8f-4b8b-b56e-72c7ba377999.ris</field>
+<field name="checksum">b23b54cb02913421e3d74d29c427f879</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">4</field>
+</element>
+<element name="bitstream">
+<field name="name">0002d101-6c8f-4b8b-b56e-72c7ba377999.tsv</field>
+<field name="format">application/octet-stream</field>
+<field name="size">385</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/42183/-1/0002d101-6c8f-4b8b-b56e-72c7ba377999.tsv</field>
+<field name="checksum">5fb486b9cb7ed99129f2595ba25cd2ef</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">-1</field>
+</element>
+</element>
+</element>
+</element>
+<element name="others">
+<field name="uuid">0002d101-6c8f-4b8b-b56e-72c7ba377999</field>
+<field name="handle">20.500.12854/42183</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/42183</field>
+<field name="lastModifyDate">2023-12-20 18:40:50.848</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">eb6ad84a-ba4e-43a9-8bf1-3a6ab1b9a1ad</field>
+<field name="handle">20.500.12854/25821</field>
+<element name="publisher.name">
+<field name="value">Mimesis Edizioni</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><record><header><identifier>oai:directory.doabooks.org:20.500.12854/129910</identifier><datestamp>2024-03-31T22:44:09Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="editor">
+<element name="none">
+<field name="value">Drevenšek, Gorazd</field>
+<field name="authority">93c40bc0-aa98-4097-8aeb-cf2d42021758</field>
+<field name="confidence">300</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2023-12-01T16:26:33Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2023-12-01T16:26:33Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="none">
+<field name="value">2018</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="none">
+<field name="value">ONIX_20231201_9781789230154_1019</field>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/129910</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="none">
+<field name="value">The book provides chapters on sex hormones and their modulation in neurodegenerative processes and pathologies, from basic molecular mechanisms, physiology, gender differences, to neuroprotection and clinical aspects for potential novel pharmacotherapy approaches. The book contains 14 chapters written by authors from various biomedical professions, from basic researchers in biology and physiology to medicine and veterinary medicine, pharmacologists, psychiatrist, etc. Chapters sum up the past and current knowledge on sex hormones, representing original new insights into their role in brain functioning, mental disorders and neurodegenerative diseases. The book is written for a broad range of audience, from biomedical students to highly profiled medical specialists and biomedical researchers, helping them to expand their knowledge on sex hormones in neurodegenerative processes and opening new questions for further investigation.</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="none">
+<field name="value">eng</field>
+</element>
+</element>
+<element name="subject">
+<element name="classification">
+<element name="en_US">
+<field name="value">thema EDItEUR::M Medicine and Nursing::MJ Clinical and internal medicine::MJG Endocrinology</field>
+</element>
+</element>
+<element name="other">
+<element name="none">
+<field name="value">alzheimer’s disease, neuroprotection, estrogens, testosterone, androgens, progesterone</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="none">
+<field name="value">Sex Hormones in Neurodegenerative Processes and Diseases</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="identifier">
+<element name="doi">
+<element name="none">
+<field name="value">10.5772/66585</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="none">
+<field name="value">78a36484-2c0c-47cb-ad67-2b9f5cd4a8f6</field>
+<field name="authority">78a36484-2c0c-47cb-ad67-2b9f5cd4a8f6</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="none">
+<field name="value">9781789230154</field>
+<field name="value">9781789230147</field>
+<field name="value">9781838812652</field>
+</element>
+</element>
+</element>
+<element name="imprint">
+<element name="none">
+<field name="value">IntechOpen</field>
+</element>
+</element>
+<element name="pages">
+<element name="none">
+<field name="value">358</field>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">web_image.jpg</field>
+<field name="originalName">web_image.jpg</field>
+<field name="format">image/jpeg</field>
+<field name="size">79376</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/129910/1/web_image.jpg</field>
+<field name="checksum">dbed8ddaea73b820f5c4dfa5c13ba0ec</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">https://mts.intechopen.com/storage/books/5994/authors_book/authors_book.pdf</field>
+<field name="oapenrelationisbn">9781789230154</field>
+<field name="dcidentifierurlwebshop">https://www.intechopen.com/books/5994</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by/3.0/</field>
+<field name="rights">CC-BY</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">0004847e-ab80-435d-9a35-50f7f1b13b00.marc.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">5716</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/129910/2/0004847e-ab80-435d-9a35-50f7f1b13b00.marc.xml</field>
+<field name="checksum">0470879b79e022d2a1be9c95c442a5c3</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">2</field>
+</element>
+<element name="bitstream">
+<field name="name">0004847e-ab80-435d-9a35-50f7f1b13b00.onix_3.0.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">5782</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/129910/3/0004847e-ab80-435d-9a35-50f7f1b13b00.onix_3.0.xml</field>
+<field name="checksum">2fe25fd1c5f44ce4b64349b33a213e91</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">3</field>
+</element>
+<element name="bitstream">
+<field name="name">0004847e-ab80-435d-9a35-50f7f1b13b00.ris</field>
+<field name="format">application/octet-stream</field>
+<field name="size">1469</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/129910/4/0004847e-ab80-435d-9a35-50f7f1b13b00.ris</field>
+<field name="checksum">f065934480848c5904a46913471a2c82</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">4</field>
+</element>
+<element name="bitstream">
+<field name="name">0004847e-ab80-435d-9a35-50f7f1b13b00.tsv</field>
+<field name="format">application/octet-stream</field>
+<field name="size">435</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/129910/-1/0004847e-ab80-435d-9a35-50f7f1b13b00.tsv</field>
+<field name="checksum">8a2b73f10d866a9299cd638e91a5fdb6</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">-1</field>
+</element>
+</element>
+</element>
+</element>
+<element name="others">
+<field name="uuid">0004847e-ab80-435d-9a35-50f7f1b13b00</field>
+<field name="handle">20.500.12854/129910</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/129910</field>
+<field name="lastModifyDate">2024-03-31 22:44:09.556</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">78a36484-2c0c-47cb-ad67-2b9f5cd4a8f6</field>
+<field name="handle">20.500.12854/25750</field>
+<element name="publisher.name">
+<field name="value">IntechOpen</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><record><header><identifier>oai:directory.doabooks.org:20.500.12854/80031</identifier><datestamp>2024-03-23T14:59:28Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="editor">
+<element name="none">
+<field name="value">Orožen Adamič, Milan</field>
+<field name="authority">bb100bbb-4bf1-45cd-806d-3714d283d60d</field>
+<field name="confidence">-1</field>
+<field name="value">Kladnik, Drago</field>
+<field name="authority">a132a2e0-48ab-4679-bd43-af83a5143423</field>
+<field name="confidence">-1</field>
+<field name="value">Lovrenčak, Franc</field>
+<field name="authority">483bc7e5-2240-408e-a802-50c20c0e046f</field>
+<field name="confidence">-1</field>
+</element>
+</element>
+<element name="other">
+<element name="none">
+<field name="value">Humar, Marjeta</field>
+<field name="value">Košmrlj-Levačič, Borislava</field>
+<field name="value">Orožen Adamič, Milan</field>
+<field name="value">Bufon, Milan</field>
+<field name="value">Černe, Andrej</field>
+<field name="value">Gams, Ivan</field>
+<field name="value">Jeršič, Matjaž</field>
+<field name="value">Jurinčič, Igor</field>
+<field name="value">Kladnik, Drago</field>
+<field name="value">Kokole, Vladimir</field>
+<field name="value">Komac, Blaž</field>
+<field name="value">Krevs, Marko</field>
+<field name="value">Kunaver, Jurij</field>
+<field name="value">Lovrenčak, Franc</field>
+<field name="value">Natek, Milan</field>
+<field name="value">Ogorelec, Breda</field>
+<field name="value">Pavšek, Miha</field>
+<field name="value">Perko, Drago</field>
+<field name="value">Plut, Dušan</field>
+<field name="value">Radinja, Darko</field>
+<field name="value">Ravbar, Marjan</field>
+<field name="value">Smrekar, Aleš</field>
+<field name="value">Špes, Metka</field>
+<field name="value">Zorn, Matija</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2022-04-01T11:45:26Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2022-04-01T11:45:26Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="none">
+<field name="value">2005</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="none">
+<field name="value">ONIX_20220401_9616500929_126</field>
+</element>
+<element name="issn">
+<element name="none">
+<field name="value">2232-3759;2385-9598;2385-8613</field>
+</element>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/80031</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="none">
+<field name="value">slv</field>
+</element>
+</element>
+<element name="relation">
+<element name="ispartofseries">
+<element name="none">
+<field name="value">Slovarji;Terminologišče;Fran</field>
+</element>
+</element>
+</element>
+<element name="subject">
+<element name="classification">
+<element name="en_US">
+<field name="value">thema EDItEUR::2 Language qualifiers::2A Indo-European languages::2AG Slavic (Slavonic) languages::2AGV Slovenian</field>
+<field name="value">thema EDItEUR::C Language and Linguistics::CB Language: reference and general::CBD Dictionaries</field>
+<field name="value">thema EDItEUR::R Earth Sciences, Geography, Environment, Planning::RG Geography</field>
+</element>
+</element>
+<element name="other">
+<element name="none">
+<field name="value">dictionaries</field>
+<field name="value">geographical terminology</field>
+<field name="value">geography</field>
+<field name="value">Slovene language</field>
+<field name="value">terminological dictionaries</field>
+<field name="value">terminology</field>
+<field name="value">geografija</field>
+<field name="value">geografska terminologija</field>
+<field name="value">slovarji</field>
+<field name="value">slovenščina</field>
+<field name="value">terminologija</field>
+<field name="value">terminološki slovarji</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="none">
+<field name="value">Geografski terminološki slovar</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="abstract">
+<element name="otherlanguage">
+<element name="none">
+<field name="value">Geografski terminološki slovar je temeljno znanstveno delo slovenske geografije. V njem je pomensko in terminološko natančno obdelano skoraj 9000 strokovnih izrazov s področij fizične, družbene in regionalne geografije ter geografiji najbližjih sorodnih ved. Z jasnimi definicijami geografskih pojmov in izrazov je nepogrešljiv pripomoček za učitelje in slušatelje geografije na vseh stopnjah izobraževanja, zaposlene v znanosti, prostorskem načrtovanju, državnih službah ter za različne druge strokovnjake, ki pri svojem delu uporabljajo geografsko strokovno izrazje ali potrebujejo natančne razlage geografskih pojavov, procesov in pokrajinskih sestavin. Zbrani in pomensko pojasnjeni so vsi bistveni strokovni in znanstveni geografski izrazi, pri čemer je v razlagah pogosto uporabljeno vzročno-posledično načelo, nepogrešljivo geografiji kot kompleksni vedi.</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="doi">
+<element name="none">
+<field name="value">10.3986/9616500929</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="none">
+<field name="value">013302f9-95d5-488d-83b2-a050c348c14f</field>
+<field name="authority">013302f9-95d5-488d-83b2-a050c348c14f</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="none">
+<field name="value">9616500929</field>
+<field name="value">9789612544706</field>
+</element>
+</element>
+</element>
+<element name="pages">
+<element name="none">
+<field name="value">448</field>
+</element>
+</element>
+<element name="place">
+<element name="publication">
+<element name="none">
+<field name="value">Ljubljana</field>
+</element>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">ZRC_9616500929.jpg</field>
+<field name="originalName">ZRC_9616500929.jpg</field>
+<field name="format">image/jpeg</field>
+<field name="size">60402</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/80031/1/ZRC_9616500929.jpg</field>
+<field name="checksum">7b3afc62c887911ffcd40a62fea6572d</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">https://omp.zrc-sazu.si/zalozba/catalog/view/650/2738/1338-1</field>
+<field name="oapenrelationisbn">9616500929</field>
+<field name="dcidentifierurlwebshop">https://zalozba.zrc-sazu.si/p/171</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by-nc-nd/4.0/</field>
+<field name="rights">CC-BY-NC-ND</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams"/>
+</element>
+</element>
+<element name="others">
+<field name="uuid">000696d1-21a9-49d6-8fb4-bc6a665d1886</field>
+<field name="handle">20.500.12854/80031</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/80031</field>
+<field name="lastModifyDate">2024-03-23 14:59:28.336</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">013302f9-95d5-488d-83b2-a050c348c14f</field>
+<field name="handle">20.500.12854/79844</field>
+<element name="publisher.name">
+<field name="value">ZRC SAZU, Založba ZRC</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><record><header status="deleted"><identifier>oai:directory.doabooks.org:20.500.12854/79864</identifier><datestamp>2022-04-01T10:03:02Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header></record><record><header><identifier>oai:directory.doabooks.org:20.500.12854/181229</identifier><datestamp>2026-08-22T19:08:49Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="editor">
+<element name="none">
+<field name="value">Dantas, Elaine Luciana Sobral</field>
+<field name="authority">f46b8d7d-807e-4731-964e-673184fbf787</field>
+<field name="confidence">300</field>
+<field name="value">Oliveira, Milena Paula Cabral de</field>
+<field name="authority">15597c28-9bc7-40d5-99c9-f6a4d064a014</field>
+<field name="confidence">300</field>
+<field name="value">Lopes, Denise Maria de Carvalho</field>
+<field name="authority">10897db3-4ba7-4788-baa2-730b77953bef</field>
+<field name="confidence">300</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2026-08-22T19:08:46Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2026-08-22T19:08:46Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="none">
+<field name="value">20230101</field>
+<field name="value">2023</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="none">
+<field name="value">ONIX_20260822T170240_9788557571594_14</field>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/181229</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="none">
+<field name="value">por</field>
+</element>
+</element>
+<element name="subject">
+<element name="classification">
+<element name="none">
+<field name="value">thema EDItEUR::J Society and Social Sciences::JN Education::JND Educational systems and structures::JNDG Curriculum planning and development</field>
+</element>
+</element>
+<element name="other">
+<element name="none">
+<field name="value">Educação infantil</field>
+<field name="value">Currículo</field>
+<field name="value">Pesquisa educacional</field>
+<field name="value">Política educacional</field>
+<field name="value">Prática educacional</field>
+<field name="value">Base Nacional Comum Curricular</field>
+<field name="value">Diretrizes Curriculares Nacionais para a Educação Infantil</field>
+<field name="value">Linguagens infantis</field>
+<field name="value">Formação de professores</field>
+<field name="value">Culturas infantis</field>
+<field name="value">Alfabetização</field>
+<field name="value">Literatura infantil</field>
+<field name="value">Artes visuais</field>
+<field name="value">Matemática na educação infantil</field>
+<field name="value">Tecnologias educacionais</field>
+<field name="value">Corpo e movimento</field>
+<field name="value">Escrita infantil</field>
+<field name="value">Direitos da criança</field>
+<field name="value">Participação infantil em pesquisa</field>
+<field name="value">Rio Grande do Norte</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="none">
+<field name="value">Educação infantil, currículos e linguagens</field>
+</element>
+<element name="alternative">
+<element name="none">
+<field name="value">pesquisas, políticas e práticas</field>
+</element>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="abstract">
+<element name="otherlanguage">
+<element name="none">
+<field name="value">Esta obra, intitulada Educação Infantil, Currículos e Linguagens: pesquisas, políticas e práticas, organizada pelo Grupo de Pesquisa e Extensão em Educação da Infância, Cultura, Currículo e Linguagem – EDUCLIN, reúne trabalhos de iniciação científica desenvolvidos entre os anos de 2017 e 2020 no âmbito do projeto de pesquisa Currículos da Educação Infantil: entre propostas e práticas pedagógicas e os textos oriundos das conferências e rodas de diálogos realizadas no I Simpósio de Educação Infantil (SIMEI), realizado no ano de 2019 na Universidade Federal Rural do Semiárido (UFERSA), Campus de Angicos. É constituída por quinze textos de professores, estudantes e pesquisadores do EDUCLIN e de outros grupos de pesquisa envolvidos com a área da educação infantil que apresentam perspectivas e análises críticas e reflexivas de temas que se entrecruzam, como: as significações de cultura, currículos e linguagens em relação aos documentos oficiais e teorizações da área; as políticas curriculares e suas repercussões nas práticas; as especificidades das práticas pedagógicas, considerando sentidos de professores e de crianças; as linguagens que constituem os currículos e as práticas cotidianas; e o trabalho dos profissionais da educação infantil – professores e gestores na efetivação do planejamento e da construção de currículos. A publicação constitui-se portanto, em um trabalho de muitas interlocuções, muitos fios tecidos na construção dos estudos sobre educação infantil, currículos e linguagens nos contextos das pesquisas, das políticas e das práticas. A expectativa é que essa interlocução seja ampliada na relação com cada leitor e na possibilidade de discussão dos textos no cotidiano das instituições de educação infantil em diálogo com os(as) professores(as) e demais profissionais e pesquisadores da primeira infância.</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="doi">
+<element name="none">
+<field name="value">10.7476/9788557571594</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="none">
+<field name="value">5c9b84d8-fd5d-4608-9df9-106bc11a9ab3</field>
+<field name="authority">5c9b84d8-fd5d-4608-9df9-106bc11a9ab3</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="none">
+<field name="value">9788557571594</field>
+</element>
+</element>
+</element>
+<element name="imprint">
+<element name="none">
+<field name="value">EdUFERSA</field>
+</element>
+</element>
+<element name="pages">
+<element name="none">
+<field name="value">295</field>
+</element>
+</element>
+</element>
+<element name="bundles"/>
+<element name="others">
+<field name="uuid">0015ceab-6fa3-4a06-9c16-3c16625c7b36</field>
+<field name="handle">20.500.12854/181229</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/181229</field>
+<field name="lastModifyDate">2026-08-22 19:08:49.987</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">5c9b84d8-fd5d-4608-9df9-106bc11a9ab3</field>
+<field name="handle">20.500.12854/78139</field>
+<element name="publisher.name">
+<field name="value">EdUFERSA</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><record><header><identifier>oai:directory.doabooks.org:20.500.12854/98470</identifier><datestamp>2024-03-29T08:06:26Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="author">
+<element name="none">
+<field name="value">Heberlandová, Katarína</field>
+<field name="authority">a1840042-d44d-4bd9-9b15-14265ef4699b</field>
+<field name="value">Voľanská, Ľubica</field>
+<field name="authority">74e8b22b-76a6-471e-9de8-239e2f6c0fcc</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2023-03-17T10:10:30Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2023-03-17T10:10:30Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="none">
+<field name="value">2021</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/98470</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="en_US">
+<field name="value">The book is a unique combination of stories that its authors, Katarína Haberlandová and Ľubica Voľanská, have been collecting for several years. It is the story of the Avion apartment building (including the monument care related to this house under several political regimes, in terms of daily maintenance and, since 1985, monument protection). At the same time, it is the story of its inhabitants directly connected with the building and life in it. Last but not least, it is the story of the author of Avion’s designs, the architect Josef Marek (1889-1966). &#13;
+In the stories, there is a visible interweaving of big and small histories, as all the stories mentioned above take place in a particular space and time, having in the background the history of Bratislava but also of the wider region or state formations of which the city and the place were a part of.&#13;
+The authors used two approaches – historical-architectural and art-historical; the other is ethnological/anthropological, based on the oral history method. This interdisciplinarity has helped create a book that is still unique in Slovakia, deepening the scientific knowledge in the fields of 20th-century architectural history and ethnology/social anthropology. At the same time, the book offers an engagingly grasped story to a broader public that would not usually reach for academic literature in these fields. Moreover, the way the book is written makes it possible to reflect the story of the house and its inhabitants, even for those readers who may not have had in-depth knowledge of it until now. Indeed, many aspects analysed through the authentic accounts of Avion’s male and female residents are universal to our history. In different variations or shades, they took place not only in other apartment buildings in Bratislava but also influenced and moved the inhabitants’ lives in other Slovakia cities.&#13;
+&#13;
+Finally, new impulses are emerging for the elaboration of research on the everyday life associated with the Avion apartment house, especially in the areas of the politics of memory and forgetting, the history of the politics of cooperative housing in Slovakia in the 20th century, the conservation of modern architectural heritage, as well as community-based ways of caring for housing in the present day. A significant role will continue to be played by linking Avion citizens’ good and the not-so-good stories and memories.</field>
+</element>
+</element>
+<element name="version">
+<element name="en_US">
+<field name="value">Published</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="en_US">
+<field name="value">slo</field>
+</element>
+</element>
+<element name="subject">
+<element name="classification">
+<element name="en_US">
+<field name="value">bic Book Industry Communication::J Society &amp; social sciences::JH Sociology &amp; anthropology::JHM Anthropology::JHMC Social &amp; cultural anthropology, ethnography</field>
+<field name="value">bic Book Industry Communication::A The arts::AM Architecture::AMV Landscape art &amp; architecture::AMVD City &amp; town planning - architectural aspects</field>
+<field name="value">thema EDItEUR::J Society and Social Sciences::JH Sociology and anthropology::JHM Anthropology::JHMC Social and cultural anthropology</field>
+<field name="value">thema EDItEUR::A The Arts::AM Architecture::AMV Landscape architecture and design::AMVD City and town planning: architectural aspects</field>
+</element>
+</element>
+<element name="other">
+<element name="en_US">
+<field name="value">20th-century history and architecture, modern architecture, interwar Bratislava, home, housing, ethnographic research, oral history, modern cultural heritage</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="en_US">
+<field name="value">Avion</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="abstract">
+<element name="otherlanguage">
+<element name="en_US">
+<field name="value">Kniha predstavuje jedinečné spojenie príbehov, ktoré jej autorky Katarína Haberlandová a Ľubica Voľanská zbierali niekoľko rokov. Je to príbeh bytového domu Avion (vrátane starostlivosti oň v rámci možností niekoľkých politických režimov, v zmysle každodennej údržby a od roku 1985 i pamiatkovej ochrany), príbeh jeho obyvateľov bezprostredne spätých s domom a životom v ňom a v neposlednom rade príbeh autora návrhov Avionu, architekta Josefa Mareka (1889 – 1966). V rámci nich ide o previazanie veľkých a malých dejín, keďže všetky spomenuté príbehy sa odohrávajú v určitom priestore a čase, majúc v pozadí dejiny Bratislavy, ale aj širšieho regiónu či štátnych útvarov, ktorých bolo mesto a miesto súčasťou. Autorky využili dva prístupy – jeden z nich je historicko-architektonický v kombinácii s kunsthistorickým, druhý etnologický/antropologický, založený na metóde oral history. Práve táto interdisciplinarita pomohla vytvoriť na Slovensku stále pomerne unikátny knižný celok, ktorý prehlbuje vedecké poznanie v oblastiach dejín architektúry 20. storočia i v sociálnej antropológii. Kniha súčasne ponúka pútavo uchopený príbeh širšej verejnosti, ktorá po odbornej literatúre z týchto oblastí za bežných okolností nesiahne. Okrem toho spôsob, akým je kniha napísaná, umožňuje reflektovať príbeh domu a jeho obyvateľov aj pre tých čitateľov, ktorí doteraz o ňom nemuseli mať hlbšie poznatky. Mnoho z aspektov analyzovaných prostredníctvom autentických výpovedí obyvateľov a obyvateliek Avionu je totiž pre naše dejiny univerzálnych. V rôznych variáciách či odtieňoch sa odohrávali nielen v ďalších bytových domoch v Bratislave, ale ovplyvňovali a hýbali životmi obyvateľov aj v iných mestách na Slovensku. Zároveň sa vynárajú nové impulzy pre rozpracovanie výskumu každodenného života spätého s bytovým domom Avion, predovšetkým v oblastiach politík pamäti a zabúdania, dejín politík družstevného bývania na Slovensku 20. storočia, pamiatkovej ochrany moderného architektonického dedičstva, ako aj komunitných spôsobov starostlivosti o bývanie v súčasnosti. Významnú rolu pritom bude naďalej zohrávať prepájanie dobrých, ale aj menej pekných príbehov a spomienok Aviončanov a Aviončaniek.</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="doi">
+<element name="en_US">
+<field name="value">10.31577/2021.9788097337285</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="none">
+<field name="value">4e180bc0-0055-45b7-811f-88d8a8327d9e</field>
+</element>
+</element>
+</element>
+<element name="imprint">
+<element name="en_US">
+<field name="value">Institute of Ethnology and Social Anthropology SAS</field>
+</element>
+</element>
+<element name="pages">
+<element name="en_US">
+<field name="value">182</field>
+</element>
+</element>
+<element name="place">
+<element name="publication">
+<element name="en_US">
+<field name="value">Bratislava</field>
+</element>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">Avion obal.jpg</field>
+<field name="originalName">Avion obal.jpg</field>
+<field name="description"/>
+<field name="format">image/jpeg</field>
+<field name="size">135763</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/98470/1/Avion%20obal.jpg</field>
+<field name="checksum">04ead912f873a64a04a8af3ba26593cb</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">https://www.sav.sk/uploads/monography/40/156/fulltext/0518144702011318Avion.pdf</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by/4.0/</field>
+<field name="rights">CC-BY</field>
+</element>
+<element name="bitstream">
+<field name="name">Avion obal.jpg</field>
+<field name="originalName">Avion obal.jpg</field>
+<field name="description"/>
+<field name="format">image/jpeg</field>
+<field name="size">135763</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/98470/2/Avion%20obal.jpg</field>
+<field name="checksum">04ead912f873a64a04a8af3ba26593cb</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">2</field>
+<field name="oapenidentifierdownloadUrl">https://www.sav.sk/uploads/monography/40/156/fulltext/0518144702011318Avion.pdf</field>
+<field name="oapenrelationisbn">978-80-973372-8-5</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by/4.0/</field>
+<field name="rights">CC-BY</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">002c0c07-4fad-4d9a-8f1e-a302db58e034.marc.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">10895</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/98470/3/002c0c07-4fad-4d9a-8f1e-a302db58e034.marc.xml</field>
+<field name="checksum">54d72a860e1c268c901f7cbdf9d8dae9</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">3</field>
+</element>
+<element name="bitstream">
+<field name="name">002c0c07-4fad-4d9a-8f1e-a302db58e034.onix_3.0.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">9889</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/98470/4/002c0c07-4fad-4d9a-8f1e-a302db58e034.onix_3.0.xml</field>
+<field name="checksum">db705c18fb2f525755e3ce7e1099dd19</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">4</field>
+</element>
+<element name="bitstream">
+<field name="name">002c0c07-4fad-4d9a-8f1e-a302db58e034.ris</field>
+<field name="format">application/octet-stream</field>
+<field name="size">5437</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/98470/5/002c0c07-4fad-4d9a-8f1e-a302db58e034.ris</field>
+<field name="checksum">e4d9bdd9f1dba9f5487cf7a0217f71c9</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">5</field>
+</element>
+<element name="bitstream">
+<field name="name">002c0c07-4fad-4d9a-8f1e-a302db58e034.tsv</field>
+<field name="format">application/octet-stream</field>
+<field name="size">529</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/98470/-1/002c0c07-4fad-4d9a-8f1e-a302db58e034.tsv</field>
+<field name="checksum">385d5dfa13836c659de989aa50025d04</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">-1</field>
+</element>
+</element>
+</element>
+</element>
+<element name="others">
+<field name="uuid">002c0c07-4fad-4d9a-8f1e-a302db58e034</field>
+<field name="handle">20.500.12854/98470</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/98470</field>
+<field name="lastModifyDate">2024-03-29 08:06:26.485</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">4e180bc0-0055-45b7-811f-88d8a8327d9e</field>
+<field name="handle">20.500.12854/97533</field>
+<element name="publisher.name">
+<field name="value">Institute of ethnology and social athropology SAS</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><record><header><identifier>oai:directory.doabooks.org:20.500.12854/56611</identifier><datestamp>2024-03-25T18:28:18Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="author">
+<element name="*">
+<field name="value">Ramon Arnabat Mata (ed.)</field>
+<field name="authority">e72f109f-af4b-49ba-baf4-bed315a3ce16</field>
+<field name="confidence">300</field>
+<field name="value">Montserrat Duch Plana (ed.)</field>
+<field name="authority">71434ac3-2fb3-4d21-bd16-1ea229fa8b3d</field>
+<field name="confidence">500</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2021-02-11T23:25:13Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2021-02-11T23:25:13Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="*">
+<field name="value">2017</field>
+</element>
+</element>
+<element name="submitted">
+<element name="*">
+<field name="value">2020-01-14 10:41:53</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="*">
+<field name="value">43327</field>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/56611</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="*">
+<field name="value">Aquest llibre desenvolupa tres línies d’estudi: polítiques memorials, fronteres i turisme de memòria, i memòria, art i educació. S’hi inclouen ponències d’investigadors experts en la temàtica de la memòria, i es presenten experiències de bones pràctiques en la museïtzació dels espais memorials, en el món artístic i en l’educatiu. També s’hi presenta l’experiència en comú entre els participants, a partir de pràctiques i experiències compartides, estratègies d’èxit a l’hora d’implicar diferents actors de l’àmbit local en la implementació de projectes de memòria. Així, doncs, en aquest llibre es posa tot aquest coneixement a l’abast de la societat, per tal que pugui ser útil en les reflexions i les accions relacionades amb les memòries, amb la voluntat de contribuir a una comprensió global dels temes tractats.</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="*">
+<field name="value">cat</field>
+<field name="value">spa</field>
+</element>
+</element>
+<element name="subject">
+<element name="*">
+<field name="value">D1-2009</field>
+</element>
+<element name="classification">
+<element name="en_US">
+<field name="value">thema EDItEUR::D Biography, Literature and Literary studies::D Biography, Literature and Literary studies::DN Biography and non-fiction prose</field>
+</element>
+</element>
+<element name="other">
+<element name="*">
+<field name="value">fronteres</field>
+<field name="value">història</field>
+<field name="value">memòria històrica</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="*">
+<field name="value">Polítiques memorials, fronteres i turisme de memòria</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="identifier">
+<element name="doi">
+<element name="*">
+<field name="value">10.17345/9788484246077</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="*">
+<field name="value">e1849317-8c75-41e2-ba31-5ccf72d86820</field>
+<field name="authority">e1849317-8c75-41e2-ba31-5ccf72d86820</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="*">
+<field name="value">9788484246077</field>
+</element>
+</element>
+</element>
+<element name="pages">
+<element name="*">
+<field name="value">184</field>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">876bf0d06d19e26d37c3ab00d016af7b_S.jpg</field>
+<field name="originalName">876bf0d06d19e26d37c3ab00d016af7b_S.jpg</field>
+<field name="format">image/jpeg</field>
+<field name="size">54017</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/56611/1/876bf0d06d19e26d37c3ab00d016af7b_S.jpg</field>
+<field name="checksum">d069faab1b2b269d34a55e2018c5a813</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">http://llibres.urv.cat/index.php/purv/catalog/book/410</field>
+<field name="dcidentifierurlwebshop">http://www.publicacions.urv.cat/cataleg/recerca/1-recerca/698-pol%C3%ADtiques-memorials,-fronteres-i-turisme-de-mem%C3%B2ria</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by-nc-sa/4.0/</field>
+<field name="rights">CC-BY-NC-SA</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams"/>
+</element>
+</element>
+<element name="others">
+<field name="uuid">005452de-0000-4cde-94d6-24f3c002f680</field>
+<field name="handle">20.500.12854/56611</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/56611</field>
+<field name="lastModifyDate">2024-03-25 18:28:18.281</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">e1849317-8c75-41e2-ba31-5ccf72d86820</field>
+<field name="handle">20.500.12854/25814</field>
+<element name="publisher.name">
+<field name="value">Publicacions Universitat Rovira i Virgili</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record><resumptionToken completeListSize="73892" cursor="0">xoai///com_20.500.12854_5/100</resumptionToken></ListRecords></OAI-PMH>

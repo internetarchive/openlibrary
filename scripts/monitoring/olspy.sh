@@ -88,7 +88,7 @@ olspy_head() {
 export -f olspy_head
 
 exclude_internal_methods() {
-    grep -vE 'ssl\.py|urllib3|httpcore|httpx/|http/client\.py|sentry_sdk|requests/|urllib/|wait \(threading.py|result \(concurrent/futures|run \(openlibrary/utils/async_utils\.py|socket\.py|_call_with_frames_removed|get_solr_keys|storify \(web\/utils.py|_write_raw \(gzip\.py|\(json\/|urlopen_keep_trying|PIL\/|importlib._bootstrap_external|_db_cursor|anyio\/|contextlib\.py'
+    grep -vE 'ssl\.py|urllib3|httpcore|httpx2?/|http/client\.py|sentry_sdk|requests/|urllib/|wait \(threading.py|result \(concurrent/futures|run \(openlibrary/utils/async_utils\.py|socket\.py|_call_with_frames_removed|get_solr_keys|storify \(web\/utils.py|_write_raw \(gzip\.py|\(json\/|urlopen_keep_trying|PIL\/|importlib._bootstrap_external|_db_cursor|anyio\/|contextlib\.py'
 }
 export -f exclude_internal_methods
 
