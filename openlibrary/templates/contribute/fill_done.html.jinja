@@ -1,0 +1,54 @@
+{#- The book page's drawer once its run has nothing left to ask: the last field's receipt, then what the run added.
+    Takes `data` from build_fill_done in openlibrary/plugins/openlibrary/contribute.py. -#}
+{% import "contribute/parts.html.jinja" as parts %}
+<div class="book-fill book-fill--done"
+     data-book-fill-panel
+     data-field="{{ data.field }}"
+     data-trail="{{ data.trail }}">
+    <header class="book-fill__head">
+        {% if data.steps %}{{ parts.fill_steps(data.steps) }}{% endif %}
+        {{ parts.fill_close() }}
+    </header>
+    {#- Only the save of a whole run earns the large card; a lone answer gets the receipt it would get mid-run. -#}
+    {% if data.saved or data.not_found | length > 1 %}
+        <div class="book-fill__receipt book-fill__receipt--large"
+             role="status"
+             data-book-fill-done="{{ data.outcome }}"
+             data-field="{{ data.field }}"
+             data-value="{{ data.value }}">
+            <div class="book-fill__receipt-row">
+                <span class="book-fill__receipt-status">
+                    {{ icon("circle-check", size="md") }}
+                    {% if data.complete %}
+                        {{ _("This edition is done. Thank you!") }}
+                    {% else %}
+                        {{ _("Thank you!") }}
+                    {% endif %}
+                </span>
+                {% if data.outcome == "saved" %}
+                    <button class="book-fill__undo"
+                            type="button"
+                            aria-label="{{ _('Undo: %(field)s', field=data.receipt.label) }}"
+                            data-book-fill-undo
+                            data-ol-link-track="BookFill|Undo|{{ data.field }}">{{ _("Undo") }}</button>
+                {% endif %}
+            </div>
+            {% if data.saved %}<p>{{ _("You added: %(fields)s.", fields=data.saved | join(", ")) }}</p>{% endif %}
+            {% if data.not_found %}
+                <p>{{ ngettext("You looked for %(fields)s and couldn't find it. That helps too, and we won't ask you again.", "You looked for %(fields)s and couldn't find them. That helps too, and we won't ask you again.", data.not_found | length, fields=data.not_found | join(", ")) }}</p>
+            {% endif %}
+            {% if not data.complete %}<p>{{ _("You skipped some fields. They're still open above and on the page.") }}</p>{% endif %}
+        </div>
+    {% else %}
+        {{ parts.fill_receipt(data.receipt, large=True) }}
+    {% endif %}
+    <div class="book-fill__actions">
+        <ol-button variant="primary" href="/tasks" data-ol-link-track="BookFill|MoreTasks">
+            {{ _("Find another book to help") }}
+            {{ icon("arrow-right", size="sm", slot="icon-end") }}
+        </ol-button>
+        <ol-button variant="secondary" type="button" data-book-fill-close>
+            {{ _("Close") }}
+        </ol-button>
+    </div>
+</div>

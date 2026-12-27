@@ -392,7 +392,8 @@ export class OlPopover extends LitElement {
                 showPanel
                     ? html`
                           ${
-                              this._mobile || this.blockOutsideClicks
+                              /* No guard when outside clicks don't close: it would catch every click and release none. */
+                              this._mobile || (this.blockOutsideClicks && this.autoClose)
                                   ? html`
                                         <div
                                             class="backdrop ${this._mobile ? '' : 'guard'}"
@@ -697,8 +698,10 @@ export class OlPopover extends LitElement {
         // rendered min-width), so position against the widened size.
         panelW = Math.max(panelW, anchor.width);
         const gap = this.offset;
-        const viewW = window.innerWidth;
-        const viewH = window.innerHeight;
+        // Excludes classic scrollbars: with innerWidth the panel lands under the
+        // scrollbar, shrinks, and the resize observer walks it sideways.
+        const viewW = document.documentElement.clientWidth;
+        const viewH = document.documentElement.clientHeight;
         const pad = 8; // minimum distance from viewport edge
 
         // Parse requested placement

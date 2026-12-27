@@ -44,22 +44,25 @@ from typing import Any, Final
 
 import requests
 import web
+from cashews import Cache
 
-import infogami
 from infogami import config
-from openlibrary.config import load_config as openlibrary_load_config
-from openlibrary.core import cache, stats
+from openlibrary.core import stats
 from openlibrary.core.imports import Batch, ImportItem
 from openlibrary.core.vendors import (
     AmazonCreatorsAPI,
     clean_amazon_metadata_for_load,
 )
 from openlibrary.plugins.upstream.utils import setup_requests
+from openlibrary.setup import setup_for_script
+from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import WEEK_SECS
 from openlibrary.utils.isbn import (
     isbn_10_to_isbn_13,
     normalize_identifier,
 )
+from openlibrary.utils.request_context import create_context_for_script, req_context
+from openlibrary.utils.request_context import site as site_context
 
 logger = logging.getLogger("affiliate-server")
 
@@ -225,10 +228,16 @@ def fetch_google_book(isbn: str) -> dict | None:
     """
     url = f"https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}"
     headers = {"User-Agent": "Open Library BookWorm/1.0"}
+    if api_key := (config.get("google_books_api") or {}).get("key"):
+        headers["X-Goog-Api-Key"] = api_key
+
     try:
         r = requests.get(url, headers=headers)
         if r.status_code == 200:
             return r.json()
+
+        stats.increment("ol.affiliate.google.total_fetch_errors")
+        stats.increment(f"ol.affiliate.google.fetch_errors.{r.status_code}")
 
     except Exception as e:
         logger.exception(f"Error processing ISBN {isbn} on Google Books: {e!s}")
@@ -351,7 +360,7 @@ def is_book_needed(book: dict, edition: dict) -> list[str]:
     Should an OL edition's metadata be updated with Amazon book data?
 
     :param book: dict from openlibrary.core.vendors.clean_amazon_metadata_for_load()
-    :param edition: dict from web.ctx.site.get_many(edition_ids)
+    :param edition: dict from site.get().get_many(edition_ids)
     """
     needed_book_fields = []  # book fields that should be copied to the edition
     for book_field, edition_field in AZ_OL_MAP.items():
@@ -360,7 +369,7 @@ def is_book_needed(book: dict, edition: dict) -> list[str]:
 
     if needed_book_fields == ["authors"]:  # noqa: SIM102
         if work_key := edition.get("works") and edition["work"][0].get("key"):
-            work = web.ctx.site.get(work_key)
+            work = site_context.get().get(work_key)
             if work.get("authors"):
                 needed_book_fields = []
 
@@ -378,8 +387,8 @@ def get_editions_for_books(books: list[dict]) -> list[dict]:
     :return: list of OL editions dicts
     """
     isbns = get_isbns_from_books(books)
-    unique_edition_ids = set(web.ctx.site.things({"type": "/type/edition", "isbn_": isbns}))
-    return web.ctx.site.get_many(list(unique_edition_ids))
+    unique_edition_ids = set(site_context.get().things({"type": "/type/edition", "isbn_": isbns}))
+    return site_context.get().get_many(list(unique_edition_ids))
 
 
 def get_pending_books(books):
@@ -395,6 +404,16 @@ def get_pending_books(books):
         if is_book_needed(book, ed):
             pending_books.append(book)
     return pending_books
+
+
+# TODO: use Valkey instead once the affiliate server runs in Kubernetes, where pods don't share a disk.
+PRODUCT_CACHE_PATH: Final = os.environ.get("AFFILIATE_CACHE_PATH", "/var/lib/openlibrary/affiliate_cache")
+product_cache = Cache()
+try:
+    product_cache.setup(f"disk://?directory={PRODUCT_CACHE_PATH}&size_limit={2 * 1024**3}")
+except Exception:
+    logger.warning(f"Could not open the product cache at {PRODUCT_CACHE_PATH}; using an in-memory cache", exc_info=True)
+    product_cache.setup("mem://?size=10000")
 
 
 def make_cache_key(product: dict[str, Any]) -> str:
@@ -418,7 +437,7 @@ def make_cache_key(product: dict[str, Any]) -> str:
 def process_amazon_batch(asins: Collection[PrioritizedIdentifier]) -> None:
     """
     Call the Amazon API to get the products for a list of isbn_10s/ASINs and store
-    each product in memcache using amazon_product_{isbn_13 or b_asin} as the cache key.
+    each product in the product cache using amazon_product_{isbn_13 or b_asin} as the cache key.
     """
     logger.info(f"process_amazon_batch(): {len(asins)} items")
     try:
@@ -436,9 +455,7 @@ def process_amazon_batch(asins: Collection[PrioritizedIdentifier]) -> None:
 
     for product in products:
         cache_key = make_cache_key(product)  # isbn_13 or non-ISBN-10 ASIN.
-        cache.memcache_cache.set(  # Add each product to memcache
-            f"amazon_product_{cache_key}", product, expires=WEEK_SECS
-        )
+        async_bridge.run(product_cache.set(f"amazon_product_{cache_key}", product, expire=WEEK_SECS))
 
     # Only proceed if config finds infobase db creds
     if not config.infobase.get("db_parameters"):  # type: ignore[attr-defined]
@@ -470,6 +487,8 @@ def amazon_lookup(site, stats_client, logger) -> None:
     """
     stats.client = stats_client
     web.ctx.site = site
+    site_context.set(site)
+    req_context.set(create_context_for_script())
 
     while True:
         start_time = time.time()
@@ -495,7 +514,7 @@ def make_amazon_lookup_thread() -> threading.Thread:
     """Called from start_server() and assigned to web.amazon_lookup_thread."""
     thread = threading.Thread(
         target=amazon_lookup,
-        args=(web.ctx.site, stats.client, logger),
+        args=(site_context.get(), stats.client, logger),
         daemon=True,
     )
     thread.start()
@@ -539,7 +558,7 @@ class Submit:
               high_priority=true must also be 'true', or this returns nothing and
               stages nothing (unless the result is cached).
 
-        If `identifier` is in memcache, then return the `hit` (which is marshalled
+        If `identifier` is in the product cache, then return the `hit` (which is marshalled
         into a format appropriate for import on Open Library if `?high_priority=true`).
 
         By default `stage_import=true`, and results will be staged for import if they have
@@ -577,7 +596,7 @@ class Submit:
 
         # Cache lookup by isbn_13 or b_asin. If there's a hit return the product to
         # the caller.
-        if product := cache.memcache_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
+        if product := async_bridge.run(product_cache.get(f"amazon_product_{isbn_13 or b_asin}")):
             return json.dumps(
                 {
                     "status": "success",
@@ -603,7 +622,7 @@ class Submit:
         if priority == Priority.HIGH:
             for _ in range(RETRIES):
                 time.sleep(1)
-                if product := cache.memcache_cache.get(f"amazon_product_{isbn_13 or b_asin}"):
+                if product := async_bridge.run(product_cache.get(f"amazon_product_{isbn_13 or b_asin}")):
                     # If not importing, return whatever data AMZ returns, even if it's unimportable.
                     cleaned_metadata = clean_amazon_metadata_for_load(product)
                     if not stage_import:
@@ -629,7 +648,7 @@ class Submit:
 
 def load_config(configfile):
     # This loads openlibrary.yml + infobase.yml
-    openlibrary_load_config(configfile)
+    setup_for_script(configfile)
 
     http_proxy_url = config.get("http_proxy", "")
 
@@ -676,9 +695,6 @@ def start_server():
 
     load_config(web.ol_configfile)
     setup_requests()
-
-    # sentry loaded by infogami
-    infogami._setup()
 
     if "pytest" not in sys.modules:
         web.amazon_lookup_thread = make_amazon_lookup_thread()

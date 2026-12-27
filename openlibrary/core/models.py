@@ -21,7 +21,7 @@ from openlibrary.catalog import add_book  # noqa: F401 side effects may be neede
 from openlibrary.core import lending
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
-from openlibrary.core.bookshelves import Bookshelves
+from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.follows import PubSub
 from openlibrary.core.helpers import (
     parse_datetime,
@@ -35,14 +35,14 @@ from openlibrary.core.ratings import Ratings
 from openlibrary.core.vendors import get_amazon_metadata
 from openlibrary.core.wikidata import WikidataEntity, get_wikidata_entity
 from openlibrary.plugins.upstream.utils import get_identifier_config
-from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name
+from openlibrary.utils import extract_numeric_id_from_olid, normalize_subject_name, server_timing
 from openlibrary.utils.isbn import canonical, isbn_13_to_isbn_10, to_isbn_13
-from openlibrary.utils.request_context import site
+from openlibrary.utils.request_context import get_print_disabled, site, visitor
 
 from ..accounts import OpenLibraryAccount  # noqa: F401 side effects may be needed
 from ..plugins.upstream.utils import get_coverstore_public_url, get_coverstore_url
 from . import cache, waitinglist
-from .ia import get_metadata
+from .ia import get_metadata, is_access_restricted
 from .waitinglist import WaitingLoan
 
 if TYPE_CHECKING:
@@ -51,6 +51,11 @@ if TYPE_CHECKING:
 SubjectType = Literal["subject", "place", "person", "time"]
 
 logger = logging.getLogger("openlibrary.core")
+
+# Every ("d" + key, sub) memoize shares one cache entry holding all its sub-keys, and each write stores the whole entry with
+# its own expiry. Sites must pass this same value so that no site's expiry replaces another's. Bounds how long a missed
+# invalidation can leave the entry stale.
+DATA_ENTRY_EXPIRES = 60 * 60
 
 
 def _get_ol_base_url() -> str:
@@ -68,12 +73,18 @@ class Image:
         self.category = category
         self.id = id
 
-    def info(self, fetch_author: bool = True) -> dict[str, Any] | None:
+    def info(self, fetch_author: bool = True, *, timeout: float = 1, strict: bool = False) -> dict[str, Any] | None:
+        """Coverstore metadata, or None for an unknown image; `strict` raises instead of returning None when the coverstore can't answer."""
         url = f"{get_coverstore_url()}/{self.category}/id/{self.id}.json"
         if url.startswith("//"):
             url = "http:" + url
         try:
-            d = requests.get(url, timeout=1).json()
+            with server_timing.timed("coverstore-info") as call:
+                response = requests.get(url, timeout=timeout)
+                call.failed = response.status_code >= 500
+            if response.status_code == 404:
+                return None
+            d = response.json()
             d["created"] = parse_datetime(d["created"])
             if fetch_author:
                 if d["author"] == "None":
@@ -83,6 +94,8 @@ class Image:
             return web.storage(d)
         except requests.exceptions.RequestException, OSError:
             # coverstore is down
+            if strict:
+                raise
             return None
 
     def get_aspect_ratio(self) -> float | None:
@@ -131,7 +144,7 @@ class Thing(client.Thing):
 
         return history
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "h"))
+    @cache.memoize(key=lambda self: ("d" + self.key, "h"), expires=DATA_ENTRY_EXPIRES)
     def _get_history_preview(self) -> dict[str, list[dict]]:
         h = {}
         if self.revision < 5:
@@ -150,8 +163,7 @@ class Thing(client.Thing):
             v.created = v.created.isoformat()
             v.author = v.author and v.author.key
 
-            # XXX-Anand: hack to avoid too big data to be stored in memcache.
-            # v.changes is not used and it contrinutes to memcache bloat in a big way.
+            # Omit unused change data to keep cached history entries small.
             v.changes = "[]"
         return versions
 
@@ -213,7 +225,7 @@ class Thing(client.Thing):
             lists = safesort(lists, reverse=True, key=lambda list: list.last_modified)
         return lists
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"))
+    @cache.memoize(key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=50, offset=0)
 
@@ -221,14 +233,16 @@ class Thing(client.Thing):
         q = {
             "type": "/type/list",
             "seeds": {"key": self.key},
-            "limit": limit,
-            "offset": offset,
+            "limit": 1000,  # the most Infobase returns
         }
-        return self._site.things(q)
+        # Infobase returns one key per index row, and a list can have a leftover duplicate row.
+        # It also pages over those rows, so drop the duplicates before paging.
+        keys = dict.fromkeys(self._site.things(q))
+        return list(keys)[offset : offset + limit]
 
     def _get_d(self) -> dict:
-        """Returns the data that goes into memcache as d/$self.key.
-        Used to measure the memcache usage.
+        """Returns the data that goes into the cache as d/$self.key.
+        Used to measure cache usage.
         """
         return {
             "h": self._get_history_preview(),
@@ -315,8 +329,7 @@ class Edition(Thing):
         return self.get_ia_meta_fields().get("collection", [])
 
     def is_access_restricted(self) -> bool:
-        collections = self.get_ia_collections()
-        return bool(collections) and ("printdisabled" in collections or self.get_ia_meta_fields().get("access-restricted") is True)
+        return is_access_restricted(self.get_ia_meta_fields())
 
     def is_in_private_collection(self) -> bool:
         """Private collections are lendable books that should not be
@@ -346,29 +359,6 @@ class Edition(Thing):
             return []
         loan = lending.get_loan(self.ocaid)
         return [loan] if loan else []
-
-    def get_ia_download_link(self, suffix):
-        """Returns IA download link for given suffix.
-        The suffix is usually one of '.pdf', '.epub', '.mobi', '_djvu.txt'
-        """
-        if self.ocaid:
-            metadata = self.get_ia_meta_fields()
-            # The _filenames field is set by ia.get_metadata function
-            filenames = metadata.get("_filenames")
-            if filenames:
-                filename = next((f for f in filenames if f.endswith(suffix)), None)
-            else:
-                # filenames is not in cache.
-                # This is required only until all the memcache entries expire
-                filename = self.ocaid + suffix
-
-            if filename is None and self.is_ia_scan():
-                # IA scans will have all the required suffixes.
-                # Sometimes they are generated on the fly.
-                filename = self.ocaid + suffix
-
-            if filename:
-                return f"https://archive.org/download/{self.ocaid}/{filename}"
 
     @staticmethod
     def get_isbn_or_asin(isbn_or_asin: str) -> tuple[str, str]:
@@ -452,11 +442,6 @@ class Edition(Thing):
         else:
             return None
 
-    def is_ia_scan(self):
-        metadata = self.get_ia_meta_fields()
-        # all IA scans will have scanningcenter field set
-        return bool(metadata.get("scanningcenter"))
-
     def make_work_from_orphaned_edition(self):
         """
         Create a dummy work from an orphaned_edition.
@@ -532,7 +517,7 @@ class Work(Thing):
     __str__ = __repr__
 
     @functools.cached_property
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "e"))
+    @cache.memoize(key=lambda self: ("d" + self.key, "e"), expires=DATA_ENTRY_EXPIRES)
     def edition_count(self):
         return self._site._request("/count_editions_by_work", data={"key": self.key})
 
@@ -554,7 +539,7 @@ class Work(Thing):
         if not username:
             return None
         work_id = extract_numeric_id_from_olid(self.key)
-        status_id = Bookshelves.get_users_read_status_of_work(username, work_id)
+        status_id = Bookshelves.get_users_read_status_of_work_sync(username, work_id)
         return status_id
 
     def get_users_notes(self, username, edition_olid=None):
@@ -562,14 +547,14 @@ class Work(Thing):
             return None
         work_id = extract_numeric_id_from_olid(self.key)
         edition_id = extract_numeric_id_from_olid(edition_olid) if edition_olid else -1
-        return Booknotes.get_patron_booknote(username, work_id, edition_id=edition_id)
+        return Booknotes.get_patron_booknote_sync(username, work_id, edition_id=edition_id)
 
     def has_book_note(self, username, edition_olid):
         if not username:
             return False
         work_id = extract_numeric_id_from_olid(self.key)
         edition_id = extract_numeric_id_from_olid(edition_olid)
-        return len(Booknotes.get_patron_booknote(username, work_id, edition_id=edition_id)) > 0
+        return Booknotes.get_patron_booknote_sync(username, work_id, edition_id=edition_id) is not None
 
     def get_users_observations(self, username):
         if not username:
@@ -593,7 +578,7 @@ class Work(Thing):
                 "stopped-reading": 0,
             }
         work_id = extract_numeric_id_from_olid(self.key)
-        num_users_by_bookshelf = Bookshelves.get_num_users_by_bookshelf_by_work_id(work_id)
+        num_users_by_bookshelf = Bookshelves.get_num_users_by_bookshelf_by_work_id_sync(work_id)
         return {
             "want-to-read": num_users_by_bookshelf.get(Bookshelves.PRESET_BOOKSHELVES["Want to Read"], 0),
             "currently-reading": num_users_by_bookshelf.get(Bookshelves.PRESET_BOOKSHELVES["Currently Reading"], 0),
@@ -612,29 +597,9 @@ class Work(Thing):
                 "num_ratings": rating_stats["num_ratings"],
             }
 
-    def get_awards(self) -> list:
-        if not self.key:
-            return []
-
-        work_id = extract_numeric_id_from_olid(self.key)
-        return Bestbook.get_awards(work_id)
-
-    def check_if_user_awarded(self, username) -> bool:
-        if not self.key:
-            return False
-        work_id = extract_numeric_id_from_olid(self.key)
-        return bool(Bestbook.get_awards(username=username, work_id=work_id))
-
-    def get_award_by_username(self, username):
-        if not self.key:
-            return None
-        work_id = extract_numeric_id_from_olid(self.key)
-        awards = Bestbook.get_awards(username=username, work_id=work_id)
-        return awards[0] if awards else None
-
     def _get_d(self):
-        """Returns the data that goes into memcache as d/$self.key.
-        Used to measure the memcache usage.
+        """Returns the data that goes into the cache as d/$self.key.
+        Used to measure cache usage.
         """
         return {
             "h": self._get_history_preview(),
@@ -663,10 +628,6 @@ class Work(Thing):
             return [self._make_subject_link(s, "time:") for s in self.subject_times]
         else:
             return []
-
-    def get_primary_series(self) -> WorkSeriesEdgeDB | None:
-        series = self.series or []
-        return series[0] if series else None
 
     def find_series_edge(self, series_key: str) -> WorkSeriesEdgeDB | None:
         series = self.series or []
@@ -743,8 +704,8 @@ class Work(Thing):
             # count reading log entries
             r["occurrences"]["readinglog"] = len(Bookshelves.get_works_shelves(olid))
             r["occurrences"]["ratings"] = len(Ratings.get_all_works_ratings_sync(olid))
-            r["occurrences"]["booknotes"] = len(Booknotes.get_booknotes_for_work(olid))
-            r["occurrences"]["bestbooks"] = Bestbook.get_count(work_id=olid)
+            r["occurrences"]["booknotes"] = len(Booknotes.get_booknotes_for_work_sync(olid))
+            r["occurrences"]["bestbooks"] = Bestbook.get_count_sync(work_id=olid)
             r["occurrences"]["observations"] = len(Observations.get_observations_for_work(olid))
 
             if new_olid != olid:
@@ -794,8 +755,10 @@ class Work(Thing):
         grace_period_days: int = 7,
         cutoff_date: datetime = datetime(year=2017, month=1, day=1),
         test: bool = False,
-    ):
+    ) -> tuple[int, int]:
         """
+        Returns (redirects processed, redirects whose chain needed fixing).
+
         batch_size - how many records to fetch per batch
         start_offset - what offset to start from
         grace_period_days - ignore redirects created within period of days
@@ -827,7 +790,7 @@ class Work(Thing):
                 batch += 1
             current_date = current_date - timedelta(days=1)
 
-        logger.info(f"[update-redirects] Done, processed {total}, fixed {fixed}")
+        return total, fixed
 
 
 class AuthorRemoteIdConflictError(ValueError):
@@ -965,16 +928,27 @@ class User(Thing):
 
     def is_subscribed_user(self, username: str) -> int:
         my_username = self.get_username()
-        return PubSub.is_subscribed(my_username, username) if my_username != username else -1
+        return PubSub.is_subscribed_sync(my_username, username) if my_username != username else -1
 
     def has_cookie(self, name):
         return web.cookies().get(name, False)
 
     def is_printdisabled(self):
-        return web.cookies().get("pd")
+        return get_print_disabled()
 
     def is_admin(self) -> bool:
         return self.is_usergroup_member("/usergroup/admin")
+
+    def can_edit_ocaid(self) -> bool:
+        """Whether the user can add, change or remove an edition's Internet Archive ID (ocaid).
+
+        The single place that decides who may edit ocaids, in templates and on the server.
+        """
+        return self.is_admin()
+
+    def can_manage_tasks(self) -> bool:
+        """Whether the user can set up and run the community projects on /tasks. Its pages check `ShellUser.is_super_librarian`, the same two groups."""
+        return self.is_super_librarian_or_higher()
 
     def is_maintainer(self) -> bool:
         """Whether the user can manage the testing environment (maintainers + admins)."""
@@ -987,13 +961,16 @@ class User(Thing):
         return self.is_usergroup_member("/usergroup/super-librarians")
 
     def is_librarian_or_higher(self) -> bool:
-        return self.is_member_of_any(
+        is_librarian = self.is_member_of_any(
             [
                 "/usergroup/librarians",
                 "/usergroup/super-librarians",
                 "/usergroup/admin",
             ]
         )
+        if (v := visitor.get()) and v.user_key == self.key:
+            v.is_librarian = is_librarian  # for the request metrics' visitor label (openlibrary/utils/prometheus.py)
+        return is_librarian
 
     def is_super_librarian_or_higher(self) -> bool:
         return self.is_member_of_any(
@@ -1033,7 +1010,6 @@ class User(Thing):
 
     @classmethod
     @cache.memoize(
-        engine="memcache",
         key=lambda cls, username: f"user-avatar-{username}",
         expires=24 * 3600,
         cacheable=lambda key, value: not value.endswith("/None"),
@@ -1045,7 +1021,7 @@ class User(Thing):
 
         return f"https://archive.org/services/img/{itemname}"
 
-    @cache.memoize(engine="memcache", key=lambda self: ("d" + self.key, "l"))
+    @cache.memoize(key=lambda self: ("d" + self.key, "l"), expires=DATA_ENTRY_EXPIRES)
     def _get_lists_cached(self):
         return self._get_lists_uncached(limit=100, offset=0)
 
@@ -1116,6 +1092,11 @@ class User(Thing):
         for loan in loans:
             if ocaid == loan["ocaid"]:
                 return loan
+
+    async def has_borrowed_async(self, book) -> bool:
+        """Returns True if this user has borrowed given book, reading the loans afresh."""
+        loans = await lending.get_loans_of_user_async(self.key)
+        return any(loan["ocaid"] == book.ocaid for loan in loans)
 
     def get_waiting_loan_for(self, ocaid):
         """
@@ -1319,6 +1300,9 @@ class LoggedBooksData:
         for filtering the reading log.
     param ratings holds a list of ratings such that the index of each rating corresponds
         to the index of each doc/work in self.docs.
+    param sort holds the sort the shelf was actually sorted by, which can differ from
+        the one asked for (e.g. if Solr fails). None when the shelf isn't sorted, as when
+        searching it.
     """
 
     username: str
@@ -1328,6 +1312,7 @@ class LoggedBooksData:
     docs: list[web.storage]
     q: str = ""
     ratings: list[int] = field(default_factory=list)
+    sort: ReadingLogSort | None = None
 
     def load_ratings(self) -> None:
         """
@@ -1363,5 +1348,3 @@ def register_types():
 
     types.register_type("^/usergroup/[^/]*$", "/type/usergroup")
     types.register_type("^/permission/[^/]*$", "/type/permission")
-
-    types.register_type("^/(css|js)/[^/]*$", "/type/rawtext")

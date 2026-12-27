@@ -81,7 +81,7 @@ export class OpenLibraryOTP extends LitElement {
                 display: flex;
             }
             .ol-otp-dialog {
-                background: #fff;
+                background: var(--color-surface);
                 border-radius: 8px;
                 padding: 2rem;
                 max-width: 400px;
@@ -96,6 +96,7 @@ export class OpenLibraryOTP extends LitElement {
                 right: 0.75rem;
                 background: none;
                 border: none;
+                /* A text glyph, not type; held for the icon decision in #14298. */
                 font-size: 1.5rem;
                 cursor: pointer;
                 line-height: 1;
@@ -103,11 +104,11 @@ export class OpenLibraryOTP extends LitElement {
             }
             .ol-otp-dialog h2 {
                 margin: 0 0 0.5rem;
-                font-size: 1.25rem;
+                font-size: var(--font-size-title-large);
             }
             .ol-otp-dialog p {
                 margin: 0 0 1rem;
-                font-size: 0.95rem;
+                font-size: var(--font-size-body-large);
             }
             .ol-otp-email-form {
                 display: flex;
@@ -115,13 +116,13 @@ export class OpenLibraryOTP extends LitElement {
                 gap: 0.75rem;
             }
             .ol-otp-email-form label {
-                font-size: 0.9rem;
-                font-weight: bold;
+                font-size: var(--font-size-label-large);
+                font-weight: var(--font-weight-bold);
             }
             .ol-otp-email-form input[type='email'] {
                 padding: 8px;
-                font-size: 1rem;
-                border: 1px solid #ccc;
+                font-size: var(--font-size-body-large);
+                border: 1px solid var(--color-input-border);
                 border-radius: 4px;
                 width: 100%;
                 box-sizing: border-box;
@@ -132,7 +133,7 @@ export class OpenLibraryOTP extends LitElement {
                 color: var(--color-on-primary);
                 border: none;
                 border-radius: 4px;
-                font-size: 1rem;
+                font-size: var(--font-size-body-large);
                 font-family: inherit;
                 cursor: pointer;
                 align-self: flex-start;
@@ -142,16 +143,16 @@ export class OpenLibraryOTP extends LitElement {
                 cursor: not-allowed;
             }
             .ol-otp-error {
-                color: var(--color-danger);
-                font-size: 0.9rem;
+                color: var(--color-error-fg);
+                font-size: var(--font-size-body-medium);
                 margin: 0;
             }
             ia-otp-form {
                 --font-size-standard: 0.95rem;
                 --font-size-lg: 1.5rem;
-                --color-success: #008000;
-                --color-danger: #c00;
-                --link-color: #4b4bdf;
+                --color-success: var(--color-success-fg);
+                --color-danger: var(--color-error-fg);
+                --link-color: var(--color-link);
                 margin-top: 0.5rem;
             }
             .ol-otp-focus-sentinel {
@@ -289,8 +290,8 @@ export class OpenLibraryOTP extends LitElement {
                 if (!errorEl) {
                     errorEl = document.createElement('p');
                     errorEl.className = 'ol-otp-error';
-                    const submitBtn = this._contentContainer.querySelector('button[type="submit"]');
-                    this._contentContainer.querySelector('.ol-otp-email-form').insertBefore(errorEl, submitBtn);
+                    const formSubmitBtn = this._contentContainer.querySelector('button[type="submit"]');
+                    this._contentContainer.querySelector('.ol-otp-email-form').insertBefore(errorEl, formSubmitBtn);
                 }
                 errorEl.textContent = this._issueError;
             } else if (errorEl) {

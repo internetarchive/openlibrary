@@ -7,10 +7,10 @@ Open Library JSON import API: https://openlibrary.org/api/import
 
 To Run:
 
-PYTHONPATH=. python ./scripts/partner_batch_imports.py /olsystem/etc/openlibrary.yml
+PYTHONPATH=. python ./scripts/partner_batch_imports.py <bibliographic-dir> [--month YYYY-MM] [--ol-config /olsystem/etc/openlibrary.yml]
 """
 
-import datetime
+import datetime as dt
 import logging
 import os
 import re
@@ -23,6 +23,7 @@ from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.config import load_config
 from openlibrary.core.imports import Batch
 from openlibrary.plugins.upstream.utils import setup_requests
+from openlibrary.utils.job_metrics import JobMetrics
 from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
 
 logger = logging.getLogger("openlibrary.importer.bwb")
@@ -367,11 +368,17 @@ def is_published_in_future_year(book_item: Mapping[str, str | list]) -> bool:
     is high that this is bad data. So we don't want to import these.
     """
     publish_year = int(cast(str, book_item.get("publish_date", "0")[:4]))  # YYYY
-    this_year = datetime.datetime.now().year
+    this_year = dt.datetime.now().year
     return publish_year > this_year
 
 
-def batch_import(path, batch, batch_size=5000):
+def queue_items(batch, book_items, metrics: JobMetrics) -> None:
+    queued = batch.add_items(book_items)
+    metrics.inc("queued", queued)
+    metrics.inc("skipped", len(book_items) - queued, reason="already_queued")
+
+
+def batch_import(path, batch, metrics: JobMetrics, batch_size=5000):
     logfile = os.path.join(path, "import.log")
     filenames, offset = load_state(path, logfile)
 
@@ -386,42 +393,62 @@ def batch_import(path, batch, batch_size=5000):
                         continue
                     offset = 0
 
+                metrics.inc("lines")
                 try:
                     book_item = csv_to_ol_json_item(line)
-                    if not any(
-                        [
-                            is_low_quality_book(book_item["data"]),
-                            is_published_in_future_year(book_item["data"]),
-                        ]
-                    ):
+                    if is_low_quality_book(book_item["data"]):
+                        metrics.inc("skipped", reason="low_quality")
+                    elif is_published_in_future_year(book_item["data"]):
+                        metrics.inc("skipped", reason="future")
+                    else:
                         book_items.append(book_item)
                 except (AssertionError, IndexError) as e:
-                    logger.info(f"Error: {e} from {line}")
+                    metrics.inc("skipped", reason="invalid")
+                    logger.info(f"Error: {e} from {line!r}")
 
                 # If we have enough items, submit a batch
                 if not ((line_num + 1) % batch_size):
-                    batch.add_items(book_items)
+                    queue_items(batch, book_items, metrics)
                     update_state(logfile, fname, line_num)
                     book_items = []  # clear added items
 
             # Add any remaining book_items to batch
             if book_items:
-                batch.add_items(book_items)
+                queue_items(batch, book_items, metrics)
             update_state(logfile, fname, line_num)
 
 
-def main(ol_config: str, batch_path: str):
+def get_batch_name(month: str | None = None, today: dt.date | None = None) -> str:
+    """
+    :param month: Month of BWB's files, as YYYY-MM
+    :param today: Date to work the month out from when month is None
+    :return: The month's import batch name, bwb-YYYYMM
+    """
+    if month:
+        date = dt.datetime.strptime(month, "%Y-%m").date()
+    else:
+        # BWB sends its files around the 15th, so a run in a month's first half is for the month before.
+        date = (today or dt.date.today()) - dt.timedelta(days=15)
+    return f"bwb-{date:%Y%m}"
+
+
+def main(batch_path: str, ol_config: str | None = None, month: str | None = None):
+    """
+    :param batch_path: Folder of bettworldbks* files to queue
+    :param ol_config: Path to openlibrary.yml; without it, settings come from OL_* env vars
+    :param month: Month of BWB's files, as YYYY-MM, which names the bwb-YYYYMM batch; defaults to the month 15 days ago
+    """
     global required_fields
 
+    batch_name = get_batch_name(month)
     load_config(ol_config)
     setup_requests()
     required_fields = requests.get(SCHEMA_URL).json()["required"]
 
-    # Partner data is offset ~15 days from start of month
-    date = datetime.date.today() - datetime.timedelta(days=15)
-    batch_name = "%s-%04d%02d" % ("bwb", date.year, date.month)
     batch = Batch.find(batch_name) or Batch.new(batch_name)
-    batch_import(batch_path, batch)
+    with JobMetrics("import-bwb-monthly") as metrics:
+        metrics.summary(batch=batch_name)
+        batch_import(batch_path, batch, metrics)
 
 
 if __name__ == "__main__":

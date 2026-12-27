@@ -19,6 +19,17 @@ table#editions .cta-button-group,
   margin: 0 auto;
 }
 
+table#editions .return-form,
+.editions-table .return-form {
+  width: 185px;
+  margin-inline: auto;
+}
+
+table#editions .book-preview-buttons,
+.editions-table .book-preview-buttons {
+  margin-bottom: var(--spacing-stack-sm);
+}
+
 table#editions thead,
 .editions-table thead {
   border: 1px solid var(--color-border-muted);
@@ -41,26 +52,61 @@ table#editions thead tr th.title:focus,
 }
 /* stylelint-enable max-nesting-depth */
 
-/* One icon per sort state, shown by the sorting class DataTables sets on the th.
-   Before the table upgrades no state class exists, so no indicator renders.
-   These have to sit here rather than in the DataTables stylesheet, which only
-   arrives with the lazily-imported editions-table chunk. */
-.editions-table th .sort-indicator__icon {
-  display: none;
-  margin-left: var(--spacing-inline-xs);
+.editions-table__controls:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
 }
 
-/* This DataTables version keeps the base `sorting` class when a direction
-   class is added, so the unsorted icon must exclude both. */
-.editions-table
-  th.sorting:not(.sorting_asc, .sorting_desc)
-  .sort-indicator__icon--none {
+/* Below 16px iOS zooms the page when the field takes focus. */
+/* --width-breakpoint-tablet */
+@media (max-width: 767px) {
+  .editions-table__controls select,
+  .editions-table__controls input {
+    font-size: var(--font-size-body-large);
+  }
+}
+
+.editions-table__info:not([hidden]) {
+  display: block;
+  clear: both;
+  padding-block: var(--spacing-inset-xs);
+}
+
+.editions-table--progressively-enhanced {
+  --editions-table-heading-padding: 0;
+}
+
+.editions-table--progressively-enhanced th button {
+  width: 100%;
+  padding: var(--spacing-inset-sm);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.editions-table--progressively-enhanced th button:disabled {
+  cursor: default;
+}
+
+.editions-table th .sort-indicator__icon {
+  display: none;
+  margin-inline-start: var(--spacing-inline-xs);
+}
+
+.editions-table th:not([aria-sort]) button:enabled .sort-indicator__icon--none {
   display: inline-block;
   color: var(--color-icon-muted);
 }
 
-.editions-table th.sorting_asc .sort-indicator__icon--asc,
-.editions-table th.sorting_desc .sort-indicator__icon--desc {
+.editions-table th[aria-sort="ascending"] .sort-indicator__icon--asc,
+.editions-table th[aria-sort="descending"] .sort-indicator__icon--desc {
   display: inline-block;
 }
 
@@ -68,11 +114,11 @@ table#editions th,
 .editions-table th {
   font-family: var(--font-family-body);
   font-size: var(--font-size-label-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   line-height: normal;
   text-align: left;
-  padding: var(--spacing-inset-sm);
+  padding: var(--editions-table-heading-padding, var(--spacing-inset-sm));
   outline: none;
   cursor: pointer;
 }
@@ -172,7 +218,7 @@ table#editions .highlight,
   font-family: var(--font-family-body) !important;
   background-color: transparent;
   text-align: left;
-  font-weight: normal;
+  font-weight: var(--font-weight-regular);
   font-size: 0.6875em;
   color: var(--color-text-heading);
   padding: 0 0 var(--spacing-inset-sm);
@@ -299,7 +345,8 @@ table#editions .highlight,
     padding: 0 var(--spacing-inset-sm);
   }
 
-  table#editions .cta-button-group {
+  table#editions .cta-button-group,
+  table#editions .return-form {
     width: unset;
   }
 

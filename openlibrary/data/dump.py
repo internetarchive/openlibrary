@@ -19,7 +19,6 @@ from datetime import datetime
 import web
 
 from openlibrary.data import db
-from openlibrary.data.sitemap import generate_html_index, generate_sitemaps
 from openlibrary.plugins.openlibrary.processors import urlsafe
 
 logger = logging.getLogger(__file__)
@@ -81,11 +80,11 @@ def read_data_file(filename: str, max_lines: int = 0):
     log(f"read_data_file({filename}, max_lines={max_lines or 'all'})")
     total = 0
     for i, line in enumerate(xopen(filename, "rt")):
+        if max_lines and i >= max_lines:
+            break
         total += 1
         _thing_id, _revision, json_data = line.strip().split("\t")
         yield pgdecode(json_data)
-        if max_lines and i >= max_lines:
-            break
     minutes = (datetime.now() - start_time).seconds // 60
     log(f"read_data_file() processed {total:,} records in {minutes:,} minutes.")
 
@@ -116,9 +115,10 @@ def read_tsv(file, strip=True):
     log(f" read_tsv() processed {total:,} records in {minutes:,} minutes.")
 
 
-def generate_cdump(data_file, date=None):
+def generate_cdump(data_file, date=None, max_lines=0):
     """Generates cdump from a copy of data table.  If date is specified, only revisions
-    created on or before that date will be considered.
+    created on or before that date will be considered. A max_lines above 0 reads only that
+    many lines of the data table, and the later stages only see what the cdump has.
     """
     # adding Z to the date will make sure all the timestamps are less than that date.
     #
@@ -126,13 +126,9 @@ def generate_cdump(data_file, date=None):
     #   False
     #   >>> "2010-05-17T10:20:30" < "2010-05-17Z"
     #   True
-    #
-    # If scripts/oldump.sh has exported $OLDUMP_TESTING then save a lot of time by only
-    # processing a subset of the lines in data_file.
     log(f"generate_cdump({data_file}, {date}) reading")
-    max_lines = 1_000_000 if os.getenv("OLDUMP_TESTING") else 0  # 0 means unlimited.
     filter = date and (lambda doc: doc["last_modified"]["value"] < date + "Z")
-    print_dump(read_data_file(data_file, max_lines), filter=filter)
+    print_dump(read_data_file(data_file, int(max_lines)), filter=filter)
 
 
 def sort_dump(dump_file=None, tmpdir="/tmp/", buffer_size="1G"):
@@ -360,8 +356,6 @@ def main(cmd, args):
         "sort": sort_dump,
         "split": split_dump,
         "index": make_index,
-        "sitemaps": generate_sitemaps,
-        "htmlindex": generate_html_index,
     }.get(cmd)
     if func:
         func(*args, **kwargs)

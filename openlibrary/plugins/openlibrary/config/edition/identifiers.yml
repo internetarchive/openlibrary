@@ -124,6 +124,11 @@ identifiers:
     notes: e.g. "10.1007/978-3-030-03515-0"
     url: https://doi.org/@@@
     webste: https://doi.org
+-   label: Directory of Open Access Books (DOAB)
+    name: doab
+    notes: The full DOAB handle, e.g. "20.500.12854/62823"
+    url: https://directory.doabooks.org/handle/@@@
+    website: https://directory.doabooks.org
 -   label: Discovereads
     name: discovereads
     notes: Discontinued
@@ -204,6 +209,11 @@ identifiers:
     notes: ''
     url: http://www.magcloud.com/browse/Issue/@@@
     website: http://www.magcloud.com
+-   label: Melinda (Finland)
+    name: melinda
+    notes: ''
+    url: https://melinda.kansalliskirjasto.fi/byid/@@@
+    website: https://www.kansalliskirjasto.fi/en/services/melinda
 -   label: MusicBrainz
     name: musicbrainz
     url: https://musicbrainz.org/release/@@@
@@ -292,10 +302,10 @@ identifiers:
         (journals, annuals, newspapers etc., incl. e-journals). '
     url: http://zdb-katalog.de/title.xhtml?ZDB-ID=@@@
     website: http://zdb-katalog.de
--   label: Fennica
-    name: fennica
-    notes: The National Library of Finland
-    url: https://kansalliskirjasto.finna.fi/Record/vaari.@@@
+-   label: Kansalliskirjasto (National Library of Finland)
+    name: fikka
+    notes: ''
+    url: https://kansalliskirjasto.finna.fi/Record/fikka.@@@
     website: https://www.kansalliskirjasto.fi/
 -   label: Bayerische Staatsbibliothek BSB-ID
     name: bayerische_staatsbibliothek
@@ -359,5 +369,4 @@ identifiers:
 -   label: ITAN Book ID
     name: itan_technologies
     notes: "Unique book identifier assigned by ITAN Global Publishing, an African literature digital marketplace"
-    url: https://itan.app/bookstore/@@@
     website: https://itan.app

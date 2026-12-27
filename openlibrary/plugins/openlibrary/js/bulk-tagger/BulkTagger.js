@@ -3,11 +3,12 @@
  * @module ile/BulkTagger
  */
 import { debounce } from '../nonjquery_utils.js';
+import { _ } from '../i18n.js';
 
 import { MenuOption, MenuOptionState } from './BulkTagger/MenuOption';
 import { SortedMenuOptionContainer } from './BulkTagger/SortedMenuOptionContainer';
 import { Tag } from './models/Tag';
-import { FadingToast } from '../Toast';
+import { showToast } from '../../../../components/lit/toast.js';
 
 /**
  * Maximum amount of search result to be returned by subject
@@ -254,7 +255,7 @@ export class BulkTagger {
                         entry.subjects = entry.subjects.filter(label => !entry.collections.includes(label));
                         for (let i = 0; i < entry.collections.length; ++i) {
                             // Remove collection prefix from label
-                            entry.collections[i] = entry.collections[i].substring(COLLECTION_PREFIX.length);
+                            entry.collections[i] = entry.collections[i].slice(COLLECTION_PREFIX.length);
                         }
                         if (!this.existingSubjects.has(id)) {
                             this.existingSubjects.set(id, []);
@@ -521,7 +522,7 @@ export class BulkTagger {
         // Disable button
         this.submitButton.disabled = true;
 
-        this.submitButton.textContent = 'Submitting...';
+        this.submitButton.textContent = _('Submitting...');
 
         const url = this.rootElement.action;
         this.prepareFormForSubmission();
@@ -536,12 +537,12 @@ export class BulkTagger {
         }).then(response => {
             if (!response.ok) {
                 this.submitButton.disabled = false;
-                this.submitButton.textContent = 'Submit';
-                new FadingToast('Batch subject update failed. Please try again in a few minutes.').show();
+                this.submitButton.textContent = _('Submit');
+                showToast(_('Batch subject update failed. Please try again in a few minutes.'), { type: 'error' });
             } else {
                 this.hideTaggingMenu();
-                new FadingToast('Subjects successfully updated.').show();
-                this.submitButton.textContent = 'Submit';
+                showToast(_('Subjects successfully updated.'), { type: 'success' });
+                this.submitButton.textContent = _('Submit');
                 this.updateFetchedSubjects();
                 this.resetTaggingMenu();
                 if (this.isBookPageEdit) {
@@ -590,13 +591,7 @@ export class BulkTagger {
      * @returns {Array<String>} The names of the filtered tags
      */
     findMatches(tags, type) {
-        const results = [];
-        tags.reduce((_acc, tag) => {
-            if (tag.tagType === type) {
-                results.push(tag.tagName);
-            }
-        }, []);
-        return results;
+        return tags.filter(t => t.tagType === type).map(t => t.tagName);
     }
 
     /**
@@ -608,7 +603,7 @@ export class BulkTagger {
     updateFetchedSubjects() {
         for (const tag of this.tagsToAdd) {
             this.existingSubjects.forEach(tags => {
-                const tagExists = tags.findIndex(t => t.tagName === tag.tagName && t.tagType === tag.tagType) > -1;
+                const tagExists = tags.some(t => t.tagName === tag.tagName && t.tagType === tag.tagType);
                 if (!tagExists) {
                     tags.push(tag);
                 }

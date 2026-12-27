@@ -1,21 +1,3 @@
 $def with (selected_layout)
 
-$# Must match the first segment: the control resolves an unknown value to it.
-$ default_layout = 'details'
-
-$# `label` is both the accessible name and the hover tooltip. list_books.js
-$# owns what a change does; ?layout= is still resolved server-side.
-$# <ol-icon> rather than $:macros.icon(): the control re-renders each segment's
-$# innerHTML in its shadow root, where the sprite's <use href> can't resolve.
-<ol-segmented-control
-  class="tools--layout"
-  value="$(selected_layout or default_layout)"
-  accessible-label="$_('View as')"
->
-  <ol-segment value="details" label="$_('List')">
-    <ol-icon name="list"></ol-icon>
-  </ol-segment>
-  <ol-segment value="grid" label="$_('Grid')">
-    <ol-icon name="layout-grid"></ol-icon>
-  </ol-segment>
-</ol-segmented-control>
+$:render_jinja_template("search/layout_options.html.jinja", selected_layout=selected_layout)

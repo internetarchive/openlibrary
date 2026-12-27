@@ -5,9 +5,9 @@ const STORAGE_KEY = 'ol-import-interest';
 function render() {
     document.body.innerHTML = `
         <button class="cta-btn cta-btn--available express-interest-btn" data-service="LibraryThing"
-            data-ol-link-track="ImportInterest|LibraryThing" data-interest-recorded-text="Interest recorded">Express interest in this</button>
+            data-ol-link-track="ImportInterest|LibraryThing">Express interest in this</button>
         <button class="cta-btn cta-btn--available express-interest-btn" data-service="StoryGraph"
-            data-ol-link-track="ImportInterest|StoryGraph" data-interest-recorded-text="Interest recorded">Express interest in this</button>
+            data-ol-link-track="ImportInterest|StoryGraph">Express interest in this</button>
     `;
     const buttons = document.querySelectorAll('.express-interest-btn');
     initImportInterest(buttons);

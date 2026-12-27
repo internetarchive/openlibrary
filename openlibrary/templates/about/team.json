@@ -748,7 +748,7 @@
     "name": "Scott Barnes",
     "title": "Staff, Platform Team",
     "roles": [
-      {"kind": "staff", "status": "emeritus"},
+      {"kind": "staff", "status": "active"},
       {"kind": "fellow", "start": 2022, "end": 2022}
     ],
     "departments": ["engineering"],
@@ -989,6 +989,19 @@
     "personal_url": "",
     "favorite_book_url": "",
     "ol_key": ""
+  },
+  {
+    "name": "Shoaib Inamdar",
+    "title": "Engineering Fellow",
+    "roles": [
+      {"kind": "fellow", "start": 2026, "end": 2026}
+    ],
+    "departments": ["engineering"],
+    "projects": [
+      {"name": "Audience Tags"}
+    ],
+    "photo_path": "../../../static/images/team/Shoaib_Inamdar.jpg",
+    "github_id": "shoaib-inamdar"
   },
   {
     "name": "Bharat Kalluri",

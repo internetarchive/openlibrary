@@ -3,6 +3,7 @@
 This should go into infogami.
 """
 
+import datetime as dt
 import json
 import logging
 import math
@@ -23,11 +24,12 @@ from openlibrary.accounts import get_current_user
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import get_changes
 from openlibrary.utils import dateutil
+from openlibrary.utils.request_context import site
 
 
 @public
 def recentchanges(query):
-    return web.ctx.site.recentchanges(query)
+    return site.get().recentchanges(query)
 
 
 class index2(delegate.page):
@@ -60,7 +62,7 @@ class index(delegate.page):
         return render_template("recentchanges/index", query)
 
     def handle_encoding(self, query, encoding):
-        i = web.input(bot="", limit=100, offset=0, text="false", author="")
+        i = web.input(bot="", limit=100, offset=0, text="false", author="", begin="", end="")
 
         # The bot stuff is handled in the template for the regular path.
         # We need to handle it here for api.
@@ -72,6 +74,17 @@ class index(delegate.page):
         # Handle author query parameter
         if i.author:
             query["author"] = i.author
+
+        # begin and end narrow the window below a day and replace the path's range
+        try:
+            for parameter, query_key in ((i.begin, "begin_date"), (i.end, "end_date")):
+                if parameter:
+                    timestamp = dt.datetime.fromisoformat(parameter)
+                    if timestamp.tzinfo is not None:
+                        timestamp = timestamp.astimezone(dt.UTC).replace(tzinfo=None)
+                    query[query_key] = timestamp.isoformat()
+        except ValueError, OverflowError:
+            return web.badrequest("begin and end must be ISO 8601 timestamps.")
 
         # and limit and offset business too
         limit = safeint(i.limit, 100)
@@ -87,12 +100,14 @@ class index(delegate.page):
 
         # constrain limit and offset for performance reasons
         limit = constrain(limit, 0, 1000)
+        if offset > 10000:
+            return web.badrequest("offset must not exceed 10000; use the end parameter to page further back.")
         offset = constrain(offset, 0, 10000)
 
         query["limit"] = limit
         query["offset"] = offset
 
-        result = [c.dict() for c in web.ctx.site.recentchanges(query)]
+        result = [c.dict() for c in site.get().recentchanges(query)]
 
         if encoding == "json":
             response = json.dumps(result)
@@ -128,7 +143,7 @@ class recentchanges_redirect(delegate.page):
 
     def GET(self, id):
         id = int(id)
-        change = web.ctx.site.get_change(id)
+        change = site.get().get_change(id)
         if not change:
             web.ctx.status = "404 Not Found"
             return render.notfound(web.ctx.path)
@@ -151,7 +166,7 @@ class recentchanges_view(delegate.page):
 
     def GET(self, id):
         id = int(id)
-        change = web.ctx.site.get_change(id)
+        change = site.get().get_change(id)
         if not change:
             web.ctx.status = "404 Not Found"
             return render.notfound(web.ctx.path)
@@ -178,7 +193,7 @@ class recentchanges_view(delegate.page):
         if not (user := get_current_user()) or not user.is_super_librarian_or_higher():
             raise web.unauthorized()
         id = int(id)
-        change = web.ctx.site.get_change(id)
+        change = site.get().get_change(id)
         if not change:
             web.ctx.status = "404 Not Found"
             return render.notfound(web.ctx.path)
@@ -200,7 +215,7 @@ class recentchanges_view(delegate.page):
 
 class history(delegate.mode):
     def GET(self, path):
-        page = web.ctx.site.get(path)
+        page = site.get().get(path)
         if not page:
             raise web.seeother(path)
         i = web.input(page=1)

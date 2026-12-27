@@ -1,0 +1,15 @@
+{# The Return button for a loan. `action_url` is the full POST target, so one form serves both returns:
+   Internet Archive -> /borrow/ia/<ocaid>; a Lenny provider -> /borrow/lenny/<OLID>/return.
+   One form rather than a near-copy on purpose: two copies of one control drift apart.
+   `expiry` is the loan's end as a naive UTC datetime, or None. #}
+{% from "FormatExpiry.html.jinja" import format_expiry %}
+{% macro return_form(action_url, expiry, redirect_to, track_name=none) %}
+    <form action="{{ action_url }}" method="post" class="return-form">
+        {# Secondary like Nearby Libraries: returning is a real action, but not the one the page is for. ol-button is form-associated, so type="submit" submits this form. #}
+        <ol-button variant="secondary" size="small" full-width type="submit"{{ {"data-ol-link-track": track_name} | xmlattr }}>{{ _("Return book") }}
+        </ol-button>
+        <input type="hidden" name="action" value="return" />
+        <input type="hidden" name="redirect" value="{{ redirect_to }}" />
+        {% if expiry %}{{ format_expiry(expiry | datetimestr_utc, expiry | datestr) }}{% endif %}
+    </form>
+{% endmacro %}

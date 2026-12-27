@@ -19,9 +19,8 @@ def _render(render_template, monkeypatch, lending_state, book_page=False, doc=No
     web.ctx.path = web.ctx.fullpath = "/"
     web.ctx.query = ""
     web.template.Template.globals["request"] = web.ctx
-    # Neither matters for the branches under test, and the real ones need a request-scoped site.
+    # The user does not matter for the branches under test, and the real lookup needs a request-scoped site.
     monkeypatch.setitem(web.template.Template.globals, "get_current_user", lambda: None)
-    monkeypatch.setitem(web.template.Template.globals, "get_book_provider", lambda doc: None)
     doc = doc or web.storage(key="/books/OL1M", title="A Book", ocaid="abook00", availability={})
     html = str(render_template("tests/loan_status_learn_more_check", doc, lending_state, book_page))
     return BeautifulSoup(html, "lxml")
@@ -99,3 +98,18 @@ def test_book_page_work_without_an_edition_stays_a_status_line(render_template, 
     soup = _render(render_template, monkeypatch, "unavailable", book_page=True, doc=work)
     assert not _learn_more(soup)
     assert "Not in Library" in soup.get_text()
+
+
+def test_the_book_page_gets_the_preview_dialog(render_template, request_context_fixture, monkeypatch):
+    request_context_fixture(lang="en")
+    soup = _render(render_template, monkeypatch, "preview_only", book_page=True)
+    assert soup.find(class_="preview-btn") is not None
+    assert soup.find(id="bookPreview") is not None
+
+
+def test_a_book_page_without_a_preview_leaves_the_dialog_for_one_with(render_template, request_context_fixture, monkeypatch):
+    request_context_fixture(lang="en")
+    without = _render(render_template, monkeypatch, "unavailable", book_page=True)
+    with_preview = _render(render_template, monkeypatch, "preview_only", book_page=True)
+    assert without.find(id="bookPreview") is None
+    assert with_preview.find(id="bookPreview") is not None

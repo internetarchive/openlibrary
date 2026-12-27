@@ -4,8 +4,9 @@ import web
 
 from infogami.utils import delegate
 from openlibrary.accounts import get_current_user
-from openlibrary.core import stats
+from openlibrary.core import app_metrics
 from openlibrary.utils import uniq
+from openlibrary.utils.request_context import site
 
 # Usergroups that may use the bulk tagger
 ALLOWED_USERGROUPS: list[str] = [
@@ -36,7 +37,7 @@ class bulk_tag_works(delegate.page):
         docs_removing = 0
 
         keys = [f"/works/{work}" for work in works]
-        ws = web.ctx.site.get_many(keys)
+        ws = site.get().get_many(keys)
 
         for w in ws:
             current_subjects = {
@@ -64,19 +65,12 @@ class bulk_tag_works(delegate.page):
 
             docs_to_update.append(w.dict())  # need to convert class to raw dict in order for save_many to work
 
-        web.ctx.site.save_many(docs_to_update, comment="Bulk tagging works", action="bulk-edit-work-tags")
+        site.get().save_many(docs_to_update, comment="Bulk tagging works", action="bulk-edit-work-tags")
 
         def response(msg, status="success"):
             return delegate.RawText(json.dumps({status: msg}), content_type="application/json")
 
-        # Number of times the handler was hit:
-        stats.increment("ol.tags.bulk_update")
-        if i.book_page_edit:
-            stats.increment("ol.tags.bulk_update.book_page.add", n=docs_adding)
-            stats.increment("ol.tags.bulk_update.book_page.remove", n=docs_removing)
-        else:
-            stats.increment("ol.tags.bulk_update.add", n=docs_adding)
-            stats.increment("ol.tags.bulk_update.remove", n=docs_removing)
+        app_metrics.bulk_tag_request("book" if i.book_page_edit else "search", added=docs_adding, removed=docs_removing)
 
         return response("Tagged works successfully")
 

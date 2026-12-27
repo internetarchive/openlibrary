@@ -10,4 +10,4 @@
 
 docker compose exec -T db psql --quiet -U openlibrary openlibrary < scripts/dev-instance/patron_data.sql
 
-docker compose restart memcached
+docker compose restart valkey

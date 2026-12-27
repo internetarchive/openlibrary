@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import datetime
+import datetime as dt
 import hashlib
 import pathlib
 import re
@@ -18,12 +18,20 @@ import time
 import urllib.parse
 from typing import ClassVar
 
-import httpx
+import httpx2
 import pytest
 import web
 
+from openlibrary.core.jinja import get_jinja_env
 from openlibrary.core.provider_tokens import Grant, ProviderToken, TokenRefreshFailed
 from openlibrary.plugins.upstream import lenny
+
+
+@pytest.fixture(autouse=True)
+def _no_built_assets(monkeypatch):
+    """The popup pages load a built script, and static_url hashes the file, which a Python-only checkout does not have."""
+    monkeypatch.setitem(get_jinja_env().globals, "static_url", lambda path: f"/static/{path}")
+
 
 #: The shipping `upsert`, captured at import time. Fixtures below replace the
 #: attribute on the class, so a test that wants the real one back cannot read
@@ -63,7 +71,7 @@ class FakeMemcache:
 @pytest.fixture
 def memcache(monkeypatch):
     fake = FakeMemcache()
-    monkeypatch.setattr(lenny.cache, "get_memcache", lambda: fake)
+    monkeypatch.setattr(lenny.cache, "shared_cache", lambda: fake)
     return fake
 
 
@@ -88,6 +96,8 @@ class TestPkce:
 class TestDiscovery:
     def _resp(self, payload):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -262,6 +272,8 @@ class TestTokenExchange:
         """A node is not obliged to issue one, and a borrow works without it."""
 
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -277,6 +289,8 @@ class TestTokenExchange:
 
     def test_a_response_without_a_token_raises(self, memcache, monkeypatch):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -473,11 +487,11 @@ class TestAuthorizeLeg:
 
 class TestGrantFromPayload:
     def test_expires_is_derived_from_expires_in(self):
-        before = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+        before = dt.datetime.now(dt.UTC).replace(tzinfo=None)
         grant = lenny._grant_from_payload({"access_token": "at", "expires_in": 3600})
         assert grant.expires is not None
         delta = grant.expires - before
-        assert datetime.timedelta(seconds=3599) <= delta <= datetime.timedelta(seconds=3601)
+        assert dt.timedelta(seconds=3599) <= delta <= dt.timedelta(seconds=3601)
 
     def test_expires_is_naive_utc_to_match_the_table(self):
         """`provider_tokens` compares against a naive UTC now; an aware value
@@ -514,6 +528,8 @@ class TestRefresher:
 
     def _post_resp(self, payload):
         class Resp:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
 
@@ -564,6 +580,8 @@ class TestRefresher:
         until the node revoked the family."""
 
         class Resp:
+            status_code = 400
+
             def raise_for_status(self):
                 raise RuntimeError("400 invalid_grant")
 
@@ -922,17 +940,15 @@ class TestPopupEndings:
         """A data attribute, so the template engine escapes the URL."""
         assert f'data-read-url="{self.READ}"' in self._borrowed().rawtext
 
-    def test_a_borrowed_window_goes_to_the_reader_rather_than_closing(self):
-        """A navigation, not `window.open`: the Borrow click's user activation
-        is long gone by the time the callback runs."""
-        rawtext = self._borrowed().rawtext
-        assert "window.location.replace(" in rawtext
+    def test_both_pages_load_the_built_script(self):
+        """What the script does is covered by tests/unit/js/provider_popup_result.test.js."""
+        for page in (self._borrowed(), lenny.render_error("Nope.", "/books/OL51008637M")):
+            assert '<script src="/static/build/js/providerPopupResult.js">' in page.rawtext
 
-    def test_the_opener_is_told_before_this_window_navigates(self):
-        """An unload before `postMessage` loses the only thing that refreshes
-        the book page."""
-        rawtext = self._borrowed().rawtext
-        assert rawtext.index("postMessage(") < rawtext.index("window.location.replace(")
+    def test_both_pages_declare_their_encoding(self):
+        """The response has no charset, so the title's em dash needs the meta tag."""
+        for page in (self._borrowed(), lenny.render_error("Nope.", "/books/OL51008637M")):
+            assert '<meta charset="utf-8">' in page.rawtext
 
     def test_the_read_link_opens_in_its_own_window(self):
         """Without a target the scriptless path loads a reader into a 520px
@@ -940,27 +956,9 @@ class TestPopupEndings:
         rawtext = self._borrowed().rawtext
         assert f'href="{self.READ}" target="_blank" rel="noopener"' in rawtext
 
-    def test_the_navigation_is_gated_on_a_loan_existing(self):
-        """Both pages carry the same script and differ only in `data-ok`, so
-        all that is checkable here is that the navigation sits inside the `ok`
-        branch; the branch actually taken is covered by
-        tests/unit/js/provider_popup_result.test.js.
-        """
-        rawtext = self._borrowed().rawtext
-        assert rawtext.index("if (ok) {") < rawtext.index("window.location.replace(")
-        assert 'data-ok="0"' in lenny.render_error("Nope.", "/books/OL51008637M").rawtext
-
     def test_the_success_page_carries_the_type_the_opener_listens_for(self):
         """A mismatch here is the loan created and the page never refreshed."""
         assert f'data-message-type="{lenny.POPUP_MESSAGE_TYPE}"' in self._borrowed().rawtext
-
-    def test_the_result_is_posted_to_this_origin_only(self):
-        """A `*` target origin would hand the result to whatever page happens
-        to be the opener."""
-        rawtext = self._borrowed().rawtext
-        assert "postMessage(" in rawtext
-        assert "window.location.origin" in rawtext
-        assert "'*'" not in rawtext
 
     def test_a_failure_shows_the_reason_rather_than_closing(self):
         page = lenny.render_error("Every copy is currently on loan.", "/books/OL51008637M")
@@ -1041,7 +1039,7 @@ class TestLoanFromNode:
     def test_borrowed_at_becomes_a_posix_timestamp(self):
         loan = lenny.loan_from_node("lenny", NODE["issuer"], "patron", {"edition_id": 1, "borrowed_at": "2026-09-20T12:00:00Z"})
         assert loan is not None
-        assert loan["loaned_at"] == datetime.datetime(2026, 9, 20, 12, 0, tzinfo=datetime.UTC).timestamp()
+        assert loan["loaned_at"] == dt.datetime(2026, 9, 20, 12, 0, tzinfo=dt.UTC).timestamp()
 
     def test_a_naive_timestamp_is_read_as_utc(self, monkeypatch):
         """The node's rows are UTC. Reading them as the web server's local time
@@ -1054,15 +1052,15 @@ class TestLoanFromNode:
         mutation: with the `tzinfo` tagging removed, the UTC-container version
         of this test stayed green.
         """
-        monkeypatch.setenv("TZ", "America/Los_Angeles")
-        time.tzset()
         try:
-            loan = lenny.loan_from_node("lenny", NODE["issuer"], "patron", {"edition_id": 1, "borrowed_at": "2026-09-20T12:00:00"})
+            with monkeypatch.context() as mp:
+                mp.setenv("TZ", "America/Los_Angeles")
+                time.tzset()
+                loan = lenny.loan_from_node("lenny", NODE["issuer"], "patron", {"edition_id": 1, "borrowed_at": "2026-09-20T12:00:00"})
         finally:
-            monkeypatch.undo()
             time.tzset()
         assert loan is not None
-        assert loan["loaned_at"] == datetime.datetime(2026, 9, 20, 12, 0, tzinfo=datetime.UTC).timestamp()
+        assert loan["loaned_at"] == dt.datetime(2026, 9, 20, 12, 0, tzinfo=dt.UTC).timestamp()
 
     def test_a_null_borrowed_at_is_zero_not_none(self):
         """`borrowed_at` is documented nullable. The loans template feeds
@@ -1161,7 +1159,7 @@ class TestProviderLoansMerge:
         monkeypatch.setattr(
             lenny,
             "fetch_node_loans",
-            self._fetch({NODE["issuer"]: httpx.ConnectError("refused"), NODE_B["issuer"]: [{"edition_id": 2}]}),
+            self._fetch({NODE["issuer"]: httpx2.ConnectError("refused"), NODE_B["issuer"]: [{"edition_id": 2}]}),
         )
         result = lenny.provider_loans("patron")
         assert [loan["book"] for loan in result.loans] == ["/books/OL2M"]
@@ -1171,7 +1169,7 @@ class TestProviderLoansMerge:
         monkeypatch.setattr(
             lenny,
             "fetch_node_loans",
-            self._fetch({NODE["issuer"]: httpx.ReadTimeout("slow"), NODE_B["issuer"]: httpx.ConnectError("refused")}),
+            self._fetch({NODE["issuer"]: httpx2.ReadTimeout("slow"), NODE_B["issuer"]: httpx2.ConnectError("refused")}),
         )
         result = lenny.provider_loans("patron")
         assert result.loans == []
@@ -1201,9 +1199,9 @@ class TestProviderLoansMerge:
 
     @staticmethod
     def _status_error(code):
-        request = httpx.Request("GET", NODE["issuer"] + lenny.LOANS_PATH)
-        response = httpx.Response(code, request=request)
-        return httpx.HTTPStatusError(f"{code}", request=request, response=response)
+        request = httpx2.Request("GET", NODE["issuer"] + lenny.LOANS_PATH)
+        response = httpx2.Response(code, request=request)
+        return httpx2.HTTPStatusError(f"{code}", request=request, response=response)
 
     def test_a_node_rejecting_the_token_is_unauthorized_not_unreachable(self, two_nodes, monkeypatch):
         """A grant that is locally unexpired but rejected at the node stays
@@ -1249,7 +1247,7 @@ class TestProviderLoansMerge:
         monkeypatch.setattr(
             lenny,
             "fetch_node_loans",
-            self._fetch({NODE["issuer"]: httpx.ReadTimeout("slow"), NODE_B["issuer"]: []}),
+            self._fetch({NODE["issuer"]: httpx2.ReadTimeout("slow"), NODE_B["issuer"]: []}),
         )
         result = lenny.provider_loans("patron")
         assert result.unreachable == ["lenny"]
@@ -1888,8 +1886,7 @@ class TestLennyReturnRoute:
         ret["redirect_field"] = "/works/OL1W/Some_Title"
         assert self._go() == "/works/OL1W/Some_Title"
 
-    def test_an_absolute_redirect_is_stripped_to_a_path(self, ret):
-        """Open-redirect guard, same as `handle_borrow_async`: only the path,
-        query and fragment of a submitted redirect survive."""
+    def test_an_offsite_redirect_falls_back_to_the_book_page(self, ret):
+        """Open-redirect guard: anything but a same-site path is dropped."""
         ret["redirect_field"] = "https://evil.example.com/phish"
-        assert self._go() == "/phish"
+        assert self._go() == "/books/OL51008637M"

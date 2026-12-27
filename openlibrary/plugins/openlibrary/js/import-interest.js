@@ -6,6 +6,8 @@
  * it has been clicked, and remembers that in localStorage so the same
  * patron doesn't count twice on a later visit.
  */
+import { _ } from './i18n.js';
+
 const STORAGE_KEY = 'ol-import-interest';
 
 function getRecorded() {
@@ -30,7 +32,7 @@ function saveRecorded(service) {
 
 function markRecorded(btn) {
     btn.disabled = true;
-    btn.textContent = btn.dataset.interestRecordedText;
+    btn.textContent = _('Interest recorded');
     btn.classList.replace('cta-btn--available', 'cta-btn--unavailable');
 }
 

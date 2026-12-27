@@ -1,9 +1,15 @@
 a.ghost-btn {
-  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+  box-sizing: border-box;
+  height: var(--control-height-small);
+  padding: 0 var(--spacing-inset-sm);
   border-radius: 5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-button);
+  line-height: var(--line-height-control);
+  white-space: nowrap;
   text-decoration: none;
-  text-align: center;
   /* Important is necessary to override default link color */
   color: var(--white) !important;
 }

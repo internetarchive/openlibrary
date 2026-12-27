@@ -13,7 +13,7 @@
 /* .Tools .btn-notice is a legacy selector. Remove at earliest opportunity. */
 .read-options,
 .btn-notice {
-  font-size: 1em;
+  font-size: inherit;
   padding: var(--spacing-md);
   margin-bottom: 10px;
   background-color: var(--white);
@@ -45,15 +45,15 @@
 
 .read-options strong,
 .btn-notice strong {
-  font-size: 12.5px;
-  font-weight: bold;
+  font-size: var(--font-size-label-medium);
+  font-weight: var(--font-weight-bold);
 }
 
 .read-options .cta-section-title,
 .btn-notice .cta-section-title {
-  font-size: 12.5px;
+  font-size: var(--font-size-label-medium);
   display: block;
-  font-weight: bold;
+  font-weight: var(--font-weight-bold);
 }
 
 /* stylelint-disable selector-max-specificity */
@@ -97,7 +97,8 @@ ul.ebook-download-options li {
   /* Hide border for desktop version of modal links and ratings form on mobile */
   /* stylelint-disable no-descending-specificity */
   .Tools .btn-notice > hr,
-  .read-options > hr {
+  .read-options > hr,
+  .read-options > [data-ol-download-options] > hr {
     display: none;
   }
   /* stylelint-enable no-descending-specificity */

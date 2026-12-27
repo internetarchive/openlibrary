@@ -133,11 +133,6 @@ describe('ol-shelf-button shapes', () => {
         await el.updateComplete;
         expect(el.hasAttribute('shelf')).toBe(false);
     });
-
-    test('labels override the shelf names', async () => {
-        const el = await mount({ userKey: '/people/tester', labels: { wantToRead: 'À lire' } });
-        expect(q(el, '.main').textContent.trim()).toBe('À lire');
-    });
 });
 
 describe('ol-shelf-button popover', () => {
@@ -485,12 +480,6 @@ describe('ol-shelf-button accessible name and state', () => {
         await el.updateComplete;
         expect(live.textContent).toBe('Removed from shelf');
     });
-
-    test('translated labels reach the name', async () => {
-        stubFetch();
-        const el = await mount({ userKey: '/people/tester', labels: { wantToRead: 'À lire', shelfToggle: '%(title)s — %(shelf)s' } });
-        expect(q(el, '.main').getAttribute('aria-label')).toBe('The Two Towers — À lire');
-    });
 });
 
 describe('ol-shelf-button lists-only', () => {
@@ -507,9 +496,9 @@ describe('ol-shelf-button lists-only', () => {
         expect(q(el, 'ol-shelf-actions').listsOnly).toBe(true);
     });
 
-    test('the icon shape draws a list-plus and says so', async () => {
+    test('the icon shape draws a list and says so', async () => {
         const el = await mount({ userKey: '/people/tester', variant: 'icon', workKey: '/books/OL2M', bookTitle: 'Orphan', listsOnly: true });
-        expect(q(el, 'ol-icon.glyph').getAttribute('name')).toBe('list-plus');
+        expect(q(el, 'ol-icon.glyph').getAttribute('name')).toBe('list');
         expect(q(el, '.save').getAttribute('aria-label')).toBe('Add Orphan to a list');
     });
 

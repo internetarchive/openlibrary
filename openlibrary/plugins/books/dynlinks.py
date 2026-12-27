@@ -5,18 +5,20 @@ import sys
 from collections.abc import Hashable, Iterable
 from collections.abc import Set as AbstractSet
 from copy import deepcopy
+from datetime import datetime
 from typing import Any, Literal, Required, TypedDict, cast
 
 import web
 
 from infogami.utils.delegate import register_exception
 from openlibrary.core import helpers as h
-from openlibrary.core import lending
+from openlibrary.core import infobase_async, lending
 from openlibrary.core.imports import ImportItem
 from openlibrary.core.models import Edition
 from openlibrary.plugins.openlibrary.processors import urlsafe
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.solr.solr_types import SolrDocument
+from openlibrary.utils.request_context import site
 
 # Import from manage-imports, but get around hyphen problem.
 imports_module = "scripts.manage-imports"
@@ -43,13 +45,24 @@ class OpenLibraryEdition(OpenLibraryThing, total=False):
     title: str
     ocaid: str
     covers: list[int]
-    authors: list[dict]
+    authors: list[OpenLibraryAuthor]
     works: list[dict]
     publishers: list[str]
     publish_places: list[str]
 
 
-class OpenLibraryAuthor(OpenLibraryThing):
+class OpenLibraryWork(OpenLibraryThing, total=False):
+    authors: list[dict]
+    subjects: list[Any]
+    subject_places: list[Any]
+    subject_people: list[Any]
+    subject_times: list[Any]
+    excerpts: list[dict]
+    links: list[dict]
+    first_sentence: Any
+
+
+class OpenLibraryAuthor(OpenLibraryThing, total=False):
     name: str
 
 
@@ -117,48 +130,71 @@ def split_key(bib_key: str) -> tuple[str | None, str | None]:
     return key, value
 
 
-def ol_query(name: str, value: str) -> str | None:
+async def ol_query(name: str, value: str) -> str | None:
     query = {
         "type": "/type/edition",
         name: value,
     }
-    if keys := web.ctx.site.things(query):
-        return keys[0]
-    else:
-        return None
+    try:
+        keys = await infobase_async.things(query)
+    except infobase_async.UnsupportedQuery:
+        keys = site.get().things(query)
+    return keys[0] if keys else None
 
 
-# TODO: Wrong type; can be any infobase Thing
-def ol_get_many_as_dict(keys: Iterable[str]) -> dict[str, OpenLibraryEdition]:
-    """
-    Ex.: ol_get_many_as_dict(['/books/OL2058361M', '/works/OL54120W'])
-    """
-    keys_with_revisions = [k for k in keys if "@" in k]
-    keys2 = [k for k in keys if "@" not in k]
+async def _get_docs(keys: Iterable[str]) -> dict[str, Any]:
+    """The latest revision of each document that exists, by key, in the order asked for."""
+    keys = list(keys)
+    docs = await infobase_async.get_many(keys)
+    return {docs[key]["key"]: _with_iso_timestamps(docs[key]) for key in keys if key in docs}
 
-    result = {doc["key"]: doc for doc in ol_get_many(keys2)}
 
-    for k in keys_with_revisions:
-        key, revision = k.split("@", 1)
-        doc = web.ctx.site.get(key, h.safeint(revision) or None)
-        result[k] = doc and doc.dict()
+async def get_edition_docs(keys: Iterable[str]) -> dict[str, OpenLibraryEdition]:
+    """Editions by key. A key can ask for an old revision, like ``/books/OL1M@3``; its value is None if there's none."""
+    keys = list(keys)
+    latest_keys = [k for k in keys if "@" not in k]
+    split_keys = {k: k.split("@", 1) for k in keys if "@" in k}
+    # A missing or invalid revision becomes 0, which stands for the latest.
+    revisions = {k: (key, h.safeint(revision)) for k, (key, revision) in split_keys.items()}
+
+    latest = await _get_docs([*latest_keys, *(key for key, revision in revisions.values() if not revision)])
+    old = await infobase_async.get_revisions(revisions.values())
+
+    result: dict[str, Any] = {k: latest[k] for k in latest_keys if k in latest}
+    for k, (key, revision) in revisions.items():
+        if not revision:
+            result[k] = latest.get(key)
+        else:
+            doc = old.get((key, revision))
+            result[k] = _with_iso_timestamps(doc) if doc else None
 
     return result
 
 
-# TODO: Wrong type; can be any infobase Thing
-def ol_get_many(keys: Iterable[str]) -> list[OpenLibraryEdition]:
-    return [doc.dict() for doc in web.ctx.site.get_many(keys)]
+async def get_work_docs(keys: Iterable[str]) -> dict[str, OpenLibraryWork]:
+    return await _get_docs(keys)
 
 
-def query_keys(bib_keys: Iterable[str]) -> dict[str, str]:
+async def get_author_docs(keys: Iterable[str]) -> dict[str, OpenLibraryAuthor]:
+    return await _get_docs(keys)
+
+
+def _with_iso_timestamps(doc: dict[str, Any]) -> dict[str, Any]:
+    """Some 2008 timestamps are stored without their leading zeros: ``18:00:31.26397`` for ``18:00:31.026397``."""
+    for field in ("created", "last_modified"):
+        if timestamp := doc.get(field):
+            timestamp["value"] = datetime(*map(int, re.split(r"[-T:. ]", timestamp["value"]))).isoformat()  # ty: ignore[invalid-argument-type]
+    return doc
+
+
+async def query_keys(bib_keys: Iterable[str]) -> dict[str, str]:
     """Given a list of bibkeys, returns a mapping from bibkey to OL key.
 
     >> query(["isbn:1234567890"])
     {"isbn:1234567890": "/books/OL1M"}
     """
 
-    def query(bib_key):
+    async def query(bib_key):
         name, value = split_key(bib_key)
         if name is None:
             return None
@@ -166,16 +202,16 @@ def query_keys(bib_keys: Iterable[str]) -> dict[str, str]:
             return value
         else:
             assert value is not None
-            return ol_query(name, value)
+            return await ol_query(name, value)
 
-    d = {bib_key: query(bib_key) for bib_key in bib_keys}
+    d = {bib_key: await query(bib_key) for bib_key in bib_keys}
     return {k: v for k, v in d.items() if v is not None}
 
 
-def query_docs(bib_keys: Iterable[str]) -> dict[str, OpenLibraryEdition]:
+async def query_docs(bib_keys: Iterable[str]) -> dict[str, OpenLibraryEdition]:
     """Given a list of bib_keys, returns a mapping from bibkey to OL doc."""
-    mapping = query_keys(bib_keys)
-    thingdict = ol_get_many_as_dict(uniq(mapping.values()))
+    mapping = await query_keys(bib_keys)
+    thingdict = await get_edition_docs(uniq(mapping.values()))
     return {bib_key: thingdict[key] for bib_key, key in mapping.items() if key in thingdict}
 
 
@@ -183,26 +219,23 @@ def uniq[T: Hashable](values: Iterable[T]) -> list[T]:
     return list(set(values))
 
 
-def process_result(
+async def process_result(
     result: dict[str, OpenLibraryEditionWithPreview],
     jscmd: Literal["details", "data", "viewapi"] | str | None,  # noqa: PYI051
     checked_out_ocaids: AbstractSet[str] = frozenset(),
+    base_url: str | None = None,
 ) -> dict:
     match jscmd:
         case "details":
-            return process_result_for_details(result)
+            return await process_result_for_details(result, base_url)
         case "data":
-            return DataProcessor(checked_out_ocaids).process(result)
+            return await DataProcessor(checked_out_ocaids, base_url).process(result)
         case _:
-            return process_result_for_viewapi(result)
+            return process_result_for_viewapi(result, base_url)
 
 
-def get_many_as_dict(keys: Iterable[str]) -> dict[str, OpenLibraryEdition]:
-    return {doc["key"]: doc for doc in ol_get_many(keys)}
-
-
-def get_url(doc: OpenLibraryThing) -> str:
-    base = cast(str, web.ctx.get("home", "https://openlibrary.org"))
+def get_url(doc: OpenLibraryThing, base_url: str | None = None) -> str:
+    base = base_url or cast(str, web.ctx.get("home", "https://openlibrary.org"))
     if base == "http://[unknown]":
         base = "https://openlibrary.org"
     if doc["key"].startswith(("/books/", "/works/")):
@@ -218,30 +251,31 @@ def get_url(doc: OpenLibraryThing) -> str:
 class DataProcessor:
     """Processor to process the result when jscmd=data."""
 
-    def __init__(self, checked_out_ocaids: AbstractSet[str] = frozenset()):
+    def __init__(self, checked_out_ocaids: AbstractSet[str] = frozenset(), base_url: str | None = None):
         """checked_out_ocaids: ocaids to report as checked out; see get_checked_out_ocaids"""
         self.checked_out_ocaids = checked_out_ocaids
+        self.base_url = base_url
 
-    def process(self, result: dict[str, OpenLibraryEditionWithPreview]) -> dict:
+    async def process(self, result: dict[str, OpenLibraryEditionWithPreview]) -> dict:
         work_keys = [w["key"] for doc in result.values() for w in doc.get("works", [])]
-        self.works = get_many_as_dict(work_keys)
+        self.works = await get_work_docs(work_keys)
 
         author_keys = [a["author"]["key"] for w in self.works.values() for a in w.get("authors", [])]
-        self.authors = get_many_as_dict(author_keys)
+        self.authors = await get_author_docs(author_keys)
 
         return {k: self.process_doc(doc) for k, doc in result.items()}
 
-    def get_authors(self, work):
+    def get_authors(self, work: OpenLibraryWork | dict[str, Any]) -> list[dict]:
         author_keys = [a["author"]["key"] for a in work.get("authors", [])]
         return [
             {
-                "url": get_url(self.authors[key]),
+                "url": get_url(self.authors[key], self.base_url),
                 "name": self.authors[key].get("name", ""),
             }
             for key in author_keys
         ]
 
-    def get_work(self, doc):
+    def get_work(self, doc: OpenLibraryEdition) -> OpenLibraryWork | dict[str, Any]:
         works = [self.works[w["key"]] for w in doc.get("works", [])]
         if works:
             return works[0]
@@ -304,7 +338,7 @@ class DataProcessor:
             return [row for row in d if any(row.values())]
 
         d = {
-            "url": get_url(doc),
+            "url": get_url(doc, self.base_url),
             "key": doc["key"],
             "title": doc.get("title", ""),
             "subtitle": doc.get("subtitle", ""),
@@ -340,7 +374,7 @@ class DataProcessor:
             "excerpts": [format_excerpt(e) for e in w.get("excerpts", [])],
             "notes": get_value(doc.get("notes", "")),
             "table_of_contents": format_table_of_contents(doc.get("table_of_contents", [])),
-            "links": [{"title": link.get("title"), "url": link["url"]} for link in w.get("links", "") if link.get("url")],
+            "links": [{"title": link.get("title"), "url": link["url"]} for link in w.get("links", []) if link.get("url")],
         }
 
         for fs in [doc.get("first_sentence"), w.get("first_sentence")]:
@@ -399,16 +433,10 @@ def trim(d: dict) -> dict:
     return {k: v for k, v in d.items() if v}
 
 
-def get_authors(docs):
+async def get_authors(docs: Iterable[OpenLibraryEdition]) -> dict[str, OpenLibraryAuthor]:
     """Returns a dict of author_key to {"key", "...", "name": "..."} for all authors in docs."""
     authors = [a["key"] for doc in docs for a in doc.get("authors", [])]
-    author_dict = {}
-
-    if authors:
-        for a in ol_get_many(uniq(authors)):
-            author_dict[a["key"]] = {"key": a["key"], "name": a.get("name", "")}
-
-    return author_dict
+    return {key: {"key": key, "name": author.get("name", "")} for key, author in (await get_author_docs(uniq(authors))).items()}
 
 
 # TODO: Dry with SolrDocument in solr_types.py
@@ -433,6 +461,7 @@ async def add_availability(
         await get_solr().get_many_async(
             (ed["key"] for ed in editions),
             fields=["key", "ebook_access"],
+            request_label="BOOKS_API",
         ),
     )
 
@@ -453,11 +482,12 @@ async def get_checked_out_ocaids(docs: Iterable[OpenLibraryEditionWithPreview]) 
     return await lending.get_checked_out_async(doc["ocaid"] for doc in docs if doc.get("preview") == "borrow" and doc.get("ocaid"))
 
 
-def process_result_for_details(
+async def process_result_for_details(
     result: dict[str, OpenLibraryEditionWithPreview],
+    base_url: str | None = None,
 ) -> dict:
     def f(bib_key: str, doc: OpenLibraryEditionWithPreview) -> dict:
-        d = process_doc_for_viewapi(bib_key, doc)
+        d = process_doc_for_viewapi(bib_key, doc, base_url)
 
         if "authors" in doc:
             doc["authors"] = [author_dict[a["key"]] for a in doc["authors"]]
@@ -472,18 +502,19 @@ def process_result_for_details(
 
         return d
 
-    author_dict = get_authors(result.values())
+    author_dict = await get_authors(result.values())
     return {k: f(k, doc) for k, doc in result.items()}
 
 
 def process_result_for_viewapi(
     result: dict[str, OpenLibraryEditionWithPreview],
+    base_url: str | None = None,
 ) -> dict:
-    return {k: process_doc_for_viewapi(k, doc) for k, doc in result.items()}
+    return {k: process_doc_for_viewapi(k, doc, base_url) for k, doc in result.items()}
 
 
-def process_doc_for_viewapi(bib_key: str, page: OpenLibraryEditionWithPreview) -> dict:
-    url = get_url(page)
+def process_doc_for_viewapi(bib_key: str, page: OpenLibraryEditionWithPreview, base_url: str | None = None) -> dict:
+    url = get_url(page, base_url)
 
     if "ocaid" in page:
         preview = page.get("preview")
@@ -561,10 +592,13 @@ def get_isbn_editiondict_map(isbns: Iterable[str], high_priority: bool = False) 
     return {isbn: edition.dict() for isbn, edition in isbn_edition_map.items() if edition}
 
 
-async def dynlinks(bib_keys: Iterable[str], options: DynlinksOptions) -> str:
+async def dynlinks(bib_keys: Iterable[str], options: DynlinksOptions, base_url: str | None = None) -> str:
     """
     Return a JSONified dictionary of bib_keys (e.g. ISBN, LCCN) and select URLs
     associated with the corresponding edition, if any.
+
+    `base_url` is the URL prefix ("scheme://host") used when building the returned
+    links. It defaults to `web.ctx.home` for web.py callers.
 
     If a bib key is an ISBN, options.high_priority=True, and no edition is found,
     an import is attempted with high priority; otherwise missed bib_keys are queued
@@ -582,7 +616,7 @@ async def dynlinks(bib_keys: Iterable[str], options: DynlinksOptions) -> str:
     high_priority = options.get("high_priority", False)
 
     try:
-        edition_dicts = query_docs(bib_keys)
+        edition_dicts = await query_docs(bib_keys)
 
         # For any ISBN bib_keys without hits, attempt to import+use immediately if
         # `high_priority`. Otherwise, queue them for lookup via the AMZ Products
@@ -593,7 +627,7 @@ async def dynlinks(bib_keys: Iterable[str], options: DynlinksOptions) -> str:
 
         docs = await add_availability(edition_dicts)
         checked_out_ocaids = await get_checked_out_ocaids(docs.values()) if options.get("jscmd") == "data" else frozenset()
-        edition_dicts = process_result(docs, options.get("jscmd"), checked_out_ocaids)
+        edition_dicts = await process_result(docs, options.get("jscmd"), checked_out_ocaids, base_url)
     except:
         print("Error in processing Books API", file=sys.stderr)
         register_exception()

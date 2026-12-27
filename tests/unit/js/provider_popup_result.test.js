@@ -1,24 +1,12 @@
 /**
- * The script inside `templates/borrow/provider_popup_result.html.jinja`.
- *
- * It reads the shipped template and runs the script it finds there, so this is
- * not a copy that can drift. Globals are injected as function parameters: jsdom
- * refuses to navigate, and the script touches only `window.*`, `document.*`
- * and `screen.*`.
+ * The script the borrow popup's last page loads
+ * (`templates/borrow/provider_popup_result.html.jinja`). Globals are passed in:
+ * jsdom refuses to navigate.
  */
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
+import { showProviderBorrowResult } from '../../../openlibrary/plugins/openlibrary/js/provider_popup_result.js';
 
-const TEMPLATE = resolve(__dirname, '../../../openlibrary/templates/borrow/provider_popup_result.html.jinja');
 const READ_URL = 'https://lennyforlibraries.org/v1/api/items/51008637/read';
 const MESSAGE_TYPE = 'ol-provider-borrow';
-
-function shippedScript() {
-    const source = readFileSync(TEMPLATE, 'utf-8');
-    const match = source.match(/<script>\n([\s\S]*?)\n<\/script>/);
-    if (!match) throw new Error(`no <script> block in ${TEMPLATE}`);
-    return match[1];
-}
 
 /** The attributes `lenny.render_borrowed` / `render_error` put on the div. */
 function mount({ ok = true, readUrl = READ_URL, returnUrl = '/books/OL51008637M' } = {}) {
@@ -42,7 +30,7 @@ function fakeWindow(opener) {
 }
 
 function run(win) {
-    new Function('window', 'document', 'screen', shippedScript())(win, document, { availWidth: 1600, availHeight: 1200 });
+    showProviderBorrowResult(document.getElementById('provider-borrow-result'), win, { availWidth: 1600, availHeight: 1200 });
 }
 
 describe('the popup result script', () => {
@@ -50,14 +38,6 @@ describe('the popup result script', () => {
 
     beforeEach(() => {
         opener = { closed: false, postMessage: vi.fn(), focus: vi.fn(), location: { assign: vi.fn() } };
-    });
-
-    test('the script it runs is the one in the shipped template', () => {
-        // If the block ever grows a Jinja expression, every assertion below is
-        // about something the browser never sees.
-        const script = shippedScript();
-        expect(script).toContain('provider-borrow-result');
-        expect(script).not.toMatch(/\{\{|\{%/);
     });
 
     test('a borrowed window goes to the reader', () => {

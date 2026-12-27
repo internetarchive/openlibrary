@@ -1,312 +1,475 @@
 /**
  * MyBooksMenu
- * https://docs.openlibrary.org/designers/design-pattern-library.html#mybooksmenu
+ * http://localhost:8080/people/openlibrary/books
  *
- * http://localhost:8080/account/books/want-to-read
+ * One flat surface; sections are separated by hairline dividers and share a
+ * single row shape (muted icon, label, optional count), matching the header's
+ * browse and My Books popovers.
+ *
+ *   1. Container            .mybooks-menu
+ *   2. Sections + headings  .sb-section, .sb-heading
+ *   3. Profile              .sb-profile
+ *   4. Rows                 .sb-row
+ *   5. Reading goal         .sb-goal-*
+ *   6. Responsive           desktop / tablet and mobile
  */
+
+/* ── 1. Container ───────────────────────────────────────────────── */
 .mybooks-menu {
-  max-width: none !important; /** fix in media query */
-  width: 250px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--lightest-grey);
-  border-bottom: none;
-  border-radius: var(--border-radius-card) 0 0 var(--border-radius-card);
-  background: var(--grey-fafafa);
-  box-shadow: inset -4px 0 10px var(--lightest-grey);
-  padding: 0;
-  padding-top: 13px;
-  position: sticky;
-  height: 100vh;
-  top: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  box-sizing: border-box;
+  flex: 0 0 var(--menu-sidebar-width);
+  background: var(--color-surface-sunken);
+  border-inline-end: 1px solid var(--color-border-subtle);
+  border-start-start-radius: var(--border-radius-card);
+  border-end-start-radius: var(--border-radius-card);
+  /* Same inset as .mybooks-details, so both panes share one content line */
+  padding: var(--spacing-inset-md);
 }
 
-.mybooks-menu:hover {
-  scrollbar-color: auto;
+.mybooks-menu-content {
+  display: flex;
+  flex-direction: column;
 }
 
-.mybooks-menu .external-link {
-  text-decoration: underline;
-}
-
-.mybooks-menu a {
-  display: block;
-  color: var(--color-link);
-}
-
+/* Links in the sidebar are rows and controls, not inline prose */
 .mybooks-menu a:link,
 .mybooks-menu a:hover,
-.mybooks-menu a:visited {
+.mybooks-menu a:visited,
+.mybooks-menu-mobile a:link,
+.mybooks-menu-mobile a:hover,
+.mybooks-menu-mobile a:visited {
   text-decoration: none;
 }
 
-/* all uls */
-.mybooks-menu .sidebar-section {
-  padding: 0 0 var(--spacing-inset-sm);
-  border-bottom: 1px solid var(--lightest-grey);
+/* ── 2. Sections + headings ─────────────────────────────────────── */
+.sb-section {
+  margin: 0;
+  padding-block: var(--spacing-md);
 }
 
-.mybooks-menu .sidebar-section .list-overflow {
-  max-height: unset;
-  overflow: auto;
+.sb-section:first-child {
+  padding-top: 0;
 }
 
-.mybooks-menu ul:last-child {
-  border-bottom: none;
+.sb-section + .sb-section {
+  border-top: 1px solid var(--color-border-subtle);
 }
 
-.mybooks-menu ul li {
+.sb-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--spacing-stack-sm);
+}
+
+.sb-heading h3 {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--font-size-overline);
+  font-weight: var(--font-weight-overline);
+  letter-spacing: var(--letter-spacing-overline);
+  line-height: inherit;
+  text-transform: var(--text-transform-overline);
+  color: var(--color-text-secondary);
+}
+
+/* Ghost icon button at the end of a header (edit goal, new list).
+   Negative margins let the fill overhang the 16px glyph, so the button doesn't
+   stretch its row and its edge lines up with the row pills' hover fill. */
+.sb-heading-action {
+  margin: calc((var(--icon-size-sm) - var(--control-height-medium)) / 2);
+}
+
+.sb-heading-action svg {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-heading-action:hover svg {
+    color: var(--color-text);
+  }
+}
+
+/* ── 3. Profile ─────────────────────────────────────────────────── */
+.sb-profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.sb-profile-header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+}
+
+.sb-avatar-link {
+  display: block;
+  flex-shrink: 0;
+}
+
+.sb-avatar {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--border-radius-avatar);
+  object-fit: cover;
+  background: var(--color-surface-sunken);
+}
+
+.sb-profile-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-stack-xs);
+  min-width: 0;
+}
+
+.sb-welcome {
+  margin: 0;
+  font-size: var(--font-size-title-medium);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  overflow-wrap: anywhere;
+}
+
+/* Reads as status until hovered */
+.sb-privacy-link {
+  font-size: var(--font-size-label-medium);
+  line-height: var(--line-height-snug);
+}
+
+.sb-privacy-link:link,
+.sb-privacy-link:visited {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-profile-info .sb-privacy-link:hover {
+    color: var(--color-text);
+    text-decoration: underline;
+  }
+}
+
+.sb-social-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  font-size: var(--font-size-label-medium);
+  line-height: var(--line-height-snug);
+  color: var(--color-text-secondary);
+}
+
+.sb-social-link:link,
+.sb-social-link:visited {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-social-link:hover {
+    color: var(--color-link);
+  }
+}
+
+.sb-social-separator {
+  color: var(--color-border-muted);
+}
+
+/* Settings, beside the avatar. The end margin lets the fill overhang, so the
+   glyph lines up with the heading actions below. */
+.sb-profile-tools {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-inline-end: calc(
+    (var(--icon-size-sm) - var(--control-height-medium)) / 2
+  );
+}
+
+.sb-profile-tools ol-button :is(svg, ol-icon) {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-profile-tools ol-button:hover :is(svg, ol-icon) {
+    color: var(--color-text);
+  }
+}
+
+/* ── 4. Rows (nav, bookshelves, lists) ─────────────────────────── */
+.mybooks-menu ul,
+.mybooks-menu-mobile ul {
+  margin: 0;
+  padding-inline: 0; /* keep the section's vertical padding on the nav <ul> */
   list-style: none;
 }
 
-.mybooks-menu ul li a.selected {
-  background-color: var(--grey-blue);
-  border-radius: 4px;
-  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
-  margin: var(--spacing-stack-xs) var(--spacing-inline-sm);
-  font-weight: bold;
+/* On the menu-row contract (tokens/control-heights.css), like the popovers.
+   The negative margin pulls the pill out past the content line, so the hover
+   fill reads as a pill while the row stays with the section headers. */
+.sb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+  min-height: var(--menu-row-height);
+  margin-inline: calc(var(--menu-row-inset) - var(--menu-row-padding-inline));
+  padding: var(--spacing-2xs) var(--menu-row-padding-inline);
+  border-radius: var(--border-radius-menu-row);
+  font-size: var(--font-size-body-medium);
+  font-weight: var(--font-weight-button);
+  line-height: var(--line-height-control);
 }
 
-.mybooks-menu ul li:not(.section-header) a {
-  padding: 4px 15px;
+.sb-row:link,
+.sb-row:visited {
+  color: var(--color-text);
 }
 
-@media (pointer: coarse) {
-  .mybooks-menu ul li:not(.section-header) a {
-    padding: 8px 15px;
+.sb-row:focus-visible,
+.sb-row:active {
+  background-color: var(--color-hover-overlay);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-row:hover {
+    background-color: var(--color-hover-overlay);
   }
 }
 
-/* stylelint-disable selector-max-specificity */
-.mybooks-menu ul li:not(.section-header) a.selected {
-  padding: 4px 11px;
-}
-/* stylelint-enable selector-max-specificity */
-
-.mybooks-menu ul li.section-header {
-  padding: 4px 15px;
-  text-transform: uppercase;
-  font-weight: bold;
-  font-size: 0.8em;
-  color: var(--color-text-secondary);
-  background: var(--background-grey);
-  border: 1px solid var(--color-border-subtle);
-  border-left: 0;
-  border-right: 0;
-  margin-bottom: var(--spacing-stack-xs);
+.sb-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-/* 'create a list' within sidebar */
-.mybooks-menu ul li.create-new-list {
-  text-align: center;
-  padding: var(--spacing-inset-sm) 0;
+/* These glyphs only echo the label beside them, so they stay on the
+   decorative tier rather than competing with the text. */
+.sb-row-icon {
+  flex-shrink: 0;
+  color: var(--color-icon-muted);
 }
 
-.mybooks-menu ul li.create-new-list > a {
-  display: inline-block;
-  border-radius: 5px;
-  cursor: pointer;
-  padding: var(--spacing-inset-xs) 5%;
-  font-size: 0.96em;
-  background-color: var(--background-grey);
-  border: 1px solid var(--color-border-subtle);
+.sb-row-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-regular);
   color: var(--color-text-secondary);
 }
 
-/* stylelint-disable selector-max-specificity */
-.mybooks-menu .section-header.section-header-split::after {
-  clear: both;
-  display: block;
+/* Current page, or the row just pressed (`is-pending`, set by
+   js/mybooks-sidebar.js) while its page loads. The count stays secondary. */
+.sb-row[aria-current="page"],
+.sb-row.is-pending {
+  background-color: var(--color-control-selected-bg);
+}
+
+.sb-row[aria-current="page"],
+.sb-row[aria-current="page"] .sb-row-icon,
+.sb-row.is-pending,
+.sb-row.is-pending .sb-row-icon {
+  color: var(--color-link);
+}
+
+.sb-row[aria-current="page"]:focus-visible,
+.sb-row[aria-current="page"]:active,
+.sb-row.is-pending:focus-visible,
+.sb-row.is-pending:active {
+  background-color: var(--color-control-selected-bg-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-row[aria-current="page"]:hover,
+  .sb-row.is-pending:hover {
+    background-color: var(--color-control-selected-bg-hover);
+  }
+}
+
+/* The selection moves to the pressed row as soon as it is pressed. */
+.is-navigating .sb-row:where([aria-current="page"]):not(.is-pending) {
+  background-color: transparent;
+  color: var(--color-text);
+}
+
+.is-navigating
+  :where(.sb-row[aria-current="page"]):not(.is-pending)
+  .sb-row-icon {
+  color: var(--color-icon-muted);
+}
+
+/* The spinner takes the count's place at the trailing edge. */
+.sb-row.is-pending .sb-row-count {
+  display: none;
+}
+
+.sb-row.is-pending::after {
   content: "";
-}
-/* stylelint-enable selector-max-specificity */
-
-.mybooks-menu .section-header.section-header-split {
-  padding: 0;
-}
-
-/* stylelint-disable selector-max-specificity */
-.mybooks-menu .section-header.section-header-split > :first-child {
-  padding: 4px 15px;
-  display: inline-block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--border-radius-circle);
+  animation: sb-row-spin var(--duration-spin) linear infinite;
 }
 
-.mybooks-menu .section-header.section-header-split > a {
-  padding: 4px 15px 4px 1px;
-}
-/* stylelint-enable selector-max-specificity */
-
-.mybooks-menu hr {
-  margin: var(--spacing-stack-xs) var(--spacing-inline-xl);
-  border-bottom: var(--border-divider);
+@keyframes sb-row-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.mybooks-menu .li-count {
-  position: relative;
-  float: right;
-  font-size: 0.9em;
-  margin-top: 1px;
-  color: var(--color-text-secondary);
-  margin-left: var(--spacing-inline-sm);
+@media (prefers-reduced-motion: reduce) {
+  .sb-row.is-pending::after {
+    animation: none;
+  }
 }
 
-/* stylelint-disable selector-max-specificity */
-.mybooks-menu .li-count.chevron:after {
-  content: "\203A";
-  margin: 0 var(--spacing-inline-sm);
-  position: absolute;
-  font-size: 1.5em;
-  font-weight: normal;
-  top: 50%;
-  transform: translateY(-50%);
-  right: 0;
+/* ── 5. Reading goal ────────────────────────────────────────────── */
+/* White track with a hairline edge: the edge lets it sit on the sidebar's tint */
+.sb-goal-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm) var(--spacing-md);
+}
+
+/* A longer translated label wraps below rather than squeezing the bar. */
+.sb-goal-bar {
+  flex: 1 1 6rem;
+  height: var(--spacing-sm);
+  border-radius: var(--border-radius-pill);
+  background: var(--color-control-track-sunken);
+  overflow: hidden;
+}
+
+.sb-goal-bar-fill {
+  display: block;
   height: 100%;
+  width: var(--progress-width, 0%);
+  border-radius: inherit;
+  background: var(--color-primary);
 }
-/* stylelint-enable selector-max-specificity */
 
-@media only screen and (max-width: 768px) /* @width-breakpoint-tablet */ {
-  .mybooks-menu {
-    display: none;
-  }
+.sb-goal-bar-fill.is-reached {
+  background: var(--color-success-object);
+}
 
-  .mybooks-menu-mobile {
-    max-width: none !important; /** fix in media query */
-    flex-shrink: 0;
-    border-right: 1px solid var(--lightest-grey);
-    border-bottom: none;
-    border-radius: var(--border-radius-card) 0 0 var(--border-radius-card);
-    background: var(--white);
-    padding: 0;
-    padding-top: 13px;
-    position: sticky;
-    top: 0;
-    overflow-y: visible;
-  }
+.sb-goal-sub {
+  flex: none;
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+}
 
-  .mybooks-menu-mobile .external-link {
+.sb-goal-sub:link,
+.sb-goal-sub:visited {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sb-goal-sub:hover {
+    color: var(--color-text);
     text-decoration: underline;
   }
-
-  .mybooks-menu-mobile a {
-    text-decoration: none;
-    color: var(--color-link);
-  }
-
-  /* all uls */
-  .mybooks-menu-mobile .sidebar-section {
-    margin: 0 0 20px;
-    border-bottom: 1px solid var(--light-mid-grey);
-  }
-
-  .mybooks-menu-mobile .sidebar-section .list-overflow {
-    max-height: unset;
-    overflow: auto;
-  }
-
-  .mybooks-menu-mobile ul li {
-    background: var(--lighter-grey);
-    list-style: none;
-  }
-
-  .mybooks-menu-mobile ul li a.selected {
-    background-color: var(--grey-blue);
-    border-radius: 4px;
-    padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
-    margin: var(--spacing-stack-xs) var(--spacing-inline-sm);
-    font-weight: bold;
-  }
-
-  .mybooks-menu-mobile ul li a {
-    display: block;
-    font-size: 4vw;
-    font-weight: 400;
-  }
-
-  .mybooks-menu-mobile .carousel-section-header {
-    display: block;
-    padding: 10px 15px;
-  }
-
-  /* stylelint-disable selector-max-specificity */
-  .mybooks-menu-mobile .carousel-section-header.selected {
-    padding: 4px 11px;
-  }
-  /* stylelint-enable selector-max-specificity */
-
-  .mybooks-menu-mobile ul li.section-header {
-    padding: 4px 15px;
-    text-transform: uppercase;
-    font-weight: bold;
-    font-size: 0.8em;
-    color: var(--color-text-secondary);
-    background: var(--background-grey);
-    border: 1px solid var(--color-border-subtle);
-    border-left: 0;
-    border-right: 0;
-    margin-bottom: var(--spacing-stack-xs);
-  }
-
-  /* stylelint-disable selector-max-specificity */
-  .mybooks-menu-mobile .section-header.section-header-split::after {
-    clear: both;
-    display: block;
-    content: "";
-  }
-  /* stylelint-enable selector-max-specificity */
-
-  .mybooks-menu-mobile .section-header.section-header-split {
-    padding: 0;
-  }
-
-  /* stylelint-disable selector-max-specificity */
-  .mybooks-menu-mobile .section-header.section-header-split > :first-child {
-    padding: 4px 15px;
-    display: inline-block;
-  }
-
-  .mybooks-menu-mobile .section-header.section-header-split > a {
-    padding: 4px 15px 4px 1px;
-  }
-  /* stylelint-enable selector-max-specificity */
-
-  .mybooks-menu-mobile hr {
-    height: 0;
-    margin: var(--spacing-stack-xs) var(--spacing-inline-xl);
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-
-  .mybooks-menu-mobile .li-count {
-    float: right;
-    font-size: 0.9em;
-    margin-top: 1px;
-    color: var(--color-text-secondary);
-    margin-left: var(--spacing-inline-sm);
-  }
-
-  .li-title-desktop {
-    display: none;
-  }
 }
 
-@media (pointer: coarse) {
-  .mybooks-menu-mobile .carousel-section-header {
-    padding: 8px 15px;
-  }
-}
-
-@media only screen and (min-width: 769px) /* @width-breakpoint-tablet + 1 */ {
+/* ── 6. Responsive ─────────────────────────────────────────────── */
+/* Below desktop a fixed sidebar leaves the main pane too narrow for book rows */
+@media only screen and (min-width: 960px) /* --width-breakpoint-desktop */ {
   .mybooks-menu-mobile {
     display: none;
   }
-  .mybooks-menu {
-    width: 200px; /* 250px width + 75% width in `.mybooks-details {}` causes overflow. */
-  }
 }
 
-@media only screen and (min-width: 961px) /* @width-breakpoint-desktop + 1 */ {
+@media only screen and (max-width: 959px) /* --width-breakpoint-desktop - 1 */ {
+  /* Hide the desktop sidebar */
   .mybooks-menu {
-    width: 250px; /* Desktops are fine with the wider menu. */
+    display: none;
+  }
+
+  /* Mobile sidebar popover */
+  .mobile-sidebar-popover {
+    width: 100%;
+    /* The menu is taller than the room under its trigger on a tablet; capped,
+       it opens below the trigger and scrolls. */
+    --ol-popover-content-max-height: min(70vh, 560px);
+  }
+
+  .mobile-sidebar-panel {
+    max-height: var(--ol-popover-content-max-height);
+    overflow-y: auto;
+  }
+
+  /* The panel has no inset of its own; desktop's comes from .mybooks-menu */
+  .mobile-sidebar-panel .mybooks-menu-content {
+    padding-inline: var(--spacing-inset-md);
+    padding-block-start: var(--spacing-inset-md);
+  }
+
+  /* Trigger: a profile strip (avatar, name, "Menu") across the top of the
+     content. It is a row, not a raised button, so it takes the row fill on
+     hover and press and doesn't squeeze. */
+  .mobile-sidebar-trigger {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    box-sizing: border-box;
+    width: calc(100% - 2 * var(--spacing-sm));
+    min-height: var(--control-height-large);
+    margin: var(--spacing-sm);
+    padding: 0 var(--spacing-sm);
+    border: 0;
+    border-radius: var(--border-radius-menu-row);
+    background: none;
+    color: var(--color-text);
+    font-family: var(--font-family-button);
+    font-size: var(--font-size-body-medium);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-control);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .mobile-sidebar-trigger:active {
+    background-color: var(--color-hover-overlay);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .mobile-sidebar-trigger:hover {
+      background-color: var(--color-hover-overlay);
+    }
+  }
+
+  .mobile-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--border-radius-avatar);
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .mobile-trigger-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-trigger-action {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--spacing-2xs);
+    font-weight: var(--font-weight-button);
+    color: var(--color-text-secondary);
+  }
+
+  .mobile-popover-chevron {
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
   }
 }

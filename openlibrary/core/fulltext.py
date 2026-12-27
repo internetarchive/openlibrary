@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import web
+from markupsafe import Markup
 
 from infogami import config
 from openlibrary.core import ia
@@ -126,9 +127,9 @@ class Snippet:
     segments: list[tuple[str, bool]]
 
     @property
-    def html(self) -> str:
+    def html(self) -> Markup:
         """Escaped markup with matches in <strong>; the one place snippet text is escaped."""
-        return "".join(f"<strong>{web.websafe(text)}</strong>" if is_match else web.websafe(text) for text, is_match in self.segments)
+        return Markup("".join(f"<strong>{web.websafe(text)}</strong>" if is_match else web.websafe(text) for text, is_match in self.segments))
 
 
 @dataclass(frozen=True)
@@ -205,27 +206,88 @@ def filter_readable(hits: list[dict], availability: dict) -> list[dict]:
 _CURLY_DOUBLE_QUOTES = str.maketrans({"“": '"', "”": '"', "„": '"', "‟": '"'})
 
 
+def _normalize_quotes(q: str | None) -> str:
+    """Straighten curly double quotes, collapse whitespace, and close or drop a stray quote.
+
+    A stray quote opening trailing text is closed; one with nothing after it is dropped.
+
+    >>> _normalize_quotes('"United Nations" "world hunger')
+    '"United Nations" "world hunger"'
+    >>> _normalize_quotes('it was the best of times"')
+    'it was the best of times'
+    """
+    q = " ".join((q or "").translate(_CURLY_DOUBLE_QUOTES).split())
+    if q.count('"') % 2:
+        last = q.rindex('"')
+        q = q + '"' if q[last + 1 :].strip() else q[:last].rstrip()
+    return q
+
+
+def _has_terms(q: str) -> bool:
+    return bool(q.replace('"', "").strip())
+
+
+def is_auto_phrased_query(q: str | None) -> bool:
+    """Whether phrase_query will quote this 2+ word query as one phrase (it has no typed quotes).
+
+    >>> is_auto_phrased_query("argentina brazil")
+    True
+    >>> is_auto_phrased_query('"argentina brazil"')
+    False
+    >>> is_auto_phrased_query("argentina")
+    False
+    """
+    q = _normalize_quotes(q)
+    return '"' not in q and len(q.split()) >= 2
+
+
 def phrase_query(q: str | None) -> str:
-    """Quote the whole query as one phrase: bare words match anywhere (1.5M hits vs 14K).
-    FTS can't escape quotes and stray ones break the phrase, so typed quotes are dropped.
+    """Quote an unquoted query as one phrase: bare words match anywhere (1.5M hits vs 14K).
+    Typed quotes are kept, so "United Nations" "world hunger" stays two phrases.
 
     >>> phrase_query("it was the best of times")
-    '"it was the best of times"'
-    >>> phrase_query('"it was the best of times"')
     '"it was the best of times"'
     >>> phrase_query("“it was the best of times”")
     '"it was the best of times"'
     >>> phrase_query('he said "hello there" softly')
-    '"he said hello there softly"'
+    'he said "hello there" softly'
     >>> phrase_query('"it was the best of times')
     '"it was the best of times"'
+    >>> phrase_query('"United Nations" "world hunger"')
+    '"United Nations" "world hunger"'
     >>> print(phrase_query("it's a truth\\n  universally acknowledged"))
     "it's a truth universally acknowledged"
     >>> phrase_query('  "  "  ')
     ''
     """
-    words = (q or "").translate(_CURLY_DOUBLE_QUOTES).replace('"', " ").split()
-    return f'"{" ".join(words)}"' if words else ""
+    q = _normalize_quotes(q)
+    if not _has_terms(q):
+        return ""
+    return _literal_fields(q) if '"' in q else f'"{q}"'
+
+
+def all_words_query(q: str | None) -> str:
+    """The query as loose words, for the all-words opt-out and the zero-hit fallback.
+
+    >>> all_words_query("argentina brazil")
+    'argentina brazil'
+    >>> all_words_query("languageSorter:English whale")
+    'languageSorter English whale'
+    """
+    q = _normalize_quotes(q)
+    return _literal_fields(q) if _has_terms(q) else ""
+
+
+def _literal_fields(q: str) -> str:
+    """Break `field:value` outside quotes: a field clause flips FTS to its Lucene parser,
+    which ignores olonly and searches all of archive.org. A stray colon matches as a space.
+
+    >>> _literal_fields('Star Wars: "A New Hope: Part IV"')
+    'Star Wars "A New Hope: Part IV"'
+    """
+    parts = q.split('"')
+    parts[::2] = [re.sub(r"\s*:+\s*", " ", part) for part in parts[::2]]
+    return '"'.join(parts).strip()
 
 
 async def fulltext_search_api(params):
@@ -252,20 +314,22 @@ async def fulltext_search_api(params):
         response = await ia.get_async_session().get(search_select, headers=headers, timeout=30, extensions={"server_timing": "ia-fts"})
         response.raise_for_status()
         return response.json()
-    except httpx.HTTPStatusError:
+    except httpx2.HTTPStatusError, httpx2.TimeoutException:
         return {"error": "Unable to query search engine"}
     except json.decoder.JSONDecodeError:
         return {"error": "Error converting search engine data to JSON"}
 
 
-async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, facets=False, readable=False, language: str | None = None):
+async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, facets=False, readable=False, language: str | None = None, phrase=True):
+    """`phrase=False` searches all the words. An auto-phrased query with no hits retries
+    that way and sets `all_words_fallback` on the result."""
     if offset is None:
         offset = (page - 1) * limit
     # Empty once quotes are stripped: skip the upstream call.
-    if not (q := phrase_query(q)):
+    if not (sent_q := phrase_query(q) if phrase else all_words_query(q)):
         return {"hits": {"hits": [], "total": 0}}
     params = {
-        "q": q,
+        "q": sent_q,
         "from": offset,
         "size": limit,
         **({"nofacets": "true"} if not facets else {}),
@@ -276,6 +340,10 @@ async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, fac
     if language:
         params["lang"] = language
     ia_results = await fulltext_search_api(params)
+    if phrase and is_auto_phrased_query(q) and "error" not in ia_results and not ia_results.get("hits", {}).get("total"):
+        ia_results = await fulltext_search_api({**params, "q": all_words_query(q)})
+        if "error" not in ia_results:
+            ia_results["all_words_fallback"] = True
 
     if "error" not in ia_results and (hits := ia_results.get("hits", {}).get("hits", [])):
         ocaids = [hit_ocaid(hit) for hit in hits]
@@ -293,13 +361,27 @@ async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, fac
 
         edition_keys = list(site.get().things({"type": "/type/edition", "ocaid": ocaids, "limit": len(ocaids)}))
         editions = site.get().get_many(edition_keys)
+        preload_works_and_authors(editions)
         # Keyed by ocaid so hits sharing an ocaid all get their edition.
         editions_by_ocaid = {ed.ocaid: ed for ed in editions}
         for hit, ocaid in zip(hits, ocaids):
             if ed := editions_by_ocaid.get(ocaid):
-                hit["edition"] = format_book_data(ed, fetch_availability=False) if js else ed
+                hit["edition"] = format_book_data(ed) if js else ed
                 hit["availability"] = availability.get(ocaid, {})
     return ia_results
 
 
 fulltext_search = async_bridge.wrap(fulltext_search_async)
+
+
+def preload_works_and_authors(editions: list[Any]) -> None:
+    """Load the editions' works, then their authors, one batch each.
+
+    A hit's search row reads its edition's work and authors; loaded here, those
+    lazy references come from the site's cache instead of one request per row.
+    """
+    work_keys = list(dict.fromkeys(works[0].key for ed in editions if (works := getattr(ed, "works", None))))
+    works = site.get().get_many(work_keys)
+    author_keys = [a.author.key for work in works for a in (getattr(work, "authors", None) or []) if getattr(a, "author", None)]
+    author_keys += [a.key for ed in editions for a in (getattr(ed, "authors", None) or [])]
+    site.get().get_many(list(dict.fromkeys(author_keys)))

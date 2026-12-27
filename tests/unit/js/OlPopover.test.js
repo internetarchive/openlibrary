@@ -342,10 +342,15 @@ describe('ol-popover anchor', () => {
     beforeEach(() => {
         installMatchMediaStub();
         document.body.innerHTML = '';
+        // jsdom does no layout, so the viewport the panel is placed in measures 0×0 without these.
+        Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1024 });
+        Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 768 });
     });
 
     afterEach(() => {
         document.body.innerHTML = '';
+        delete document.documentElement.clientWidth;
+        delete document.documentElement.clientHeight;
     });
 
     const rect = (left, width) => ({ left, right: left + width, width, top: 100, bottom: 136, height: 36 });

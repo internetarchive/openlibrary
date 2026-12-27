@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{{.Identifier}} (fake reader)</title>
+<style>
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #222; color: #eee }
+main { max-width: 32rem; margin: 10vh auto; padding: 2rem; background: #fdf8ec; color: #222 }
+</style>
+</head>
+<body>
+<main>
+{{if .Loan}}
+<h1>You're reading {{.Identifier}}</h1>
+<p>{{.UserID}} has it until {{.Loan.Until}} UTC.</p>
+{{else}}
+<h1>You can't read {{.Identifier}}</h1>
+<p>{{or .UserID "Nobody"}} doesn't have it on loan.</p>
+{{end}}
+<p>This page stands in for archive.org's book reader, which doesn't know about loans made here.</p>
+<p><a href="{{.SiteURL}}/books/ia:{{.Identifier}}">Back to the book</a> · <a href="{{.SiteURL}}/account/loans">Your loans</a></p>
+</main>
+</body>
+</html>
