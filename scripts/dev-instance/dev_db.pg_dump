@@ -2,27 +2,22 @@
 -- PostgreSQL database dump
 --
 
+\restrict XlnDS4K80Rmja2aj9GV5TfzHPspgC70daRJHBj6wNX06UnoAvDMtDnqJfhP7oZZ
+
+-- Dumped from database version 18.3 (Debian 18.3-1.pgdg13+1)
+-- Dumped by pg_dump version 18.3 (Debian 18.3-1.pgdg13+1)
+
 SET statement_timeout = 0;
 SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
 SET check_function_bodies = false;
+SET xmloption = content;
 SET client_min_messages = warning;
-
---
--- Name: plpgsql; Type: EXTENSION; Schema: -; Owner:
---
-
-CREATE EXTENSION IF NOT EXISTS plpgsql WITH SCHEMA pg_catalog;
-
-
---
--- Name: EXTENSION plpgsql; Type: COMMENT; Schema: -; Owner:
---
-
-COMMENT ON EXTENSION plpgsql IS 'PL/pgSQL procedural language';
-
+SET row_security = off;
 
 --
 -- Name: get_olid(text); Type: FUNCTION; Schema: public; Owner: openlibrary
@@ -50,10 +45,10 @@ ALTER FUNCTION public.get_property_name(integer, integer) OWNER TO openlibrary;
 
 SET default_tablespace = '';
 
-SET default_with_oids = false;
+SET default_table_access_method = heap;
 
 --
--- Name: account; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: account; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.account (
@@ -69,7 +64,47 @@ CREATE TABLE public.account (
 ALTER TABLE public.account OWNER TO openlibrary;
 
 --
--- Name: author_boolean; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: acquisitions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.acquisitions (
+    id integer NOT NULL,
+    work_id integer NOT NULL,
+    edition_id integer NOT NULL,
+    provider_name text NOT NULL,
+    local_id text NOT NULL,
+    data jsonb NOT NULL,
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
+);
+
+
+ALTER TABLE public.acquisitions OWNER TO postgres;
+
+--
+-- Name: acquisitions_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.acquisitions_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.acquisitions_id_seq OWNER TO postgres;
+
+--
+-- Name: acquisitions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.acquisitions_id_seq OWNED BY public.acquisitions.id;
+
+
+--
+-- Name: author_boolean; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.author_boolean (
@@ -83,7 +118,7 @@ CREATE TABLE public.author_boolean (
 ALTER TABLE public.author_boolean OWNER TO openlibrary;
 
 --
--- Name: author_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.author_int (
@@ -97,7 +132,7 @@ CREATE TABLE public.author_int (
 ALTER TABLE public.author_int OWNER TO openlibrary;
 
 --
--- Name: author_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.author_ref (
@@ -111,7 +146,7 @@ CREATE TABLE public.author_ref (
 ALTER TABLE public.author_ref OWNER TO openlibrary;
 
 --
--- Name: author_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.author_str (
@@ -125,7 +160,7 @@ CREATE TABLE public.author_str (
 ALTER TABLE public.author_str OWNER TO openlibrary;
 
 --
--- Name: bestbooks; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: bestbooks; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.bestbooks (
@@ -135,8 +170,8 @@ CREATE TABLE public.bestbooks (
     edition_id integer,
     topic text NOT NULL,
     comment text NOT NULL,
-    created timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now())
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
@@ -147,6 +182,7 @@ ALTER TABLE public.bestbooks OWNER TO postgres;
 --
 
 CREATE SEQUENCE public.bestbooks_award_id_seq
+    AS integer
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -154,7 +190,7 @@ CREATE SEQUENCE public.bestbooks_award_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.bestbooks_award_id_seq OWNER TO postgres;
+ALTER SEQUENCE public.bestbooks_award_id_seq OWNER TO postgres;
 
 --
 -- Name: bestbooks_award_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
@@ -164,23 +200,23 @@ ALTER SEQUENCE public.bestbooks_award_id_seq OWNED BY public.bestbooks.award_id;
 
 
 --
--- Name: booknotes; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: booknotes; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.booknotes (
     username text NOT NULL,
     work_id integer NOT NULL,
-    edition_id integer DEFAULT (-1) NOT NULL,
+    edition_id integer DEFAULT '-1'::integer NOT NULL,
     notes text NOT NULL,
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    created timestamp without time zone DEFAULT timezone('utc'::text, now())
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.booknotes OWNER TO postgres;
 
 --
--- Name: bookshelves; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.bookshelves (
@@ -188,15 +224,15 @@ CREATE TABLE public.bookshelves (
     name text,
     description text,
     archived boolean DEFAULT false,
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    created timestamp without time zone DEFAULT timezone('utc'::text, now())
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.bookshelves OWNER TO postgres;
 
 --
--- Name: bookshelves_books; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves_books; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.bookshelves_books (
@@ -205,15 +241,15 @@ CREATE TABLE public.bookshelves_books (
     bookshelf_id integer NOT NULL,
     edition_id integer,
     private boolean,
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    created timestamp without time zone DEFAULT timezone('utc'::text, now())
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.bookshelves_books OWNER TO postgres;
 
 --
--- Name: bookshelves_events; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves_events; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.bookshelves_events (
@@ -224,8 +260,8 @@ CREATE TABLE public.bookshelves_events (
     event_type integer NOT NULL,
     event_date text NOT NULL,
     data json,
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    created timestamp without time zone DEFAULT timezone('utc'::text, now())
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
@@ -236,6 +272,7 @@ ALTER TABLE public.bookshelves_events OWNER TO postgres;
 --
 
 CREATE SEQUENCE public.bookshelves_events_id_seq
+    AS integer
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -243,7 +280,7 @@ CREATE SEQUENCE public.bookshelves_events_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.bookshelves_events_id_seq OWNER TO postgres;
+ALTER SEQUENCE public.bookshelves_events_id_seq OWNER TO postgres;
 
 --
 -- Name: bookshelves_events_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
@@ -257,6 +294,7 @@ ALTER SEQUENCE public.bookshelves_events_id_seq OWNED BY public.bookshelves_even
 --
 
 CREATE SEQUENCE public.bookshelves_id_seq
+    AS integer
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -264,7 +302,7 @@ CREATE SEQUENCE public.bookshelves_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.bookshelves_id_seq OWNER TO postgres;
+ALTER SEQUENCE public.bookshelves_id_seq OWNER TO postgres;
 
 --
 -- Name: bookshelves_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
@@ -274,7 +312,7 @@ ALTER SEQUENCE public.bookshelves_id_seq OWNED BY public.bookshelves.id;
 
 
 --
--- Name: community_edits_queue; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: community_edits_queue; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.community_edits_queue (
@@ -286,8 +324,8 @@ CREATE TABLE public.community_edits_queue (
     mr_type integer DEFAULT 1 NOT NULL,
     status integer DEFAULT 1 NOT NULL,
     comments json,
-    created timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now())
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
@@ -298,6 +336,7 @@ ALTER TABLE public.community_edits_queue OWNER TO postgres;
 --
 
 CREATE SEQUENCE public.community_edits_queue_id_seq
+    AS integer
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -305,7 +344,7 @@ CREATE SEQUENCE public.community_edits_queue_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.community_edits_queue_id_seq OWNER TO postgres;
+ALTER SEQUENCE public.community_edits_queue_id_seq OWNER TO postgres;
 
 --
 -- Name: community_edits_queue_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
@@ -315,7 +354,7 @@ ALTER SEQUENCE public.community_edits_queue_id_seq OWNED BY public.community_edi
 
 
 --
--- Name: data; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: data; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.data (
@@ -328,7 +367,7 @@ CREATE TABLE public.data (
 ALTER TABLE public.data OWNER TO openlibrary;
 
 --
--- Name: datum_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.datum_int (
@@ -342,7 +381,7 @@ CREATE TABLE public.datum_int (
 ALTER TABLE public.datum_int OWNER TO openlibrary;
 
 --
--- Name: datum_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.datum_ref (
@@ -356,7 +395,7 @@ CREATE TABLE public.datum_ref (
 ALTER TABLE public.datum_ref OWNER TO openlibrary;
 
 --
--- Name: datum_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.datum_str (
@@ -370,7 +409,7 @@ CREATE TABLE public.datum_str (
 ALTER TABLE public.datum_str OWNER TO openlibrary;
 
 --
--- Name: edition_boolean; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_boolean; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.edition_boolean (
@@ -384,7 +423,7 @@ CREATE TABLE public.edition_boolean (
 ALTER TABLE public.edition_boolean OWNER TO openlibrary;
 
 --
--- Name: edition_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.edition_int (
@@ -398,7 +437,7 @@ CREATE TABLE public.edition_int (
 ALTER TABLE public.edition_int OWNER TO openlibrary;
 
 --
--- Name: edition_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.edition_ref (
@@ -412,7 +451,7 @@ CREATE TABLE public.edition_ref (
 ALTER TABLE public.edition_ref OWNER TO openlibrary;
 
 --
--- Name: edition_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.edition_str (
@@ -426,22 +465,62 @@ CREATE TABLE public.edition_str (
 ALTER TABLE public.edition_str OWNER TO openlibrary;
 
 --
--- Name: follows; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: feed_registry; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.feed_registry (
+    id integer NOT NULL,
+    provider_name text NOT NULL,
+    feed_type text DEFAULT 'opds'::text NOT NULL,
+    url text NOT NULL,
+    last_updated timestamp without time zone,
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
+);
+
+
+ALTER TABLE public.feed_registry OWNER TO postgres;
+
+--
+-- Name: feed_registry_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.feed_registry_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.feed_registry_id_seq OWNER TO postgres;
+
+--
+-- Name: feed_registry_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.feed_registry_id_seq OWNED BY public.feed_registry.id;
+
+
+--
+-- Name: follows; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.follows (
     subscriber text NOT NULL,
     publisher text NOT NULL,
     disabled boolean DEFAULT false,
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    created timestamp without time zone DEFAULT timezone('utc'::text, now())
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.follows OWNER TO openlibrary;
 
 --
--- Name: import_batch; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_batch; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.import_batch (
@@ -466,7 +545,7 @@ CREATE SEQUENCE public.import_batch_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.import_batch_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.import_batch_id_seq OWNER TO openlibrary;
 
 --
 -- Name: import_batch_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -476,7 +555,7 @@ ALTER SEQUENCE public.import_batch_id_seq OWNED BY public.import_batch.id;
 
 
 --
--- Name: import_item; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_item; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.import_item (
@@ -508,7 +587,7 @@ CREATE SEQUENCE public.import_item_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.import_item_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.import_item_id_seq OWNER TO openlibrary;
 
 --
 -- Name: import_item_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -518,7 +597,23 @@ ALTER SEQUENCE public.import_item_id_seq OWNED BY public.import_item.id;
 
 
 --
--- Name: meta; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: likes; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.likes (
+    username text NOT NULL,
+    key text NOT NULL,
+    value smallint DEFAULT 1 NOT NULL,
+    created timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    modified timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT likes_value_check CHECK ((value = ANY (ARRAY[1, '-1'::integer])))
+);
+
+
+ALTER TABLE public.likes OWNER TO postgres;
+
+--
+-- Name: meta; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.meta (
@@ -529,23 +624,23 @@ CREATE TABLE public.meta (
 ALTER TABLE public.meta OWNER TO openlibrary;
 
 --
--- Name: observations; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: observations; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.observations (
     work_id integer NOT NULL,
-    edition_id integer DEFAULT (-1) NOT NULL,
+    edition_id integer DEFAULT '-1'::integer NOT NULL,
     username text NOT NULL,
     observation_type integer NOT NULL,
     observation_value integer NOT NULL,
-    created timestamp without time zone DEFAULT timezone('utc'::text, now())
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.observations OWNER TO postgres;
 
 --
--- Name: property; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: property; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.property (
@@ -569,7 +664,7 @@ CREATE SEQUENCE public.property_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.property_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.property_id_seq OWNER TO openlibrary;
 
 --
 -- Name: property_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -579,7 +674,48 @@ ALTER SEQUENCE public.property_id_seq OWNED BY public.property.id;
 
 
 --
--- Name: publisher_boolean; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: provider_tokens; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.provider_tokens (
+    id integer NOT NULL,
+    username text NOT NULL,
+    provider_name text NOT NULL,
+    access_token text NOT NULL,
+    refresh_token text,
+    expires timestamp without time zone,
+    scope text DEFAULT ''::text NOT NULL,
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
+);
+
+
+ALTER TABLE public.provider_tokens OWNER TO postgres;
+
+--
+-- Name: provider_tokens_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.provider_tokens_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.provider_tokens_id_seq OWNER TO postgres;
+
+--
+-- Name: provider_tokens_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.provider_tokens_id_seq OWNED BY public.provider_tokens.id;
+
+
+--
+-- Name: publisher_boolean; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.publisher_boolean (
@@ -593,7 +729,7 @@ CREATE TABLE public.publisher_boolean (
 ALTER TABLE public.publisher_boolean OWNER TO openlibrary;
 
 --
--- Name: publisher_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.publisher_int (
@@ -607,7 +743,7 @@ CREATE TABLE public.publisher_int (
 ALTER TABLE public.publisher_int OWNER TO openlibrary;
 
 --
--- Name: publisher_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.publisher_ref (
@@ -621,7 +757,7 @@ CREATE TABLE public.publisher_ref (
 ALTER TABLE public.publisher_ref OWNER TO openlibrary;
 
 --
--- Name: publisher_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.publisher_str (
@@ -635,7 +771,7 @@ CREATE TABLE public.publisher_str (
 ALTER TABLE public.publisher_str OWNER TO openlibrary;
 
 --
--- Name: ratings; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: ratings; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.ratings (
@@ -643,15 +779,15 @@ CREATE TABLE public.ratings (
     work_id integer NOT NULL,
     rating integer,
     edition_id integer,
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    created timestamp without time zone DEFAULT timezone('utc'::text, now())
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.ratings OWNER TO postgres;
 
 --
--- Name: scan_boolean; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_boolean; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.scan_boolean (
@@ -665,7 +801,7 @@ CREATE TABLE public.scan_boolean (
 ALTER TABLE public.scan_boolean OWNER TO openlibrary;
 
 --
--- Name: scan_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.scan_int (
@@ -679,7 +815,7 @@ CREATE TABLE public.scan_int (
 ALTER TABLE public.scan_int OWNER TO openlibrary;
 
 --
--- Name: scan_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.scan_ref (
@@ -693,7 +829,7 @@ CREATE TABLE public.scan_ref (
 ALTER TABLE public.scan_ref OWNER TO openlibrary;
 
 --
--- Name: scan_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.scan_str (
@@ -707,7 +843,7 @@ CREATE TABLE public.scan_str (
 ALTER TABLE public.scan_str OWNER TO openlibrary;
 
 --
--- Name: seq; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: seq; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.seq (
@@ -731,7 +867,7 @@ CREATE SEQUENCE public.seq_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.seq_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.seq_id_seq OWNER TO openlibrary;
 
 --
 -- Name: seq_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -741,13 +877,13 @@ ALTER SEQUENCE public.seq_id_seq OWNED BY public.seq.id;
 
 
 --
--- Name: store; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: store; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.store (
     id integer NOT NULL,
     key text,
-    json text
+    "json" text
 );
 
 
@@ -765,7 +901,7 @@ CREATE SEQUENCE public.store_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.store_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.store_id_seq OWNER TO openlibrary;
 
 --
 -- Name: store_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -775,7 +911,7 @@ ALTER SEQUENCE public.store_id_seq OWNED BY public.store.id;
 
 
 --
--- Name: store_index; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: store_index; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.store_index (
@@ -801,7 +937,7 @@ CREATE SEQUENCE public.store_index_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.store_index_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.store_index_id_seq OWNER TO openlibrary;
 
 --
 -- Name: store_index_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -811,7 +947,7 @@ ALTER SEQUENCE public.store_index_id_seq OWNED BY public.store_index.id;
 
 
 --
--- Name: subject_boolean; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_boolean; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.subject_boolean (
@@ -825,7 +961,7 @@ CREATE TABLE public.subject_boolean (
 ALTER TABLE public.subject_boolean OWNER TO openlibrary;
 
 --
--- Name: subject_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.subject_int (
@@ -839,7 +975,7 @@ CREATE TABLE public.subject_int (
 ALTER TABLE public.subject_int OWNER TO openlibrary;
 
 --
--- Name: subject_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.subject_ref (
@@ -853,7 +989,7 @@ CREATE TABLE public.subject_ref (
 ALTER TABLE public.subject_ref OWNER TO openlibrary;
 
 --
--- Name: subject_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.subject_str (
@@ -867,7 +1003,7 @@ CREATE TABLE public.subject_str (
 ALTER TABLE public.subject_str OWNER TO openlibrary;
 
 --
--- Name: tag_boolean; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_boolean; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.tag_boolean (
@@ -881,7 +1017,7 @@ CREATE TABLE public.tag_boolean (
 ALTER TABLE public.tag_boolean OWNER TO openlibrary;
 
 --
--- Name: tag_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.tag_int (
@@ -895,7 +1031,7 @@ CREATE TABLE public.tag_int (
 ALTER TABLE public.tag_int OWNER TO openlibrary;
 
 --
--- Name: tag_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.tag_ref (
@@ -909,7 +1045,7 @@ CREATE TABLE public.tag_ref (
 ALTER TABLE public.tag_ref OWNER TO openlibrary;
 
 --
--- Name: tag_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.tag_str (
@@ -923,7 +1059,7 @@ CREATE TABLE public.tag_str (
 ALTER TABLE public.tag_str OWNER TO openlibrary;
 
 --
--- Name: thing; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.thing (
@@ -950,7 +1086,7 @@ CREATE SEQUENCE public.thing_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.thing_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.thing_id_seq OWNER TO openlibrary;
 
 --
 -- Name: thing_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -960,7 +1096,7 @@ ALTER SEQUENCE public.thing_id_seq OWNED BY public.thing.id;
 
 
 --
--- Name: transaction; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.transaction (
@@ -979,6 +1115,45 @@ CREATE TABLE public.transaction (
 ALTER TABLE public.transaction OWNER TO openlibrary;
 
 --
+-- Name: transaction_details; Type: TABLE; Schema: public; Owner: openlibrary
+--
+
+CREATE TABLE public.transaction_details (
+    id bigint NOT NULL,
+    transaction_id integer,
+    thing_id integer,
+    key_id integer,
+    action text,
+    author_id integer,
+    is_bot boolean,
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
+);
+
+
+ALTER TABLE public.transaction_details OWNER TO openlibrary;
+
+--
+-- Name: transaction_details_id_seq; Type: SEQUENCE; Schema: public; Owner: openlibrary
+--
+
+CREATE SEQUENCE public.transaction_details_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.transaction_details_id_seq OWNER TO openlibrary;
+
+--
+-- Name: transaction_details_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
+--
+
+ALTER SEQUENCE public.transaction_details_id_seq OWNED BY public.transaction_details.id;
+
+
+--
 -- Name: transaction_id_seq; Type: SEQUENCE; Schema: public; Owner: openlibrary
 --
 
@@ -990,7 +1165,7 @@ CREATE SEQUENCE public.transaction_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.transaction_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.transaction_id_seq OWNER TO openlibrary;
 
 --
 -- Name: transaction_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -1000,7 +1175,7 @@ ALTER SEQUENCE public.transaction_id_seq OWNED BY public.transaction.id;
 
 
 --
--- Name: transaction_index; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction_index; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.transaction_index (
@@ -1024,7 +1199,7 @@ CREATE SEQUENCE public.type_author_seq
     CACHE 1;
 
 
-ALTER TABLE public.type_author_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.type_author_seq OWNER TO openlibrary;
 
 --
 -- Name: type_edition_seq; Type: SEQUENCE; Schema: public; Owner: openlibrary
@@ -1038,10 +1213,10 @@ CREATE SEQUENCE public.type_edition_seq
     CACHE 1;
 
 
-ALTER TABLE public.type_edition_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.type_edition_seq OWNER TO openlibrary;
 
 --
--- Name: type_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.type_int (
@@ -1066,10 +1241,10 @@ CREATE SEQUENCE public.type_publisher_seq
     CACHE 1;
 
 
-ALTER TABLE public.type_publisher_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.type_publisher_seq OWNER TO openlibrary;
 
 --
--- Name: type_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.type_ref (
@@ -1083,7 +1258,7 @@ CREATE TABLE public.type_ref (
 ALTER TABLE public.type_ref OWNER TO openlibrary;
 
 --
--- Name: type_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.type_str (
@@ -1108,7 +1283,7 @@ CREATE SEQUENCE public.type_tag_seq
     CACHE 1;
 
 
-ALTER TABLE public.type_tag_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.type_tag_seq OWNER TO openlibrary;
 
 --
 -- Name: type_work_seq; Type: SEQUENCE; Schema: public; Owner: openlibrary
@@ -1122,10 +1297,10 @@ CREATE SEQUENCE public.type_work_seq
     CACHE 1;
 
 
-ALTER TABLE public.type_work_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.type_work_seq OWNER TO openlibrary;
 
 --
--- Name: user_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.user_int (
@@ -1139,7 +1314,7 @@ CREATE TABLE public.user_int (
 ALTER TABLE public.user_int OWNER TO openlibrary;
 
 --
--- Name: user_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.user_ref (
@@ -1153,7 +1328,7 @@ CREATE TABLE public.user_ref (
 ALTER TABLE public.user_ref OWNER TO openlibrary;
 
 --
--- Name: user_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.user_str (
@@ -1167,7 +1342,7 @@ CREATE TABLE public.user_str (
 ALTER TABLE public.user_str OWNER TO openlibrary;
 
 --
--- Name: version; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: version; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.version (
@@ -1192,7 +1367,7 @@ CREATE SEQUENCE public.version_id_seq
     CACHE 1;
 
 
-ALTER TABLE public.version_id_seq OWNER TO openlibrary;
+ALTER SEQUENCE public.version_id_seq OWNER TO openlibrary;
 
 --
 -- Name: version_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: openlibrary
@@ -1202,20 +1377,20 @@ ALTER SEQUENCE public.version_id_seq OWNED BY public.version.id;
 
 
 --
--- Name: wikidata; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: wikidata; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.wikidata (
     id text NOT NULL,
     data json,
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now())
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.wikidata OWNER TO postgres;
 
 --
--- Name: work_boolean; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_boolean; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.work_boolean (
@@ -1229,7 +1404,7 @@ CREATE TABLE public.work_boolean (
 ALTER TABLE public.work_boolean OWNER TO openlibrary;
 
 --
--- Name: work_int; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_int; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.work_int (
@@ -1243,7 +1418,7 @@ CREATE TABLE public.work_int (
 ALTER TABLE public.work_int OWNER TO openlibrary;
 
 --
--- Name: work_ref; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_ref; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.work_ref (
@@ -1257,7 +1432,7 @@ CREATE TABLE public.work_ref (
 ALTER TABLE public.work_ref OWNER TO openlibrary;
 
 --
--- Name: work_str; Type: TABLE; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_str; Type: TABLE; Schema: public; Owner: openlibrary
 --
 
 CREATE TABLE public.work_str (
@@ -1271,106 +1446,134 @@ CREATE TABLE public.work_str (
 ALTER TABLE public.work_str OWNER TO openlibrary;
 
 --
--- Name: yearly_reading_goals; Type: TABLE; Schema: public; Owner: postgres; Tablespace:
+-- Name: yearly_reading_goals; Type: TABLE; Schema: public; Owner: postgres
 --
 
 CREATE TABLE public.yearly_reading_goals (
     username text NOT NULL,
     year integer NOT NULL,
     target integer NOT NULL,
-    created timestamp without time zone DEFAULT timezone('utc'::text, now()),
-    updated timestamp without time zone DEFAULT timezone('utc'::text, now())
+    created timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text),
+    updated timestamp without time zone DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'utc'::text)
 );
 
 
 ALTER TABLE public.yearly_reading_goals OWNER TO postgres;
 
 --
--- Name: award_id; Type: DEFAULT; Schema: public; Owner: postgres
+-- Name: acquisitions id; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.acquisitions ALTER COLUMN id SET DEFAULT nextval('public.acquisitions_id_seq'::regclass);
+
+
+--
+-- Name: bestbooks award_id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bestbooks ALTER COLUMN award_id SET DEFAULT nextval('public.bestbooks_award_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: postgres
+-- Name: bookshelves id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bookshelves ALTER COLUMN id SET DEFAULT nextval('public.bookshelves_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: postgres
+-- Name: bookshelves_events id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bookshelves_events ALTER COLUMN id SET DEFAULT nextval('public.bookshelves_events_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: postgres
+-- Name: community_edits_queue id; Type: DEFAULT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.community_edits_queue ALTER COLUMN id SET DEFAULT nextval('public.community_edits_queue_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: feed_registry id; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.feed_registry ALTER COLUMN id SET DEFAULT nextval('public.feed_registry_id_seq'::regclass);
+
+
+--
+-- Name: import_batch id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.import_batch ALTER COLUMN id SET DEFAULT nextval('public.import_batch_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: import_item id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.import_item ALTER COLUMN id SET DEFAULT nextval('public.import_item_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: property id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.property ALTER COLUMN id SET DEFAULT nextval('public.property_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: provider_tokens id; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.provider_tokens ALTER COLUMN id SET DEFAULT nextval('public.provider_tokens_id_seq'::regclass);
+
+
+--
+-- Name: seq id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.seq ALTER COLUMN id SET DEFAULT nextval('public.seq_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: store id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.store ALTER COLUMN id SET DEFAULT nextval('public.store_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: store_index id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.store_index ALTER COLUMN id SET DEFAULT nextval('public.store_index_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: thing id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.thing ALTER COLUMN id SET DEFAULT nextval('public.thing_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: transaction id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.transaction ALTER COLUMN id SET DEFAULT nextval('public.transaction_id_seq'::regclass);
 
 
 --
--- Name: id; Type: DEFAULT; Schema: public; Owner: openlibrary
+-- Name: transaction_details id; Type: DEFAULT; Schema: public; Owner: openlibrary
+--
+
+ALTER TABLE ONLY public.transaction_details ALTER COLUMN id SET DEFAULT nextval('public.transaction_details_id_seq'::regclass);
+
+
+--
+-- Name: version id; Type: DEFAULT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.version ALTER COLUMN id SET DEFAULT nextval('public.version_id_seq'::regclass);
@@ -1381,6 +1584,14 @@ ALTER TABLE ONLY public.version ALTER COLUMN id SET DEFAULT nextval('public.vers
 --
 
 COPY public.account (thing_id, email, password, active, bot, verified) FROM stdin;
+\.
+
+
+--
+-- Data for Name: acquisitions; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.acquisitions (id, work_id, edition_id, provider_name, local_id, data, created, updated) FROM stdin;
 \.
 
 
@@ -1652,6 +1863,10 @@ COPY public.author_str (thing_id, key_id, value, ordering) FROM stdin;
 570	43	Mark (Samuel L. Clemens) Twain	\N
 570	137	Mark Twain, was an American author and humorist. Twain is noted for his novels Adventures of Huckleberry Finn  (1884), which has been called "the Great American Novel", and The Adventures of Tom Sawyer  (1876). He is extensively quoted. Twain was a friend to presidents, artists, industrialists, and European royalty. ([Source][1].)\r\n\r\n[1]:http://en.wikipedia.org/wiki/Mark_Twain	\N
 570	138	Q7245	\N
+682	45	Luca Messarra	\N
+683	138	Q111976097	\N
+683	45	Chris Freeland	\N
+684	45	Juliya Ziskina	\N
 \.
 
 
@@ -1661,13 +1876,6 @@ COPY public.author_str (thing_id, key_id, value, ordering) FROM stdin;
 
 COPY public.bestbooks (award_id, username, work_id, edition_id, topic, comment, created, updated) FROM stdin;
 \.
-
-
---
--- Name: bestbooks_award_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
---
-
-SELECT pg_catalog.setval('public.bestbooks_award_id_seq', 1, false);
 
 
 --
@@ -1683,9 +1891,10 @@ COPY public.booknotes (username, work_id, edition_id, notes, updated, created) F
 --
 
 COPY public.bookshelves (id, name, description, archived, updated, created) FROM stdin;
-1	Want to Read	A list of books I want to read	f	2025-12-08 18:23:14.985118	2025-12-08 18:23:14.985118
-2	Currently Reading	A list of books I am currently reading	f	2025-12-08 18:23:14.988046	2025-12-08 18:23:14.988046
-3	Already Read	A list of books I have finished reading	f	2025-12-08 18:23:14.990852	2025-12-08 18:23:14.990852
+1	Want to Read	A list of books I want to read	f	2026-10-31 21:02:30.99533	2026-10-31 21:02:30.99533
+2	Currently Reading	A list of books I am currently reading	f	2026-10-31 21:02:30.99643	2026-10-31 21:02:30.99643
+3	Already Read	A list of books I have finished reading	f	2026-10-31 21:02:30.997276	2026-10-31 21:02:30.997276
+4	Stopped Reading	A list of books I have stopped reading	f	2026-10-31 21:02:30.998194	2026-10-31 21:02:30.998194
 \.
 
 
@@ -1706,32 +1915,11 @@ COPY public.bookshelves_events (id, username, work_id, edition_id, event_type, e
 
 
 --
--- Name: bookshelves_events_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
---
-
-SELECT pg_catalog.setval('public.bookshelves_events_id_seq', 1, false);
-
-
---
--- Name: bookshelves_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
---
-
-SELECT pg_catalog.setval('public.bookshelves_id_seq', 3, true);
-
-
---
 -- Data for Name: community_edits_queue; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
 COPY public.community_edits_queue (id, title, submitter, reviewer, url, mr_type, status, comments, created, updated) FROM stdin;
 \.
-
-
---
--- Name: community_edits_queue_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
---
-
-SELECT pg_catalog.setval('public.community_edits_queue_id_seq', 1, false);
 
 
 --
@@ -2418,6 +2606,7 @@ COPY public.data (thing_id, revision, data) FROM stdin;
 664	1	{"publishers": ["ICON Reference"], "languages": [{"key": "/languages/eng"}], "weight": "13.8 ounces", "title": "Adventures of Tom Sawyer (Webster's Chinese-Simplified Thesaurus Edition)", "number_of_pages": 264, "isbn_13": ["9780497260576"], "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:50.124308"}, "physical_format": "Paperback", "isbn_10": ["0497260573"], "publish_date": "May 5, 2006", "key": "/books/OL7652936M", "last_modified": {"type": "/type/datetime", "value": "2013-03-28T07:50:50.124308"}, "latest_revision": 1, "works": [{"key": "/works/OL8193488W"}], "type": {"key": "/type/edition"}, "subjects": ["Chinese", "Foreign Language Study / Chinese", "Foreign Language Study", "Foreign Language - Dictionaries / Phrase Books", "Language"], "physical_dimensions": "9 x 6 x 0.6 inches", "revision": 1}
 665	1	{"description": {"type": "/type/text", "value": "Group of librarians. \\r\\n\\r\\nLibrarians have permission to edit all pages on the website, including the developer documentation."}, "created": {"type": "/type/datetime", "value": "2017-12-24T02:53:58.459826"}, "last_modified": {"type": "/type/datetime", "value": "2017-12-24T02:53:58.459826"}, "latest_revision": 1, "key": "/usergroup/librarians", "type": {"key": "/type/usergroup"}, "revision": 1}
 666	1	{"description": {"type": "/type/text", "value": "User Group for beta-testers.\\r\\n\\r\\nPeople in the group will get to see the beta features of Open Library."}, "created": {"type": "/type/datetime", "value": "2020-11-19T03:45:35.476156"}, "m": "edit", "last_modified": {"type": "/type/datetime", "value": "2020-11-19T03:45:35.476156"}, "latest_revision": 1, "key": "/usergroup/beta-testers", "type": {"key": "/type/usergroup"}, "revision": 1}
+673	1	{"description": {"type": "/type/text", "value": "Permission to allow only loggedin users to modify."}, "readers": [{"key": "/usergroup/everyone"}], "admins": [{"key": "/usergroup/admin"}], "writers": [{"key": "/usergroup/allusers"}], "key": "/permission/loggedinusers", "type": {"key": "/type/permission"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}, "last_modified": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}}
 667	1	{"identifiers": [{"label": "ISNI", "name": "isni", "notes": "", "url": "http://www.isni.org/@@@", "website": "http://www.isni.org/"}, {"label": "LibriVox", "name": "librivox", "notes": "Should be a number", "url": "https://librivox.org/author/@@@", "website": "https://librivox.org"}, {"label": "Project Gutenberg", "name": "project_gutenberg", "notes": "Should be a number", "url": "https://www.gutenberg.org/ebooks/author/@@@", "website": "https://www.gutenberg.org"}, {"label": "VIAF", "name": "viaf", "notes": "", "url": "https://viaf.org/viaf/@@@", "website": "https://viaf.org"}, {"label": "Wikidata", "name": "wikidata", "notes": "", "url": "https://www.wikidata.org/wiki/@@@", "website": "https://wikidata.org"}], "key": "/config/author", "type": {"key": "/type/object"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2021-10-07T20:31:34.001079"}, "last_modified": {"type": "/type/datetime", "value": "2021-10-07T20:31:34.001079"}}
 668	1	{"body": {"type": "/type/text", "value": "{{PageList(\\"/usergroup\\")}}"}, "type": {"key": "/type/page"}, "title": "User Groups", "m": "edit", "key": "/usergroup", "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2022-05-13T00:32:11.984130"}, "last_modified": {"type": "/type/datetime", "value": "2022-05-13T00:32:11.984130"}}
 669	1	{"description": {"type": "/type/text", "value": "Librarians who are permitted to use work merge UI."}, "key": "/usergroup/super-librarians", "members": [{"key": "/people/openlibrary"}], "type": {"key": "/type/usergroup"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2022-05-13T00:32:45.651043"}, "last_modified": {"type": "/type/datetime", "value": "2022-05-13T00:32:45.651043"}}
@@ -2429,6 +2618,28 @@ COPY public.data (thing_id, revision, data) FROM stdin;
 570	3	{"bio": "Mark Twain, was an American author and humorist. Twain is noted for his novels Adventures of Huckleberry Finn  (1884), which has been called \\"the Great American Novel\\", and The Adventures of Tom Sawyer  (1876). He is extensively quoted. Twain was a friend to presidents, artists, industrialists, and European royalty. ([Source][1].)\\r\\n\\r\\n[1]:http://en.wikipedia.org/wiki/Mark_Twain", "photograph": "/static/files//697/OL2622189A_photograph_1212404607766697.jpg", "name": "Mark Twain", "marc": ["1 \\u001faTwain, Mark,\\u001fd1835-1910.\\u001e"], "alternate_names": ["Mark TWAIN", "M. Twain", "TWAIN", "Twain", "Twain, Mark (pseud)", "Twain, Mark (Spirit)", "Twain, Mark, 1835-1910", "Mark (Samuel L. Clemens) Twain", "Samuel Langhorne Clemens (Mark Twain)", "Samuel Langhorne Clemens", "mark twain"], "death_date": "21 April 1910", "wikipedia": "http://en.wikipedia.org/wiki/Mark_Twain", "key": "/authors/OL18319A", "birth_date": "30 November 1835", "title": "(pseud)", "personal_name": "Mark Twain", "type": {"key": "/type/author"}, "remote_ids": {"wikidata": "Q7245"}, "latest_revision": 3, "revision": 3, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:47.897206"}, "last_modified": {"type": "/type/datetime", "value": "2023-09-01T22:06:40.403133"}}
 672	1	{"type": {"key": "/type/usergroup"}, "key": "/usergroup/curators", "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2025-09-22T22:30:47.351199"}, "last_modified": {"type": "/type/datetime", "value": "2025-09-22T22:30:47.351199"}}
 61	2	{"classifications": [{"label": "Dewey Decimal Class", "name": "dewey_decimal_class"}, {"label": "Library of Congress", "name": "lc_classifications"}, {"label": "Library and Archives Canada Cataloguing in Publication", "name": "library_and_archives_canada_cataloguing_in_publication", "notes": "", "website": "http://www.collectionscanada.gc.ca/cip/index-e.html"}, {"label": "BISAC Subject Headings", "name": "bisac", "notes": "Classification system by the American trade association The Book Industry Study Group."}, {"label": "DK5 decimal classifications", "name": "dk5", "notes": "Danish library decimal classification system, 5th edition"}, {"label": "Library-Bibliographical Classification", "name": "library_bibliographical_classification"}, {"label": "Regensburger Verbundklassifikation", "name": "rvk", "notes": "", "website": "https://rvk.uni-regensburg.de/"}, {"label": "Finnish Public Libraries", "name": "finnish_public_libraries_classification_system", "notes": "", "website": "http://ykl.kirjastot.fi/en-GB/?PrevLang=fi"}, {"label": "Thema subject categories", "name": "thema", "notes": "Thema is a multilingual subject category scheme managed by EDItEUR and an international group of stakeholders, and is free to use.", "website": "https://www.editeur.org/151/thema/"}, {"label": "Universal Decimal Classification", "name": "udc", "notes": "", "website": "http://www.udcc.org/"}, {"label": "ULRLS Classmark", "name": "ulrls_classmark", "notes": "", "website": "http://www.shl.lon.ac.uk/library/servicesandfacilities/information/classmarks.shtml"}, {"label": "Goethe University Library, Frankfurt", "name": "goethe_university_library,_frankfurt", "notes": "", "website": "http://www.ub.uni-frankfurt.de/en/english.html"}, {"label": "SISO", "name": "siso", "notes": "", "website": "http://www.leren.nl/artikelen/2004/siso.html"}, {"label": "NUR", "name": "nur", "notes": "", "website": "https://nl.wikipedia.org/wiki/Nederlandstalige_Uniforme_Rubrieksindeling"}, {"label": "Identificativo SBN", "name": "identificativo_sbn", "notes": "", "website": "http://www.iccu.sbn.it/opencms/opencms/it/main/sbn/ (in italian)"}, {"label": "Swedish library classification (SAB)", "name": "sab", "notes": ""}], "key": "/config/edition", "roles": ["Author", "Adaptation", "Afterword", "Book Designer", "Contributor", "Colorist", "Copy Editor", "Cover artist", "Contributing artist", "Curator", "Decorator", "Designer", "Editor", "Epilogue", "Foreword", "Graphic Design", "Illustrator", "Indexer", "Introduction", "Narrator", "Photographer", "Printmaker", "Proofreader", "Screenplay", "Translator", "Technical Reviewer", "Text Design", "Typesetter", "Conductor", "Orchestra", "Recording Studio", "Soloist", "Script", "Agent", "As told to", "Assistant Editor", "Art Director", "Botanical Illustrator", "Chief editor", "Compiler", "Consultant Editor", "Consulting Editor", "Editorial Director", "General Editor", "Lettering", "Home Economist", "Map Design and Cartography", "Photo Editor", "Preface", "Posf\\u00e1cio", "Production Controller", "Production Coordinator", "Research", "Senior Editor", "Director", "Musical Director", "Recording Producer", "Producer", "Collected by", "Reviewer", "Co-Authors", "collection", "Information Officer", "Research Dir.", "Revised by", "Notes by", "Selected by", "Copyright", "Photo Scanning Specialist", "printer", "grunt", "hallucinator", "smallchange artist", "Advisory Editor", "Researcher"], "type": {"key": "/type/object"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-20T10:27:04.640800"}, "last_modified": {"type": "/type/datetime", "value": "2025-12-08T18:28:52.075951"}}
+674	1	{"permission": {"key": "/permission/restricted"}, "title": "Books", "key": "/books", "child_permission": {"key": "/permission/loggedinusers"}, "type": {"key": "/type/page"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}, "last_modified": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}}
+675	1	{"body": {"type": "/type/text", "value": "<form action=\\"/search/authors\\" class=\\"olform\\"> \\r\\n    <h2 class=\\"collapse\\"><label for=\\"searchAuthor\\">Search for an Author</label></h2> \\r\\n    <p>\\r\\n        <input type=\\"text\\" name=\\"q\\" id=\\"searchAuthor\\" size=\\"100\\" class=\\"larger\\" value=\\"\\"/> \\r\\n        <input type=\\"submit\\" value=\\"Search\\" class=\\"large\\"/> \\r\\n    </p>\\r\\n\\r\\n</form>\\r\\n\\r\\n<h2>Tips for Reconciling Author Records</h2>\\r\\n\\r\\n<h3>Merging Authors</h3>\\r\\n\\r\\nOpen Library holds catalog records from several different libraries around the world, each of which seems to have similar, yet different, cataloging practices. Some libraries will enter an author name like *Lastname, Firstname* whereas others will enter them *Firstname Lastname*. There are also titles (such as Sir, Queen etc.) that clog up Open Library's ability to spot two variations of an author's name as the same author.\\r\\n\\r\\nKeep an eye out for the Magic Merge Wand to help join these duplicates together. There's [more info on the Open Library blog][1] about merging authors, and you can explore [recent author merges][2] too.  For step-by-step instructions, take a look at the [screencast][3].\\r\\n\\r\\n<h3>Splitting Authors</h3>\\r\\n\\r\\nSometimes, Open Library thinks that a certain author has written a book or two that was actually written by another author with a similar or identical name. In this case, the books in question need to be split apart. It's a bit fiddly to do this, but it's really useful.\\r\\n\\r\\nHere's how to split an author:\\r\\n\\r\\n 1. [Find][4] the author that needs to be split. Click the EDIT button. \\r\\n 2. Add some more information to that author record that will help you identify it later, like a middle initial or a birth/death date. Leave a note about what you've changed and hit SAVE.\\r\\n 3. Then, from the author's page, pick the book(s) that need to be split off.\\r\\n 4. Now comes the tricky part. On the book page(s) you've just opened, you'll need to edit the works to point to the other author. Hit EDIT on those work pages.\\r\\n 5. Find the Author field. Clear the name in it, and re-enter the author you'd like to connect this book to. There's a chance there'll only be one entry for the author (hence the join you're trying to split), so you may need to choose \\"Create a New Author Record for...\\" That will create a new author stub, and you can attach the books to that stub.\\r\\n\\r\\nWe know this is a bit complicated, but once you've done it a few times, it's not too bad. The key is to make sure there's some distinct metadata between the two author records so you can tell them apart. Good luck!\\r\\n\\r\\n\\r\\n  [1]: http://blog.openlibrary.org/2010/08/16/duplicate-authors-wave-your-magic-wand/\\r\\n  [2]: http://openlibrary.org/recentchanges/merge-authors\\r\\n  [3]: http://blog.openlibrary.org/2010/09/21/merge-authors-the-screencast/\\r\\n  [4]: http://openlibrary.org/search/authors"}, "permission": {"key": "/permission/restricted"}, "key": "/authors", "title": "Authors", "m": "edit", "child_permission": {"key": "/permission/loggedinusers"}, "type": {"key": "/type/page"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}, "last_modified": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}}
+676	1	{"permission": {"key": "/permission/restricted"}, "title": "Works", "key": "/works", "child_permission": {"key": "/permission/loggedinusers"}, "type": {"key": "/type/page"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}, "last_modified": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}}
+598	2	{"description": {"type": "/type/text", "value": "The Odyssey (Greek: \\u1f48\\u03b4\\u03cd\\u03c3\\u03c3\\u03b5\\u03b9\\u03b1, Od\\u00fdsseia) is one of two major ancient Greek epic poems attributed to Homer. It is, in part, a sequel to the Iliad, the other work traditionally ascribed to Homer. The poem is fundamental to the modern Western canon. Indeed it is the second\\u2014the Iliad being the first\\u2014extant work of Western literature. It was probably composed near the end of the eighth century BC, somewhere in Ionia, the Greek-speaking coastal region of what is now Turkey.  - [Wikipedia][1]\\r\\n\\r\\n\\r\\n  [1]: http://en.wikipedia.org/wiki/Odyssey"}, "links": [{"url": "<bound method Thing.url of <Thing: {'url': \\"<bound method Thing.url of <Thing: {'url': 'http://en.wikipedia.org/wiki/Odyssey', 'type': <Thing: u'/type/link'>, 'title': 'Wikipedia entry'}>>\\", 'type': <Thing: u'/type/link'>, 'title': 'Wikipedia entry'}>>", "type": {"key": "/type/link"}, "title": "Wikipedia entry"}], "title": "Odyssey", "subject_places": ["Belluno", "Italy", "Troy (Extinct city)", "Turkey"], "subjects": ["Accessible book", "Achilles (Greek mythology)", "Calypso (Greek mythology)", "Classic Literature", "Classical literature", "Criticism and interpretation", "Dialects", "Early works to 1800", "Epic poetry", "Fiction", "Greek Epic poetry", "Greek Gods", "Greek Mythology", "Greek language", "Greek poetry", "Greeks", "History and criticism", "Homer", "Hymns, Greek (Classical)", "Italian language", "Juvenile literature", "Literature in Spanish", "Mythology, Greek, in literature", "Odiseo (Mitolog\\u00eda griega)", "Odysseus (Greek mythology)", "Odysseus (Greek mythology) in literature", "Odysseus (Greekmythology)", "OverDrive", "Penelope (Greek mythology)", "Poes\\u00eda", "Poes\\u00eda \\u00e9pica griega", "Poetry", "Readers", "Traducciones al espa\\u00f1ol", "Translations in to English", "Translations into Arabic", "Translations into Armenian", "Translations into Catalan", "Translations into English", "Translations into French", "Translations into German", "Translations into Irish", "Translations into Italian", "Translations into Latin", "Translations into Polish", "Translations into Russian", "Translations into Spanish", "Translations into Ukrainian", "Trojan War", "Literatura grega cl\\u00e1ssica", "Poesia \\u00e9pica", "Protected DAISY", "Greek Epic poety", "In library", "Open Library Staff Picks"], "subject_people": ["Homer", "Odysseus (Greek mythology)", "Oskar Kokoschka (1886-)"], "key": "/works/OL61982W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL6848355A"}}], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+531	2	{"first_publish_date": "1930", "key": "/works/OL313321W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL2250A"}}, {"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL6860521A"}}], "subjects": ["Catholic Church", "Spiritual life", "Early works to 1800", "Mysticism", "Doctrines", "Prayer books", "Conduct of life", "Visions", "Christian life", "Catholic authors", "Obras anteriores a 1800", "Sisterhoods", "Iglesia Cat\\u00f3lica", "Vida espiritual", "Protected DAISY", "In library", "Open Library Staff Picks"], "title": "El castillo interior", "subject_places": ["Spain"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-20T10:39:35.017753"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+560	2	{"key": "/works/OL16086453W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL81837A"}}], "title": "Pioneers", "subject_places": ["United States"], "subjects": ["Irish Americans", "Family", "Frontier and pioneer life", "Genealogy", "Presidents", "History", "Protected DAISY", "Lending library", "Open Library Staff Picks"], "subject_people": ["Dunham family", "Carney family", "Barack Obama"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-21T12:09:37.023979"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+596	2	{"title": "Flight Plan", "subjects": ["Lending library", "Protected DAISY", "Accessible book", "Berrett Koehler", "business", "Open Library Staff Picks"], "key": "/works/OL16075717W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL327356A"}}], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+591	2	{"description": {"type": "/type/text", "value": "From the publisher's [website][1]:\\r\\n\\"From mobile browsers to netbooks and tablets, users are visiting your sites from an increasing array of devices and browsers. Are your designs ready? Learn how to think beyond the desktop and craft beautiful designs that anticipate and respond to your users\\u2019 needs. Ethan Marcotte will explore CSS techniques and design principles, including fluid grids, flexible images, and media queries, demonstrating how you can deliver a quality experience to your users no matter how large (or small) their display.\\"\\r\\n\\r\\n\\r\\n  [1]: http://www.abookapart.com/products/responsive-web-design"}, "links": [{"url": "http://www.abookapart.com/products/responsive-web-design", "type": {"key": "/type/link"}, "title": "A Book Apart"}], "key": "/works/OL15692545W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3116644A"}}], "title": "Responsive Web Design", "subjects": ["CSS", "web design", "user-centered design", "Lending library", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+592	2	{"description": {"type": "/type/text", "value": "The HTML5 spec is 900 pages and hard to read. HTML5 for Web Designers is 85 pages and fun to read. Easy choice.\\r\\n\\r\\nHTML5 is the longest HTML specification ever written. It is also the most powerful, and in some ways, the most confusing. What do accessible, content-focused standards-based web designers and front-end developers need to know? And how can we harness the power of HTML5 in today\\u2019s browsers?\\r\\n\\r\\nIn this brilliant and entertaining user\\u2019s guide, Jeremy Keith cuts to the chase, with crisp, clear, practical examples, and his patented twinkle and charm."}, "links": [{"url": "http://books.alistapart.com/products/html5-for-web-designers", "type": {"key": "/type/link"}, "title": "Publisher's page"}, {"url": "http://www.alistapart.com/articles/a-brief-history-of-markup/", "type": {"key": "/type/link"}, "title": "Read Chapter 1 on A List Apart"}, {"url": "http://html5forwebdesigners.com/", "type": {"key": "/type/link"}, "title": "Read the whole book online in HTML"}], "key": "/works/OL15437498W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3116481A"}}], "title": "HTML5 For Web Designers", "subjects": ["Lending library", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+585	2	{"description": {"type": "/type/text", "value": "From advanced selectors to generated content to the triumphant return of web fonts, and from gradients, shadows, and rounded corners to full-blown animations, CSS3 is a universe of creative possibilities. No one can better guide you through these galaxies than world-renowned designer, author, and CSS superstar Dan Cederholm. Learn what works, how it works, and how to work around browsers where it doesn\\u2019t work."}, "links": [{"url": "http://books.alistapart.com/", "type": {"key": "/type/link"}, "title": "Publisher"}], "key": "/works/OL15547698W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3116423A"}}], "title": "CSS3 for Web Designers", "subjects": ["Lending library", "CSS", "HTML", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+584	2	{"description": {"type": "/type/text", "value": "*\\"Make your users fall in love with your site via the precepts packed into this brief, charming book by MailChimp user experience design lead Aarron Walter. From classic psychology to case studies, highbrow concepts to common sense, Designing for Emotion demonstrates accessible strategies and memorable methods to help you make a human connection through design.\\"*"}, "links": [{"url": "http://www.abookapart.com/products/designing-for-emotion", "type": {"key": "/type/link"}, "title": "Publisher page"}], "key": "/works/OL16226033W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3437837A"}}], "title": "Designing For Emotion", "subjects": ["design", "web design", "psychology", "Lending library", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+603	2	{"description": {"type": "/type/text", "value": "\\"The debate over whether the Net is good or bad for us fills the airwaves and the blogosphere. But for all the heat of claim and counter-claim, the argument is essentially beside the point: it\\u2019s here; it\\u2019s everywhere. The real question is, do we direct technology, or do we let ourselves be directed by it and those who have mastered it? \\u201cChoose the former,\\u201d writes Rushkoff, \\u201cand you gain access to the control panel of civilization. Choose the latter, and it could be the last real choice you get to make.\\u201d In ten chapters, composed of ten \\u201ccommands\\u201d accompanied by original illustrations from comic artist Leland Purvis, Rushkoff provides cyberenthusiasts and technophobes alike with the guidelines to navigate this new universe.\\r\\n\\r\\nIn this spirited, accessible poetics of new media, Rushkoff picks up where Marshall McLuhan left off, helping readers come to recognize programming as the new literacy of the digital age\\u2013\\u2013and as a template through which to see beyond social conventions and power structures that have vexed us for centuries. This is a friendly little book with a big and actionable message.\\" - http://www.orbooks.com/our-books/program/"}, "links": [{"url": "http://www.orbooks.com/our-books/program/", "type": {"key": "/type/link"}, "title": "OR Books page (Book or ePub available)"}], "key": "/works/OL15400392W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL21774A"}}], "title": "Program or be Programmed", "subjects": ["Lending library", "society", "Internet", "web", "media", "communication", "civilization", "new media", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+677	1	{"key": "/books/OL37044658M", "type": {"key": "/type/edition"}, "title": "Gulliver\\u2019s Travels", "publish_date": "2019", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12621938], "identifiers": {"standard_ebooks": ["jonathan-swift/gullivers-travels"]}, "works": [{"key": "/works/OL20600W"}], "dewey_decimal_class": ["823.5"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+678	1	{"key": "/books/OL37044775M", "type": {"key": "/type/edition"}, "title": "Flatland", "publish_date": "2018", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12622094], "identifiers": {"standard_ebooks": ["edwin-a-abbott/flatland"]}, "works": [{"key": "/works/OL118420W"}], "dewey_decimal_class": ["823.8"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+679	1	{"key": "/books/OL37044623M", "type": {"key": "/type/edition"}, "title": "Alice\\u2019s Adventures in Wonderland", "publish_date": "2014", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12621899], "identifiers": {"standard_ebooks": ["lewis-carroll/alices-adventures-in-wonderland/john-tenniel"]}, "works": [{"key": "/works/OL13101191W"}], "dewey_decimal_class": ["823.8"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+680	1	{"key": "/books/OL37044798M", "type": {"key": "/type/edition"}, "title": "The Life and Adventures of Robinson Crusoe", "publish_date": "2017", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12622131], "identifiers": {"standard_ebooks": ["daniel-defoe/the-life-and-adventures-of-robinson-crusoe"]}, "works": [{"key": "/works/OL45310W"}], "dewey_decimal_class": ["823.5"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+681	1	{"key": "/books/OL37044458M", "type": {"key": "/type/edition"}, "title": "Through the Looking-Glass", "publish_date": "2017", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12621692], "identifiers": {"standard_ebooks": ["lewis-carroll/through-the-looking-glass/john-tenniel"]}, "works": [{"key": "/works/OL15298516W"}], "dewey_decimal_class": ["823.8"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+682	1	{"name": "Luca Messarra", "key": "/authors/OL16289706A", "type": {"key": "/type/author"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+683	1	{"name": "Chris Freeland", "key": "/authors/OL16289707A", "type": {"key": "/type/author"}, "remote_ids": {"wikidata": "Q111976097"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+684	1	{"name": "Juliya Ziskina", "key": "/authors/OL16289708A", "type": {"key": "/type/author"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+685	1	{"title": "Vanishing Culture", "authors": [{"author": {"key": "/authors/OL16289706A"}, "type": {"key": "/type/author_role"}}, {"author": {"key": "/authors/OL16289707A"}, "type": {"key": "/type/author_role"}}, {"author": {"key": "/authors/OL16289708A"}, "type": {"key": "/type/author_role"}}], "key": "/works/OL45181199W", "type": {"key": "/type/work"}, "subtitle": "A Report on Our Fragile Cultural Record", "description": {"type": "/type/text", "value": "In today's digital landscape, corporate interests, shifting distribution models, and malicious cyber attacks are threatening public access to our shared cultural history.\\r\\n\\r\\n - The rise of streaming platforms and temporary licensing agreements means that sound recordings, books, films, and other cultural artifacts that used to be owned in physical form, are now at risk\\u2014in digital form\\u2014of disappearing from public view without ever being archived.\\r\\n - Web sites like MTV News, Gawker, and others are removed from the live web\\r\\n   by their corporate owners, leaving only web archives like those in the Wayback Machine as the last remaining public record of their reporting and cultural impact.\\r\\n - Cyber attacks, like those against the Internet Archive, British Library, Seattle Public Library, Toronto Public Library and Calgary Public Library, are a new form of digital barrier, impeding access to information at community scale.\\r\\n\\r\\nWhen digital materials are vulnerable to sudden removal\\u2014whether by design or by attack\\u2014our collective memory is compromised, and the public's ability to access its own history is at risk. Vanishing Culture: A Report on Our Fragile Cultural Record aims to raise awareness of these growing issues, featuring essays from:\\r\\n\\r\\n - Digital librarian Brewster Kahle, founder of the Internet Archive;\\r\\n - Humanities scholar Luca Messarra;\\r\\n - Book historian and social media star Allie Alvis;\\r\\n - Game designer Jordan Mechner;\\r\\n - Journalist Philip Bump;\\r\\n - Writer and editor Maria Bustillos;\\r\\n - Film archivist Rick Prelinger;\\r\\n - Digital humanities scholar Nichole Misako Nomura;\\r\\n - Writer and book artist Eve Scarborough;\\r\\n\\r\\nAnd many more\\u2026\\r\\n \\r\\n\\r\\nThe report details recent instances of cultural loss, highlights the underlying causes, and emphasizes the critical role that public-serving libraries and archives must play in preserving these materials for future generations. By empowering libraries and archives legally, culturally, and financially, we can safeguard the public's ability to maintain access to our cultural history and our digital future."}, "covers": [15212970], "links": [{"title": "Read on Internet Archive", "url": "https://archive.org/details/vanishing-culture-2026", "type": {"key": "/type/link"}}], "subjects": ["Open Library Staff Picks"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+686	1	{"covers": [15212970], "isbn_13": ["9798995425007"], "key": "/books/OL61605616M", "languages": [{"key": "/languages/eng"}], "ocaid": "vanishing-culture-2026", "physical_format": "eBook", "publish_date": "April 23, 2026", "publishers": ["Internet Archive Press"], "subtitle": "A Report on Our Fragile Cultural Record", "title": "Vanishing Culture", "type": {"key": "/type/edition"}, "works": [{"key": "/works/OL45181199W"}], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
 \.
 
 
@@ -2445,6 +2656,12 @@ COPY public.datum_int (thing_id, key_id, value, ordering) FROM stdin;
 --
 
 COPY public.datum_ref (thing_id, key_id, value, ordering) FROM stdin;
+674	140	22	\N
+674	141	673	\N
+675	141	673	\N
+675	140	22	\N
+676	140	22	\N
+676	141	673	\N
 \.
 
 
@@ -3563,6 +3780,10 @@ COPY public.datum_str (thing_id, key_id, value, ordering) FROM stdin;
 61	139	Thema is a multilingual subject category scheme managed by EDItEUR and an international group of stakeholders, and is free to use.	\N
 61	139	Danish library decimal classification system, 5th edition	\N
 61	139	Classification system by the American trade association The Book Industry Study Group.	\N
+674	36	Books	\N
+675	135	edit	\N
+675	36	Authors	\N
+676	36	Works	\N
 \.
 
 
@@ -3638,6 +3859,12 @@ COPY public.edition_int (thing_id, key_id, value, ordering) FROM stdin;
 663	121	0	\N
 648	58	149	\N
 655	58	348	\N
+677	143	12621938	\N
+678	143	12622094	\N
+679	143	12621899	\N
+680	143	12622131	\N
+681	143	12621692	\N
+686	143	15212970	\N
 \.
 
 
@@ -3782,6 +4009,18 @@ COPY public.edition_ref (thing_id, key_id, value, ordering) FROM stdin;
 658	62	588	\N
 609	62	587	\N
 625	68	172	\N
+677	62	600	\N
+677	68	172	\N
+678	68	172	\N
+678	62	606	\N
+679	62	604	\N
+679	68	172	\N
+680	62	601	\N
+680	68	172	\N
+681	62	599	\N
+681	68	172	\N
+686	68	172	\N
+686	62	685	\N
 \.
 
 
@@ -5128,6 +5367,53 @@ COPY public.edition_str (thing_id, key_id, value, ordering) FROM stdin;
 631	57	24 v.	\N
 613	67	Homer	\N
 613	67	Fiction / Adventure	\N
+677	55	2019	\N
+677	54	Standard Ebooks	\N
+677	60	Gulliver’s Travels	\N
+677	142	jonathan-swift/gullivers-travels	\N
+677	53	gulliver’stravels	\N
+677	72	823.5	\N
+678	72	823.8	\N
+678	54	Standard Ebooks	\N
+678	60	Flatland	\N
+678	53	flatland	\N
+678	55	2018	\N
+678	142	edwin-a-abbott/flatland	\N
+679	72	823.8	\N
+679	54	Standard Ebooks	\N
+679	142	lewis-carroll/alices-adventures-in-wonderland/john-tenniel	\N
+679	55	2014	\N
+679	53	alice’sadventuresinwonder	\N
+679	60	Alice’s Adventures in Wonderland	\N
+680	142	daniel-defoe/the-life-and-adventures-of-robinson-crusoe	\N
+680	53	lifeadventuresofrobinsonc	\N
+680	54	Standard Ebooks	\N
+680	60	The Life and Adventures of Robinson Crusoe	\N
+680	55	2017	\N
+680	72	823.5	\N
+681	72	823.8	\N
+681	54	Standard Ebooks	\N
+681	60	Through the Looking-Glass	\N
+681	53	throughthelooking-glass	\N
+681	142	lewis-carroll/through-the-looking-glass/john-tenniel	\N
+681	55	2017	\N
+686	53	vanishingculture	\N
+686	89	9798995425007	\N
+686	54	Internet Archive Press	\N
+686	88	9798995425007	\N
+686	70	vanishing-culture-2026	\N
+686	112	eBook	\N
+686	63	A Report on Our Fragile Cultural Record	\N
+686	55	April 23, 2026	\N
+686	60	Vanishing Culture	\N
+\.
+
+
+--
+-- Data for Name: feed_registry; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.feed_registry (id, provider_name, feed_type, url, last_updated, data, created, updated) FROM stdin;
 \.
 
 
@@ -5148,13 +5434,6 @@ COPY public.import_batch (id, name, submitter, submit_time) FROM stdin;
 
 
 --
--- Name: import_batch_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.import_batch_id_seq', 1, false);
-
-
---
 -- Data for Name: import_item; Type: TABLE DATA; Schema: public; Owner: openlibrary
 --
 
@@ -5163,10 +5442,11 @@ COPY public.import_item (id, batch_id, added_time, import_time, status, error, i
 
 
 --
--- Name: import_item_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+-- Data for Name: likes; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.import_item_id_seq', 1, false);
+COPY public.likes (username, key, value, created, modified) FROM stdin;
+\.
 
 
 --
@@ -5330,14 +5610,20 @@ COPY public.property (id, type, name) FROM stdin;
 137	57	bio
 138	57	remote_ids.wikidata
 139	14	classifications.notes
+140	50	permission
+141	50	child_permission
+142	31	identifiers.standard_ebooks
+143	31	covers
+144	46	covers
 \.
 
 
 --
--- Name: property_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+-- Data for Name: provider_tokens; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-SELECT pg_catalog.setval('public.property_id_seq', 139, true);
+COPY public.provider_tokens (id, username, provider_name, access_token, refresh_token, expires, scope, created, updated) FROM stdin;
+\.
 
 
 --
@@ -5421,17 +5707,10 @@ COPY public.seq (id, name, value) FROM stdin;
 
 
 --
--- Name: seq_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.seq_id_seq', 1, false);
-
-
---
 -- Data for Name: store; Type: TABLE DATA; Schema: public; Owner: openlibrary
 --
 
-COPY public.store (id, key, json) FROM stdin;
+COPY public.store (id, key, "json") FROM stdin;
 2	account-email/admin@example.com	{"username": "admin", "type": "account-email"}
 3	account/admin	{"status": "active", "username": "admin", "type": "account", "data": {"displayname": "Administrator"}, "created_on": "2013-03-20T10:27:02.403953", "lusername": "admin", "enc_password": "ffe5d$98dfbf6d35a3b3d1d1b11bc4d708abba", "email": "admin@example.com"}
 5	account-email/userbot@example.com	{"username": "AccountBot", "type": "account-email"}
@@ -5443,15 +5722,8 @@ COPY public.store (id, key, json) FROM stdin;
 25	ebooks/books/OL24972169M	{"borrowed": "false", "type": "ebook", "book_key": "/books/OL24972169M"}
 30	ebooks/books/OL24982896M	{"borrowed": "false", "type": "ebook", "book_key": "/books/OL24982896M"}
 31	ebooks/books/OL24605334M	{"borrowed": "false", "type": "ebook", "book_key": "/books/OL24605334M"}
-35	account/openlibrary	{"status": "active", "username": "openlibrary", "enc_password": "dcd90$ab61967218c45d5095dac4f61ab82ccc", "created_on": "2013-03-20T10:27:09.689977", "last_login": "2023-09-01T21:34:05.944452", "lusername": "openlibrary", "type": "account", "data": {"displayname": "Open Library"}, "email": "openlibrary@example.com", "internetarchive_itemname": "@openlibrary", "s3_keys": {"access": "foo", "secret": "foo"}}
+36	account/openlibrary	{"status": "active", "username": "openlibrary", "enc_password": "dcd90$ab61967218c45d5095dac4f61ab82ccc", "created_on": "2013-03-20T10:27:09.689977", "last_login": "2026-10-31T21:06:37.539790", "lusername": "openlibrary", "type": "account", "data": {"displayname": "Open Library"}, "email": "openlibrary@example.com", "internetarchive_itemname": "@openlibrary", "s3_keys": {"access": "foo", "secret": "foo"}}
 \.
-
-
---
--- Name: store_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.store_id_seq', 35, true);
 
 
 --
@@ -5499,26 +5771,19 @@ COPY public.store_index (id, store_id, type, name, value) FROM stdin;
 173	31	ebook	_key	ebooks/books/OL24605334M
 174	31	ebook	book_key	/books/OL24605334M
 175	31	ebook	borrowed	false
-210	35	account	_key	account/openlibrary
-211	35	account	lusername	openlibrary
-212	35	account	data.displayname	Open Library
-213	35	account	last_login	2023-09-01T21:34:05.944452
-214	35	account	created_on	2013-03-20T10:27:09.689977
-215	35	account	s3_keys.access	foo
-216	35	account	internetarchive_itemname	@openlibrary
-217	35	account	enc_password	dcd90$ab61967218c45d5095dac4f61ab82ccc
-218	35	account	s3_keys.secret	foo
-219	35	account	status	active
-220	35	account	email	openlibrary@example.com
-221	35	account	username	openlibrary
+222	36	account	_key	account/openlibrary
+223	36	account	status	active
+224	36	account	s3_keys.secret	foo
+225	36	account	data.displayname	Open Library
+226	36	account	last_login	2026-10-31T21:06:37.539790
+227	36	account	email	openlibrary@example.com
+228	36	account	lusername	openlibrary
+229	36	account	username	openlibrary
+230	36	account	internetarchive_itemname	@openlibrary
+231	36	account	enc_password	dcd90$ab61967218c45d5095dac4f61ab82ccc
+232	36	account	created_on	2013-03-20T10:27:09.689977
+233	36	account	s3_keys.access	foo
 \.
-
-
---
--- Name: store_index_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.store_index_id_seq', 221, true);
 
 
 --
@@ -6126,7 +6391,7 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 528	/authors/OL2180017A	57	1	2013-03-20 10:39:33.645521	2013-03-20 10:39:33.645521
 529	/authors/OL6860521A	57	1	2013-03-20 10:39:33.645521	2013-03-20 10:39:33.645521
 530	/authors/OL2250A	57	1	2013-03-20 10:39:33.645521	2013-03-20 10:39:33.645521
-531	/works/OL313321W	46	1	2013-03-20 10:39:35.017753	2013-03-20 10:39:35.017753
+531	/works/OL313321W	46	2	2013-03-20 10:39:35.017753	2026-12-26 05:22:45.179617
 532	/works/OL15150515W	46	1	2013-03-20 10:39:35.017753	2013-03-20 10:39:35.017753
 533	/books/OL24218089M	31	1	2013-03-20 10:39:35.973903	2013-03-20 10:39:35.973903
 534	/books/OL24163794M	31	1	2013-03-20 10:39:35.973903	2013-03-20 10:39:35.973903
@@ -6147,7 +6412,7 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 557	/works/OL286855W	46	1	2013-03-21 10:19:35.5268	2013-03-21 10:19:35.5268
 558	/books/OL9M	31	1	2013-03-21 10:19:35.679322	2013-03-21 10:19:35.679322
 559	/authors/OL81837A	57	1	2013-03-21 12:09:36.062292	2013-03-21 12:09:36.062292
-560	/works/OL16086453W	46	1	2013-03-21 12:09:37.023979	2013-03-21 12:09:37.023979
+560	/works/OL16086453W	46	2	2013-03-21 12:09:37.023979	2026-12-26 05:22:45.179617
 561	/books/OL24982896M	31	1	2013-03-21 12:09:37.223287	2013-03-21 12:09:37.223287
 553	/authors/OL8A	57	2	2013-03-21 10:17:17.077476	2013-03-28 07:17:28.879823
 562	/authors/OL3116644A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
@@ -6171,26 +6436,26 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 581	/authors/OL19864A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
 582	/authors/OL2722241A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
 583	/authors/OL2622837A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
-584	/works/OL16226033W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-585	/works/OL15547698W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+584	/works/OL16226033W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
+585	/works/OL15547698W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 586	/works/OL15673999W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 587	/works/OL53924W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 588	/works/OL5702375W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 589	/works/OL192489W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 590	/works/OL6037022W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-591	/works/OL15692545W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-592	/works/OL15437498W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+591	/works/OL15692545W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
+592	/works/OL15437498W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 593	/works/OL8193488W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 594	/works/OL54120W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 595	/works/OL73243W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-596	/works/OL16075717W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+596	/works/OL16075717W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 597	/works/OL1898308W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-598	/works/OL61982W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+598	/works/OL61982W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 599	/works/OL15298516W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 600	/works/OL20600W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 601	/works/OL45310W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 602	/works/OL15706726W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-603	/works/OL15400392W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+603	/works/OL15400392W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 604	/works/OL13101191W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 605	/works/OL151880W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 606	/works/OL118420W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
@@ -6262,14 +6527,21 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 570	/authors/OL18319A	57	3	2013-03-28 07:50:47.897206	2023-09-01 22:06:40.403133
 672	/usergroup/curators	12	1	2025-09-22 22:30:47.351199	2025-09-22 22:30:47.351199
 61	/config/edition	14	2	2013-03-20 10:27:04.6408	2025-12-08 18:28:52.075951
+673	/permission/loggedinusers	13	1	2026-10-31 21:06:38.621882	2026-10-31 21:06:38.621882
+674	/books	50	1	2026-10-31 21:06:38.621882	2026-10-31 21:06:38.621882
+675	/authors	50	1	2026-10-31 21:06:38.621882	2026-10-31 21:06:38.621882
+676	/works	50	1	2026-10-31 21:06:38.621882	2026-10-31 21:06:38.621882
+677	/books/OL37044658M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+678	/books/OL37044775M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+679	/books/OL37044623M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+680	/books/OL37044798M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+681	/books/OL37044458M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+682	/authors/OL16289706A	57	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+683	/authors/OL16289707A	57	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+684	/authors/OL16289708A	57	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+685	/works/OL45181199W	46	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+686	/books/OL61605616M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
 \.
-
-
---
--- Name: thing_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.thing_id_seq', 672, true);
 
 
 --
@@ -6333,14 +6605,30 @@ COPY public.transaction (id, action, author_id, ip, comment, bot, created, chang
 54	update	524	172.29.0.1		f	2023-09-01 22:06:40.403133	[{"key": "/authors/OL18319A", "revision": 3}]	{}
 55	update	524	172.18.0.1	Create usergroup	f	2025-09-22 22:30:47.351199	[{"key": "/usergroup/curators", "revision": 1}]	{}
 56	update	524	172.18.0.1	Add classifications from production	f	2025-12-08 18:28:52.075951	[{"key": "/config/edition", "revision": 2}]	{}
+57	default-bulk-update	524	172.18.0.6	\N	f	2026-10-31 21:06:38.621882	[{"key": "/permission/loggedinusers", "revision": 1}, {"key": "/books", "revision": 1}, {"key": "/authors", "revision": 1}, {"key": "/works", "revision": 1}]	{}
+58	default-bulk-update	524	192.168.172.1	Add staff picks, Vanishing Culture and modern editions of classics for the home page	f	2026-12-26 05:22:45.179617	[{"key": "/works/OL61982W", "revision": 2}, {"key": "/works/OL313321W", "revision": 2}, {"key": "/works/OL16086453W", "revision": 2}, {"key": "/works/OL16075717W", "revision": 2}, {"key": "/works/OL15692545W", "revision": 2}, {"key": "/works/OL15437498W", "revision": 2}, {"key": "/works/OL15547698W", "revision": 2}, {"key": "/works/OL16226033W", "revision": 2}, {"key": "/works/OL15400392W", "revision": 2}, {"key": "/books/OL37044658M", "revision": 1}, {"key": "/books/OL37044775M", "revision": 1}, {"key": "/books/OL37044623M", "revision": 1}, {"key": "/books/OL37044798M", "revision": 1}, {"key": "/books/OL37044458M", "revision": 1}, {"key": "/authors/OL16289706A", "revision": 1}, {"key": "/authors/OL16289707A", "revision": 1}, {"key": "/authors/OL16289708A", "revision": 1}, {"key": "/works/OL45181199W", "revision": 1}, {"key": "/books/OL61605616M", "revision": 1}]	{}
 \.
 
 
 --
--- Name: transaction_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+-- Data for Name: transaction_details; Type: TABLE DATA; Schema: public; Owner: openlibrary
 --
 
-SELECT pg_catalog.setval('public.transaction_id_seq', 56, true);
+COPY public.transaction_details (id, transaction_id, thing_id, key_id, action, author_id, is_bot, created) FROM stdin;
+1	57	673	2	create	524	f	2026-10-31 21:06:46.532745
+2	57	674	141	create	524	f	2026-10-31 21:06:46.532745
+3	57	675	141	create	524	f	2026-10-31 21:06:46.532745
+4	57	675	36	create	524	f	2026-10-31 21:06:46.532745
+5	57	676	141	create	524	f	2026-10-31 21:06:46.532745
+6	57	675	135	create	524	f	2026-10-31 21:06:46.532745
+7	57	673	7	create	524	f	2026-10-31 21:06:46.532745
+8	57	674	140	create	524	f	2026-10-31 21:06:46.532745
+9	57	675	140	create	524	f	2026-10-31 21:06:46.532745
+10	57	673	10	create	524	f	2026-10-31 21:06:46.532745
+11	57	674	36	create	524	f	2026-10-31 21:06:46.532745
+12	57	676	140	create	524	f	2026-10-31 21:06:46.532745
+13	57	676	36	create	524	f	2026-10-31 21:06:46.532745
+\.
 
 
 --
@@ -6352,32 +6640,11 @@ COPY public.transaction_index (tx_id, key, value) FROM stdin;
 
 
 --
--- Name: type_author_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.type_author_seq', 1, false);
-
-
---
--- Name: type_edition_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.type_edition_seq', 1, false);
-
-
---
 -- Data for Name: type_int; Type: TABLE DATA; Schema: public; Owner: openlibrary
 --
 
 COPY public.type_int (thing_id, key_id, value, ordering) FROM stdin;
 \.
-
-
---
--- Name: type_publisher_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.type_publisher_seq', 1, false);
 
 
 --
@@ -6816,20 +7083,6 @@ COPY public.type_str (thing_id, key_id, value, ordering) FROM stdin;
 
 
 --
--- Name: type_tag_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.type_tag_seq', 1, false);
-
-
---
--- Name: type_work_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.type_work_seq', 1, false);
-
-
---
 -- Data for Name: user_int; Type: TABLE DATA; Schema: public; Owner: openlibrary
 --
 
@@ -6870,6 +7123,9 @@ COPY public.user_ref (thing_id, key_id, value, ordering) FROM stdin;
 20	13	524	\N
 20	13	24	\N
 669	13	524	\N
+673	2	20	\N
+673	7	19	\N
+673	10	18	\N
 \.
 
 
@@ -7584,14 +7840,30 @@ COPY public.version (id, thing_id, revision, transaction_id) FROM stdin;
 688	570	3	54
 689	672	1	55
 690	61	2	56
+691	673	1	57
+692	674	1	57
+693	675	1	57
+694	676	1	57
+695	598	2	58
+696	531	2	58
+697	560	2	58
+698	596	2	58
+699	591	2	58
+700	592	2	58
+701	585	2	58
+702	584	2	58
+703	603	2	58
+704	677	1	58
+705	678	1	58
+706	679	1	58
+707	680	1	58
+708	681	1	58
+709	682	1	58
+710	683	1	58
+711	684	1	58
+712	685	1	58
+713	686	1	58
 \.
-
-
---
--- Name: version_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
---
-
-SELECT pg_catalog.setval('public.version_id_seq', 690, true);
 
 
 --
@@ -7616,6 +7888,7 @@ COPY public.work_boolean (thing_id, key_id, value, ordering) FROM stdin;
 
 COPY public.work_int (thing_id, key_id, value, ordering) FROM stdin;
 605	107	12	\N
+685	144	15212970	\N
 \.
 
 
@@ -7704,6 +7977,11 @@ COPY public.work_ref (thing_id, key_id, value, ordering) FROM stdin;
 584	100	33	\N
 584	50	43	\N
 602	50	43	\N
+685	52	682	\N
+685	52	684	\N
+685	52	683	\N
+685	100	33	\N
+685	50	43	\N
 \.
 
 
@@ -8238,6 +8516,20 @@ COPY public.work_str (thing_id, key_id, value, ordering) FROM stdin;
 592	103	http://html5forwebdesigners.com/	\N
 592	103	http://www.alistapart.com/articles/a-brief-history-of-markup/	\N
 592	103	http://books.alistapart.com/products/html5-for-web-designers	\N
+598	47	Open Library Staff Picks	\N
+531	47	Open Library Staff Picks	\N
+560	47	Open Library Staff Picks	\N
+596	47	Open Library Staff Picks	\N
+591	47	Open Library Staff Picks	\N
+592	47	Open Library Staff Picks	\N
+585	47	Open Library Staff Picks	\N
+584	47	Open Library Staff Picks	\N
+603	47	Open Library Staff Picks	\N
+685	102	Read on Internet Archive	\N
+685	103	https://archive.org/details/vanishing-culture-2026	\N
+685	104	A Report on Our Fragile Cultural Record	\N
+685	47	Open Library Staff Picks	\N
+685	49	Vanishing Culture	\N
 \.
 
 
@@ -8250,7 +8542,161 @@ COPY public.yearly_reading_goals (username, year, target, created, updated) FROM
 
 
 --
--- Name: account_email_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: acquisitions_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.acquisitions_id_seq', 1, false);
+
+
+--
+-- Name: bestbooks_award_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.bestbooks_award_id_seq', 1, false);
+
+
+--
+-- Name: bookshelves_events_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.bookshelves_events_id_seq', 1, false);
+
+
+--
+-- Name: bookshelves_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.bookshelves_id_seq', 3, true);
+
+
+--
+-- Name: community_edits_queue_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.community_edits_queue_id_seq', 1, false);
+
+
+--
+-- Name: feed_registry_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.feed_registry_id_seq', 1, false);
+
+
+--
+-- Name: import_batch_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.import_batch_id_seq', 1, false);
+
+
+--
+-- Name: import_item_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.import_item_id_seq', 1, false);
+
+
+--
+-- Name: property_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.property_id_seq', 144, true);
+
+
+--
+-- Name: provider_tokens_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.provider_tokens_id_seq', 1, false);
+
+
+--
+-- Name: seq_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.seq_id_seq', 1, false);
+
+
+--
+-- Name: store_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.store_id_seq', 36, true);
+
+
+--
+-- Name: store_index_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.store_index_id_seq', 233, true);
+
+
+--
+-- Name: thing_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.thing_id_seq', 686, true);
+
+
+--
+-- Name: transaction_details_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.transaction_details_id_seq', 13, true);
+
+
+--
+-- Name: transaction_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.transaction_id_seq', 58, true);
+
+
+--
+-- Name: type_author_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.type_author_seq', 1, false);
+
+
+--
+-- Name: type_edition_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.type_edition_seq', 1, false);
+
+
+--
+-- Name: type_publisher_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.type_publisher_seq', 1, false);
+
+
+--
+-- Name: type_tag_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.type_tag_seq', 1, false);
+
+
+--
+-- Name: type_work_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.type_work_seq', 1, false);
+
+
+--
+-- Name: version_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
+--
+
+SELECT pg_catalog.setval('public.version_id_seq', 713, true);
+
+
+--
+-- Name: account account_email_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.account
@@ -8258,7 +8704,23 @@ ALTER TABLE ONLY public.account
 
 
 --
--- Name: bestbooks_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: acquisitions acquisitions_local_id_provider_name_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.acquisitions
+    ADD CONSTRAINT acquisitions_local_id_provider_name_key UNIQUE (local_id, provider_name);
+
+
+--
+-- Name: acquisitions acquisitions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.acquisitions
+    ADD CONSTRAINT acquisitions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: bestbooks bestbooks_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bestbooks
@@ -8266,7 +8728,7 @@ ALTER TABLE ONLY public.bestbooks
 
 
 --
--- Name: bestbooks_username_topic_key; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: bestbooks bestbooks_username_topic_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bestbooks
@@ -8274,7 +8736,7 @@ ALTER TABLE ONLY public.bestbooks
 
 
 --
--- Name: bestbooks_username_work_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: bestbooks bestbooks_username_work_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bestbooks
@@ -8282,7 +8744,7 @@ ALTER TABLE ONLY public.bestbooks
 
 
 --
--- Name: booknotes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: booknotes booknotes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.booknotes
@@ -8290,7 +8752,7 @@ ALTER TABLE ONLY public.booknotes
 
 
 --
--- Name: bookshelves_books_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves_books bookshelves_books_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bookshelves_books
@@ -8298,7 +8760,7 @@ ALTER TABLE ONLY public.bookshelves_books
 
 
 --
--- Name: bookshelves_events_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves_events bookshelves_events_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bookshelves_events
@@ -8306,7 +8768,7 @@ ALTER TABLE ONLY public.bookshelves_events
 
 
 --
--- Name: bookshelves_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves bookshelves_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bookshelves
@@ -8314,7 +8776,7 @@ ALTER TABLE ONLY public.bookshelves
 
 
 --
--- Name: community_edits_queue_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: community_edits_queue community_edits_queue_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.community_edits_queue
@@ -8322,7 +8784,23 @@ ALTER TABLE ONLY public.community_edits_queue
 
 
 --
--- Name: follows_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: feed_registry feed_registry_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.feed_registry
+    ADD CONSTRAINT feed_registry_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: feed_registry feed_registry_provider_name_url_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.feed_registry
+    ADD CONSTRAINT feed_registry_provider_name_url_key UNIQUE (provider_name, url);
+
+
+--
+-- Name: follows follows_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.follows
@@ -8330,7 +8808,7 @@ ALTER TABLE ONLY public.follows
 
 
 --
--- Name: import_batch_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_batch import_batch_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.import_batch
@@ -8338,7 +8816,7 @@ ALTER TABLE ONLY public.import_batch
 
 
 --
--- Name: import_item_batch_id_ia_id_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_item import_item_batch_id_ia_id_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.import_item
@@ -8346,7 +8824,7 @@ ALTER TABLE ONLY public.import_item
 
 
 --
--- Name: import_item_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_item import_item_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.import_item
@@ -8354,7 +8832,15 @@ ALTER TABLE ONLY public.import_item
 
 
 --
--- Name: observations_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: likes likes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.likes
+    ADD CONSTRAINT likes_pkey PRIMARY KEY (username, key);
+
+
+--
+-- Name: observations observations_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.observations
@@ -8362,7 +8848,7 @@ ALTER TABLE ONLY public.observations
 
 
 --
--- Name: property_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: property property_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.property
@@ -8370,7 +8856,7 @@ ALTER TABLE ONLY public.property
 
 
 --
--- Name: property_type_name_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: property property_type_name_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.property
@@ -8378,7 +8864,23 @@ ALTER TABLE ONLY public.property
 
 
 --
--- Name: ratings_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: provider_tokens provider_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.provider_tokens
+    ADD CONSTRAINT provider_tokens_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: provider_tokens provider_tokens_username_provider_name_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.provider_tokens
+    ADD CONSTRAINT provider_tokens_username_provider_name_key UNIQUE (username, provider_name);
+
+
+--
+-- Name: ratings ratings_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.ratings
@@ -8386,7 +8888,7 @@ ALTER TABLE ONLY public.ratings
 
 
 --
--- Name: seq_name_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: seq seq_name_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.seq
@@ -8394,7 +8896,7 @@ ALTER TABLE ONLY public.seq
 
 
 --
--- Name: seq_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: seq seq_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.seq
@@ -8402,7 +8904,7 @@ ALTER TABLE ONLY public.seq
 
 
 --
--- Name: store_index_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: store_index store_index_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.store_index
@@ -8410,7 +8912,7 @@ ALTER TABLE ONLY public.store_index
 
 
 --
--- Name: store_key_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: store store_key_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.store
@@ -8418,7 +8920,7 @@ ALTER TABLE ONLY public.store
 
 
 --
--- Name: store_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: store store_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.store
@@ -8426,7 +8928,7 @@ ALTER TABLE ONLY public.store
 
 
 --
--- Name: thing_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing thing_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.thing
@@ -8434,7 +8936,15 @@ ALTER TABLE ONLY public.thing
 
 
 --
--- Name: transaction_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction_details transaction_details_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
+--
+
+ALTER TABLE ONLY public.transaction_details
+    ADD CONSTRAINT transaction_details_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: transaction transaction_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.transaction
@@ -8442,7 +8952,7 @@ ALTER TABLE ONLY public.transaction
 
 
 --
--- Name: version_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: version version_pkey; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.version
@@ -8450,7 +8960,7 @@ ALTER TABLE ONLY public.version
 
 
 --
--- Name: version_thing_id_revision_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: version version_thing_id_revision_key; Type: CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.version
@@ -8458,7 +8968,7 @@ ALTER TABLE ONLY public.version
 
 
 --
--- Name: wikidata_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: wikidata wikidata_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.wikidata
@@ -8466,7 +8976,7 @@ ALTER TABLE ONLY public.wikidata
 
 
 --
--- Name: yearly_reading_goals_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres; Tablespace:
+-- Name: yearly_reading_goals yearly_reading_goals_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.yearly_reading_goals
@@ -8474,777 +8984,833 @@ ALTER TABLE ONLY public.yearly_reading_goals
 
 
 --
--- Name: account_thing_active_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: account_thing_active_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX account_thing_active_idx ON public.account USING btree (active);
 
 
 --
--- Name: account_thing_bot_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: account_thing_bot_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX account_thing_bot_idx ON public.account USING btree (bot);
 
 
 --
--- Name: account_thing_email_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: account_thing_email_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX account_thing_email_idx ON public.account USING btree (active);
 
 
 --
--- Name: account_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: account_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX account_thing_id_idx ON public.account USING btree (thing_id);
 
 
 --
--- Name: author_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: acquisitions_edition_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX acquisitions_edition_id_idx ON public.acquisitions USING btree (edition_id);
+
+
+--
+-- Name: acquisitions_updated_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX acquisitions_updated_idx ON public.acquisitions USING btree (updated);
+
+
+--
+-- Name: acquisitions_work_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX acquisitions_work_id_idx ON public.acquisitions USING btree (work_id);
+
+
+--
+-- Name: author_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_boolean_idx ON public.author_boolean USING btree (key_id, value);
 
 
 --
--- Name: author_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_boolean_thing_id_idx ON public.author_boolean USING btree (thing_id);
 
 
 --
--- Name: author_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_int_idx ON public.author_int USING btree (key_id, value);
 
 
 --
--- Name: author_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_int_thing_id_idx ON public.author_int USING btree (thing_id);
 
 
 --
--- Name: author_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_ref_idx ON public.author_ref USING btree (key_id, value);
 
 
 --
--- Name: author_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_ref_thing_id_idx ON public.author_ref USING btree (thing_id);
 
 
 --
--- Name: author_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_str_idx ON public.author_str USING btree (key_id, value);
 
 
 --
--- Name: author_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: author_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX author_str_thing_id_idx ON public.author_str USING btree (thing_id);
 
 
 --
--- Name: bestbooks_topic; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: bestbooks_topic; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX bestbooks_topic ON public.bestbooks USING btree (topic);
 
 
 --
--- Name: bestbooks_username; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: bestbooks_username; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX bestbooks_username ON public.bestbooks USING btree (username);
 
 
 --
--- Name: bestbooks_work; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: bestbooks_work; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX bestbooks_work ON public.bestbooks USING btree (work_id);
 
 
 --
--- Name: booknotes_work_id_idx; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: booknotes_work_id_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX booknotes_work_id_idx ON public.booknotes USING btree (work_id);
 
 
 --
--- Name: bookshelves_books_updated_idx; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves_books_created_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX bookshelves_books_created_idx ON public.bookshelves_books USING btree (created);
+
+
+--
+-- Name: bookshelves_books_updated_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX bookshelves_books_updated_idx ON public.bookshelves_books USING btree (updated);
 
 
 --
--- Name: bookshelves_books_work_id_idx; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves_books_work_id_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX bookshelves_books_work_id_idx ON public.bookshelves_books USING btree (work_id);
 
 
 --
--- Name: bookshelves_events_user_checkins_idx; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: bookshelves_events_user_checkins_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX bookshelves_events_user_checkins_idx ON public.bookshelves_events USING btree (username, work_id, event_type DESC, event_date DESC);
 
 
 --
--- Name: data_thing_id_revision_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: community_edits_queue_updated_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX community_edits_queue_updated_idx ON public.community_edits_queue USING btree (updated);
+
+
+--
+-- Name: data_thing_id_revision_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE UNIQUE INDEX data_thing_id_revision_idx ON public.data USING btree (thing_id, revision);
 
 
 --
--- Name: datum_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX datum_int_idx ON public.datum_int USING btree (key_id, value);
 
 
 --
--- Name: datum_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX datum_int_thing_id_idx ON public.datum_int USING btree (thing_id);
 
 
 --
--- Name: datum_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX datum_ref_idx ON public.datum_ref USING btree (key_id, value);
 
 
 --
--- Name: datum_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX datum_ref_thing_id_idx ON public.datum_ref USING btree (thing_id);
 
 
 --
--- Name: datum_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX datum_str_idx ON public.datum_str USING btree (key_id, value);
 
 
 --
--- Name: datum_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: datum_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX datum_str_thing_id_idx ON public.datum_str USING btree (thing_id);
 
 
 --
--- Name: edition_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_boolean_idx ON public.edition_boolean USING btree (key_id, value);
 
 
 --
--- Name: edition_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_boolean_thing_id_idx ON public.edition_boolean USING btree (thing_id);
 
 
 --
--- Name: edition_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_int_idx ON public.edition_int USING btree (key_id, value);
 
 
 --
--- Name: edition_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_int_thing_id_idx ON public.edition_int USING btree (thing_id);
 
 
 --
--- Name: edition_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_ref_idx ON public.edition_ref USING btree (key_id, value);
 
 
 --
--- Name: edition_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_ref_thing_id_idx ON public.edition_ref USING btree (thing_id);
 
 
 --
--- Name: edition_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_str_idx ON public.edition_str USING btree (key_id, value);
 
 
 --
--- Name: edition_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: edition_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX edition_str_thing_id_idx ON public.edition_str USING btree (thing_id);
 
 
 --
--- Name: import_batch_name; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: feed_registry_provider_name; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX feed_registry_provider_name ON public.feed_registry USING btree (provider_name);
+
+
+--
+-- Name: import_batch_name; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX import_batch_name ON public.import_batch USING btree (name);
 
 
 --
--- Name: import_batch_submit_time_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_batch_submit_time_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX import_batch_submit_time_idx ON public.import_batch USING btree (submit_time);
 
 
 --
--- Name: import_batch_submitter_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_batch_submitter_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX import_batch_submitter_idx ON public.import_batch USING btree (submitter);
 
 
 --
--- Name: import_item_batch_id; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_item_batch_id; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX import_item_batch_id ON public.import_item USING btree (batch_id);
 
 
 --
--- Name: import_item_ia_id; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_item_ia_id; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX import_item_ia_id ON public.import_item USING btree (ia_id);
 
 
 --
--- Name: import_item_import_time; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_item_import_time; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX import_item_import_time ON public.import_item USING btree (import_time);
 
 
 --
--- Name: import_item_status; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: import_item_status; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX import_item_status ON public.import_item USING btree (status);
 
 
 --
--- Name: observations_username_idx; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: likes_key_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX likes_key_idx ON public.likes USING btree (key);
+
+
+--
+-- Name: likes_username_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX likes_username_idx ON public.likes USING btree (username);
+
+
+--
+-- Name: observations_username_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX observations_username_idx ON public.observations USING btree (username);
 
 
 --
--- Name: publisher_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_boolean_idx ON public.publisher_boolean USING btree (key_id, value);
 
 
 --
--- Name: publisher_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_boolean_thing_id_idx ON public.publisher_boolean USING btree (thing_id);
 
 
 --
--- Name: publisher_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_idx ON public.follows USING btree (publisher);
 
 
 --
--- Name: publisher_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_int_idx ON public.publisher_int USING btree (key_id, value);
 
 
 --
--- Name: publisher_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_int_thing_id_idx ON public.publisher_int USING btree (thing_id);
 
 
 --
--- Name: publisher_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_ref_idx ON public.publisher_ref USING btree (key_id, value);
 
 
 --
--- Name: publisher_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_ref_thing_id_idx ON public.publisher_ref USING btree (thing_id);
 
 
 --
--- Name: publisher_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_str_idx ON public.publisher_str USING btree (key_id, value);
 
 
 --
--- Name: publisher_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: publisher_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX publisher_str_thing_id_idx ON public.publisher_str USING btree (thing_id);
 
 
 --
--- Name: ratings_work_id_idx; Type: INDEX; Schema: public; Owner: postgres; Tablespace:
+-- Name: ratings_work_id_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
 CREATE INDEX ratings_work_id_idx ON public.ratings USING btree (work_id);
 
 
 --
--- Name: scan_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_boolean_idx ON public.scan_boolean USING btree (key_id, value);
 
 
 --
--- Name: scan_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_boolean_thing_id_idx ON public.scan_boolean USING btree (thing_id);
 
 
 --
--- Name: scan_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_int_idx ON public.scan_int USING btree (key_id, value);
 
 
 --
--- Name: scan_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_int_thing_id_idx ON public.scan_int USING btree (thing_id);
 
 
 --
--- Name: scan_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_ref_idx ON public.scan_ref USING btree (key_id, value);
 
 
 --
--- Name: scan_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_ref_thing_id_idx ON public.scan_ref USING btree (thing_id);
 
 
 --
--- Name: scan_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_str_idx ON public.scan_str USING btree (key_id, value);
 
 
 --
--- Name: scan_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: scan_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX scan_str_thing_id_idx ON public.scan_str USING btree (thing_id);
 
 
 --
--- Name: store_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: store_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX store_idx ON public.store_index USING btree (type, name, value);
 
 
 --
--- Name: store_index_store_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: store_index_store_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX store_index_store_id_idx ON public.store_index USING btree (store_id);
 
 
 --
--- Name: subject_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_boolean_idx ON public.subject_boolean USING btree (key_id, value);
 
 
 --
--- Name: subject_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_boolean_thing_id_idx ON public.subject_boolean USING btree (thing_id);
 
 
 --
--- Name: subject_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_int_idx ON public.subject_int USING btree (key_id, value);
 
 
 --
--- Name: subject_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_int_thing_id_idx ON public.subject_int USING btree (thing_id);
 
 
 --
--- Name: subject_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_ref_idx ON public.subject_ref USING btree (key_id, value);
 
 
 --
--- Name: subject_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_ref_thing_id_idx ON public.subject_ref USING btree (thing_id);
 
 
 --
--- Name: subject_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_str_idx ON public.subject_str USING btree (key_id, value);
 
 
 --
--- Name: subject_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subject_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subject_str_thing_id_idx ON public.subject_str USING btree (thing_id);
 
 
 --
--- Name: subscriber_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: subscriber_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX subscriber_idx ON public.follows USING btree (subscriber);
 
 
 --
--- Name: tag_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_boolean_idx ON public.tag_boolean USING btree (key_id, value);
 
 
 --
--- Name: tag_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_boolean_thing_id_idx ON public.tag_boolean USING btree (thing_id);
 
 
 --
--- Name: tag_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_int_idx ON public.tag_int USING btree (key_id, value);
 
 
 --
--- Name: tag_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_int_thing_id_idx ON public.tag_int USING btree (thing_id);
 
 
 --
--- Name: tag_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_ref_idx ON public.tag_ref USING btree (key_id, value);
 
 
 --
--- Name: tag_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_ref_thing_id_idx ON public.tag_ref USING btree (thing_id);
 
 
 --
--- Name: tag_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_str_idx ON public.tag_str USING btree (key_id, value);
 
 
 --
--- Name: tag_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: tag_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX tag_str_thing_id_idx ON public.tag_str USING btree (thing_id);
 
 
 --
--- Name: thing_created_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing_created_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX thing_created_idx ON public.thing USING btree (created);
 
 
 --
--- Name: thing_key_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing_key_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE UNIQUE INDEX thing_key_idx ON public.thing USING btree (key);
 
 
 --
--- Name: thing_last_modified_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing_last_modified_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX thing_last_modified_idx ON public.thing USING btree (last_modified);
 
 
 --
--- Name: thing_latest_revision_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing_latest_revision_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX thing_latest_revision_idx ON public.thing USING btree (latest_revision);
 
 
 --
--- Name: thing_olid_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing_olid_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX thing_olid_idx ON public.thing USING btree (public.get_olid(key));
 
 
 --
--- Name: thing_type_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: thing_type_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX thing_type_idx ON public.thing USING btree (type);
 
 
 --
--- Name: transaction_author_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction_author_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX transaction_author_id_idx ON public.transaction USING btree (author_id);
 
 
 --
--- Name: transaction_created_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction_created_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX transaction_created_idx ON public.transaction USING btree (created);
 
 
 --
--- Name: transaction_index_key_value_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction_index_key_value_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX transaction_index_key_value_idx ON public.transaction_index USING btree (key, value);
 
 
 --
--- Name: transaction_index_tx_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction_index_tx_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX transaction_index_tx_id_idx ON public.transaction_index USING btree (tx_id);
 
 
 --
--- Name: transaction_ip_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: transaction_ip_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX transaction_ip_idx ON public.transaction USING btree (ip);
 
 
 --
--- Name: type_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX type_int_idx ON public.type_int USING btree (key_id, value);
 
 
 --
--- Name: type_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX type_int_thing_id_idx ON public.type_int USING btree (thing_id);
 
 
 --
--- Name: type_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX type_ref_idx ON public.type_ref USING btree (key_id, value);
 
 
 --
--- Name: type_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX type_ref_thing_id_idx ON public.type_ref USING btree (thing_id);
 
 
 --
--- Name: type_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX type_str_idx ON public.type_str USING btree (key_id, value);
 
 
 --
--- Name: type_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: type_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX type_str_thing_id_idx ON public.type_str USING btree (thing_id);
 
 
 --
--- Name: user_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX user_int_idx ON public.user_int USING btree (key_id, value);
 
 
 --
--- Name: user_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX user_int_thing_id_idx ON public.user_int USING btree (thing_id);
 
 
 --
--- Name: user_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX user_ref_idx ON public.user_ref USING btree (key_id, value);
 
 
 --
--- Name: user_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX user_ref_thing_id_idx ON public.user_ref USING btree (thing_id);
 
 
 --
--- Name: user_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX user_str_idx ON public.user_str USING btree (key_id, value);
 
 
 --
--- Name: user_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: user_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX user_str_thing_id_idx ON public.user_str USING btree (thing_id);
 
 
 --
--- Name: work_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_boolean_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_boolean_idx ON public.work_boolean USING btree (key_id, value);
 
 
 --
--- Name: work_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_boolean_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_boolean_thing_id_idx ON public.work_boolean USING btree (thing_id);
 
 
 --
--- Name: work_int_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_int_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_int_idx ON public.work_int USING btree (key_id, value);
 
 
 --
--- Name: work_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_int_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_int_thing_id_idx ON public.work_int USING btree (thing_id);
 
 
 --
--- Name: work_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_ref_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_ref_idx ON public.work_ref USING btree (key_id, value);
 
 
 --
--- Name: work_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_ref_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_ref_thing_id_idx ON public.work_ref USING btree (thing_id);
 
 
 --
--- Name: work_str_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_str_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_str_idx ON public.work_str USING btree (key_id, value);
 
 
 --
--- Name: work_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary; Tablespace:
+-- Name: work_str_thing_id_idx; Type: INDEX; Schema: public; Owner: openlibrary
 --
 
 CREATE INDEX work_str_thing_id_idx ON public.work_str USING btree (thing_id);
 
 
 --
--- Name: account_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: account account_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.account
@@ -9252,7 +9818,7 @@ ALTER TABLE ONLY public.account
 
 
 --
--- Name: author_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_boolean author_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_boolean
@@ -9260,7 +9826,7 @@ ALTER TABLE ONLY public.author_boolean
 
 
 --
--- Name: author_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_boolean author_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_boolean
@@ -9268,7 +9834,7 @@ ALTER TABLE ONLY public.author_boolean
 
 
 --
--- Name: author_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_int author_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_int
@@ -9276,7 +9842,7 @@ ALTER TABLE ONLY public.author_int
 
 
 --
--- Name: author_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_int author_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_int
@@ -9284,7 +9850,7 @@ ALTER TABLE ONLY public.author_int
 
 
 --
--- Name: author_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_ref author_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_ref
@@ -9292,7 +9858,7 @@ ALTER TABLE ONLY public.author_ref
 
 
 --
--- Name: author_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_ref author_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_ref
@@ -9300,7 +9866,7 @@ ALTER TABLE ONLY public.author_ref
 
 
 --
--- Name: author_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_ref author_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_ref
@@ -9308,7 +9874,7 @@ ALTER TABLE ONLY public.author_ref
 
 
 --
--- Name: author_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_str author_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_str
@@ -9316,7 +9882,7 @@ ALTER TABLE ONLY public.author_str
 
 
 --
--- Name: author_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: author_str author_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.author_str
@@ -9324,7 +9890,7 @@ ALTER TABLE ONLY public.author_str
 
 
 --
--- Name: bookshelves_books_bookshelf_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+-- Name: bookshelves_books bookshelves_books_bookshelf_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
 ALTER TABLE ONLY public.bookshelves_books
@@ -9332,7 +9898,7 @@ ALTER TABLE ONLY public.bookshelves_books
 
 
 --
--- Name: data_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: data data_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.data
@@ -9340,7 +9906,7 @@ ALTER TABLE ONLY public.data
 
 
 --
--- Name: datum_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: datum_int datum_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.datum_int
@@ -9348,7 +9914,7 @@ ALTER TABLE ONLY public.datum_int
 
 
 --
--- Name: datum_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: datum_int datum_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.datum_int
@@ -9356,7 +9922,7 @@ ALTER TABLE ONLY public.datum_int
 
 
 --
--- Name: datum_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: datum_ref datum_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.datum_ref
@@ -9364,7 +9930,7 @@ ALTER TABLE ONLY public.datum_ref
 
 
 --
--- Name: datum_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: datum_ref datum_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.datum_ref
@@ -9372,7 +9938,7 @@ ALTER TABLE ONLY public.datum_ref
 
 
 --
--- Name: datum_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: datum_ref datum_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.datum_ref
@@ -9380,7 +9946,7 @@ ALTER TABLE ONLY public.datum_ref
 
 
 --
--- Name: datum_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: datum_str datum_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.datum_str
@@ -9388,7 +9954,7 @@ ALTER TABLE ONLY public.datum_str
 
 
 --
--- Name: datum_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: datum_str datum_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.datum_str
@@ -9396,7 +9962,7 @@ ALTER TABLE ONLY public.datum_str
 
 
 --
--- Name: edition_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_boolean edition_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_boolean
@@ -9404,7 +9970,7 @@ ALTER TABLE ONLY public.edition_boolean
 
 
 --
--- Name: edition_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_boolean edition_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_boolean
@@ -9412,7 +9978,7 @@ ALTER TABLE ONLY public.edition_boolean
 
 
 --
--- Name: edition_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_int edition_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_int
@@ -9420,7 +9986,7 @@ ALTER TABLE ONLY public.edition_int
 
 
 --
--- Name: edition_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_int edition_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_int
@@ -9428,7 +9994,7 @@ ALTER TABLE ONLY public.edition_int
 
 
 --
--- Name: edition_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_ref edition_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_ref
@@ -9436,7 +10002,7 @@ ALTER TABLE ONLY public.edition_ref
 
 
 --
--- Name: edition_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_ref edition_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_ref
@@ -9444,7 +10010,7 @@ ALTER TABLE ONLY public.edition_ref
 
 
 --
--- Name: edition_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_ref edition_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_ref
@@ -9452,7 +10018,7 @@ ALTER TABLE ONLY public.edition_ref
 
 
 --
--- Name: edition_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_str edition_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_str
@@ -9460,7 +10026,7 @@ ALTER TABLE ONLY public.edition_str
 
 
 --
--- Name: edition_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: edition_str edition_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.edition_str
@@ -9468,7 +10034,7 @@ ALTER TABLE ONLY public.edition_str
 
 
 --
--- Name: import_item_batch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: import_item import_item_batch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.import_item
@@ -9476,7 +10042,7 @@ ALTER TABLE ONLY public.import_item
 
 
 --
--- Name: property_type_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: property property_type_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.property
@@ -9484,7 +10050,7 @@ ALTER TABLE ONLY public.property
 
 
 --
--- Name: publisher_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_boolean publisher_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_boolean
@@ -9492,7 +10058,7 @@ ALTER TABLE ONLY public.publisher_boolean
 
 
 --
--- Name: publisher_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_boolean publisher_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_boolean
@@ -9500,7 +10066,7 @@ ALTER TABLE ONLY public.publisher_boolean
 
 
 --
--- Name: publisher_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_int publisher_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_int
@@ -9508,7 +10074,7 @@ ALTER TABLE ONLY public.publisher_int
 
 
 --
--- Name: publisher_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_int publisher_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_int
@@ -9516,7 +10082,7 @@ ALTER TABLE ONLY public.publisher_int
 
 
 --
--- Name: publisher_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_ref publisher_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_ref
@@ -9524,7 +10090,7 @@ ALTER TABLE ONLY public.publisher_ref
 
 
 --
--- Name: publisher_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_ref publisher_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_ref
@@ -9532,7 +10098,7 @@ ALTER TABLE ONLY public.publisher_ref
 
 
 --
--- Name: publisher_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_ref publisher_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_ref
@@ -9540,7 +10106,7 @@ ALTER TABLE ONLY public.publisher_ref
 
 
 --
--- Name: publisher_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_str publisher_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_str
@@ -9548,7 +10114,7 @@ ALTER TABLE ONLY public.publisher_str
 
 
 --
--- Name: publisher_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: publisher_str publisher_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.publisher_str
@@ -9556,7 +10122,7 @@ ALTER TABLE ONLY public.publisher_str
 
 
 --
--- Name: scan_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_boolean scan_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_boolean
@@ -9564,7 +10130,7 @@ ALTER TABLE ONLY public.scan_boolean
 
 
 --
--- Name: scan_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_boolean scan_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_boolean
@@ -9572,7 +10138,7 @@ ALTER TABLE ONLY public.scan_boolean
 
 
 --
--- Name: scan_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_int scan_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_int
@@ -9580,7 +10146,7 @@ ALTER TABLE ONLY public.scan_int
 
 
 --
--- Name: scan_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_int scan_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_int
@@ -9588,7 +10154,7 @@ ALTER TABLE ONLY public.scan_int
 
 
 --
--- Name: scan_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_ref scan_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_ref
@@ -9596,7 +10162,7 @@ ALTER TABLE ONLY public.scan_ref
 
 
 --
--- Name: scan_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_ref scan_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_ref
@@ -9604,7 +10170,7 @@ ALTER TABLE ONLY public.scan_ref
 
 
 --
--- Name: scan_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_ref scan_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_ref
@@ -9612,7 +10178,7 @@ ALTER TABLE ONLY public.scan_ref
 
 
 --
--- Name: scan_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_str scan_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_str
@@ -9620,7 +10186,7 @@ ALTER TABLE ONLY public.scan_str
 
 
 --
--- Name: scan_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: scan_str scan_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.scan_str
@@ -9628,7 +10194,7 @@ ALTER TABLE ONLY public.scan_str
 
 
 --
--- Name: store_index_store_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: store_index store_index_store_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.store_index
@@ -9636,7 +10202,7 @@ ALTER TABLE ONLY public.store_index
 
 
 --
--- Name: subject_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_boolean subject_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_boolean
@@ -9644,7 +10210,7 @@ ALTER TABLE ONLY public.subject_boolean
 
 
 --
--- Name: subject_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_boolean subject_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_boolean
@@ -9652,7 +10218,7 @@ ALTER TABLE ONLY public.subject_boolean
 
 
 --
--- Name: subject_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_int subject_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_int
@@ -9660,7 +10226,7 @@ ALTER TABLE ONLY public.subject_int
 
 
 --
--- Name: subject_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_int subject_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_int
@@ -9668,7 +10234,7 @@ ALTER TABLE ONLY public.subject_int
 
 
 --
--- Name: subject_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_ref subject_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_ref
@@ -9676,7 +10242,7 @@ ALTER TABLE ONLY public.subject_ref
 
 
 --
--- Name: subject_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_ref subject_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_ref
@@ -9684,7 +10250,7 @@ ALTER TABLE ONLY public.subject_ref
 
 
 --
--- Name: subject_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_ref subject_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_ref
@@ -9692,7 +10258,7 @@ ALTER TABLE ONLY public.subject_ref
 
 
 --
--- Name: subject_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_str subject_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_str
@@ -9700,7 +10266,7 @@ ALTER TABLE ONLY public.subject_str
 
 
 --
--- Name: subject_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: subject_str subject_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.subject_str
@@ -9708,7 +10274,7 @@ ALTER TABLE ONLY public.subject_str
 
 
 --
--- Name: tag_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_boolean tag_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_boolean
@@ -9716,7 +10282,7 @@ ALTER TABLE ONLY public.tag_boolean
 
 
 --
--- Name: tag_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_boolean tag_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_boolean
@@ -9724,7 +10290,7 @@ ALTER TABLE ONLY public.tag_boolean
 
 
 --
--- Name: tag_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_int tag_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_int
@@ -9732,7 +10298,7 @@ ALTER TABLE ONLY public.tag_int
 
 
 --
--- Name: tag_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_int tag_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_int
@@ -9740,7 +10306,7 @@ ALTER TABLE ONLY public.tag_int
 
 
 --
--- Name: tag_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_ref tag_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_ref
@@ -9748,7 +10314,7 @@ ALTER TABLE ONLY public.tag_ref
 
 
 --
--- Name: tag_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_ref tag_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_ref
@@ -9756,7 +10322,7 @@ ALTER TABLE ONLY public.tag_ref
 
 
 --
--- Name: tag_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_ref tag_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_ref
@@ -9764,7 +10330,7 @@ ALTER TABLE ONLY public.tag_ref
 
 
 --
--- Name: tag_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_str tag_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_str
@@ -9772,7 +10338,7 @@ ALTER TABLE ONLY public.tag_str
 
 
 --
--- Name: tag_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: tag_str tag_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.tag_str
@@ -9780,7 +10346,7 @@ ALTER TABLE ONLY public.tag_str
 
 
 --
--- Name: thing_type_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: thing thing_type_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.thing
@@ -9788,7 +10354,7 @@ ALTER TABLE ONLY public.thing
 
 
 --
--- Name: transaction_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: transaction transaction_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.transaction
@@ -9796,7 +10362,39 @@ ALTER TABLE ONLY public.transaction
 
 
 --
--- Name: transaction_index_tx_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: transaction_details transaction_details_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+--
+
+ALTER TABLE ONLY public.transaction_details
+    ADD CONSTRAINT transaction_details_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.thing(id);
+
+
+--
+-- Name: transaction_details transaction_details_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+--
+
+ALTER TABLE ONLY public.transaction_details
+    ADD CONSTRAINT transaction_details_key_id_fkey FOREIGN KEY (key_id) REFERENCES public.property(id);
+
+
+--
+-- Name: transaction_details transaction_details_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+--
+
+ALTER TABLE ONLY public.transaction_details
+    ADD CONSTRAINT transaction_details_thing_id_fkey FOREIGN KEY (thing_id) REFERENCES public.thing(id);
+
+
+--
+-- Name: transaction_details transaction_details_transaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+--
+
+ALTER TABLE ONLY public.transaction_details
+    ADD CONSTRAINT transaction_details_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES public.transaction(id);
+
+
+--
+-- Name: transaction_index transaction_index_tx_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.transaction_index
@@ -9804,7 +10402,7 @@ ALTER TABLE ONLY public.transaction_index
 
 
 --
--- Name: type_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: type_int type_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.type_int
@@ -9812,7 +10410,7 @@ ALTER TABLE ONLY public.type_int
 
 
 --
--- Name: type_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: type_int type_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.type_int
@@ -9820,7 +10418,7 @@ ALTER TABLE ONLY public.type_int
 
 
 --
--- Name: type_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: type_ref type_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.type_ref
@@ -9828,7 +10426,7 @@ ALTER TABLE ONLY public.type_ref
 
 
 --
--- Name: type_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: type_ref type_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.type_ref
@@ -9836,7 +10434,7 @@ ALTER TABLE ONLY public.type_ref
 
 
 --
--- Name: type_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: type_ref type_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.type_ref
@@ -9844,7 +10442,7 @@ ALTER TABLE ONLY public.type_ref
 
 
 --
--- Name: type_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: type_str type_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.type_str
@@ -9852,7 +10450,7 @@ ALTER TABLE ONLY public.type_str
 
 
 --
--- Name: type_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: type_str type_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.type_str
@@ -9860,7 +10458,7 @@ ALTER TABLE ONLY public.type_str
 
 
 --
--- Name: user_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: user_int user_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.user_int
@@ -9868,7 +10466,7 @@ ALTER TABLE ONLY public.user_int
 
 
 --
--- Name: user_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: user_int user_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.user_int
@@ -9876,7 +10474,7 @@ ALTER TABLE ONLY public.user_int
 
 
 --
--- Name: user_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: user_ref user_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.user_ref
@@ -9884,7 +10482,7 @@ ALTER TABLE ONLY public.user_ref
 
 
 --
--- Name: user_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: user_ref user_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.user_ref
@@ -9892,7 +10490,7 @@ ALTER TABLE ONLY public.user_ref
 
 
 --
--- Name: user_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: user_ref user_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.user_ref
@@ -9900,7 +10498,7 @@ ALTER TABLE ONLY public.user_ref
 
 
 --
--- Name: user_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: user_str user_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.user_str
@@ -9908,7 +10506,7 @@ ALTER TABLE ONLY public.user_str
 
 
 --
--- Name: user_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: user_str user_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.user_str
@@ -9916,7 +10514,7 @@ ALTER TABLE ONLY public.user_str
 
 
 --
--- Name: version_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: version version_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.version
@@ -9924,7 +10522,7 @@ ALTER TABLE ONLY public.version
 
 
 --
--- Name: version_transaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: version version_transaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.version
@@ -9932,7 +10530,7 @@ ALTER TABLE ONLY public.version
 
 
 --
--- Name: work_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_boolean work_boolean_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_boolean
@@ -9940,7 +10538,7 @@ ALTER TABLE ONLY public.work_boolean
 
 
 --
--- Name: work_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_boolean work_boolean_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_boolean
@@ -9948,7 +10546,7 @@ ALTER TABLE ONLY public.work_boolean
 
 
 --
--- Name: work_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_int work_int_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_int
@@ -9956,7 +10554,7 @@ ALTER TABLE ONLY public.work_int
 
 
 --
--- Name: work_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_int work_int_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_int
@@ -9964,7 +10562,7 @@ ALTER TABLE ONLY public.work_int
 
 
 --
--- Name: work_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_ref work_ref_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_ref
@@ -9972,7 +10570,7 @@ ALTER TABLE ONLY public.work_ref
 
 
 --
--- Name: work_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_ref work_ref_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_ref
@@ -9980,7 +10578,7 @@ ALTER TABLE ONLY public.work_ref
 
 
 --
--- Name: work_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_ref work_ref_value_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_ref
@@ -9988,7 +10586,7 @@ ALTER TABLE ONLY public.work_ref
 
 
 --
--- Name: work_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_str work_str_key_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_str
@@ -9996,7 +10594,7 @@ ALTER TABLE ONLY public.work_str
 
 
 --
--- Name: work_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
+-- Name: work_str work_str_thing_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: openlibrary
 --
 
 ALTER TABLE ONLY public.work_str
@@ -10004,13 +10602,12 @@ ALTER TABLE ONLY public.work_str
 
 
 --
--- Name: SCHEMA public; Type: ACL; Schema: -; Owner: postgres
+-- Name: SCHEMA public; Type: ACL; Schema: -; Owner: pg_database_owner
 --
 
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-REVOKE ALL ON SCHEMA public FROM postgres;
-GRANT ALL ON SCHEMA public TO postgres;
+REVOKE USAGE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO readcreateaccess;
+GRANT ALL ON SCHEMA public TO postgres;
 GRANT ALL ON SCHEMA public TO PUBLIC;
 
 
@@ -10018,19 +10615,20 @@ GRANT ALL ON SCHEMA public TO PUBLIC;
 -- Name: TABLE account; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.account FROM PUBLIC;
-REVOKE ALL ON TABLE public.account FROM openlibrary;
-GRANT ALL ON TABLE public.account TO openlibrary;
 GRANT SELECT ON TABLE public.account TO readcreateaccess;
+
+
+--
+-- Name: TABLE acquisitions; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.acquisitions TO readcreateaccess;
 
 
 --
 -- Name: TABLE author_boolean; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.author_boolean FROM PUBLIC;
-REVOKE ALL ON TABLE public.author_boolean FROM openlibrary;
-GRANT ALL ON TABLE public.author_boolean TO openlibrary;
 GRANT SELECT ON TABLE public.author_boolean TO readcreateaccess;
 
 
@@ -10038,9 +10636,6 @@ GRANT SELECT ON TABLE public.author_boolean TO readcreateaccess;
 -- Name: TABLE author_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.author_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.author_int FROM openlibrary;
-GRANT ALL ON TABLE public.author_int TO openlibrary;
 GRANT SELECT ON TABLE public.author_int TO readcreateaccess;
 
 
@@ -10048,9 +10643,6 @@ GRANT SELECT ON TABLE public.author_int TO readcreateaccess;
 -- Name: TABLE author_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.author_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.author_ref FROM openlibrary;
-GRANT ALL ON TABLE public.author_ref TO openlibrary;
 GRANT SELECT ON TABLE public.author_ref TO readcreateaccess;
 
 
@@ -10058,9 +10650,6 @@ GRANT SELECT ON TABLE public.author_ref TO readcreateaccess;
 -- Name: TABLE author_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.author_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.author_str FROM openlibrary;
-GRANT ALL ON TABLE public.author_str TO openlibrary;
 GRANT SELECT ON TABLE public.author_str TO readcreateaccess;
 
 
@@ -10068,9 +10657,6 @@ GRANT SELECT ON TABLE public.author_str TO readcreateaccess;
 -- Name: TABLE bestbooks; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.bestbooks FROM PUBLIC;
-REVOKE ALL ON TABLE public.bestbooks FROM postgres;
-GRANT ALL ON TABLE public.bestbooks TO postgres;
 GRANT SELECT ON TABLE public.bestbooks TO readcreateaccess;
 
 
@@ -10078,9 +10664,6 @@ GRANT SELECT ON TABLE public.bestbooks TO readcreateaccess;
 -- Name: TABLE booknotes; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.booknotes FROM PUBLIC;
-REVOKE ALL ON TABLE public.booknotes FROM postgres;
-GRANT ALL ON TABLE public.booknotes TO postgres;
 GRANT SELECT ON TABLE public.booknotes TO readcreateaccess;
 
 
@@ -10088,9 +10671,6 @@ GRANT SELECT ON TABLE public.booknotes TO readcreateaccess;
 -- Name: TABLE bookshelves; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.bookshelves FROM PUBLIC;
-REVOKE ALL ON TABLE public.bookshelves FROM postgres;
-GRANT ALL ON TABLE public.bookshelves TO postgres;
 GRANT SELECT ON TABLE public.bookshelves TO readcreateaccess;
 
 
@@ -10098,9 +10678,6 @@ GRANT SELECT ON TABLE public.bookshelves TO readcreateaccess;
 -- Name: TABLE bookshelves_books; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.bookshelves_books FROM PUBLIC;
-REVOKE ALL ON TABLE public.bookshelves_books FROM postgres;
-GRANT ALL ON TABLE public.bookshelves_books TO postgres;
 GRANT SELECT ON TABLE public.bookshelves_books TO readcreateaccess;
 
 
@@ -10108,9 +10685,6 @@ GRANT SELECT ON TABLE public.bookshelves_books TO readcreateaccess;
 -- Name: TABLE bookshelves_events; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.bookshelves_events FROM PUBLIC;
-REVOKE ALL ON TABLE public.bookshelves_events FROM postgres;
-GRANT ALL ON TABLE public.bookshelves_events TO postgres;
 GRANT SELECT ON TABLE public.bookshelves_events TO readcreateaccess;
 
 
@@ -10118,9 +10692,6 @@ GRANT SELECT ON TABLE public.bookshelves_events TO readcreateaccess;
 -- Name: TABLE community_edits_queue; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.community_edits_queue FROM PUBLIC;
-REVOKE ALL ON TABLE public.community_edits_queue FROM postgres;
-GRANT ALL ON TABLE public.community_edits_queue TO postgres;
 GRANT SELECT ON TABLE public.community_edits_queue TO readcreateaccess;
 
 
@@ -10128,9 +10699,6 @@ GRANT SELECT ON TABLE public.community_edits_queue TO readcreateaccess;
 -- Name: TABLE data; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.data FROM PUBLIC;
-REVOKE ALL ON TABLE public.data FROM openlibrary;
-GRANT ALL ON TABLE public.data TO openlibrary;
 GRANT SELECT ON TABLE public.data TO readcreateaccess;
 
 
@@ -10138,9 +10706,6 @@ GRANT SELECT ON TABLE public.data TO readcreateaccess;
 -- Name: TABLE datum_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.datum_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.datum_int FROM openlibrary;
-GRANT ALL ON TABLE public.datum_int TO openlibrary;
 GRANT SELECT ON TABLE public.datum_int TO readcreateaccess;
 
 
@@ -10148,9 +10713,6 @@ GRANT SELECT ON TABLE public.datum_int TO readcreateaccess;
 -- Name: TABLE datum_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.datum_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.datum_ref FROM openlibrary;
-GRANT ALL ON TABLE public.datum_ref TO openlibrary;
 GRANT SELECT ON TABLE public.datum_ref TO readcreateaccess;
 
 
@@ -10158,9 +10720,6 @@ GRANT SELECT ON TABLE public.datum_ref TO readcreateaccess;
 -- Name: TABLE datum_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.datum_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.datum_str FROM openlibrary;
-GRANT ALL ON TABLE public.datum_str TO openlibrary;
 GRANT SELECT ON TABLE public.datum_str TO readcreateaccess;
 
 
@@ -10168,9 +10727,6 @@ GRANT SELECT ON TABLE public.datum_str TO readcreateaccess;
 -- Name: TABLE edition_boolean; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.edition_boolean FROM PUBLIC;
-REVOKE ALL ON TABLE public.edition_boolean FROM openlibrary;
-GRANT ALL ON TABLE public.edition_boolean TO openlibrary;
 GRANT SELECT ON TABLE public.edition_boolean TO readcreateaccess;
 
 
@@ -10178,9 +10734,6 @@ GRANT SELECT ON TABLE public.edition_boolean TO readcreateaccess;
 -- Name: TABLE edition_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.edition_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.edition_int FROM openlibrary;
-GRANT ALL ON TABLE public.edition_int TO openlibrary;
 GRANT SELECT ON TABLE public.edition_int TO readcreateaccess;
 
 
@@ -10188,9 +10741,6 @@ GRANT SELECT ON TABLE public.edition_int TO readcreateaccess;
 -- Name: TABLE edition_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.edition_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.edition_ref FROM openlibrary;
-GRANT ALL ON TABLE public.edition_ref TO openlibrary;
 GRANT SELECT ON TABLE public.edition_ref TO readcreateaccess;
 
 
@@ -10198,29 +10748,34 @@ GRANT SELECT ON TABLE public.edition_ref TO readcreateaccess;
 -- Name: TABLE edition_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.edition_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.edition_str FROM openlibrary;
-GRANT ALL ON TABLE public.edition_str TO openlibrary;
 GRANT SELECT ON TABLE public.edition_str TO readcreateaccess;
+
+
+--
+-- Name: TABLE feed_registry; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.feed_registry TO readcreateaccess;
 
 
 --
 -- Name: TABLE follows; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.follows FROM PUBLIC;
-REVOKE ALL ON TABLE public.follows FROM openlibrary;
-GRANT ALL ON TABLE public.follows TO openlibrary;
 GRANT SELECT ON TABLE public.follows TO readcreateaccess;
+
+
+--
+-- Name: TABLE likes; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.likes TO readcreateaccess;
 
 
 --
 -- Name: TABLE meta; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.meta FROM PUBLIC;
-REVOKE ALL ON TABLE public.meta FROM openlibrary;
-GRANT ALL ON TABLE public.meta TO openlibrary;
 GRANT SELECT ON TABLE public.meta TO readcreateaccess;
 
 
@@ -10228,9 +10783,6 @@ GRANT SELECT ON TABLE public.meta TO readcreateaccess;
 -- Name: TABLE observations; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.observations FROM PUBLIC;
-REVOKE ALL ON TABLE public.observations FROM postgres;
-GRANT ALL ON TABLE public.observations TO postgres;
 GRANT SELECT ON TABLE public.observations TO readcreateaccess;
 
 
@@ -10238,19 +10790,20 @@ GRANT SELECT ON TABLE public.observations TO readcreateaccess;
 -- Name: TABLE property; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.property FROM PUBLIC;
-REVOKE ALL ON TABLE public.property FROM openlibrary;
-GRANT ALL ON TABLE public.property TO openlibrary;
 GRANT SELECT ON TABLE public.property TO readcreateaccess;
+
+
+--
+-- Name: TABLE provider_tokens; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.provider_tokens TO readcreateaccess;
 
 
 --
 -- Name: TABLE publisher_boolean; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.publisher_boolean FROM PUBLIC;
-REVOKE ALL ON TABLE public.publisher_boolean FROM openlibrary;
-GRANT ALL ON TABLE public.publisher_boolean TO openlibrary;
 GRANT SELECT ON TABLE public.publisher_boolean TO readcreateaccess;
 
 
@@ -10258,9 +10811,6 @@ GRANT SELECT ON TABLE public.publisher_boolean TO readcreateaccess;
 -- Name: TABLE publisher_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.publisher_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.publisher_int FROM openlibrary;
-GRANT ALL ON TABLE public.publisher_int TO openlibrary;
 GRANT SELECT ON TABLE public.publisher_int TO readcreateaccess;
 
 
@@ -10268,9 +10818,6 @@ GRANT SELECT ON TABLE public.publisher_int TO readcreateaccess;
 -- Name: TABLE publisher_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.publisher_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.publisher_ref FROM openlibrary;
-GRANT ALL ON TABLE public.publisher_ref TO openlibrary;
 GRANT SELECT ON TABLE public.publisher_ref TO readcreateaccess;
 
 
@@ -10278,9 +10825,6 @@ GRANT SELECT ON TABLE public.publisher_ref TO readcreateaccess;
 -- Name: TABLE publisher_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.publisher_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.publisher_str FROM openlibrary;
-GRANT ALL ON TABLE public.publisher_str TO openlibrary;
 GRANT SELECT ON TABLE public.publisher_str TO readcreateaccess;
 
 
@@ -10288,9 +10832,6 @@ GRANT SELECT ON TABLE public.publisher_str TO readcreateaccess;
 -- Name: TABLE ratings; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.ratings FROM PUBLIC;
-REVOKE ALL ON TABLE public.ratings FROM postgres;
-GRANT ALL ON TABLE public.ratings TO postgres;
 GRANT SELECT ON TABLE public.ratings TO readcreateaccess;
 
 
@@ -10298,9 +10839,6 @@ GRANT SELECT ON TABLE public.ratings TO readcreateaccess;
 -- Name: TABLE scan_boolean; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.scan_boolean FROM PUBLIC;
-REVOKE ALL ON TABLE public.scan_boolean FROM openlibrary;
-GRANT ALL ON TABLE public.scan_boolean TO openlibrary;
 GRANT SELECT ON TABLE public.scan_boolean TO readcreateaccess;
 
 
@@ -10308,9 +10846,6 @@ GRANT SELECT ON TABLE public.scan_boolean TO readcreateaccess;
 -- Name: TABLE scan_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.scan_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.scan_int FROM openlibrary;
-GRANT ALL ON TABLE public.scan_int TO openlibrary;
 GRANT SELECT ON TABLE public.scan_int TO readcreateaccess;
 
 
@@ -10318,9 +10853,6 @@ GRANT SELECT ON TABLE public.scan_int TO readcreateaccess;
 -- Name: TABLE scan_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.scan_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.scan_ref FROM openlibrary;
-GRANT ALL ON TABLE public.scan_ref TO openlibrary;
 GRANT SELECT ON TABLE public.scan_ref TO readcreateaccess;
 
 
@@ -10328,9 +10860,6 @@ GRANT SELECT ON TABLE public.scan_ref TO readcreateaccess;
 -- Name: TABLE scan_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.scan_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.scan_str FROM openlibrary;
-GRANT ALL ON TABLE public.scan_str TO openlibrary;
 GRANT SELECT ON TABLE public.scan_str TO readcreateaccess;
 
 
@@ -10338,9 +10867,6 @@ GRANT SELECT ON TABLE public.scan_str TO readcreateaccess;
 -- Name: TABLE seq; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.seq FROM PUBLIC;
-REVOKE ALL ON TABLE public.seq FROM openlibrary;
-GRANT ALL ON TABLE public.seq TO openlibrary;
 GRANT SELECT ON TABLE public.seq TO readcreateaccess;
 
 
@@ -10348,9 +10874,6 @@ GRANT SELECT ON TABLE public.seq TO readcreateaccess;
 -- Name: TABLE store; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.store FROM PUBLIC;
-REVOKE ALL ON TABLE public.store FROM openlibrary;
-GRANT ALL ON TABLE public.store TO openlibrary;
 GRANT SELECT ON TABLE public.store TO readcreateaccess;
 
 
@@ -10358,9 +10881,6 @@ GRANT SELECT ON TABLE public.store TO readcreateaccess;
 -- Name: TABLE store_index; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.store_index FROM PUBLIC;
-REVOKE ALL ON TABLE public.store_index FROM openlibrary;
-GRANT ALL ON TABLE public.store_index TO openlibrary;
 GRANT SELECT ON TABLE public.store_index TO readcreateaccess;
 
 
@@ -10368,9 +10888,6 @@ GRANT SELECT ON TABLE public.store_index TO readcreateaccess;
 -- Name: TABLE subject_boolean; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.subject_boolean FROM PUBLIC;
-REVOKE ALL ON TABLE public.subject_boolean FROM openlibrary;
-GRANT ALL ON TABLE public.subject_boolean TO openlibrary;
 GRANT SELECT ON TABLE public.subject_boolean TO readcreateaccess;
 
 
@@ -10378,9 +10895,6 @@ GRANT SELECT ON TABLE public.subject_boolean TO readcreateaccess;
 -- Name: TABLE subject_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.subject_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.subject_int FROM openlibrary;
-GRANT ALL ON TABLE public.subject_int TO openlibrary;
 GRANT SELECT ON TABLE public.subject_int TO readcreateaccess;
 
 
@@ -10388,9 +10902,6 @@ GRANT SELECT ON TABLE public.subject_int TO readcreateaccess;
 -- Name: TABLE subject_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.subject_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.subject_ref FROM openlibrary;
-GRANT ALL ON TABLE public.subject_ref TO openlibrary;
 GRANT SELECT ON TABLE public.subject_ref TO readcreateaccess;
 
 
@@ -10398,9 +10909,6 @@ GRANT SELECT ON TABLE public.subject_ref TO readcreateaccess;
 -- Name: TABLE subject_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.subject_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.subject_str FROM openlibrary;
-GRANT ALL ON TABLE public.subject_str TO openlibrary;
 GRANT SELECT ON TABLE public.subject_str TO readcreateaccess;
 
 
@@ -10408,9 +10916,6 @@ GRANT SELECT ON TABLE public.subject_str TO readcreateaccess;
 -- Name: TABLE thing; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.thing FROM PUBLIC;
-REVOKE ALL ON TABLE public.thing FROM openlibrary;
-GRANT ALL ON TABLE public.thing TO openlibrary;
 GRANT SELECT ON TABLE public.thing TO readcreateaccess;
 
 
@@ -10418,9 +10923,6 @@ GRANT SELECT ON TABLE public.thing TO readcreateaccess;
 -- Name: TABLE transaction; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.transaction FROM PUBLIC;
-REVOKE ALL ON TABLE public.transaction FROM openlibrary;
-GRANT ALL ON TABLE public.transaction TO openlibrary;
 GRANT SELECT ON TABLE public.transaction TO readcreateaccess;
 
 
@@ -10428,9 +10930,6 @@ GRANT SELECT ON TABLE public.transaction TO readcreateaccess;
 -- Name: TABLE transaction_index; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.transaction_index FROM PUBLIC;
-REVOKE ALL ON TABLE public.transaction_index FROM openlibrary;
-GRANT ALL ON TABLE public.transaction_index TO openlibrary;
 GRANT SELECT ON TABLE public.transaction_index TO readcreateaccess;
 
 
@@ -10438,9 +10937,6 @@ GRANT SELECT ON TABLE public.transaction_index TO readcreateaccess;
 -- Name: TABLE type_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.type_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.type_int FROM openlibrary;
-GRANT ALL ON TABLE public.type_int TO openlibrary;
 GRANT SELECT ON TABLE public.type_int TO readcreateaccess;
 
 
@@ -10448,9 +10944,6 @@ GRANT SELECT ON TABLE public.type_int TO readcreateaccess;
 -- Name: TABLE type_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.type_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.type_ref FROM openlibrary;
-GRANT ALL ON TABLE public.type_ref TO openlibrary;
 GRANT SELECT ON TABLE public.type_ref TO readcreateaccess;
 
 
@@ -10458,9 +10951,6 @@ GRANT SELECT ON TABLE public.type_ref TO readcreateaccess;
 -- Name: TABLE type_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.type_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.type_str FROM openlibrary;
-GRANT ALL ON TABLE public.type_str TO openlibrary;
 GRANT SELECT ON TABLE public.type_str TO readcreateaccess;
 
 
@@ -10468,9 +10958,6 @@ GRANT SELECT ON TABLE public.type_str TO readcreateaccess;
 -- Name: TABLE user_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.user_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.user_int FROM openlibrary;
-GRANT ALL ON TABLE public.user_int TO openlibrary;
 GRANT SELECT ON TABLE public.user_int TO readcreateaccess;
 
 
@@ -10478,9 +10965,6 @@ GRANT SELECT ON TABLE public.user_int TO readcreateaccess;
 -- Name: TABLE user_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.user_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.user_ref FROM openlibrary;
-GRANT ALL ON TABLE public.user_ref TO openlibrary;
 GRANT SELECT ON TABLE public.user_ref TO readcreateaccess;
 
 
@@ -10488,9 +10972,6 @@ GRANT SELECT ON TABLE public.user_ref TO readcreateaccess;
 -- Name: TABLE user_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.user_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.user_str FROM openlibrary;
-GRANT ALL ON TABLE public.user_str TO openlibrary;
 GRANT SELECT ON TABLE public.user_str TO readcreateaccess;
 
 
@@ -10498,9 +10979,6 @@ GRANT SELECT ON TABLE public.user_str TO readcreateaccess;
 -- Name: TABLE version; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.version FROM PUBLIC;
-REVOKE ALL ON TABLE public.version FROM openlibrary;
-GRANT ALL ON TABLE public.version TO openlibrary;
 GRANT SELECT ON TABLE public.version TO readcreateaccess;
 
 
@@ -10508,9 +10986,6 @@ GRANT SELECT ON TABLE public.version TO readcreateaccess;
 -- Name: TABLE wikidata; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.wikidata FROM PUBLIC;
-REVOKE ALL ON TABLE public.wikidata FROM postgres;
-GRANT ALL ON TABLE public.wikidata TO postgres;
 GRANT SELECT ON TABLE public.wikidata TO readcreateaccess;
 
 
@@ -10518,9 +10993,6 @@ GRANT SELECT ON TABLE public.wikidata TO readcreateaccess;
 -- Name: TABLE work_boolean; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.work_boolean FROM PUBLIC;
-REVOKE ALL ON TABLE public.work_boolean FROM openlibrary;
-GRANT ALL ON TABLE public.work_boolean TO openlibrary;
 GRANT SELECT ON TABLE public.work_boolean TO readcreateaccess;
 
 
@@ -10528,9 +11000,6 @@ GRANT SELECT ON TABLE public.work_boolean TO readcreateaccess;
 -- Name: TABLE work_int; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.work_int FROM PUBLIC;
-REVOKE ALL ON TABLE public.work_int FROM openlibrary;
-GRANT ALL ON TABLE public.work_int TO openlibrary;
 GRANT SELECT ON TABLE public.work_int TO readcreateaccess;
 
 
@@ -10538,9 +11007,6 @@ GRANT SELECT ON TABLE public.work_int TO readcreateaccess;
 -- Name: TABLE work_ref; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.work_ref FROM PUBLIC;
-REVOKE ALL ON TABLE public.work_ref FROM openlibrary;
-GRANT ALL ON TABLE public.work_ref TO openlibrary;
 GRANT SELECT ON TABLE public.work_ref TO readcreateaccess;
 
 
@@ -10548,9 +11014,6 @@ GRANT SELECT ON TABLE public.work_ref TO readcreateaccess;
 -- Name: TABLE work_str; Type: ACL; Schema: public; Owner: openlibrary
 --
 
-REVOKE ALL ON TABLE public.work_str FROM PUBLIC;
-REVOKE ALL ON TABLE public.work_str FROM openlibrary;
-GRANT ALL ON TABLE public.work_str TO openlibrary;
 GRANT SELECT ON TABLE public.work_str TO readcreateaccess;
 
 
@@ -10558,9 +11021,6 @@ GRANT SELECT ON TABLE public.work_str TO readcreateaccess;
 -- Name: TABLE yearly_reading_goals; Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON TABLE public.yearly_reading_goals FROM PUBLIC;
-REVOKE ALL ON TABLE public.yearly_reading_goals FROM postgres;
-GRANT ALL ON TABLE public.yearly_reading_goals TO postgres;
 GRANT SELECT ON TABLE public.yearly_reading_goals TO readcreateaccess;
 
 
@@ -10568,12 +11028,11 @@ GRANT SELECT ON TABLE public.yearly_reading_goals TO readcreateaccess;
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: postgres
 --
 
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES  FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES  FROM postgres;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES  TO readcreateaccess;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO readcreateaccess;
 
 
 --
 -- PostgreSQL database dump complete
 --
 
+\unrestrict XlnDS4K80Rmja2aj9GV5TfzHPspgC70daRJHBj6wNX06UnoAvDMtDnqJfhP7oZZ

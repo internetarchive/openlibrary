@@ -1,0 +1,35 @@
+{% if not layout.is_bot %}
+    <div id="donato"></div>
+    <script src="{{ layout.donate_script_url }}" data-platform="ol" async></script>
+{% endif %}
+<div id="topNotice">
+    <div class="page-banner page-banner-black page-banner-center">
+        <div class="iaBar">
+            <a class="iaLogo" href="https://archive.org">
+                <img alt="{{ _('Internet Archive logo') }}"
+                     src="{{ static_url('images/ia-logo.svg') }}"
+                     width="160">
+            </a>
+            {# detect-missing-i18n-skip-line #}
+            <a class="ghost-btn iabar-mobile"
+               href="https://archive.org/donate/?platform=ol&amp;origin=olwww-TopNavDonateButton"
+               data-ol-link-track="IABar|DonateButton">{{ _("Donate") }} <span class="heart" aria-hidden="true">♥</span></a>
+            <ol-popover class="language-popover iabar-mobile" placement="bottom-end" aria-label="{{ _('Change Website Language') }}">
+                <button type="button"
+                        slot="trigger"
+                        class="language-popover__trigger"
+                        data-ol-link-track="IABar|LanguageMenu">
+                    {{ icon("globe", size="sm", label=_("Change Website Language")) }}
+                    <span lang="{{ layout.active_ui_lang['code'] }}">{{ layout.active_ui_lang['native'] }}</span>
+                    {{ icon("chevron-down", size="sm", extra_class="language-popover__chevron") }}
+                </button>
+                <div class="language-popover__panel">
+                    <p class="language-popover__heading" aria-hidden="true">{{ _("Change Website Language") }}</p>
+                    {% with classes="language-popover__list", track_prefix="IABar" %}
+                        {% include "shell/language_list.html.jinja" %}
+                    {% endwith %}
+                </div>
+            </ol-popover>
+        </div>
+    </div>
+</div>

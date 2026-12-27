@@ -4,6 +4,7 @@ FastAPI endpoints for public_my_books_json (reading log).
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -19,6 +20,10 @@ from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
 from openlibrary.utils.request_context import site
 
 router = APIRouter()
+
+
+def _format_logged_date(value: datetime | None) -> str | None:
+    return value.strftime("%Y/%m/%d, %H:%M:%S") if value else None
 
 
 class WorkData(BaseModel):
@@ -51,7 +56,7 @@ class ReadingLogResponse(BaseModel):
     reading_log_entries: list[ReadingLogEntry]
 
 
-ReadingLogKey = Literal["want-to-read", "currently-reading", "already-read"]
+ReadingLogKey = Literal["want-to-read", "currently-reading", "already-read", "stopped-reading"]
 
 
 @router.get("/people/{username}/books/{key}.json")
@@ -71,7 +76,6 @@ async def get_public_my_books_json(
 
     Otherwise returns an error.
     """
-    key = key.lower()  # type: ignore[assignment]
 
     if len(q) < 3:
         q = ""
@@ -99,7 +103,7 @@ async def get_public_my_books_json(
 
     page = pagination.page or 1
     readlog = ReadingLog(user=user_obj)
-    books = readlog.get_works(key, page, pagination.limit, q=q, fq=fq).docs
+    logged_book_data = await readlog.get_works_async(key, page, pagination.limit, q=q, fq=fq)
 
     records_json = [
         ReadingLogEntry(
@@ -115,15 +119,15 @@ async def get_public_my_books_json(
                 cover_edition_key=w.get("cover_edition_key") or None,
             ),
             logged_edition=w.get("logged_edition") or None,
-            logged_date=w.get("logged_date").strftime("%Y/%m/%d, %H:%M:%S") if w.get("logged_date") else None,
+            logged_date=_format_logged_date(w.get("logged_date")),
         )
-        for w in books
+        for w in logged_book_data.docs
     ]
 
     if page == 1 and len(records_json) < pagination.limit:
         num_found = len(records_json)
     else:
-        num_found = readlog.count_shelf(key)
+        num_found = await readlog.count_shelf(key)
 
     return ReadingLogResponse(
         page=page,

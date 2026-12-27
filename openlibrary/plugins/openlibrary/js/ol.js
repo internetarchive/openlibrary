@@ -1,55 +1,43 @@
-import { getJsonFromUrl } from './Browser';
-import { SearchBar } from './SearchBar';
-import { SearchPage } from './SearchPage';
-import { SearchModeSelector, mode as searchMode } from './SearchUtils';
+import { initSearchModal } from './search-modal/SearchModal';
+
+const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365;
 
 /*
-Sets the key in the website cookie to the specified value
+Sets the key in the website cookie to the specified value, for a year
 */
 function setValueInCookie(key, value) {
-    document.cookie = `${key}=${value};path=/`;
+    document.cookie = `${key}=${value};path=/;max-age=${ONE_YEAR_IN_SECONDS}`;
 }
 
 export default function init() {
-    const urlParams = getJsonFromUrl(location.search);
-    if (urlParams.mode) {
-        searchMode.write(urlParams.mode);
-    }
-    new SearchBar($('header#header-bar .search-component'), urlParams);
+    const searchComponent = document.querySelector('header#header-bar .search-component');
+    initSearchModal(searchComponent?.querySelector('.search-bar-trigger'));
 
-    if ($('.siteSearch.olform').length) {
-        // Only applies to search results page (as of writing)
-        new SearchPage($('.siteSearch.olform'), new SearchModeSelector($('.search-mode')));
-    }
-
-    initBorrowAndReadLinks();
     initWebsiteTranslationOptions();
 }
 
-export function initBorrowAndReadLinks() {
-    // LOADING ONCLICK FUNCTIONS FOR BORROW AND READ LINKS
-    /* eslint-disable no-unused-vars */
-    // used in openlibrary/macros/AvailabilityButton.html and openlibrary/macros/LoanStatus.html
-    $(function(){
-        $('.cta-btn--ia.cta-btn--borrow,.cta-btn--ia.cta-btn--read').on('click', function(){
-            $(this).removeClass('cta-btn cta-btn--available').addClass('cta-btn cta-btn--available--load');
+export function initWebsiteTranslationOptions() {
+    document.querySelectorAll('.locale-options li a').forEach(link => {
+        link.addEventListener('click', event => {
+            event.preventDefault();
+            const locale = link.dataset.langId;
+            setValueInCookie('HTTP_LANG', locale);
+            const href = withoutLangParam(location.href);
+            if (href === location.href) {
+                location.reload();
+            } else {
+                location.replace(href);
+            }
         });
     });
-    $(function(){
-        $('#waitlist_ebook').on('click', function(){
-            $(this).removeClass('cta-btn cta-btn--unavailable').addClass('cta-btn cta-btn--unavailable--load');
-        });
-    });
-
-    /* eslint-enable no-unused-vars */
 }
 
-export function initWebsiteTranslationOptions() {
-    $('.locale-options li a').on('click', function (event) {
-        event.preventDefault();
-        const locale = $(this).data('lang-id');
-        setValueInCookie('HTTP_LANG', locale);
-        location.reload();
-    });
-
+/**
+ * The server reads ?lang= ahead of the cookie, so leaving it in the URL would undo the choice.
+ */
+export function withoutLangParam(href) {
+    const url = new URL(href);
+    if (!url.searchParams.has('lang')) return href;
+    url.searchParams.delete('lang');
+    return url.href;
 }

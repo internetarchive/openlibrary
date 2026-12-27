@@ -1,9 +1,12 @@
+import json
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+import httpx2
 import pytest
+import web
 
-from openlibrary.core import wikidata
+from openlibrary.core import db, wikidata
 
 EXAMPLE_WIKIDATA_DICT = {
     "id": "Q42",
@@ -77,6 +80,28 @@ def test_get_wikidata_entity(
             mock_get_from_cache.assert_called_once()
         else:
             mock_get_from_cache.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [httpx2.ConnectError("no DNS"), httpx2.ReadTimeout("too slow")])
+def test_get_from_web_returns_none_when_wikidata_is_unreachable(httpx_mock, error: Exception) -> None:
+    httpx_mock.add_exception(error)
+    assert wikidata._get_from_web("Q42") is None
+
+
+@pytest.mark.parametrize("response", [{"status_code": 404}, {"status_code": 503}, {"text": "<html>not json</html>"}])
+def test_get_from_web_returns_none_on_bad_response(httpx_mock, response: dict) -> None:
+    httpx_mock.add_response(**response)
+    assert wikidata._get_from_web("Q42") is None
+
+
+def test_get_from_web_follows_redirects_of_merged_items(httpx_mock) -> None:
+    httpx_mock.add_response(url=f"{wikidata.WIKIDATA_API_URL}Q1", status_code=308, headers={"Location": f"{wikidata.WIKIDATA_API_URL}Q42"})
+    httpx_mock.add_response(url=f"{wikidata.WIKIDATA_API_URL}Q42", json=EXAMPLE_WIKIDATA_DICT)
+    with patch.object(wikidata, "_add_to_cache") as mock_add_to_cache:
+        entity = wikidata._get_from_web("Q1")
+    assert entity is not None
+    assert entity.id == "Q42"
+    mock_add_to_cache.assert_called_once_with(entity)
 
 
 def test_get_wikipedia_link() -> None:
@@ -230,3 +255,51 @@ def test_get_image_urls() -> None:
     # Test with P18 but malformed statement
     entity.statements = {"P18": [{"invalid_key": "test"}]}
     assert entity.get_image_urls() == []
+
+
+WIKIDATA_DDL = """
+CREATE TABLE wikidata (
+    id text not null primary key,
+    data json,
+    updated timestamp without time zone default CURRENT_TIMESTAMP
+);
+"""
+
+
+@pytest.fixture(scope="class")
+def wikidata_db():
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setitem(web.config, "db_parameters", {"dbn": "sqlite", "db": ":memory:"})
+        db.get_db().query(WIKIDATA_DDL)
+        yield
+
+
+@pytest.mark.usefixtures("wikidata_db")
+class TestAddToCache:
+    def teardown_method(self):
+        db.get_db().query("delete from wikidata")
+
+    def test_add_twice_keeps_one_row_with_latest_values(self):
+        first = createWikidataEntity("Q42")
+        first._updated = datetime(2030, 1, 1)
+        wikidata._add_to_cache(first)
+
+        rows = list(db.get_db().select("wikidata"))
+        assert len(rows) == 1
+        assert str(rows[0].updated).startswith("2030-01-01")
+
+        second = createWikidataEntity("Q42")
+        second.labels = {"en": "Douglas Adams"}
+        second._updated = datetime(2030, 2, 2)
+        wikidata._add_to_cache(second)
+
+        rows = list(db.get_db().select("wikidata"))
+        assert len(rows) == 1
+        assert json.loads(rows[0].data)["labels"] == {"en": "Douglas Adams"}
+        assert str(rows[0].updated).startswith("2030-02-02")
+
+    def test_other_ids_untouched(self):
+        wikidata._add_to_cache(createWikidataEntity("Q1"))
+        wikidata._add_to_cache(createWikidataEntity("Q2"))
+        wikidata._add_to_cache(createWikidataEntity("Q1"))
+        assert sorted(r.id for r in db.get_db().select("wikidata")) == ["Q1", "Q2"]

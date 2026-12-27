@@ -4,27 +4,29 @@ import { setDefaultHandler, registerRoute } from 'workbox-routing';
 import { NetworkOnly, CacheFirst } from 'workbox-strategies';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
-import { matchMiscFiles, matchSmallMediumCovers, matchLargeCovers, matchStaticImages, matchStaticBuild, matchArchiveOrgImage } from './service-worker-matchers';
+import { matchMiscFiles, matchSmallMediumCovers, matchLargeCovers, matchStaticImages, matchArchiveOrgImage } from './service-worker-matchers';
 
 self.skipWaiting();
 clientsClaim();
 
+// Returning visitors can still have this cache, which no route uses
+self.addEventListener('activate', event => {
+    event.waitUntil(caches.delete('static-build-cache'));
+});
+
 // This is needed for the offline page to show
-setDefaultHandler(
-    new NetworkOnly()
-);
+setDefaultHandler(new NetworkOnly());
 
 offlineFallback({
     pageFallback: '/static/offline.html',
     imageFallback: '/static/images/logo_OL-lg.png'
 });
 
-
 const HOUR_SECONDS = 60 * 60;
 const DAY_SECONDS = 24 * HOUR_SECONDS;
 // only cache if it the request returns 0 or 200 status
 const cacheableResponses = new CacheableResponsePlugin({
-    statuses: [0, 200],
+    statuses: [0, 200]
 });
 
 registerRoute(
@@ -36,7 +38,7 @@ registerRoute(
                 maxAgeSeconds: DAY_SECONDS
             }),
             cacheableResponses
-        ],
+        ]
     })
 );
 
@@ -47,30 +49,12 @@ registerRoute(
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 100,
-                maxAgeSeconds: DAY_SECONDS * 365,
+                maxAgeSeconds: DAY_SECONDS
             }),
             cacheableResponses
-        ],
+        ]
     })
 );
-
-registerRoute(
-    matchStaticBuild,
-    // This has all the JS and CSS that changes on build
-    // We use cache first because it rarely changes
-    // But we only cache it for 10 minutes in case of deploy
-    // TODO: We should increase this a lot and make it change on deploy (clear it out when the deploy hash changes)
-    // it includes a .* at the end because some items have versions ?v=123 after
-    new CacheFirst({
-        cacheName: 'static-build-cache',
-        plugins: [
-            new ExpirationPlugin({
-                maxAgeSeconds: 60 * 10,
-            }),
-            cacheableResponses
-        ],
-    })
-)
 
 registerRoute(
     matchSmallMediumCovers,
@@ -80,10 +64,10 @@ registerRoute(
         plugins: [
             new ExpirationPlugin({
                 maxEntries: 150,
-                purgeOnQuotaError: true,
+                purgeOnQuotaError: true
             }),
             cacheableResponses
-        ],
+        ]
     })
 );
 
@@ -96,10 +80,10 @@ registerRoute(
             new ExpirationPlugin({
                 maxEntries: 5,
                 maxAgeSeconds: HOUR_SECONDS,
-                purgeOnQuotaError: true,
+                purgeOnQuotaError: true
             }),
             cacheableResponses
-        ],
+        ]
     })
 );
 
@@ -111,9 +95,9 @@ registerRoute(
             new ExpirationPlugin({
                 maxEntries: 50,
                 maxAgeSeconds: DAY_SECONDS,
-                purgeOnQuotaError: true,
+                purgeOnQuotaError: true
             }),
             cacheableResponses
-        ],
+        ]
     })
 );

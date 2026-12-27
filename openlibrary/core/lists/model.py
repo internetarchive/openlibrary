@@ -2,17 +2,22 @@
 
 import contextlib
 import logging
+import re
 import typing
 from collections.abc import Iterable
+from dataclasses import dataclass
 from functools import cached_property
-from typing import NotRequired, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 import web
 
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.infobase import client, common  # noqa: F401 side effects may be needed
-from infogami.utils import stats  # noqa: F401 side effects may be needed
-from openlibrary.core import cache
+from infogami.utils import (
+    stats,  # noqa: F401 side effects may be needed
+    types,
+)
+from openlibrary.core import cache, infobase_async
 from openlibrary.core import helpers as h
 from openlibrary.core.models import (
     Image,
@@ -21,12 +26,21 @@ from openlibrary.core.models import (
     Thing,
     ThingKey,
     ThingReferenceDict,
+    WorkSeriesEdgeDB,
     does_seed_have_metadata,
     update_list_seed_metadata,
 )
-from openlibrary.plugins.upstream.models import Author, Changeset, Edition, User, Work
+from openlibrary.plugins.upstream.models import (
+    Author,
+    Changeset,
+    Edition,
+    User,
+    Work,
+)
+from openlibrary.plugins.upstream.utils import get_markdown
 from openlibrary.plugins.worksearch.search import get_solr
-from openlibrary.plugins.worksearch.subjects import get_subject
+from openlibrary.plugins.worksearch.subjects import get_subject, get_subject_async
+from openlibrary.utils.request_context import site
 from openlibrary.utils.solr import Solr
 
 logger = logging.getLogger("openlibrary.lists.model")
@@ -67,6 +81,71 @@ class ListDict(TypedDict):
     seeds: NotRequired[list[ThingReferenceDict | SeedSubjectString | AnnotatedSeedDict]]
 
 
+@dataclass(frozen=True)
+class ListPreview:
+    """What a list's preview card (search results, a user's lists) shows, ready to render."""
+
+    key: str
+    name: str
+    cover_url: str
+    owner_key: str | None
+    owner_name: str  # truncated for the byline; empty if the owner has no name
+    is_owner: bool  # the viewer owns this list, so the byline says "You"
+    item_count: int
+    modified: str  # relative or localized date, as text
+    description_html: str  # rendered markdown, trusted HTML; empty without a description
+
+
+PATRON_SHOWCASE_TTL = 60 * 10
+
+
+def patron_showcase_cache_key(key: str) -> str:
+    return f"core.patron_lists.{key}"
+
+
+def get_list_owner_key(key: str) -> str | None:
+    match = re.match(r"(/people/[^/]+)/lists/OL\d+L", key)
+    return match.group(1) if match else None
+
+
+_SHOWCASE_IMAGE_FIELDS = {
+    "/type/work": ("w", "covers"),
+    "/type/edition": ("b", "covers"),
+    "/type/author": ("a", "photos"),
+}
+
+
+async def get_patron_showcase_async(lst: ListDict) -> dict:
+    """Load a list preview with the same stored seeds and cache entry as the legacy carousel."""
+    cache_key = patron_showcase_cache_key(lst["key"])
+    if cached := (await cache.shared_get_multi([cache_key])).get(cache_key):
+        return cached
+
+    seeds = lst.get("seeds", [])
+    preview_seeds = seeds[:3]
+    references = {
+        index: cast(AnnotatedSeedDict, seed)["thing"]["key"] if "thing" in seed else cast(ThingReferenceDict, seed)["key"]
+        for index, seed in enumerate(preview_seeds)
+        if isinstance(seed, dict)
+    }
+    documents = await infobase_async.get_many(references.values()) if references else {}
+    covers: list[str | Literal[False]] = []
+    for index, seed in enumerate(preview_seeds):
+        if isinstance(seed, str):
+            subject = await get_subject_async(f"/subjects/{seed.removeprefix('subject:')}", request_label="LIST_SEED_SUBJECT", raise_on_error=False)
+            cover = subject.get_default_cover()
+        else:
+            document = documents.get(references[index], {})
+            category, field = _SHOWCASE_IMAGE_FIELDS.get(document.get("type", {}).get("key"), ("", ""))
+            cover_id = next((cid for cid in document.get(field, []) if cid and cid > 0), None)
+            cover = Image(None, category, cover_id) if cover_id else None
+        covers.append(cover.url("s") if cover else False)
+
+    showcase = {"title": lst.get("name") or "Unnamed List", "count": len(seeds), "covers": covers}
+    await cache.shared_set_multi({cache_key: showcase}, PATRON_SHOWCASE_TTL)
+    return showcase
+
+
 class List(Thing):
     """Class to represent /type/list objects in OL.
 
@@ -91,8 +170,7 @@ class List(Thing):
         return self.name or "unnamed"
 
     def get_owner(self) -> User | None:
-        if match := web.re_compile(r"(/people/[^/]+)/lists/OL\d+L").match(self.key):
-            key = match.group(1)
+        if key := get_list_owner_key(self.key):
             return cast(User, self._site.get(key))
         else:
             return None
@@ -101,6 +179,22 @@ class List(Thing):
         """Returns a cover object."""
         return self.cover and Image(self._site, "b", self.cover)
 
+    def card(self, current_user_key: str | None = None) -> ListPreview:
+        """The values for this list's card (search results, a user's lists); ``current_user_key`` is the viewer's, if logged in."""
+        cover = self.get_cover() or self.get_default_cover()
+        owner = self.get_owner()
+        return ListPreview(
+            key=self.key,
+            name=self.name or "",
+            cover_url=(cover and cover.url("M")) or "/static/images/icons/avatar_book-sm.png",
+            owner_key=owner.key if owner else None,
+            owner_name=h.truncate(owner.name, 40) if owner else "",
+            is_owner=bool(owner and current_user_key and current_user_key == owner.key),
+            item_count=len(self.seeds),
+            modified=h.datestr(self.last_modified),
+            description_html=get_markdown(self.description, macros=False).convert() if self.description else "",
+        )
+
     def get_tags(self):
         """Returns tags as objects.
 
@@ -108,9 +202,7 @@ class List(Thing):
         """
         return [web.storage(name=t, url=self.key + "/tags/" + t) for t in self.tags]
 
-    def add_seed(
-        self, seed: ThingReferenceDict | AnnotatedSeedDict | SeedSubjectString
-    ):
+    def add_seed(self, seed: ThingReferenceDict | AnnotatedSeedDict | SeedSubjectString):
         """Adds a new seed to this list."""
         seed_object = Seed.from_json(self, seed)
 
@@ -121,9 +213,7 @@ class List(Thing):
             self.seeds.append(seed_object.to_db())
             return True
 
-    def remove_seed(
-        self, seed: ThingReferenceDict | AnnotatedSeedDict | SeedSubjectString
-    ):
+    def remove_seed(self, seed: ThingReferenceDict | AnnotatedSeedDict | SeedSubjectString):
         """Removes a seed for the list."""
         seed_key = Seed.from_json(self, seed).key
         if (index := self._index_of_seed(seed_key)) >= 0:
@@ -170,24 +260,10 @@ class List(Thing):
             "last_update": (self.last_update and self.last_update.isoformat()) or None,
         }
 
-    def get_work_keys(self) -> Iterable[ThingKey]:
-        """
-        Gets the keys of the works in this list, or of the works of the editions in
-        this list. May return duplicates.
-        """
-        return (
-            (seed.document.works[0].key if seed.document.works else seed.key)
-            for seed in self.get_seeds()
-            if seed.key.startswith(('/books/', '/works/'))
-        )
-
     def get_editions(self) -> Iterable[Edition]:
         """Returns the editions objects belonging to this list."""
         for seed in self.get_seeds():
-            if (
-                isinstance(seed.document, Thing)
-                and seed.document.type.key == "/type/edition"
-            ):
+            if isinstance(seed.document, Thing) and seed.document.type.key == "/type/edition":
                 yield cast(Edition, seed.document)
 
     def get_export_list(self) -> dict[str, list[dict]]:
@@ -203,16 +279,12 @@ class List(Thing):
         # as you access their attributes.
         things = cast(
             list[Thing],
-            web.ctx.site.get_many(
-                [seed.key for seed in self.get_seeds() if seed._type != "subject"]
-            ),
+            site.get().get_many([seed.key for seed in self.get_seeds() if seed._type != "subject"]),
         )
 
         # Create the return dictionary
         return {
-            "editions": [
-                thing.dict() for thing in things if isinstance(thing, Edition)
-            ],
+            "editions": [thing.dict() for thing in things if isinstance(thing, Edition)],
             "works": [thing.dict() for thing in things if isinstance(thing, Work)],
             "authors": [thing.dict() for thing in things if isinstance(thing, Author)],
         }
@@ -222,13 +294,11 @@ class List(Thing):
         return self._site.get_many(keys)
 
     def preload_works(self, editions):
-        return self._preload(w.key for e in editions for w in e.get('works', []))
+        return self._preload(w.key for e in editions for w in e.get("works", []))
 
     def preload_authors(self, editions):
         works = self.preload_works(editions)
-        return self._preload(
-            a.author.key for w in works for a in w.get("authors", []) if "author" in a
-        )
+        return self._preload(a.author.key for w in works for a in w.get("authors", []) if "author" in a)
 
     def load_changesets(self, editions):
         """Adds "recent_changeset" to each edition.
@@ -248,9 +318,7 @@ class List(Thing):
         for e in editions:
             if "recent_changeset" not in e:
                 with contextlib.suppress(IndexError):
-                    e['recent_changeset'] = self._site.recentchanges(
-                        {"key": e.key, "limit": 1}
-                    )[0]
+                    e["recent_changeset"] = self._site.recentchanges({"key": e.key, "limit": 1})[0]
 
     def _get_solr_query_for_subjects(self):
         terms = [seed.get_solr_query_term() for seed in self.get_seeds()]
@@ -261,26 +329,20 @@ class List(Thing):
 
         # Solr has a maxBooleanClauses constraint there too many seeds, the
         if len(self.seeds) > 500:
-            logger.warning(
-                "More than 500 seeds. skipping solr query for finding subjects."
-            )
+            logger.warning("More than 500 seeds. skipping solr query for finding subjects.")
             return []
 
-        facet_names = ['subject_facet', 'place_facet', 'person_facet', 'time_facet']
+        facet_names = ["subject_facet", "place_facet", "person_facet", "time_facet"]
         try:
-            result = get_solr().select(
-                q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1
-            )
+            result = get_solr().select(q, fields=[], facets=facet_names, facet_limit=20, facet_mincount=1, request_label="LIST_SUBJECT_FACETS")
         except OSError:
-            logger.error(
-                "Error in finding subjects of list %s", self.key, exc_info=True
-            )
+            logger.error("Error in finding subjects of list %s", self.key, exc_info=True)
             return []
 
         def get_subject_prefix(facet_name):
             name = facet_name.replace("_facet", "")
-            if name == 'subject':
-                return ''
+            if name == "subject":
+                return ""
             else:
                 return name + ":"
 
@@ -288,12 +350,10 @@ class List(Thing):
             prefix = get_subject_prefix(facet_name)
             key = prefix + title.lower().replace(" ", "_")
             url = "/subjects/" + key
-            return web.storage(
-                {"title": title, "name": title, "count": count, "key": key, "url": url}
-            )
+            return web.storage({"title": title, "name": title, "count": count, "key": key, "url": url})
 
         def process_all():
-            facets = result['facets']
+            facets = result["facets"]
             for k in facet_names:
                 for f in facets.get(k, []):
                     yield process_subject(f.name, f.value, f.count)
@@ -319,13 +379,13 @@ class List(Thing):
                 d[kind].append(s)
         return d
 
-    def get_seeds(self, sort=False, resolve_redirects=False) -> list['Seed']:
+    def get_seeds(self, sort=False, resolve_redirects=False) -> list[Seed]:
         seeds: list[Seed] = []
         for s in self.seeds:
             seed = Seed.from_db(self, s)
             max_checks = 10
-            while resolve_redirects and seed.type == 'redirect' and max_checks:
-                resolved_document = web.ctx.site.get(seed.document.location)
+            while resolve_redirects and seed.type == "redirect" and max_checks:
+                resolved_document = site.get().get(seed.document.location)
                 seed = seed.copy_with(thing=resolved_document)
                 max_checks -= 1
             seeds.append(seed)
@@ -337,13 +397,12 @@ class List(Thing):
 
     def has_seed(self, seed: ThingReferenceDict | SeedSubjectString) -> bool:
         if isinstance(seed, dict):
-            seed = seed['key']
+            seed = seed["key"]
         return seed in self._get_seed_strings()
 
-    # cache the default_cover_id for 60 seconds
-    @cache.memoize(
-        "memcache", key=lambda self: ("d" + self.key, "default-cover-id"), expires=60
-    )
+    # Expires after 60 seconds rather than being cleared on edit. Not a ("d" + key, ...) tuple key: those share one entry,
+    # and so one expiry, with the page's history and lists, which use models.DATA_ENTRY_EXPIRES.
+    @cache.memoize(key=lambda self: "default-cover-id" + self.key, expires=60)
     def _get_default_cover_id(self):
         for s in self.get_seeds():
             cover = s.get_cover()
@@ -351,17 +410,14 @@ class List(Thing):
                 return cover.id
 
     def get_default_cover(self):
-        from openlibrary.core.models import Image
-
         cover_id = self._get_default_cover_id()
-        return Image(self._site, 'b', cover_id)
+        return Image(self._site, "b", cover_id)
 
         # These functions cache and retrieve the 'my lists' section for mybooks.
 
     @cache.memoize(
-        "memcache",
-        key=lambda self: 'core.patron_lists.%s' % web.safestr(self.key),
-        expires=60 * 10,
+        key=lambda self: patron_showcase_cache_key(self.key),
+        expires=PATRON_SHOWCASE_TTL,
     )
     def get_patron_showcase(self, limit=3):
         return self._get_uncached_patron_showcase(limit=limit)
@@ -376,17 +432,23 @@ class List(Thing):
             else:
                 n_covers.append(False)
 
-        last_modified = self.last_update
         return {
-            'title': title,
-            'count': self.seed_count,
-            'covers': n_covers,
-            'last_mod': (
-                last_modified.isoformat(sep=' ', timespec="minutes")
-                if self.seed_count != 0
-                else ""
-            ),
+            "title": title,
+            "count": self.seed_count,
+            "covers": n_covers,
         }
+
+
+async def get_work_keys_async(list_key: str, offset: int, limit: int) -> list[ThingKey]:
+    """The keys of the works on a list, and of the works of its editions, in list order from ``offset``: at most
+    ``limit``, maybe with duplicates. Empty if ``list_key`` isn't a list."""
+    lst = await infobase_async.get(list_key)
+    if not lst or lst["type"]["key"] != "/type/list":
+        return []
+    seed_keys = [(seed.get("key") or seed["thing"]["key"]) if isinstance(seed, dict) else seed for seed in lst.get("seeds", [])]
+    book_keys = [key for key in seed_keys if key.startswith(("/books/", "/works/"))][offset : offset + limit]
+    editions = await infobase_async.get_many(key for key in book_keys if key.startswith("/books/"))
+    return [(editions.get(key, {}).get("works") or [{"key": key}])[0]["key"] for key in book_keys]
 
 
 class Seed:
@@ -427,16 +489,16 @@ class Seed:
             self._type = "subject"
         elif isinstance(value, dict):
             # AnnotatedSeed
-            self.key = value['thing'].key
-            self.value = value['thing']
-            self.notes = value.get('notes')
-            self.position = value.get('position')
+            self.key = value["thing"].key
+            self.value = value["thing"]
+            self.notes = value.get("notes")
+            self.position = value.get("position")
         else:
             self.key = value.key
             self.value = value
 
     @staticmethod
-    def from_db(list: List, seed: Thing | SeedSubjectString) -> 'Seed':
+    def from_db(list: List, seed: Thing | SeedSubjectString) -> Seed:
         if isinstance(seed, str):
             return Seed(list, seed)
         # If there is a cache miss, `seed` is a client.Thing.
@@ -455,27 +517,27 @@ class Seed:
         seed_json: SeedSubjectString | ThingReferenceDict | AnnotatedSeedDict,
     ):
         if isinstance(seed_json, dict):
-            if 'thing' in seed_json:
+            if "thing" in seed_json:
                 seed_dict = cast(AnnotatedSeedDict, seed_json)  # Appease mypy
 
                 # Validate that the key is not empty
-                key = seed_dict['thing']['key']
+                key = seed_dict["thing"]["key"]
                 if not key or not key.strip():
                     raise ValueError("Seed key cannot be empty")
 
                 annotated_seed = cast(
                     AnnotatedSeed,
                     {
-                        'thing': Thing(list._site, key),
+                        "thing": Thing(list._site, key),
                     },
                 )
                 update_list_seed_metadata(annotated_seed, seed_dict)
                 return Seed(list, annotated_seed)
-            elif 'key' in seed_json:
+            elif "key" in seed_json:
                 thing_ref = cast(ThingReferenceDict, seed_json)  # Appease mypy
 
                 # Validate that the key is not empty
-                key = thing_ref['key']
+                key = thing_ref["key"]
                 if not key or not key.strip():
                     raise ValueError("Seed key cannot be empty")
 
@@ -499,28 +561,28 @@ class Seed:
         elif self.has_metadata():
             return self.to_annotated_seed_dict()
         else:
-            return {'key': self.key}
+            return {"key": self.key}
 
-    def copy_with(self, thing: Thing | SeedSubjectString) -> 'Seed':
-        new_seed = cast(AnnotatedSeed, self.to_annotated_seed() | {'thing': thing})
+    def copy_with(self, thing: Thing | SeedSubjectString) -> Seed:
+        new_seed = cast(AnnotatedSeed, self.to_annotated_seed() | {"thing": thing})
         return Seed(self._list, new_seed)
 
     def to_annotated_seed(self) -> AnnotatedSeed:
-        d = cast(AnnotatedSeed, {'thing': self.value})
+        d = cast(AnnotatedSeed, {"thing": self.value})
         update_list_seed_metadata(d, self.to_list_seed_metadata())
         return d
 
     def to_annotated_seed_dict(self) -> AnnotatedSeedDict:
-        d: AnnotatedSeedDict = {'thing': {'key': self.key}}
+        d: AnnotatedSeedDict = {"thing": {"key": self.key}}
         update_list_seed_metadata(d, self.to_list_seed_metadata())
         return d
 
     def to_list_seed_metadata(self) -> ListSeedMetadata:
         d: ListSeedMetadata = {}
         if self.notes:
-            d['notes'] = self.notes
+            d["notes"] = self.notes
         if self.position:
-            d['position'] = self.position
+            d["position"] = self.position
         return d
 
     def has_metadata(self) -> bool:
@@ -529,28 +591,28 @@ class Seed:
     @cached_property
     def document(self) -> Subject | Thing:
         if isinstance(self.value, str):
-            return get_subject(self.get_subject_url(self.value))
+            return get_subject(self.get_subject_url(self.value), request_label="LIST_SEED_SUBJECT")
         else:
             return self.value
 
     def get_solr_query_term(self):
-        if self.type == 'subject':
+        if self.type == "subject":
             typ, value = self.key.split(":", 1)
             # escaping value as it can have special chars like : etc.
             value = Solr.escape(value)
             return f"{typ}_key:{value}"
         else:
             doc_basekey = self.document.key.split("/")[-1]
-            if self.type == 'edition':
+            if self.type == "edition":
                 return f"edition_key:{doc_basekey}"
-            elif self.type == 'work':
-                return f'key:/works/{doc_basekey}'
-            elif self.type == 'author':
+            elif self.type == "work":
+                return f"key:/works/{doc_basekey}"
+            elif self.type == "author":
                 return f"author_key:{doc_basekey}"
             else:
                 logger.warning(
                     f"Cannot get solr query term for seed type {self.type}",
-                    extra={'list': self._list.key, 'seed': self.key},
+                    extra={"list": self._list.key, "seed": self.key},
                 )
                 return None
 
@@ -579,24 +641,27 @@ class Seed:
         if self.document:
             return self.document.url()
         elif self.key.startswith("subject:"):
-            return "/subjects/" + web.lstrips(self.key, "subject:")
+            return "/subjects/" + self.key.removeprefix("subject:")
         else:
             return "/subjects/" + self.key
 
     def get_subject_url(self, subject: SeedSubjectString) -> str:
         if subject.startswith("subject:"):
-            return "/subjects/" + web.lstrips(subject, "subject:")
+            return "/subjects/" + subject.removeprefix("subject:")
         else:
             return "/subjects/" + subject
 
     def get_cover(self):
-        if self.type in ['work', 'edition']:
-            doc = cast(Work | Edition, self.document)
+        if self.type == "work":
+            doc = cast(Work, self.document)
+            return doc.get_cover(use_solr=False)
+        elif self.type == "edition":
+            doc = cast(Edition, self.document)
             return doc.get_cover()
-        elif self.type == 'author':
+        elif self.type == "author":
             doc = cast(Author, self.document)
             return doc.get_photo()
-        elif self.type == 'subject':
+        elif self.type == "subject":
             doc = cast(Subject, self.document)
             return doc.get_default_cover()
         else:
@@ -604,7 +669,7 @@ class Seed:
 
     @cached_property
     def last_update(self):
-        return self.document.get('last_modified')
+        return self.document.get("last_modified")
 
     def dict(self):
         if self.type == "subject":
@@ -622,7 +687,7 @@ class Seed:
             "last_update": (self.last_update and self.last_update.isoformat()) or None,
         }
         if cover := self.get_cover():
-            d['picture'] = {"url": cover.url("S")}
+            d["picture"] = {"url": cover.url("S")}
         return d
 
     def __repr__(self):
@@ -648,12 +713,30 @@ class ListChangeset(Changeset):
     def get_seed(self, seed):
         """Returns the seed object."""
         if isinstance(seed, dict):
-            seed = self._site.get(seed['key'])
+            seed = self._site.get(seed["key"])
         return Seed.from_db(self.get_list(), seed)
 
 
 class SeriesDict(ListDict):
     pass
+
+
+def get_work_sort_key(
+    tpl: tuple[Work, WorkSeriesEdgeDB],
+) -> tuple[str, int, float, str]:
+    work, edge = tpl
+    position = edge.get("position")
+    pos_str = str(position or "").strip()
+
+    with contextlib.suppress(ValueError):
+        return ("A: Numeric", 1, float(pos_str), work.key)
+
+    if match := re.fullmatch(r"(\d+)\s*-\s*(\d+)", pos_str):
+        lower = int(match.group(1))
+        upper = int(match.group(2))
+        return ("C: Range", upper - lower, float(lower), work.key)
+
+    return ("B: Non-numeric", 0, 0.0, work.key)
 
 
 class Series(List):
@@ -667,47 +750,41 @@ class Series(List):
         return [seed.to_db() for seed in self.get_seeds()]
 
     @typing.override
-    def get_seeds(self, sort=False, resolve_redirects=False) -> list['Seed']:
+    def get_seeds(self, sort=False, resolve_redirects=False) -> list[Seed]:
         # Need to query for a series' seeds
-        work_keys = web.ctx.site.things(
+        work_keys = site.get().things(
             {
-                'type': '/type/work',
-                'series': {'series': {'key': self.key}},
-                'limit': self.SEED_LIMIT,
+                "type": "/type/work",
+                "series": {"series": {"key": self.key}},
+                "limit": self.SEED_LIMIT,
             },
         )
-        works = cast(list[Work], web.ctx.site.get_many(work_keys))
-        series_edges = [
-            (work, edge) for work in works if (edge := work.find_series_edge(self.key))
-        ]
+        works = cast(list[Work], site.get().get_many(work_keys))
+        series_edges = [(work, edge) for work in works if (edge := work.find_series_edge(self.key))]
 
-        def get_work_position(position: str | None) -> float:
-            position_float = 9999.0
-            with contextlib.suppress(ValueError):
-                position_float = float(position or 9999)
-            return position_float
-
-        sorted_edges = sorted(
-            series_edges, key=lambda tpl: get_work_position(tpl[1].get('position'))
-        )
+        sorted_edges = sorted(series_edges, key=get_work_sort_key)
 
         seeds: list[Seed] = []
         for work, edge in sorted_edges:
-            seed_json = cast(AnnotatedSeedDict, {'thing': {'key': work.key}})
+            seed_json = cast(AnnotatedSeedDict, {"thing": {"key": work.key}})
             update_list_seed_metadata(seed_json, edge)
             seeds.append(Seed.from_json(self, seed_json))
         return seeds
 
+    def as_fake_solr_record(self):
+        return {
+            "key": self.key,
+            "name": self.name,
+        }
+
 
 def register_models():
-    client.register_thing_class('/type/list', List)
-    client.register_thing_class('/type/series', Series)
-    client.register_changeset_class('lists', ListChangeset)
-    client.register_changeset_class('series', ListChangeset)
+    client.register_thing_class("/type/list", List)
+    client.register_thing_class("/type/series", Series)
+    client.register_changeset_class("lists", ListChangeset)
+    client.register_changeset_class("series", ListChangeset)
 
 
 def register_types():
-    from infogami.utils import types
-
-    types.register_type(r'^(/people/[^/]+)?/lists/OL\d+L$', '/type/list')
-    types.register_type(r'^/series/OL\d+L$', '/type/series')
+    types.register_type(r"^(/people/[^/]+)?/lists/OL\d+L$", "/type/list")
+    types.register_type(r"^/series/OL\d+L$", "/type/series")

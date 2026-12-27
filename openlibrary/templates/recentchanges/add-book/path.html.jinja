@@ -1,0 +1,11 @@
+{# djlint:off H021 #}
+{# Renders the edition a book was added through. #}
+{% if change.changes | length == 1 %}
+    {% include "recentchanges/default/path.html.jinja" %}
+{% else %}
+    {% set book = change.get_edition() %}
+    <div class="truncatepath">
+        <a class="datalink" href="{{ book.url() }}">{{ book.title }}</a>
+        <span class="smallest sansserif"> - <a href="{{ change.url() }}" style="text-decoration: none;">{{ _("expand") }}</a></span>
+    </div>
+{% endif %}

@@ -1,24 +1,38 @@
 """Generic utilities"""
 
+import functools
 import re
 from collections.abc import Callable, Iterable
 from enum import Enum
 from subprocess import CalledProcessError, run
 from typing import Literal
 
-to_drop = set(''';/?:@&=+$,<>#%"{}|\\^[]`\n\r''')
+_SUBJECT_CHARS_TO_DROP = frozenset(""";/?:@&=+$,<>#%"{}|\\^[]`\n\r""")
 
 
-def str_to_key(s: str) -> str:
+_DEV_HOST_RE = re.compile(r"^[a-zA-Z0-9-.]+$")
+
+
+def ia_host_for_dev(dev_host: str) -> str:
+    """The Internet Archive host for a ``?dev_host=`` value, or archive.org if it is not valid.
+
+    >>> ia_host_for_dev("www-user")
+    'www-user.archive.org'
+    >>> ia_host_for_dev("x/y")
+    'archive.org'
+    >>> ia_host_for_dev("")
+    'archive.org'
     """
-    >>> str_to_key("?H$e##l{o}[0] -world!")
-    'helo0_-world!'
-    >>> str_to_key("".join(to_drop))
-    ''
-    >>> str_to_key("")
-    ''
+    return f"{dev_host}.archive.org" if dev_host and _DEV_HOST_RE.match(dev_host) else "archive.org"
+
+
+def normalize_subject_name(name: str) -> str:
+    """Normalize a subject/tag name to a URL-safe lowercase slug.
+
+    Spaces become underscores; characters in _SUBJECT_CHARS_TO_DROP are removed.
+    This is the canonical normalization used by Tag.normalize and subject helpers.
     """
-    return ''.join(c if c != ' ' else '_' for c in s.lower() if c not in to_drop)
+    return "".join("_" if c == " " else c for c in name.strip().lower() if c not in _SUBJECT_CHARS_TO_DROP)
 
 
 def uniq[T](values: Iterable[T], key=None) -> list[T]:
@@ -63,9 +77,7 @@ def take_best[T](
     besties = []
     for item in items:
         score = scoring_fn(item)
-        if (optimization == "max" and score > best_score) or (
-            optimization == "min" and score < best_score
-        ):
+        if (optimization == "max" and score > best_score) or (optimization == "min" and score < best_score):
             best_score = score
             besties = [item]
         elif score == best_score:
@@ -75,9 +87,7 @@ def take_best[T](
     return besties
 
 
-def multisort_best[T](
-    items: list[T], specs: list[tuple[Literal["min", "max"], Callable[[T], float]]]
-) -> T | None:
+def multisort_best[T](items: list[T], specs: list[tuple[Literal["min", "max"], Callable[[T], float]]]) -> T | None:
     """
     Takes the best item, taking into account the multisorts
 
@@ -117,7 +127,7 @@ def dicthash(d):
         return d
 
 
-olid_re = re.compile(r'OL\d+[A-Z]', re.IGNORECASE)
+olid_re = re.compile(r"OL\d+[A-Z]", re.IGNORECASE)
 
 
 def find_olid_in_string(s: str, olid_suffix: str | None = None) -> str | None:
@@ -140,6 +150,10 @@ def find_olid_in_string(s: str, olid_suffix: str | None = None) -> str | None:
     return olid
 
 
+_OLID_KEY_PREFIXES = {"A": "authors", "W": "works", "M": "books", "L": "lists"}
+_olid_with_key_prefix_re = re.compile(r"OL\d+[AWML]")
+
+
 def olid_to_key(olid: str) -> str:
     """
     >>> olid_to_key('OL123W')
@@ -150,16 +164,13 @@ def olid_to_key(olid: str) -> str:
     '/books/OL123M'
     >>> olid_to_key("OL123L")
     '/lists/OL123L'
+    >>> olid_to_key(" ol123w ")
+    '/works/OL123W'
     """
-    typ = {
-        'A': 'authors',
-        'W': 'works',
-        'M': 'books',
-        'L': 'lists',
-    }[olid[-1]]
-    if not typ:
+    normalized = olid.strip().upper()
+    if not _olid_with_key_prefix_re.fullmatch(normalized):
         raise ValueError(f"Invalid olid: {olid}")
-    return f"/{typ}/{olid}"
+    return f"/{_OLID_KEY_PREFIXES[normalized[-1]]}/{normalized}"
 
 
 def extract_numeric_id_from_olid(olid):
@@ -169,9 +180,9 @@ def extract_numeric_id_from_olid(olid):
     >>> extract_numeric_id_from_olid("/authors/OL123A")
     '123'
     """
-    if '/' in olid:
-        olid = olid.split('/')[-1]
-    if olid.lower().startswith('ol'):
+    if "/" in olid:
+        olid = olid.split("/")[-1]
+    if olid.lower().startswith("ol"):
         olid = olid[2:]
     if not is_number(olid[-1].lower()):
         olid = olid[:-1]
@@ -192,11 +203,12 @@ def is_number(s):
         return False
 
 
+@functools.cache
 def get_software_version() -> str:
     """
     assert get_software_version()  # Should never return a falsy value
     """
-    cmd = ["git", "rev-parse", "--short", "HEAD", "--"]
+    cmd = ["git", "rev-parse", "--verify", "HEAD"]
     try:
         return run(cmd, capture_output=True, text=True, check=True).stdout.strip()
     except CalledProcessError:

@@ -1,0 +1,18 @@
+/* Cards linking to the other stats pages, under the Stats heading; openlibrary/templates/admin/index.html */
+.stats-links {
+  --ol-card-min: 200px;
+
+  margin: 0 0 var(--spacing-section-gap);
+}
+
+.stats-links__card {
+  font-size: var(--font-size-body-medium);
+}
+
+.stats-links__title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}

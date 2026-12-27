@@ -1,6 +1,20 @@
 // @ts-check
-import debounce from 'lodash/debounce';
-import chunk from 'lodash/chunk';
+import { renderAuthorPreview, renderWorkPreview } from './autocomplete-items.js';
+import { debounce } from './nonjquery_utils.js';
+
+/**
+ * @template T
+ * @param {T[]} items
+ * @param {number} size
+ * @returns {T[][]}
+ */
+function chunk(items, size) {
+    const chunks = [];
+    for (let i = 0; i < items.length; i += size) {
+        chunks.push(items.slice(i, i + size));
+    }
+    return chunks;
+}
 
 /**
  * Responds to HTML like:
@@ -8,18 +22,17 @@ import chunk from 'lodash/chunk';
  *  <div
  *      class="lazy-thing-preview"
  *      data-key="/works/OL123W"
- *      data-render-fn="$render_fn_name"
  * ></div>
  * ```
  *
- * And then calls `$render_fn_name` with the response from search engine.
+ * And then fills it with a preview of the thing, from the search engine's response.
  * Bundles/dedupes requests throughout the page and does other smart things.
  * Someday: Only load if in viewport.
  * Currently only works with works, editions, and authors.
  */
 export class LazyThingPreview {
     constructor() {
-        /** @type {Array<{key: string, render_fn: Function}>} */
+        /** @type {string[]} */
         this.queue = [];
         /** @type {Object<string, object>} */
         this.cache = {};
@@ -28,70 +41,71 @@ export class LazyThingPreview {
     }
 
     init() {
-        $('.lazy-thing-preview').each((i, el) => {
-            this.push({
-                key: el.dataset.key,
-                render_fn_name: el.dataset.renderFn,
-            });
+        document.querySelectorAll('.lazy-thing-preview').forEach(el => {
+            this.push(el.dataset.key);
         });
     }
 
     /**
-     * @param {{key: string, render_fn_name: string}} arg0
+     * @param {string} key
      */
-    push({key, render_fn_name}) {
-        const render_fn = window[render_fn_name];
+    push(key) {
         if (this.cache[key]) {
-            this.renderKey(key, render_fn, this.cache[key]);
+            this.renderKey(key, this.cache[key]);
         } else {
-            this.queue.push({key, render_fn});
+            this.queue.push(key);
             this.renderDebounced();
         }
     }
 
     /**
      * @param {string} key
-     * @param {Function} render_fn
-     * @param {object} book
+     * @param {object} thing
      */
-    renderKey(key, render_fn, book) {
-        const $el = $(`.lazy-thing-preview[data-key="${key}"]`);
-        $el.html(render_fn(book));
+    renderKey(key, thing) {
+        const html = key.startsWith('/authors/') ? renderAuthorPreview(thing) : renderWorkPreview(thing);
+        document.querySelectorAll(`.lazy-thing-preview[data-key="${key}"]`).forEach(el => {
+            el.innerHTML = html;
+        });
     }
 
     /**
      * @param {string[]} keys
      * @returns {AsyncGenerator<object[]>}
      */
-    async* getThings(keys) {
+    async *getThings(keys) {
         const workKeys = keys.filter(key => key.startsWith('/works/'));
         const editionKeys = keys.filter(key => key.startsWith('/books/'));
         const authorKeys = keys.filter(key => key.startsWith('/authors/'));
         const fields = 'key,type,cover_i,first_publish_year,author_name,title,subtitle,edition_count,editions';
-        for (const keys of chunk(workKeys, 100)) {
-            const resp = await fetch(`/search.json?${new URLSearchParams({
-                q: `key:(${keys.join(' OR ')})`,
-                fields,
-                limit: '100',
-            })}`).then(r => r.json());
+        for (const keyChunk of chunk(workKeys, 100)) {
+            const resp = await fetch(
+                `/search.json?${new URLSearchParams({
+                    q: `key:(${keyChunk.join(' OR ')})`,
+                    fields,
+                    limit: '100'
+                })}`
+            ).then(r => r.json());
             yield resp.docs;
         }
-        for (const keys of chunk(editionKeys, 100)) {
-            const resp = await fetch(`/search.json?${new URLSearchParams({
-                q: `edition_key:(${keys
-                    .map(key => key.split('/').pop())
-                    .join(' OR ')})`,
-                fields,
-                limit: '100',
-            })}`).then(r => r.json());
+        for (const keyChunk of chunk(editionKeys, 100)) {
+            const resp = await fetch(
+                `/search.json?${new URLSearchParams({
+                    q: `edition_key:(${keyChunk.map(key => key.split('/').pop()).join(' OR ')})`,
+                    fields,
+                    limit: '100'
+                })}`
+            ).then(r => r.json());
             yield resp.docs;
         }
-        for (const keys of chunk(authorKeys, 100)) {
-            const resp = await fetch(`/search/authors.json?${new URLSearchParams({
-                q: `key:(${keys.join(' OR ')})`,
-                fields: 'key,type,name,top_work,top_subjects,birth_date,death_date',
-                limit: '100',
-            })}`).then(r => r.json());
+        for (const keyChunk of chunk(authorKeys, 100)) {
+            const resp = await fetch(
+                `/search/authors.json?${new URLSearchParams({
+                    q: `key:(${keyChunk.join(' OR ')})`,
+                    fields: 'key,type,name,work_count,top_work,top_subjects,birth_date,death_date',
+                    limit: '100'
+                })}`
+            ).then(r => r.json());
             for (const doc of resp.docs) {
                 // This API returns keys without the /authors/ prefix 😭
                 doc.key = `/authors/${doc.key}`;
@@ -101,10 +115,7 @@ export class LazyThingPreview {
     }
 
     async render() {
-        const keys = this.queue.map(({key}) => key);
-        const render_fn_map = Object.fromEntries(
-            this.queue.map(({key, render_fn}) => [key, render_fn])
-        );
+        const keys = this.queue;
         for await (const thingBatch of this.getThings(keys)) {
             for (const thing of thingBatch) {
                 this.cache[thing.key] = thing;
@@ -118,14 +129,14 @@ export class LazyThingPreview {
                         ed.edition_count = book.edition_count;
                         this.cache[ed.key] = ed;
 
-                        if (ed.key in render_fn_map) {
-                            this.renderKey(ed.key, render_fn_map[ed.key], ed);
+                        if (keys.includes(ed.key)) {
+                            this.renderKey(ed.key, ed);
                         }
                     }
                 }
 
-                if (thing.key in render_fn_map) {
-                    this.renderKey(thing.key, render_fn_map[thing.key], thing);
+                if (keys.includes(thing.key)) {
+                    this.renderKey(thing.key, thing);
                 }
             }
         }

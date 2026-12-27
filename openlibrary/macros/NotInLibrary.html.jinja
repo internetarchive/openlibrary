@@ -1,0 +1,6 @@
+{# "Not in Library": nothing to act on, so a status line rather than a button. #}
+{% macro not_in_library() %}
+    <div class="cta-button-group">
+        <p class="waitinglist-message"><span>{{ _("Not in Library") }}</span></p>
+    </div>
+{% endmacro %}

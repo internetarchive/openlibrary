@@ -1,9 +1,14 @@
-import { matchMiscFiles, matchSmallMediumCovers, matchLargeCovers, matchStaticImages, matchStaticBuild, matchArchiveOrgImage } from '../../../openlibrary/plugins/openlibrary/js/service-worker-matchers';
-
+import {
+    matchMiscFiles,
+    matchSmallMediumCovers,
+    matchLargeCovers,
+    matchStaticImages,
+    matchArchiveOrgImage
+} from '../../../openlibrary/plugins/openlibrary/js/service-worker-matchers';
 
 // Helper function to create a URL object
 function _u(url) {
-    return { url: new URL(url) }
+    return { url: new URL(url) };
 }
 // Group related tests together
 describe('URL Matchers', () => {
@@ -46,23 +51,12 @@ describe('URL Matchers', () => {
     describe('matchStaticImages', () => {
         test('matches static images', () => {
             expect(matchStaticImages(_u('https://openlibrary.org/static/images/down-arrow.png'))).toBe(true);
-            expect(matchStaticImages(_u('https://testing.openlibrary.org/static/images/icons/barcode_scanner.svg'))).toBe(true);
+            expect(matchStaticImages(_u('https://testing.openlibrary.org/static/images/icons/avatar_book-sm.png'))).toBe(true);
         });
 
         test('does not match other URLs', () => {
             expect(matchStaticImages(_u('https://openlibrary.org/static/build/js/4290.a0ae80aacde14696d322.js'))).toBe(false);
             expect(matchStaticImages(_u('https://covers.openlibrary.org/w/id/14348537-L.jpg'))).toBe(false);
-        });
-    });
-
-    describe('matchStaticBuild', () => {
-        test('matches static build files', () => {
-            expect(matchStaticBuild(_u('https://openlibrary.org/static/build/js/4290.a0ae80aacde14696d322.js'))).toBe(true);
-            expect(matchStaticBuild(_u('https://testing.openlibrary.org/static/build/css/page-book.css?v=097b69dc350c972d96da0c70cebe7b75'))).toBe(true);
-        });
-
-        test('does not match localhost URLs', () => {
-            expect(matchStaticBuild(_u('http://localhost:8080/static/build/js/4290.a0ae80aacde14696d322.js'))).toBe(false);
         });
     });
 

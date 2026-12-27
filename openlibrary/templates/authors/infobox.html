@@ -1,6 +1,6 @@
 $def with (page, edit_view: bool = False, imagesId=0)
 
-$ is_librarian = ctx.user and (ctx.user.is_librarian() or ctx.user.is_super_librarian() or ctx.user.is_admin())
+$ is_librarian = ctx.user and ctx.user.is_librarian_or_higher()
 
 $if edit_view:
     $ wikidata = page.wikidata(bust_cache=True, fetch_missing=True)
@@ -22,7 +22,7 @@ $def render_social_icon(url, icon_url, title):
 
 <div class="infobox">
     <div class="illustration">
-        $:render_template("covers/author_photo", page)
+        $:render_template("covers/author_photo", page, "M", imagesId)
         $:render_template("covers/change", page, ".bookCover img", imagesId)
     </div>
     <p class="short-description">

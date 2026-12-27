@@ -3,44 +3,44 @@
 This should go into infogami.
 """
 
+import datetime as dt
 import json
+import logging
+import math
 
 import web
 import yaml
 
-from infogami.utils import delegate, features
+from infogami.infobase import client
+from infogami.utils import delegate
 from infogami.utils.view import (
-    add_flash_message,  # noqa: F401 side effects may be needed
+    add_flash_message,
     public,
     render,
     render_template,
     safeint,
 )  # TODO: unused import?
 from openlibrary.accounts import get_current_user
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import get_changes
 from openlibrary.utils import dateutil
+from openlibrary.utils.request_context import site
 
 
 @public
 def recentchanges(query):
-    return web.ctx.site.recentchanges(query)
+    return site.get().recentchanges(query)
 
 
 class index2(delegate.page):
     path = "/recentchanges"
 
     def GET(self):
-        if features.is_enabled("recentchanges_v2"):
-            return index().render()
-        else:
-            return render.recentchanges()
+        return index().render()
 
 
 class index(delegate.page):
     path = "/recentchanges(/[^/0-9][^/]*)"
-
-    def is_enabled(self):
-        return features.is_enabled("recentchanges_v2")
 
     def GET(self, kind):
         return self.render(kind=kind)
@@ -50,11 +50,11 @@ class index(delegate.page):
 
         if date:
             begin_date, end_date = dateutil.parse_daterange(date)
-            query['begin_date'] = begin_date.isoformat()
-            query['end_date'] = end_date.isoformat()
+            query["begin_date"] = begin_date.isoformat()
+            query["end_date"] = end_date.isoformat()
 
         if kind:
-            query['kind'] = kind and kind.strip("/")
+            query["kind"] = kind and kind.strip("/")
 
         if web.ctx.encoding in ["json", "yml"]:
             return self.handle_encoding(query, web.ctx.encoding)
@@ -62,18 +62,29 @@ class index(delegate.page):
         return render_template("recentchanges/index", query)
 
     def handle_encoding(self, query, encoding):
-        i = web.input(bot="", limit=100, offset=0, text="false", author="")
+        i = web.input(bot="", limit=100, offset=0, text="false", author="", begin="", end="")
 
         # The bot stuff is handled in the template for the regular path.
         # We need to handle it here for api.
         if i.bot.lower() == "true":
-            query['bot'] = True
+            query["bot"] = True
         elif i.bot.lower() == "false":
-            query['bot'] = False
+            query["bot"] = False
 
         # Handle author query parameter
         if i.author:
-            query['author'] = i.author
+            query["author"] = i.author
+
+        # begin and end narrow the window below a day and replace the path's range
+        try:
+            for parameter, query_key in ((i.begin, "begin_date"), (i.end, "end_date")):
+                if parameter:
+                    timestamp = dt.datetime.fromisoformat(parameter)
+                    if timestamp.tzinfo is not None:
+                        timestamp = timestamp.astimezone(dt.UTC).replace(tzinfo=None)
+                    query[query_key] = timestamp.isoformat()
+        except ValueError, OverflowError:
+            return web.badrequest("begin and end must be ISO 8601 timestamps.")
 
         # and limit and offset business too
         limit = safeint(i.limit, 100)
@@ -89,12 +100,14 @@ class index(delegate.page):
 
         # constrain limit and offset for performance reasons
         limit = constrain(limit, 0, 1000)
+        if offset > 10000:
+            return web.badrequest("offset must not exceed 10000; use the end parameter to page further back.")
         offset = constrain(offset, 0, 10000)
 
-        query['limit'] = limit
-        query['offset'] = offset
+        query["limit"] = limit
+        query["offset"] = offset
 
-        result = [c.dict() for c in web.ctx.site.recentchanges(query)]
+        result = [c.dict() for c in site.get().recentchanges(query)]
 
         if encoding == "json":
             response = json.dumps(result)
@@ -107,9 +120,9 @@ class index(delegate.page):
             content_type = "text/plain"
 
         if i.text.lower() == "true":
-            web.header('Content-Type', 'text/plain')
+            web.header("Content-Type", "text/plain")
         else:
-            web.header('Content-Type', content_type)
+            web.header("Content-Type", content_type)
 
         return delegate.RawText(response)
 
@@ -128,12 +141,9 @@ class index_with_date(index):
 class recentchanges_redirect(delegate.page):
     path = r"/recentchanges/goto/(\d+)"
 
-    def is_enabled(self):
-        return features.is_enabled("recentchanges_v2")
-
     def GET(self, id):
         id = int(id)
-        change = web.ctx.site.get_change(id)
+        change = site.get().get_change(id)
         if not change:
             web.ctx.status = "404 Not Found"
             return render.notfound(web.ctx.path)
@@ -143,9 +153,6 @@ class recentchanges_redirect(delegate.page):
 
 class recentchanges_view(delegate.page):
     path = r"/recentchanges/\d\d\d\d/\d\d/\d\d/[^/]*/(\d+)"
-
-    def is_enabled(self):
-        return features.is_enabled("recentchanges_v2")
 
     def get_change_url(self, change):
         t = change.timestamp
@@ -159,12 +166,12 @@ class recentchanges_view(delegate.page):
 
     def GET(self, id):
         id = int(id)
-        change = web.ctx.site.get_change(id)
+        change = site.get().get_change(id)
         if not change:
             web.ctx.status = "404 Not Found"
             return render.notfound(web.ctx.path)
 
-        if web.ctx.encoding == 'json':
+        if web.ctx.encoding == "json":
             return self.render_json(change)
 
         path = self.get_change_url(change)
@@ -179,35 +186,44 @@ class recentchanges_view(delegate.page):
                 return render_template("recentchanges/default/view", change)
 
     def render_json(self, change):
-        return delegate.RawText(
-            json.dumps(change.dict()), content_type="application/json"
-        )
+        return delegate.RawText(json.dumps(change.dict()), content_type="application/json")
 
     # Required for reverting changesets
     def POST(self, id):
-        allowed_usergroups = ['/usergroup/admin', '/usergroup/super-librarians']
-        if not (user := get_current_user()) or not (
-            user.is_member_of_any(allowed_usergroups)
-        ):
+        if not (user := get_current_user()) or not user.is_super_librarian_or_higher():
             raise web.unauthorized()
-        if not features.is_enabled("undo"):
-            return render_template(
-                "permission_denied", web.ctx.path, "Permission denied to undo."
-            )
-
         id = int(id)
-        change = web.ctx.site.get_change(id)
-        change._undo()
+        change = site.get().get_change(id)
+        if not change:
+            web.ctx.status = "404 Not Found"
+            return render.notfound(web.ctx.path)
+        if undo_error := change.get_undo_error():
+            # The undo's save would be rejected by infobase validation, e.g.
+            # because pre-merge records reference authors that have since been
+            # merged into other authors. See internetarchive/openlibrary#5664.
+            add_flash_message("error", undo_error)
+        else:
+            try:
+                change._undo()
+            except client.ClientException as e:
+                # Fallback for failures the pre-check can't anticipate. The
+                # infobase write is atomic, so nothing was partially undone.
+                logging.getLogger("openlibrary").exception("Failed to undo changeset %s: %s", id, e)
+                add_flash_message("error", _("This change could not be undone automatically."))
         raise web.seeother(change.url())
 
 
 class history(delegate.mode):
     def GET(self, path):
-        page = web.ctx.site.get(path)
+        page = site.get().get(path)
         if not page:
             raise web.seeother(path)
-        i = web.input(page=0)
-        offset = 20 * safeint(i.page)
+        i = web.input(page=1)
         limit = 20
+        # Clamp so legacy ?page=0 links resolve to the first page instead of a negative offset.
+        page_num = max(1, safeint(i.page))
+        offset = (page_num - 1) * limit
         history = get_changes({"key": path, "limit": limit, "offset": offset})
-        return render.history(page, history)
+        # page.revision is the total number of saved revisions (infogami bumps it on every save).
+        total_pages = math.ceil(page.revision / limit)
+        return render.history(page, history, page_num, total_pages)

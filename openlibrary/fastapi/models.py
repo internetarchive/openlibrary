@@ -1,18 +1,45 @@
 from __future__ import annotations
 
+import json
 import re
 from typing import Self
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
 
-from openlibrary.core.env import get_ol_env
+from openlibrary.settings import get_settings
+
+JS_CALLBACK_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$.]*$")
 
 
-class Pagination(BaseModel):
-    """Reusable pagination parameters for API endpoints."""
+def parse_comma_separated_list(v: str | list[str] | None) -> list[str]:
+    """
+    Parse comma-separated string values into a list of strings.
 
-    limit: int = Field(100, ge=0, description="Maximum number of results to return.")
+    This validator handles both string and list inputs, converting:
+    - "a,b,c" → ["a", "b", "c"]
+    - ["a", "b,c"] → ["a", "b", "c"]
+
+    Used for query parameters that accept comma-separated values like:
+    - Search fields: "key,name,author_key"
+    - Bibliography keys: "ISBN1,ISBN2,ISBN3"
+
+    Args:
+        v: Input value (string or list of strings)
+
+    Returns:
+        List of trimmed strings with empty items filtered out
+    """
+    if not v:
+        return []
+    if isinstance(v, str):
+        v = [v]
+    return [f.strip() for item in v for f in str(item).split(",") if f.strip()]
+
+
+class PageParams(BaseModel):
+    """Where a page of results starts. Each subclass of this or ``Pagination`` says how long it is."""
+
     offset: int | None = Field(None, ge=0, description="Number of results to skip.", exclude=True)
     page: int | None = Field(None, ge=1, description="Page number (1-indexed).")
 
@@ -25,17 +52,35 @@ class Pagination(BaseModel):
         return self
 
 
+class Pagination(PageParams):
+    """Reusable pagination parameters for API endpoints."""
+
+    limit: int = Field(100, ge=0, description="Maximum number of results to return.")
+
+
 # This is a simple class to have a pagination with a limit of 20. Can be turned into a factory as needed.
 class PaginationLimit20(Pagination):
     limit: int = Field(20, ge=0, description="Maximum number of results to return.")
 
 
-def parse_comma_separated_list(v: str | list[str] | None) -> list[str]:
-    if not v:
-        return []
-    if isinstance(v, str):
-        v = [v]
-    return [f.strip() for item in v for f in str(item).split(",") if f.strip()]
+def wrap_jsonp(request: Request, data: dict | list | str) -> Response:
+    """Wrap data in JSONP callback if callback param is present.
+
+    Always returns a Response object.
+    Accepts a dict or list (which will be JSON-serialized), or a pre-serialized JSON string.
+    """
+    if isinstance(data, str):
+        json_string = data
+    elif isinstance(data, (dict, list)):
+        json_string = json.dumps(data)
+    else:
+        raise TypeError(f"Unexpected type for JSON response: {type(data)}")
+
+    if callback := request.query_params.get("callback"):
+        if not JS_CALLBACK_RE.match(callback):
+            raise ValueError("Invalid callback parameter: must be a valid JavaScript identifier (only letters, numbers, underscore, $, and . allowed)")
+        return Response(content=f"{callback}({json_string});", media_type="application/javascript")
+    return Response(content=json_string, media_type="application/json")
 
 
 class SolrInternalsParams(BaseModel):
@@ -126,7 +171,7 @@ class SolrInternalsParams(BaseModel):
                 continue
 
             if value and value.startswith("$"):
-                if not re.match(r"^\$[a-zA-Z0-9.-_]+$", value):
+                if not re.match(r"^\$[a-zA-Z0-9._-]+$", value):
                     raise ValueError("Invalid solr internal variable supplied")
                 # Variables shouldn't be quoted
                 params.append(f"{solr_name}={value}")
@@ -137,7 +182,7 @@ class SolrInternalsParams(BaseModel):
         return "({!edismax " + " ".join(params) + "})" if params else ""
 
     @staticmethod
-    def from_request(request: Request) -> SolrInternalsParams | None:
+    async def from_request(request: Request) -> SolrInternalsParams | None:
         """
         FastAPI dependency that extracts and validates Solr internals params.
 
@@ -147,7 +192,7 @@ class SolrInternalsParams(BaseModel):
         params = SolrInternalsParams.model_validate(request.query_params)
         has_params = bool(params.model_dump(exclude_none=True))
 
-        if has_params and not get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS:
+        if has_params and not get_settings().expose_solr_internals_params:
             raise HTTPException(
                 status_code=403,
                 detail="Solr internals parameters are not allowed in this environment.",

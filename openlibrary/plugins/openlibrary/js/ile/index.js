@@ -1,4 +1,5 @@
 // @ts-check
+import { createElementFromMarkup } from '../utils.js';
 import SelectionManager from './utils/SelectionManager/SelectionManager.js';
 import { renderBulkTagger } from '../bulk-tagger/index.js';
 import { BulkTagger } from '../bulk-tagger/BulkTagger.js';
@@ -13,9 +14,8 @@ export function init() {
 export class IntegratedLibrarianEnvironment {
     constructor() {
         this.selectionManager = new SelectionManager(this);
-        /** This is the main ILE toolbar. Should be moved to a Vue component. */
-        this.$toolbar = $(`
-            <div id="ile-toolbar">
+        this.toolbar = createElementFromMarkup(`
+            <div id="ile-toolbar" hidden>
                 <div id="ile-selections">
                     <div id="ile-drag-status">
                         <div class="text"></div>
@@ -25,42 +25,47 @@ export class IntegratedLibrarianEnvironment {
                 </div>
                 <div id="ile-drag-actions"></div>
                 <div id="ile-hidden-forms"></div>
-            </div>`.trim());
-        this.$selectionActions = this.$toolbar.find('#ile-selection-actions');
-        this.$statusText = this.$toolbar.find('.text');
-        this.$statusImages = this.$toolbar.find('.images ul');
-        this.$actions = this.$toolbar.find('#ile-drag-actions');
-        this.$hiddenForms = this.$toolbar.find('#ile-hidden-forms');
-        this.bulkTagger = null
+            </div>`);
+        this.selectionActions = this.toolbar.querySelector('#ile-selection-actions');
+        this.dragStatus = this.toolbar.querySelector('#ile-drag-status');
+        this.statusText = this.dragStatus.querySelector('.text');
+        this.dragImages = this.dragStatus.querySelector('.images');
+        this.statusImages = this.dragImages.querySelector('ul');
+        this.actions = this.toolbar.querySelector('#ile-drag-actions');
+        this.hiddenForms = this.toolbar.querySelector('#ile-hidden-forms');
+        this.bulkTagger = null;
     }
 
     init() {
         // Add the ILE toolbar to bottom of screen
-        $(document.body).append(this.$toolbar.hide());
+        document.body.append(this.toolbar);
 
         // Ready bulk tagger:
-        this.createBulkTagger()
+        this.createBulkTagger();
 
         this.selectionManager.init();
     }
 
     /** @param {string} text */
     setStatusText(text) {
-        this.$statusText.text(text);
-        this.$toolbar.toggle(text.length > 0);
+        this.statusText.textContent = text;
+        this.toolbar.hidden = text.length === 0;
+        // Lets the bottom-center toast stack lift itself clear of the toolbar.
+        document.body.classList.toggle('ile-toolbar-open', text.length > 0);
     }
 
     /**
      * Resets the status bar.
      */
     reset() {
-        for (const elem of $('.ile-selected')) {
-            elem.classList.remove('ile-selected')
+        for (const elem of document.querySelectorAll('.ile-selected')) {
+            // A link left draggable prevents text selection on its label.
+            this.selectionManager.setElementSelectionAttributes(elem, false);
         }
         this.setStatusText('');
-        this.$selectionActions.empty();
-        this.$statusImages.empty();
-        this.$actions.empty();
+        this.selectionActions.replaceChildren();
+        this.statusImages.replaceChildren();
+        this.actions.replaceChildren();
     }
 
     /**
@@ -69,7 +74,7 @@ export class IntegratedLibrarianEnvironment {
      * This indirectly calls `IntegratedLibrarianEnvironment.reset()`.
      */
     clearAndReset() {
-        this.selectionManager.clearSelectedItems()
+        this.selectionManager.clearSelectedItems();
     }
 
     /**
@@ -78,12 +83,10 @@ export class IntegratedLibrarianEnvironment {
      * Sets the value of `IntegratedLibrarianEnvironment.bulkTagger`
      */
     createBulkTagger() {
-        const target = this.$hiddenForms[0]
-        target.innerHTML += renderBulkTagger()
-        const bulkTaggerElem = document.querySelector('.bulk-tagging-form')
-        // @ts-ignore
-        this.bulkTagger = new BulkTagger(bulkTaggerElem)
-        this.bulkTagger.initialize()
+        const bulkTaggerElem = /** @type {HTMLFormElement} */ (createElementFromMarkup(renderBulkTagger()));
+        this.hiddenForms.append(bulkTaggerElem);
+        this.bulkTagger = new BulkTagger(bulkTaggerElem);
+        this.bulkTagger.initialize();
     }
 
     /**
@@ -94,9 +97,9 @@ export class IntegratedLibrarianEnvironment {
      */
     updateAndShowBulkTagger(workIds, isBookPageEdit = false) {
         if (this.bulkTagger) {
-            this.bulkTagger.isBookPageEdit = isBookPageEdit
-            this.bulkTagger.updateWorks(workIds)
-            this.bulkTagger.showTaggingMenu()
+            this.bulkTagger.isBookPageEdit = isBookPageEdit;
+            this.bulkTagger.updateWorks(workIds);
+            this.bulkTagger.showTaggingMenu();
         }
     }
 }

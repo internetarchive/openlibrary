@@ -1,0 +1,320 @@
+/**
+ * Stylesheet entry point for the /lists landing page, built from the page
+ * primitives. page-cookbook.css is the reference for this import order.
+ */
+@import "base/common.css";
+@import "base/headings.css";
+@import "base/helpers-common.css";
+@import "layout/index.css";
+@import "components/header-bar.css";
+@import "components/skip-link.css";
+@import "components/iaBar.css";
+@import "components/buttonGhost.css";
+@import "components/buttonBtn.css";
+@import "components/page-banner.css";
+@import "components/header.css";
+@import "components/footer.css";
+@import "components/language.css";
+@import "fonts/literata.css";
+@import "fonts/schibsted-grotesk.css";
+
+/* ol-page first: the others refine its link colours at equal specificity. */
+@import "components/ol-page.css";
+@import "components/ol-card.css";
+@import "components/ol-field.css";
+
+.lists-home-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-inline-md);
+}
+
+.lists-home-search {
+  position: relative;
+  width: 34rem;
+  max-width: 100%;
+  margin-block-start: var(--spacing-stack-sm);
+}
+
+.lists-home-search .ol-input {
+  width: 100%;
+  min-height: var(--control-height-large);
+  font-size: var(--font-size-body-large);
+  padding-inline-end: var(--control-height-large);
+}
+
+/* A square inset in the field's end, so its hover fill sits inside the field's border. */
+.lists-home-search__submit {
+  position: absolute;
+  inset-block-start: var(--spacing-2xs);
+  inset-inline-end: var(--spacing-2xs);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(var(--control-height-large) - 2 * var(--spacing-2xs));
+  height: calc(var(--control-height-large) - 2 * var(--spacing-2xs));
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-button);
+  background: transparent;
+  color: var(--color-icon-muted);
+  cursor: pointer;
+  transition: transform var(--duration-press);
+}
+
+.lists-home-search__submit:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.lists-home-search__submit:active {
+  background: var(--color-hover-overlay);
+  transform: scale(var(--press-scale-compact));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lists-home-search__submit:hover {
+    background: var(--color-hover-overlay);
+    color: var(--color-text);
+  }
+}
+
+.lists-home-header {
+  align-items: flex-start;
+}
+
+/* Shrinks with the page rather than holding the width of its longest line. */
+.lists-home-header > .ol-page-header__text {
+  flex: 1 1 24rem;
+}
+
+/* --width-breakpoint-tablet */
+@media (max-width: 767px) {
+  .lists-home-header > .lists-home-mine {
+    width: 100%;
+  }
+}
+
+/* The reader's own lists as a short menu, tinted to set it apart from everyone else's lists. */
+.lists-home-mine {
+  display: grid;
+  gap: var(--spacing-stack-sm);
+  box-sizing: border-box;
+  width: 20rem;
+  max-width: 100%;
+  padding: var(--spacing-inset-md);
+  border-radius: var(--border-radius-card);
+  background: var(--color-surface-sunken);
+}
+
+.lists-home-mine .ol-section__header {
+  margin-block-end: 0;
+}
+
+.lists-home-mine__list {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+a.lists-home-mine__row:any-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-inline-lg);
+  min-height: var(--control-height-medium);
+  /* The hover fill reaches past the text, which stays in line with the heading. */
+  margin-inline: calc(-1 * var(--spacing-sm));
+  padding: var(--spacing-2xs) var(--spacing-sm);
+  border-radius: var(--border-radius-button);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+a.lists-home-mine__row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.lists-home-mine__name {
+  overflow: hidden;
+  color: var(--color-text-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lists-home-mine__count {
+  font-size: var(--font-size-body-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.lists-home-mine__note {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.lists-home-mine__row:hover {
+    background: var(--color-hover-overlay);
+    text-decoration: none;
+  }
+}
+
+.lists-home-grid {
+  --ol-card-min: 440px;
+}
+
+/* The books on one side and the words on the other; the words drop below on a narrow card.
+   The fill sets the hand-picked lists apart without a border. */
+.lists-home-card {
+  flex-flow: row wrap;
+  gap: var(--spacing-inline-xl);
+  isolation: isolate;
+  border-color: transparent;
+  background: var(--color-surface-sunken);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lists-home-card:hover {
+    background: color-mix(
+      in oklab,
+      var(--color-surface-sunken),
+      var(--color-text) 3%
+    );
+  }
+
+  /* ol-card darkens its border on hover; a filled card has none to darken. */
+  .lists-home-card:has(.ol-card__link:hover) {
+    border-color: transparent;
+  }
+}
+
+.lists-home-card__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 12rem;
+  gap: var(--spacing-stack-xs);
+  min-width: 0;
+}
+
+.lists-home-card__title {
+  font-size: var(--font-size-title-medium);
+  color: var(--color-text-heading);
+  text-wrap: balance;
+}
+
+/* One book large with two beside it: the small pair is as tall as the large one. */
+.lists-home-mosaic {
+  display: grid;
+  flex: none;
+  grid-template-columns: 112px 53px;
+  grid-template-rows: repeat(2, auto);
+  align-content: start;
+  align-items: end;
+  gap: var(--spacing-xs);
+  padding: 0;
+  list-style: none;
+}
+
+/* Above the card's stretched link, so each cover takes its own hover and click. */
+.lists-home-mosaic > li {
+  position: relative;
+  z-index: var(--z-index-local-1);
+}
+
+.lists-home-mosaic > :first-child {
+  grid-row: 1 / -1;
+}
+
+.lists-home-card__count,
+.lists-home-card__by {
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-meta);
+  color: var(--color-text-secondary);
+}
+
+/* Above the card's stretched link, so the owner's name takes its own click. */
+a.lists-home-card__owner:any-link {
+  position: relative;
+  z-index: var(--z-index-local-1);
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.lists-home-card__owner:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Pinned to the bottom of a featured card, so the pair ends on one line. */
+.lists-home-card .lists-home-card__by {
+  margin-block-start: auto;
+}
+
+/* Everyone else's lists, one ruled row each; the title's link covers the row. */
+.lists-home-rows {
+  padding: 0;
+  border-block-start: 1px solid var(--color-border-extra-subtle);
+  list-style: none;
+}
+
+.lists-home-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--spacing-inline-xl);
+  padding-block: var(--spacing-lg);
+  border-block-end: 1px solid var(--color-border-extra-subtle);
+}
+
+.lists-home-row .lists-home-card__text {
+  max-width: 44rem;
+}
+
+.lists-home-row__covers {
+  display: flex;
+  gap: var(--spacing-xs);
+  padding: 0;
+  list-style: none;
+}
+
+/* Above the row's stretched link, so each cover takes its own hover and click. */
+.lists-home-row__covers > li {
+  position: relative;
+  z-index: var(--z-index-local-1);
+  width: 48px;
+}
+
+.lists-home-row__empty {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--border-radius-thumbnail);
+  background: var(--color-surface-sunken);
+}
+
+/* --width-breakpoint-mobile */
+@media (max-width: 449px) {
+  .lists-home-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --width-breakpoint-desktop: two columns, lined up with the featured pair above. Each column
+   ends on its own rule, so the top rule moves from the list to the first row of each. */
+@media (min-width: 960px) {
+  .lists-home-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--spacing-inline-lg);
+    border-block-start: 0;
+  }
+
+  .lists-home-row {
+    padding-inline-end: var(--spacing-2xl);
+  }
+
+  .lists-home-row:nth-child(-n + 2) {
+    border-block-start: 1px solid var(--color-border-extra-subtle);
+  }
+}

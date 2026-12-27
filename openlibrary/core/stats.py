@@ -29,7 +29,7 @@ def create_stats_client(cfg=config):
             host, port = stats_server.rsplit(":", 1)
             return StatsClient(host, port)
         else:
-            logger.critical("Couldn't find statsd_server section in config")
+            logger.debug("Couldn't find statsd_server section in config")
             return False
     except Exception as e:
         logger.critical("Couldn't create stats client - %s", e, exc_info=True)
@@ -54,18 +54,6 @@ def increment(key, n=1, rate=1.0):
                 client.increment(key, sample_rate=rate)
             except AttributeError:
                 client.incr(key, rate=rate)
-
-
-def gauge(key: str, value: int, rate: float = 1.0) -> None:
-    """
-    Gauges are a constant data type. Ordinarily the rate should be 1.0.
-
-    See https://statsd.readthedocs.io/en/v3.3/types.html#gauges
-    """
-
-    if client:
-        pystats_logger.debug(f"Updating gauge {key} to {value}")
-        client.gauge(key, value, rate=rate)
 
 
 client = create_stats_client()

@@ -1,95 +1,254 @@
+from __future__ import annotations
+
+import asyncio
 import copy
 import functools
-import itertools
 import logging
 import re
 import time
-import urllib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from math import ceil
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, cast
 from unicodedata import normalize
 
-import httpx
 import web
-from requests import Response
+from markupsafe import Markup
 
 from infogami import config
 from infogami.infobase.client import storify
-from infogami.utils import delegate
-from infogami.utils.view import public, render, render_template, safeint
-from openlibrary.core import cache
-from openlibrary.core.env import get_ol_env
-from openlibrary.core.lending import add_availability
-from openlibrary.core.models import Edition
-from openlibrary.fastapi.models import SolrInternalsParams
+from infogami.utils.view import public
+from openlibrary.core.fulltext import is_passage_query
+from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.lending import add_availability_async, add_ebook_access_availability
+from openlibrary.core.models import Edition, ThingKey
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.processors import urlsafe
 from openlibrary.plugins.upstream.utils import (
+    get_coverstore_public_url,
     get_language_name,
     safeget,
     urlencode,
 )
-from openlibrary.plugins.worksearch.schemes import SearchScheme
+from openlibrary.plugins.worksearch.results import SearchResultRow, build_search_result_row
 from openlibrary.plugins.worksearch.schemes.authors import AuthorSearchScheme
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
-from openlibrary.plugins.worksearch.schemes.lists import ListSearchScheme
-from openlibrary.plugins.worksearch.schemes.subjects import SubjectSearchScheme
 from openlibrary.plugins.worksearch.schemes.works import (
     WorkSearchScheme,
-    has_solr_editions_enabled,
 )
-from openlibrary.plugins.worksearch.search import get_solr
+from openlibrary.plugins.worksearch.search import execute_solr_query_async
+from openlibrary.plugins.worksearch.sort_menu import SortMenu
 from openlibrary.solr.query_utils import fully_escape_query
-from openlibrary.solr.solr_types import SolrDocument
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.isbn import normalize_isbn
-from openlibrary.utils.request_context import req_context
-from openlibrary.utils.solr import (
-    DEFAULT_PASS_TIME_ALLOWED,
-    DEFAULT_SOLR_TIMEOUT_SECONDS,
-    SolrRequestLabel,
-)
+from openlibrary.utils.request_context import get_request_lang, req_context, site
+from openlibrary.utils.solr import SolrUnavailableError
+
+if TYPE_CHECKING:
+    from requests import Response
+
+    from openlibrary.accounts.model import User
+    from openlibrary.core.reading_state import ReadingState
+    from openlibrary.fastapi.models import SolrInternalsParams
+    from openlibrary.fastapi.search import SearchNav
+    from openlibrary.fastapi.status import SearchStatus
+    from openlibrary.plugins.worksearch.schemes import SearchScheme
+    from openlibrary.solr.solr_types import SolrDocument
+    from openlibrary.utils.solr import SolrRequestLabel
 
 logger = logging.getLogger("openlibrary.worksearch")
 
 
-OLID_URLS = {'A': 'authors', 'M': 'books', 'W': 'works'}
+OLID_URLS = {"A": "authors", "M": "books", "W": "works"}
 
-re_isbn_field = re.compile(r'^\s*(?:isbn[:\s]*)?([-0-9X]{9,})\s*$', re.IGNORECASE)
-re_olid = re.compile(r'^OL\d+([AMW])$')
+re_isbn_field = re.compile(r"^\s*(?:isbn[:\s]*)?([-0-9X]{9,})\s*$", re.IGNORECASE)
+re_olid = re.compile(r"^OL\d+([AMW])$")
 
-plurals = {f + 's': f for f in ('publisher', 'author')}
+plurals = {f + "s": f for f in ("publisher", "author")}
 
 default_spellcheck_count = 10
-if hasattr(config, 'plugin_worksearch'):
-    solr_select_url = (
-        config.plugin_worksearch.get('solr_base_url', 'localhost') + '/select'
-    )
+if hasattr(config, "plugin_worksearch"):
+    solr_select_url = config.plugin_worksearch.get("solr_base_url", "localhost") + "/select"
 
-    default_spellcheck_count = config.plugin_worksearch.get('spellcheck_count', 10)
+    default_spellcheck_count = config.plugin_worksearch.get("spellcheck_count", 10)
+
+
+def compute_work_search_html_fields(sort: str | None, sfw: bool) -> list[str]:
+    """
+    Compute the Solr fields needed for rendering work search HTML.
+
+    HTML require additional fields beyond the default search results to display
+    rich metadata like edition counts, ratings, and availability. This function extends
+    the base WorkSearchScheme fields with HTML-specific display fields.
+
+    Base fields (from WorkSearchScheme.default_fetched_fields) include core metadata
+    like title, author, and publish year needed for all work search results.
+
+    :param sort: Sort string, checked for 'trending' to add trending fields
+    :param sfw: Safe mode flag, adds subject field when True
+    :return: List of Solr field names to fetch
+    """
+    extra_fields = {
+        "editions",
+        "providers",
+        "ratings_average",
+        "ratings_count",
+        "want_to_read_count",
+    }
+    if sort and "trending" in sort:
+        extra_fields.add("trending_*")
+
+    fields = WorkSearchScheme.default_fetched_fields | extra_fields
+
+    if sfw:
+        fields |= {"subject"}
+
+    return list(fields)
 
 
 @public
 def get_facet_map() -> tuple[tuple[str, str]]:
     return (
-        ('has_fulltext', _('eBook?')),
-        ('language', _('Language')),
-        ('author_key', _('Author')),
-        ('subject_facet', _('Subjects')),
-        ('first_publish_year', _('First published')),
-        ('publisher_facet', _('Publisher')),
-        ('person_facet', _('People')),
-        ('place_facet', _('Places')),
-        ('time_facet', _('Times')),
-        ('public_scan_b', _('Classic eBooks')),
+        ("has_fulltext", _("eBook?")),
+        ("language", _("Language")),
+        ("author_key", _("Author")),
+        ("subject_facet", _("Subjects")),
+        ("first_publish_year", _("First published")),
+        ("publisher_facet", _("Publisher")),
+        ("person_facet", _("People")),
+        ("place_facet", _("Places")),
+        ("time_facet", _("Times")),
+        ("public_scan_b", _("Classic eBooks")),
     )
 
 
+# Server-side mirror of AVAILABILITY_TO_PARAMS in
+# openlibrary/plugins/openlibrary/js/search-modal/constants.js. Keep in sync.
+# The keys are the user-facing availability "value" the header modal and the
+# search-page filter row use; the values are the Solr filter params they
+# materialize as in the URL.
+AVAILABILITY_TO_PARAMS: dict[str, dict[str, str]] = {
+    "all": {},
+    # "Readable Only" — readable without special access: ebook_access:[borrowable TO *]
+    # via has_fulltext (public + borrowable).
+    "readable": {"has_fulltext": "true"},
+    # "Borrow online" — readable but not public: borrowable scans only.
+    "borrowable": {"has_fulltext": "true", "public_scan": "false"},
+    # "Free to read now" — public-domain / open-access scans (ebook_access:public).
+    "open": {"public_scan": "true"},
+}
+
+
+def _param_first(param: dict, key: str) -> str:
+    """web.input can give back either a string or list depending on the field's
+    default. The availability params come in as scalar strings, but we
+    defensively unwrap lists too so a future change to the input declaration
+    doesn't silently break this comparison."""
+    val = param.get(key)
+    if isinstance(val, list):
+        return val[0] if val else ""
+    return "" if val is None else str(val)
+
+
 @public
-def get_solr_works(
-    work_keys: set[str], fields: Iterable[str] | None = None, editions=False
+def get_active_availability(param: dict) -> str:
+    """Return the availability value ('all'/'readable'/'borrowable'/'open')
+    currently active for `param`. Mirrors availabilityFromParams() in
+    search-modal/constants.js: check the more specific multi-param values
+    first, fall back to 'all'."""
+
+    def matches(expected: dict) -> bool:
+        return all(_param_first(param, k) == v for k, v in expected.items())
+
+    for value in ("borrowable", "readable", "open"):
+        if matches(AVAILABILITY_TO_PARAMS[value]):
+            return value
+    return "all"
+
+
+@public
+def get_availability_label(value: str) -> str:
+    """Translated label for an availability value, used in the search-results
+    document title. Keep in sync with the label text in AVAILABILITY_OPTIONS
+    (search-modal/constants.js)."""
+    return {
+        "all": _("All books"),
+        "readable": _("Readable Only"),
+        "borrowable": _("Borrow online"),
+        "open": _("Free to read now"),
+    }.get(value, value)
+
+
+async def _get_readable_count_async(param: dict) -> int | None:
+    """Count of the current search's results that are readable in-browser, for
+    the "Readable Only" toggle sublabel on work_search.html. Mirrors the
+    'readable' availability filter (has_fulltext=true) with a rows=0 query.
+
+    Note we can't use the has_fulltext facet count here: has_fulltext is indexed
+    as ebook_access > UNCLASSIFIED (includes printdisabled), but the toggle's
+    filter is ebook_access:[borrowable TO *], so the facet would over-count.
+    """
+    readable_param = {k: v for k, v in param.items() if k != "public_scan"}
+    readable_param["has_fulltext"] = "true"
+    resp = await run_solr_query_async(
+        WorkSearchScheme(solr_editions=req_context.get().solr_editions),
+        readable_param,
+        rows=0,
+        spellcheck_count=0,
+        fields=["key", "editions"],  # opt into the same edition block-join as /search
+        facet=False,
+        request_label="BOOK_SEARCH_READABLE_COUNT",
+    )
+    return resp.num_found
+
+
+async def _run_work_search_async(
+    param: dict,
+    rows: int,
+    page: int,
+    sort: str | None,
+    solr_internals_params: SolrInternalsParams | None,
+) -> tuple[SearchResponse, list[web.storage], int | None]:
+    """Run the /search page's Solr queries. The readable count only needs `param`,
+    so it runs alongside the main query rather than after it."""
+
+    async def search_with_availability() -> tuple[SearchResponse, list[web.storage]]:
+        resp = await run_solr_query_async(
+            WorkSearchScheme(solr_editions=req_context.get().solr_editions),
+            param,
+            rows=rows,
+            page=page,
+            sort=sort,
+            spellcheck_count=3,
+            fields=compute_work_search_html_fields(sort, req_context.get().sfw),
+            facet=False,
+            highlight=True,
+            request_label="BOOK_SEARCH",
+            solr_internals_params=solr_internals_params,
+        )
+        works = [get_doc(doc) for doc in resp.docs]
+        # Solr's ebook_access only, so the page never waits on archive.org; load-availability.js fixes Borrow buttons whose copies are all out.
+        add_ebook_access_availability([(w.get("editions") or [None])[0] or w for w in works])
+        return resp, works
+
+    if get_active_availability(param) == "readable":
+        resp, works = await search_with_availability()
+        readable_count = resp.num_found  # the main query already counted it
+    else:
+        (resp, works), readable_count = await asyncio.gather(search_with_availability(), _get_readable_count_async(param))
+    return resp, works, readable_count if resp.num_found else None
+
+
+# Make public
+public(get_request_lang)
+
+
+async def get_solr_works_async(
+    work_keys: set[str],
+    fields: Iterable[str] | None = None,
+    editions=False,
+    request_label: SolrRequestLabel = "UNLABELLED",
 ) -> dict[str, web.storage]:
     from openlibrary.plugins.worksearch.search import get_solr
 
@@ -98,24 +257,36 @@ def get_solr_works(
         return cast(dict[str, web.storage], {})
 
     if not fields:
-        fields = WorkSearchScheme.default_fetched_fields | {'editions', 'providers'}
+        fields = WorkSearchScheme.default_fetched_fields | {"editions", "providers"}
 
     if editions:
         # To get the top matching edition, need to do a proper query
-        resp = run_solr_query(
-            WorkSearchScheme(),
-            {'q': 'key:(%s)' % ' OR '.join(work_keys)},
+        resp = await run_solr_query_async(
+            WorkSearchScheme(solr_editions=editions),
+            {"q": "*:*"},
             rows=len(work_keys),
             fields=list(fields),
             facet=False,
+            request_label=request_label,
+            extra_params=[
+                # {!terms f=key} uses Solr's TermsQuery, which avoids the
+                # maxBooleanClauses limit an OR-joined query hits at large key
+                # counts. It's put in an fq (rather than q) to bypass user-query
+                # processing, which would mangle the local-params syntax.
+                ("fq", "{!terms f=key}" + ",".join(work_keys)),
+            ],
         )
         return {
             # storify isn't typed properly, but basically recursively call web.storage
-            doc['key']: cast(web.storage, storify(doc))
+            doc["key"]: cast(web.storage, storify(doc))
             for doc in resp.docs
         }
     else:
-        return {doc['key']: doc for doc in get_solr().get_many(work_keys, fields)}
+        return {doc["key"]: doc for doc in await get_solr().get_many_async(work_keys, fields, request_label=request_label)}
+
+
+# Create a sync wrapper for backward compatibility
+get_solr_works = async_bridge.wrap(get_solr_works_async, "get_solr_works")
 
 
 def read_author_facet(author_facet: str) -> tuple[str, str]:
@@ -123,30 +294,26 @@ def read_author_facet(author_facet: str) -> tuple[str, str]:
     >>> read_author_facet("OL26783A Leo Tolstoy")
     ('OL26783A', 'Leo Tolstoy')
     """
-    key, name = author_facet.split(' ', 1)
+    key, name = author_facet.split(" ", 1)
     return key, name
 
 
-def process_facet(
-    field: str, facets: Iterable[tuple[str, int]]
-) -> tuple[str, str, int]:
-    if field == 'has_fulltext':
+def process_facet(field: str, facets: Iterable[tuple[str, int]]) -> tuple[str, str, int]:
+    if field == "has_fulltext":
         counts = dict(facets)
-        yield ('true', 'yes', counts.get('true', 0))
-        yield ('false', 'no', counts.get('false', 0))
+        yield ("true", "yes", counts.get("true", 0))
+        yield ("false", "no", counts.get("false", 0))
     else:
         for val, count in facets:
             if count == 0:
                 continue
-            if field == 'author_key':
+            if field == "author_key":
                 key, name = read_author_facet(val)
                 yield (key, name, count)
-            elif field == 'language':
+            elif field == "language":
                 yield (
                     val,
-                    get_language_name(
-                        f'/languages/{val}', req_context.get().lang or 'en'
-                    ),
+                    get_language_name(f"/languages/{val}", req_context.get().lang or "en"),
                     count,
                 )
             else:
@@ -157,49 +324,23 @@ def process_facet_counts(
     facet_counts: dict[str, list],
 ) -> dict[str, tuple[str, str, int]]:
     for field, facets in facet_counts.items():
-        if field == 'author_facet':
-            field = 'author_key'
+        if field == "author_facet":
+            field = "author_key"
         yield field, list(process_facet(field, web.group(facets, 2)))
 
 
-async def execute_solr_query_async(
-    solr_path: str,
-    params: dict | list[tuple[str, Any]],
-    _timeout: int | None = DEFAULT_SOLR_TIMEOUT_SECONDS,
-    _pass_time_allowed: bool = DEFAULT_PASS_TIME_ALLOWED,
-) -> httpx.Response | None:
-    url = solr_path
-    if params:
-        url += '&' if '?' in url else '?'
-        url += urlencode(params)
-
-    try:
-        response = await get_solr().raw_request(
-            solr_path,
-            urlencode(params),
-            _timeout=_timeout,
-            _pass_time_allowed=_pass_time_allowed,
-        )
-    except httpx.HTTPError:
-        logger.exception("Failed solr query")
-        return None
-    return response
-
-
-execute_solr_query = async_bridge.wrap(execute_solr_query_async)
-
-# Expose this publicly
-public(has_solr_editions_enabled)
+# Gates work_search.html's Search Inside band, mirroring the modal's gate.
+public(is_passage_query)
 
 
 @public
 def get_remembered_layout():
     def read_query_string():
-        return web.input(layout=None).get('layout')
+        return web.input(layout=None).get("layout")
 
     def read_cookie():
         if "LBL" in web.ctx.env.get("HTTP_COOKIE", ""):
-            return web.cookies().get('LBL')
+            return web.cookies().get("LBL")
 
     if (qs_value := read_query_string()) is not None:
         return qs_value
@@ -207,7 +348,7 @@ def get_remembered_layout():
     if (cookie_value := read_cookie()) is not None:
         return cookie_value
 
-    return 'details'
+    return "details"
 
 
 def _prepare_solr_query_params(  # noqa: PLR0912
@@ -219,11 +360,13 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     spellcheck_count=None,
     offset=None,
     fields: str | list[str] | None = None,
-    facet: bool | Iterable[str] = True,
+    # Iterable items are either a bare field name or a
+    # {"name": ..., "sort"/"limit": ...} spec -- see the isinstance checks below.
+    facet: bool | Iterable[str | dict[str, Any]] = True,
     highlight: bool = False,
     allowed_filter_params: set[str] | None = None,
     extra_params: list[tuple[str, Any]] | None = None,
-    request_label: SolrRequestLabel = 'UNLABELLED',
+    request_label: SolrRequestLabel = "UNLABELLED",
     solr_internals_params: SolrInternalsParams | None = None,
 ) -> tuple[list[tuple[str, Any]], list[str]]:
     """
@@ -235,57 +378,76 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     if not fields:
         fields = []
     elif isinstance(fields, str):
-        fields = fields.split(',')
+        fields = fields.split(",")
 
     # use page when offset is not specified
     if offset is None:
         offset = rows * (page - 1)
 
     params = [
-        *(('fq', subquery) for subquery in scheme.universe),
-        ('start', offset),
-        ('rows', rows),
-        ('ol.label', request_label),
-        ('wt', param.get('wt', 'json')),
+        *(("fq", subquery) for subquery in scheme.universe),
+        ("start", offset),
+        ("rows", rows),
+        ("ol.label", request_label),
+        ("wt", param.get("wt", "json")),
     ] + (extra_params or [])
+
+    # Callers (e.g. rewrite_list_query) may supply pre-built fq filters. These
+    # bypass query processing, which would mangle local-params syntax such as
+    # `{!terms f=key}`.
+    fq_params = param.get("fq") or []
+    if isinstance(fq_params, str):
+        fq_params = [fq_params]
+    params += [("fq", fq) for fq in fq_params]
 
     if spellcheck_count is None:
         spellcheck_count = default_spellcheck_count
 
     if spellcheck_count:
-        params.append(('spellcheck', 'true'))
-        params.append(('spellcheck.count', spellcheck_count))
+        params.append(("spellcheck", "true"))
+        params.append(("spellcheck.count", spellcheck_count))
 
     facet_fields = scheme.facet_fields if isinstance(facet, bool) else facet
     if facet and facet_fields:
-        params.append(('facet', 'true'))
+        params.append(("facet", "true"))
         for facet in facet_fields:  # noqa: PLR1704
             if isinstance(facet, str):
-                params.append(('facet.field', facet))
+                params.append(("facet.field", facet))
             elif isinstance(facet, dict):
-                params.append(('facet.field', facet['name']))
-                if 'sort' in facet:
-                    params.append((f'f.{facet["name"]}.facet.sort', facet['sort']))
-                if 'limit' in facet:
-                    params.append((f'f.{facet["name"]}.facet.limit', facet['limit']))
+                params.append(("facet.field", facet["name"]))
+                if "sort" in facet:
+                    params.append((f"f.{facet['name']}.facet.sort", facet["sort"]))
+                if "limit" in facet:
+                    params.append((f"f.{facet['name']}.facet.limit", facet["limit"]))
             else:
                 # Should never get here
-                raise ValueError(f'Invalid facet type: {facet}')
+                raise ValueError(f"Invalid facet type: {facet}")
 
     facet_params = (allowed_filter_params or set(scheme.facet_fields)) & set(param)
     for (field, value), rewrite in scheme.facet_rewrites.items():
         if param.get(field) == value:
             if field in facet_params:
                 facet_params.remove(field)
-            params.append(('fq', rewrite() if callable(rewrite) else rewrite))
+            params.append(("fq", rewrite() if callable(rewrite) else rewrite))
 
     for field in facet_params:
-        if field == 'author_facet':
-            field = 'author_key'
         values = param[field]
+        if field == "author_facet":
+            field = "author_key"
         if isinstance(values, str):
             values = [values]
-        params += [('fq', f'{field}:"{val}"') for val in values if val]
+        non_empty = [val for val in values if val]
+        if field == "language" and len(non_empty) > 1:
+            # Multiple languages are additive: a work in any of the selected
+            # languages should match. Emitting one fq per value would make Solr
+            # AND them, requiring a work to be in every selected language at
+            # once. Keep the field name first (language:("a" OR "b")) so
+            # editions.fq rewriting, which splits on the first ':', still
+            # resolves the field correctly.
+            or_clause = " OR ".join(f'"{val}"' for val in non_empty)
+            params.append(("fq", f"{field}:({or_clause})"))
+        else:
+            params += [("fq", f'{field}:"{val}"') for val in non_empty]
 
     # Many fields in solr use the convention of `*_facet` both
     # as a facet key and as the explicit search query key.
@@ -296,24 +458,20 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     # This "doubling up" has no real performance implication
     # but does fix cases where the search query is different than the facet names
     q = None
-    if param.get('q'):
-        q = scheme.process_user_query(param['q'])
+    if param.get("q"):
+        q = scheme.process_user_query(param["q"])
 
     if params_q := scheme.build_q_from_params(param):
-        q = f'{q} {params_q}' if q else params_q
+        q = f"{q} {params_q}" if q else params_q
 
     if q:
-        solr_fields = (
-            set(fields or scheme.default_fetched_fields) - scheme.non_solr_fields
-        )
-        if 'editions' in solr_fields:
-            solr_fields.remove('editions')
-            solr_fields.add('editions:[subquery]')
-        if ed_sort := param.get('editions.sort'):
-            params.append(
-                ('editions.sort', EditionSearchScheme().process_user_sort(ed_sort))
-            )
-        params.append(('fl', ','.join(solr_fields)))
+        solr_fields = set(fields or scheme.default_fetched_fields) - scheme.non_solr_fields
+        if "editions" in solr_fields:
+            solr_fields.remove("editions")
+            solr_fields.add("editions:[subquery]")
+        if ed_sort := param.get("editions.sort"):
+            params.append(("editions.sort", EditionSearchScheme().process_user_sort(ed_sort)))
+        params.append(("fl", ",".join(solr_fields)))
         params += scheme.q_to_solr_params(
             q,
             solr_fields,
@@ -323,7 +481,7 @@ def _prepare_solr_query_params(  # noqa: PLR0912
         )
 
     if sort:
-        params.append(('sort', scheme.process_user_sort(sort)))
+        params.append(("sort", scheme.process_user_sort(sort)))
 
     return params, fields
 
@@ -335,21 +493,25 @@ def _process_solr_response_and_enrich(
     sort: str | None,
     url: str,
     duration: float,
-) -> 'SearchResponse':
+) -> SearchResponse:
     """
     Processes the Solr response, enriches it, and returns a SearchResponse object.
     """
     solr_result = response.json() if response is not None else None
 
-    if safeget(lambda: solr_result['response']['docs']):
+    if safeget(lambda: solr_result["response"]["docs"]):
         non_solr_fields = set(fields) & scheme.non_solr_fields
         if non_solr_fields:
             scheme.add_non_solr_fields(non_solr_fields, solr_result)
 
-    return SearchResponse.from_solr_result(solr_result, sort, url, time=duration)
+    search_response = SearchResponse.from_solr_result(solr_result, sort, url, time=duration)
+    # Solr sends no Server header; stand-ins such as minisolr name themselves in it.
+    if response is not None and (server := response.headers.get("Server")):
+        search_response.engine = server
+    return search_response
 
 
-def run_solr_query(
+async def run_solr_query_async(
     scheme: SearchScheme,
     param: dict | None = None,
     rows=100,
@@ -358,13 +520,15 @@ def run_solr_query(
     spellcheck_count=None,
     offset=None,
     fields: str | list[str] | None = None,
-    facet: bool | Iterable[str] = True,
+    # Iterable items are either a bare field name or a
+    # {"name": ..., "sort"/"limit": ...} spec -- see the isinstance checks below.
+    facet: bool | Iterable[str | dict[str, Any]] = True,
     highlight: bool = False,
     allowed_filter_params: set[str] | None = None,
     extra_params: list[tuple[str, Any]] | None = None,
-    request_label: SolrRequestLabel = 'UNLABELLED',
+    request_label: SolrRequestLabel = "UNLABELLED",
     solr_internals_params: SolrInternalsParams | None = None,
-) -> 'SearchResponse':
+) -> SearchResponse:
     """
     Builds and executes a synchronous Solr query.
     """
@@ -385,48 +549,26 @@ def run_solr_query(
         solr_internals_params=solr_internals_params,
     )
 
-    url = f'{solr_select_url}?{urlencode(params)}'
-    start_time = time.time()
-    response = execute_solr_query(solr_select_url, params)
-    end_time = time.time()
-    duration = end_time - start_time
-
-    return _process_solr_response_and_enrich(
-        response, scheme, fields, sort, url, duration
-    )
-
-
-async def run_solr_query_async(
-    scheme: SearchScheme,
-    param: dict | None = None,
-    **kwargs,
-) -> 'SearchResponse':
-    """
-    Builds and executes an asynchronous Solr query.
-    """
-    params, fields = _prepare_solr_query_params(scheme, param, **kwargs)
-
-    url = f'{solr_select_url}?{urlencode(params)}'
+    url = f"{solr_select_url}?{urlencode(params)}"
     start_time = time.time()
     response = await execute_solr_query_async(solr_select_url, params)
     end_time = time.time()
     duration = end_time - start_time
 
-    return _process_solr_response_and_enrich(
-        response, scheme, fields, kwargs.get('sort'), url, duration
-    )
+    return _process_solr_response_and_enrich(response, scheme, fields, sort, url, duration)
+
+
+run_solr_query = async_bridge.wrap(run_solr_query_async)
 
 
 @functools.cache
-def load_stopwords(lang: str = 'en') -> set[str]:
+def load_stopwords(lang: str = "en") -> set[str]:
     """
     Load stop words for a given language
     """
     try:
-        with Path(f'conf/solr/conf/lang/stopwords_{lang}.txt').open() as f:
-            return {
-                line.strip() for line in f if line.strip() and not line.startswith('#')
-            }
+        with Path(f"conf/solr/conf/lang/stopwords_{lang}.txt").open() as f:
+            return {line.strip() for line in f if line.strip() and not line.startswith("#")}
     except FileNotFoundError:
         logger.warning(f"Stopwords file not found for language: {lang}")
         return set()
@@ -434,16 +576,20 @@ def load_stopwords(lang: str = 'en') -> set[str]:
 
 @dataclass
 class SearchResponse:
-    facet_counts: dict[str, list[tuple[str, str, int]]]
+    facet_counts: dict[str, list[tuple[str, str, int]]] | None
     sort: str
     docs: list
-    num_found: int
+    num_found: int | None
     solr_select: str
+    num_found_exact: bool = True
+    """False when Solr stopped counting early, making `num_found` a lower bound."""
     raw_resp: dict = None
     highlighting: dict[str, dict[str, list[str]]] | None = None
-    error: str = None
-    time: float = None
+    error: str | None = None
+    time: float | None = None
     """Seconds to execute the query"""
+    engine: str = "solr"
+    """Name of the search server that answered, with its version if it gives one. For display only."""
 
     @staticmethod
     def from_solr_result(
@@ -451,34 +597,34 @@ class SearchResponse:
         sort: str,
         solr_select: str,
         time: float,
-    ) -> 'SearchResponse':
-        if not solr_result or 'error' in solr_result:
+    ) -> SearchResponse:
+        if not solr_result or "error" in solr_result:
+            # Solr's error value is a mapping like {"msg": ..., "code": 400, "trace": ...}; keep only the
+            # message: the pages print it, so the trace (internal detail) must not reach a visitor.
+            raw_error = solr_result.get("error") if solr_result else None
+            if isinstance(raw_error, dict):
+                error_message = raw_error.get("msg") or "Solr query failed"
+            else:
+                error_message = raw_error
             return SearchResponse(
                 facet_counts=None,
                 sort=sort,
                 docs=[],
                 num_found=None,
                 solr_select=solr_select,
-                error=(solr_result.get('error') if solr_result else None),
+                error=str(error_message) if error_message is not None else None,
                 time=time,
             )
         else:
-            if highlighting := solr_result.get('highlighting'):
+            if highlighting := solr_result.get("highlighting"):
                 highlighting = SearchResponse.clean_highlighting(highlighting)
             return SearchResponse(
-                facet_counts=(
-                    dict(
-                        process_facet_counts(
-                            solr_result['facet_counts']['facet_fields']
-                        )
-                    )
-                    if 'facet_counts' in solr_result
-                    else None
-                ),
+                facet_counts=(dict(process_facet_counts(solr_result["facet_counts"]["facet_fields"])) if "facet_counts" in solr_result else None),
                 sort=sort,
                 raw_resp=solr_result,
-                docs=solr_result['response']['docs'],
-                num_found=solr_result['response']['numFound'],
+                docs=solr_result["response"]["docs"],
+                num_found=solr_result["response"]["numFound"],
+                num_found_exact=solr_result["response"].get("numFoundExact", True),
                 highlighting=highlighting,
                 solr_select=solr_select,
                 time=time,
@@ -516,23 +662,19 @@ class SearchResponse:
             # Note: Solr has one wrapping `<em>` per word, even if they are adjacent
             # Note: The Solr response is correctly html escaped, so there should be
             # no `<` in between the `<em>` tags since they are escaped to `&lt;`
-            return {word.lower() for word in re.findall(r'<em>([^<]+)</em>', fragment)}
+            return {word.lower() for word in re.findall(r"<em>([^<]+)</em>", fragment)}
 
         # For now just to English? In future we might support other languages, but it's unclear
         # which language to use; the book's language or the user's language?
-        stopwords = load_stopwords('en')
+        stopwords = load_stopwords("en")
         for key in list(highlighting):
             highlights = highlighting[key]
 
             for field in list(highlights):
-                highlights[field] = [
-                    term for term in highlights[field] if get_matches(term) - stopwords
-                ]
+                highlights[field] = [term for term in highlights[field] if get_matches(term) - stopwords]
 
                 # Sort by most matches
-                highlights[field].sort(
-                    key=lambda term: len(get_matches(term)), reverse=True
-                )
+                highlights[field].sort(key=lambda term: len(get_matches(term)), reverse=True)
 
                 # Remove empty
                 if not highlights[field]:
@@ -544,79 +686,31 @@ class SearchResponse:
         return highlighting or None
 
 
-def do_search(
-    param: dict,
-    sort: str | None,
-    page=1,
-    rows=100,
-    facet=False,
-    highlight=False,
-    spellcheck_count=None,
-    request_label: SolrRequestLabel = 'UNLABELLED',
-    sfw: bool = False,
-    solr_internals_params: 'SolrInternalsParams | None' = None,
-):
-    """
-    :param param: dict of search url parameters
-    :param sort: csv sort ordering
-    :param spellcheck_count: Not really used; should probably drop
-    """
-    # If you want work_search page html to extend default_fetched_fields:
-    extra_fields = {
-        'editions',
-        'providers',
-        'ratings_average',
-        'ratings_count',
-        'want_to_read_count',
-    }
-    if sort and 'trending' in sort:
-        extra_fields.add('trending_*')
-    fields = WorkSearchScheme.default_fetched_fields | extra_fields
-
-    if sfw:
-        fields |= {'subject'}
-
-    return run_solr_query(
-        WorkSearchScheme(),
-        param,
-        rows,
-        page,
-        sort,
-        spellcheck_count,
-        fields=list(fields),
-        facet=facet,
-        highlight=highlight,
-        request_label=request_label,
-        solr_internals_params=solr_internals_params,
-    )
-
-
 def get_doc(doc: SolrDocument):
     """
     Coerce a solr document to look more like an Open Library edition/work. Ish.
-
-    called from work_search template
     """
     result = web.storage(
-        key=doc['key'],
-        title=doc['title'],
+        key=doc["key"],
+        title=doc["title"],
         url=f"{doc['key']}/{urlsafe(doc['title'])}",
-        edition_count=doc['edition_count'],
-        ia=doc.get('ia', []),
-        collections=(doc.get('ia_collection') or []),
-        has_fulltext=doc.get('has_fulltext', False),
-        public_scan=doc.get('public_scan_b', bool(doc.get('ia'))),
-        lending_edition=doc.get('lending_edition_s', None),
-        lending_identifier=doc.get('lending_identifier_s', None),
+        edition_count=doc["edition_count"],
+        ia=doc.get("ia", []),
+        collections=(doc.get("ia_collection") or []),
+        has_fulltext=doc.get("has_fulltext", False),
+        ebook_access=doc.get("ebook_access"),
+        public_scan=doc.get("public_scan_b", bool(doc.get("ia"))),
+        lending_edition=doc.get("lending_edition_s", None),
+        lending_identifier=doc.get("lending_identifier_s", None),
         authors=[
             web.storage(
                 key=key,
                 name=name,
                 url=f"/authors/{key}/{urlsafe(name or 'noname')}",
-                birth_date=doc.get('birth_date', None),
-                death_date=doc.get('death_date', None),
+                birth_date=doc.get("birth_date", None),
+                death_date=doc.get("death_date", None),
             )
-            for key, name in zip(doc.get('author_key', []), doc.get('author_name', []))
+            for key, name in zip(doc.get("author_key", []), doc.get("author_name", []))
         ],
         series=[
             web.storage(
@@ -627,218 +721,343 @@ def get_doc(doc: SolrDocument):
                 position=position,
             )
             for key, name, position in zip(
-                doc.get('series_key', []),
-                doc.get('series_name', []),
-                doc.get('series_position', []),
+                doc.get("series_key", []),
+                doc.get("series_name", []),
+                doc.get("series_position", []),
             )
         ],
-        first_publish_year=doc.get('first_publish_year', None),
-        first_edition=doc.get('first_edition', None),
-        subtitle=doc.get('subtitle', None),
-        cover_edition_key=doc.get('cover_edition_key', None),
-        languages=doc.get('language', []),
-        id_project_gutenberg=doc.get('id_project_gutenberg', []),
-        id_project_runeberg=doc.get('id_project_runeberg', []),
-        id_librivox=doc.get('id_librivox', []),
-        id_standard_ebooks=doc.get('id_standard_ebooks', []),
-        id_openstax=doc.get('id_openstax', []),
-        id_cita_press=doc.get('id_cita_press', []),
-        id_wikisource=doc.get('id_wikisource', []),
+        first_publish_year=doc.get("first_publish_year", None),
+        first_edition=doc.get("first_edition", None),
+        subtitle=doc.get("subtitle", None),
+        cover_edition_key=doc.get("cover_edition_key", None),
+        cover_i=doc.get("cover_i", None),
+        cover_width=doc.get("cover_width", None),
+        cover_height=doc.get("cover_height", None),
+        languages=doc.get("language", []),
+        id_project_gutenberg=doc.get("id_project_gutenberg", []),
+        id_project_runeberg=doc.get("id_project_runeberg", []),
+        id_librivox=doc.get("id_librivox", []),
+        id_standard_ebooks=doc.get("id_standard_ebooks", []),
+        id_openstax=doc.get("id_openstax", []),
+        id_cita_press=doc.get("id_cita_press", []),
+        id_wikisource=doc.get("id_wikisource", []),
         editions=[
             web.storage(
                 {
                     **ed,
-                    'title': ed.get('title', 'Untitled'),
-                    'url': f"{ed['key']}/{urlsafe(ed.get('title', 'Untitled'))}",
+                    "title": ed.get("title", "Untitled"),
+                    "url": f"{ed['key']}/{urlsafe(ed.get('title', 'Untitled'))}",
                 }
             )
-            for ed in doc.get('editions', {}).get('docs', [])
+            for ed in doc.get("editions", {}).get("docs", [])
         ],
-        ratings_average=doc.get('ratings_average', None),
-        ratings_count=doc.get('ratings_count', None),
-        want_to_read_count=doc.get('want_to_read_count', None),
+        ratings_average=doc.get("ratings_average", None),
+        ratings_count=doc.get("ratings_count", None),
+        want_to_read_count=doc.get("want_to_read_count", None),
     )
     for field in doc:
-        if field.startswith('trending_'):
+        if field.startswith("trending_"):
             result[field] = doc[field]
 
     return result
 
 
-class scan(delegate.page):
+# Params whose repeated values the page reads as a list, as web.input()'s list defaults do.
+SEARCH_LIST_PARAMS = (
+    "author_key",
+    "language",
+    "first_publish_year",
+    "publisher_facet",
+    "subject_facet",
+    "person_facet",
+    "place_facet",
+    "time_facet",
+    "public_scan_b",
+)
+
+# Results per page, for the page and the Solr query behind it.
+SEARCH_ROWS = 20
+
+# The request params that reach Solr; every other param is preserved in links only.
+SEARCH_QUERY_PARAMS = (
+    "q",
+    "title",
+    "author",
+    "page",
+    "sort",
+    "isbn",
+    "oclc",
+    "contributor",
+    "publish_place",
+    "lccn",
+    "ia",
+    "first_sentence",
+    "publisher",
+    "author_key",
+    "debug",
+    "subject",
+    "place",
+    "person",
+    "time",
+    "editions.sort",
+    # Availability filters. These are defined in WorkSearchScheme.facet_rewrites
+    # (mapping to ebook_access:* Solr clauses) but are not facet_fields, so they
+    # must be whitelisted here for the availability filter to take effect.
+    "public_scan",
+    "print_disabled",
+    *sorted(WorkSearchScheme.facet_fields),
+)
+
+
+def clean_search_input(i: Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
+    """NFC-normalise and strip each param, renaming the plural aliases; empty values become None.
+
+    Returns the cleaned params, in the input's order, and whether anything changed, so the
+    caller can redirect to the cleaned URL instead of rendering it.
     """
-    Experimental EAN barcode scanner page to scan and add/view books by their barcodes.
+    params: dict[str, Any] = {}
+    changed = False
+    for k, v in i.items():
+        if k in plurals:
+            params[k] = None
+            k = plurals[k]
+            changed = True
+        clean: Any
+        if isinstance(v, list):
+            if not v:
+                # An absent repeated param stays an empty list, as web.input() leaves it.
+                params[k] = []
+                continue
+            clean = [normalize("NFC", b.strip()) for b in v]
+            if clean != v:
+                changed = True
+            if len(clean) == 1 and clean[0] == "":
+                clean = None
+        else:
+            clean = normalize("NFC", v.strip())
+            if clean == "":
+                changed = True
+                clean = None
+            if clean != v:
+                changed = True
+        params[k] = clean
+    return params, changed
+
+
+def edition_path(isbn_param: str | None) -> str | None:
+    """The edition's path for an ISBN, or None when no edition has that ISBN."""
+    if not isbn_param:
+        return None
+    if (isbn := normalize_isbn(isbn_param)) and (ed := Edition.from_isbn(isbn)):
+        return ed.key
+    return None
+
+
+def prepare_search_input(i: Mapping[str, Any], path: str = "/search") -> tuple[dict[str, Any], str | None]:
+    """Normalise /search's input for the page.
+
+    Returns the cleaned params and, when the request should be redirected before rendering,
+    the URL to send instead: in order, the q/q2 merge, the full-text checkbox, the wisbn
+    alias, the cleanup redirect, and the ISBN/OLID targets. `i` maps a param to its string,
+    or to the list of its values for SEARCH_LIST_PARAMS.
+
+    Edition lookups hit infobase, so a caller on an event loop runs this in a worker thread.
     """
+    # Local import: openlibrary.plugins.openlibrary.code imports this module's callers.
+    from openlibrary.plugins.openlibrary.code import changequery
 
-    path = "/barcodescanner"
+    # Enable patrons to search for query q2 within collection q
+    # q2 param gets removed and prepended to q via a redirect
+    q = str(i.get("q") or "").strip()
+    if q and (q2 := str(i.get("q2") or "").strip()):
+        query = {k: v for k, v in i.items() if v != []}
+        return {}, changequery(query=query, _path=path, q=f"{q2} {q}", q2=None)
 
-    def GET(self):
-        return render.barcodescanner()
+    # Send to full-text Search Inside if checkbox checked
+    if i.get("search-fulltext"):
+        return {}, "/search/inside?" + urlencode({"q": i.get("q", "")})
+
+    params = dict(i)
+    if params.get("wisbn"):
+        params["isbn"] = params["wisbn"]
+
+    cleaned, changed = clean_search_input(params)
+    if changed:
+        # The redirect keeps the params it found values for, so an absent repeated param
+        # doesn't leave a trailing "?". The params are passed rather than read from web.input().
+        query = {k: v for k, v in cleaned.items() if v != []}
+        return {}, changequery(query={}, _path=path, **query)
+
+    if redirect := edition_path(cleaned.get("isbn")):
+        return {}, redirect
+
+    if q := str(cleaned.get("q") or "").strip():
+        if m := re_olid.match(q):
+            return {}, f"/{OLID_URLS[m.group(1)]}/{q}"
+        if (m := re_isbn_field.match(q)) and (redirect := edition_path(m.group(1))):
+            return {}, redirect
+
+    return cleaned, None
 
 
-class search(delegate.page):
-    def redirect_if_needed(self, i):
-        params = {}
-        need_redirect = False
-        for k, v in i.items():
-            if k in plurals:
-                params[k] = None
-                k = plurals[k]
-                need_redirect = True
-            if isinstance(v, list):
-                if v == []:
-                    continue
-                clean = [normalize('NFC', b.strip()) for b in v]
-                if clean != v:
-                    need_redirect = True
-                if len(clean) == 1 and clean[0] == '':
-                    clean = None
-            else:
-                clean = normalize('NFC', v.strip())
-                if clean == '':
-                    need_redirect = True
-                    clean = None
-                if clean != v:
-                    need_redirect = True
-            params[k] = clean
-        if need_redirect:
-            raise web.seeother(web.changequery(**params))
+def search_param(i: Mapping[str, Any]) -> dict[str, Any]:
+    """The params the page and Solr use, in SEARCH_QUERY_PARAMS order."""
+    param = {p: i[p] for p in SEARCH_QUERY_PARAMS if i.get(p)}
+    # A lone has_fulltext only narrows to ebooks; the page shows its empty state instead.
+    return {} if set(param) == {"has_fulltext"} else param
 
-    def isbn_redirect(self, isbn_param):
-        isbn = normalize_isbn(isbn_param)
-        if not isbn:
-            return
 
-        if ed := Edition.from_isbn(isbn):
-            web.seeother(ed.key)
+def search_q_list(i: Mapping[str, Any]) -> list[str]:
+    """What the search box shows: the query, then its fielded terms (title:, author:, ...)."""
+    q_list = []
+    if q := str(i.get("q") or "").strip():
+        q_list.append(q)
+    for k in ("title", "author", "isbn", "subject", "place", "person", "publisher"):
+        if i.get(k):
+            q_list.append(f"{k}:{fully_escape_query(str(i[k]).strip())}")
+    return q_list
 
-    def GET(self):
-        # Enable patrons to search for query q2 within collection q
-        # q2 param gets removed and prepended to q via a redirect
-        _i = web.input(q='', q2='')
-        if _i.q.strip() and _i.q2.strip():
-            _i.q = _i.q2.strip() + ' ' + _i.q.strip()
-            _i.pop('q2')
-            raise web.seeother('/search?' + urllib.parse.urlencode(_i))
 
-        i = web.input(
-            author_key=[],
-            language=[],
-            first_publish_year=[],
-            publisher_facet=[],
-            subject_facet=[],
-            person_facet=[],
-            place_facet=[],
-            time_facet=[],
-            public_scan_b=[],
+def build_search_rows(
+    *,
+    works: list[Any],
+    search_response: SearchResponse,
+    layout: str,
+    show_librarian_extras: bool,
+    reading_states: dict[str, ReadingState],
+    user: User | None,
+    language_filter: list[str],
+    debug: bool,
+    series_totals: dict[str, int] | None = None,
+) -> list[SearchResultRow]:
+    """One result row per work, in the order the page lists them.
+
+    The reader, their reading states, the series totals and the `?debug` flag are passed in,
+    so building and rendering the rows look nothing up.
+    """
+    # The subject keys are only in a doc when the patron has a sfw cookie.
+    subject_keys = [doc.get("subject", []) for doc in search_response.docs]
+    return [
+        build_search_result_row(
+            work,
+            user=user,
+            show_librarian_extras=show_librarian_extras,
+            include_dropper=True,
+            reading_states=reading_states,
+            layout=layout,
+            blur=any(s.startswith("content_warning:") for s in subjects),
+            highlighting=(search_response.highlighting or {}).get(work.key),
+            seq_index=seq_index,
+            language_filter=language_filter,
+            debug=debug,
+            series_totals=series_totals,
         )
-
-        # Send to full-text Search Inside if checkbox checked
-        if i.get('search-fulltext'):
-            raise web.seeother(
-                '/search/inside?' + urllib.parse.urlencode({'q': i.get('q', '')})
-            )
-
-        if i.get('wisbn'):
-            i.isbn = i.wisbn
-
-        self.redirect_if_needed(i)
-
-        if 'isbn' in i:
-            self.isbn_redirect(i.isbn)
-
-        q_list = []
-        if q := i.get('q', '').strip():
-            m = re_olid.match(q)
-            if m:
-                raise web.seeother(f'/{OLID_URLS[m.group(1)]}/{q}')
-            m = re_isbn_field.match(q)
-            if m:
-                self.isbn_redirect(m.group(1))
-            q_list.append(q)
-        for k in ('title', 'author', 'isbn', 'subject', 'place', 'person', 'publisher'):
-            if k in i:
-                q_list.append(f'{k}:{fully_escape_query(i[k].strip())}')
-
-        web_input = i
-        param = {}
-        for p in {
-            'q',
-            'title',
-            'author',
-            'page',
-            'sort',
-            'isbn',
-            'oclc',
-            'contributor',
-            'publish_place',
-            'lccn',
-            'ia',
-            'first_sentence',
-            'publisher',
-            'author_key',
-            'debug',
-            'subject',
-            'place',
-            'person',
-            'time',
-            'editions.sort',
-        } | WorkSearchScheme.facet_fields:
-            if web_input.get(p):
-                param[p] = web_input[p]
-        if list(param) == ['has_fulltext']:
-            param = {}
-
-        page = int(param.get('page', 1))
-        sort = param.get('sort')
-        rows = 20
-
-        if get_ol_env().OL_EXPOSE_SOLR_INTERNALS_PARAMS:
-            solr_internals_params = SolrInternalsParams.model_validate(dict(web_input))
-        else:
-            solr_internals_params = None
-
-        if param:
-            search_response = do_search(
-                param,
-                sort,
-                page,
-                rows=rows,
-                highlight=True,
-                spellcheck_count=3,
-                request_label='BOOK_SEARCH',
-                sfw=web.cookies(sfw="").sfw == 'yes',
-                solr_internals_params=solr_internals_params,
-            )
-        else:
-            search_response = SearchResponse(
-                facet_counts=None, sort='', docs=[], num_found=0, solr_select=''
-            )
-        return render.work_search(
-            ' '.join(q_list),
-            search_response,
-            get_doc,
-            param,
-            page,
-            rows,
-        )
+        for seq_index, (work, subjects) in enumerate(zip(works, subject_keys))
+    ]
 
 
-def works_by_author(
+@dataclass(frozen=True)
+class WorkSearchPageData:
+    """Everything /search's page body renders, built by the /search route."""
+
+    q: str
+    q_param: str
+    search_response: SearchResponse
+    works: list[Any]
+    param: dict[str, Any]
+    page: int
+    rows: int
+    readable_count: int | None
+    author_suggestions: list[dict[str, str]]
+    reading_states: dict[str, ReadingState]
+    user: User | None
+    layout: str
+    nav: SearchNav
+    sort_menu: SortMenu
+    quality_criteria: list[dict[str, str]]
+    is_librarian: bool
+    is_admin: bool
+    has_solr_editions_enabled: bool
+    debug: bool
+    debug_fulltext: bool
+    # Only FastAPI fills it; the notice above the results needs it.
+    search_status: SearchStatus | None = None
+    # `get_series_totals()` for the page's works, for the "of 7" in a row's series chip.
+    series_totals: dict[str, int] | None = None
+
+
+def render_work_search_body(data: WorkSearchPageData) -> str:
+    """Render /search's page body from its results.
+
+    Every request-derived value is in `data`: the template reads none itself, and the
+    facet partials get the path and query they build their links from.
+    """
+    # Local import: openlibrary.plugins.worksearch.facets imports this module.
+    from openlibrary.plugins.worksearch.facets import (
+        render_search_facets,
+        render_selected_search_facets,
+    )
+
+    has_results = bool(data.param and not data.search_response.error and data.search_response.docs)
+    selected_facets = render_selected_search_facets(data.param, data.search_response, data.q_param, path="/search", query=data.param)
+    facets = render_search_facets(data.param, facet_counts=data.search_response.facet_counts, path="/search", query=data.param) if has_results else ""
+    return render_jinja_template(
+        "work_search.html.jinja",
+        q=data.q,
+        q_param=data.q_param,
+        search_response=data.search_response,
+        param=data.param,
+        page=data.page,
+        rows=data.rows,
+        readable_count=data.readable_count,
+        author_suggestions=data.author_suggestions,
+        layout=data.layout,
+        nav=data.nav,
+        sort_menu=data.sort_menu,
+        quality_criteria=data.quality_criteria,
+        is_librarian=data.is_librarian,
+        is_admin=data.is_admin,
+        has_solr_editions_enabled=data.has_solr_editions_enabled,
+        debug=data.debug,
+        debug_fulltext=data.debug_fulltext,
+        search_status=data.search_status,
+        passage_query=is_passage_query(data.q),
+        fulltext_exclude=[ia for d in data.search_response.docs for ia in d.get("ia", [])],
+        total_pages=ceil((data.search_response.num_found or 0) / data.rows),
+        result_rows=build_search_rows(
+            works=data.works,
+            search_response=data.search_response,
+            layout=data.layout,
+            show_librarian_extras=data.is_librarian,
+            reading_states=data.reading_states,
+            user=data.user,
+            language_filter=[lang for lang in data.param.get("language", []) if lang],
+            debug=data.debug,
+            series_totals=data.series_totals,
+        ),
+        selected_facets_html=Markup(selected_facets.html),
+        facets_html=Markup(facets),
+        urlsafe=urlsafe,
+        coverstore_url=get_coverstore_public_url(),
+    )
+
+
+async def works_by_author_async(
     akey: str,
-    sort='editions',
+    sort="editions",
     page=1,
     rows=100,
     facet=False,
     has_fulltext=False,
     query: str | None = None,
-    request_label: SolrRequestLabel = 'UNLABELLED',
+    request_label: SolrRequestLabel = "UNLABELLED",
 ):
-    param = {'q': query or '*:*'}
+    """Search Solr for an author's works, with availability built from Solr's ebook_access."""
+    param = {"q": query or "*:*"}
     if has_fulltext:
-        param['has_fulltext'] = 'true'
+        param["has_fulltext"] = "true"
 
-    result = run_solr_query(
+    result = await run_solr_query_async(
         WorkSearchScheme(),
         param=param,
         page=page,
@@ -854,207 +1073,91 @@ def works_by_author(
             ]
         ),
         request_label=request_label,
-        fields=list(
-            WorkSearchScheme.default_fetched_fields | {'editions', 'providers'}
-        ),
+        fields=list(WorkSearchScheme.default_fetched_fields | {"editions", "providers"}),
         extra_params=[
-            ('fq', f'author_key:{akey}'),
-            ('facet.limit', 25),
+            ("fq", f"author_key:{akey}"),
+            ("facet.limit", 25),
         ],
     )
 
     result.docs = [get_doc(doc) for doc in result.docs]
-    add_availability(
-        [(work.get('editions') or [None])[0] or work for work in result.docs]
-    )
+    add_ebook_access_availability([(work.get("editions") or [None])[0] or work for work in result.docs])
     return result
+
+
+works_by_author = async_bridge.wrap(works_by_author_async)
 
 
 def top_books_from_author(akey: str, rows=5) -> SearchResponse:
     return run_solr_query(
         WorkSearchScheme(),
-        {'q': f'author_key:{akey}'},
-        fields=['key', 'title', 'edition_count', 'first_publish_year'],
-        sort='editions',
+        {"q": f"author_key:{akey}"},
+        fields=["key", "title", "edition_count", "first_publish_year"],
+        sort="editions",
         rows=rows,
         facet=False,
+        request_label="MERGE_AUTHORS_TOP_BOOKS",
     )
-
-
-class advancedsearch(delegate.page):
-    path = "/advancedsearch"
-
-    def GET(self):
-        return render_template("search/advancedsearch.html")
-
-
-@dataclass
-class ListSearchRequest:
-    q: str
-    offset: int
-    limit: int
-    page: int
-    fields: str
-    sort: str
-    api: Literal['', 'next']
-
-    @staticmethod
-    def from_web_input(i: web.storage) -> 'ListSearchRequest':
-        offset = safeint(i.get('offset', 0), 0)
-        limit = safeint(i.get('limit', 20), 20)
-        fields = i.get('fields', '')
-        if i.get('api') != 'next':
-            limit = min(1000, limit)
-            fields = 'key'  # Just need the key since the old API fetches from DB
-            if i.get('sort'):
-                raise ValueError('sort not supported in the old API')
-
-        if i.get('page'):
-            page = safeint(i.page, 1)
-            offset = limit * (page - 1)
-        else:
-            page = offset // limit + 1
-
-        return ListSearchRequest(
-            q=i.get('q', ''),
-            offset=offset,
-            limit=limit,
-            page=page,
-            fields=fields,
-            sort=i.get('sort', ''),
-            api=i.get('api', ''),
-        )
-
-
-# searches for lists and returns results in html format
-class list_search(delegate.page):
-    path = '/search/lists'
-
-    def GET(self):  # referenced subject_search
-        req = ListSearchRequest.from_web_input(web.input(api='next'))
-        # Can't set fields when rendering html
-        req.fields = 'key'
-        resp = self.get_results(req, 'LIST_SEARCH')
-        lists = list(web.ctx.site.get_many([doc['key'] for doc in resp.docs]))
-        return render_template('search/lists.html', req, resp, lists)
-
-    def get_results(
-        self,
-        req: ListSearchRequest,
-        request_label: Literal['LIST_SEARCH', 'LIST_SEARCH_API'],
-    ):
-        return run_solr_query(
-            ListSearchScheme(),
-            {'q': req.q},
-            offset=req.offset,
-            rows=req.limit,
-            fields=req.fields,
-            sort=req.sort,
-            request_label=request_label,
-        )
-
-
-class subject_search(delegate.page):
-    path = '/search/subjects'
-
-    def GET(self):
-        get_results = functools.partial(
-            self.get_results, request_label='SUBJECT_SEARCH'
-        )
-        return render_template('search/subjects', get_results)
-
-    def get_results(
-        self,
-        q,
-        request_label: Literal['SUBJECT_SEARCH', 'SUBJECT_SEARCH_API'],
-        offset=0,
-        limit=100,
-    ):
-        response = run_solr_query(
-            SubjectSearchScheme(),
-            {'q': q},
-            offset=offset,
-            rows=limit,
-            sort='work_count desc',
-            request_label=request_label,
-        )
-
-        return response
-
-
-class author_search(delegate.page):
-    path = '/search/authors'
-
-    def GET(self):
-        get_results = functools.partial(self.get_results, request_label='AUTHOR_SEARCH')
-        return render_template('search/authors', get_results)
-
-    def get_results(
-        self,
-        q,
-        request_label: Literal['AUTHOR_SEARCH', 'AUTHOR_SEARCH_API'],
-        offset=0,
-        limit=100,
-        fields='*',
-        sort='',
-    ):
-        resp = run_solr_query(
-            AuthorSearchScheme(),
-            {'q': q},
-            offset=offset,
-            rows=limit,
-            fields=fields,
-            sort=sort,
-            request_label=request_label,
-        )
-
-        return resp
 
 
 @public
-def random_author_search(limit=10) -> SearchResponse:
-    return run_solr_query(
-        AuthorSearchScheme(),
-        {'q': '*:*'},
-        rows=limit,
-        sort='random.hourly',
+def sort_menu(selected_sort: str | None, **kwargs) -> SortMenu:
+    """The sort menu for the web.py page being served; Templetor renders it with search/sort_options.html.jinja.
+
+    ``kwargs`` go to ``SortMenu.build`` (``scheme``, ``param``, ``default_sort``, ``exclude``).
+    """
+    user = site.get().get_user()
+    return SortMenu.build(
+        selected_sort,
+        path=web.ctx.get("readable_path", web.ctx.path),
+        params=web.input(_method="get"),
+        # Same group as the FastAPI pages (ShellUser.is_librarian): librarians, super-librarians and admins.
+        can_see_beta_sorts=bool(user and user.is_librarian_or_higher()),
+        is_bot=req_context.get().is_bot,
+        **kwargs,
     )
 
 
-def rewrite_list_query(q, page, offset, limit):
+async def random_author_search_async(limit=10) -> SearchResponse:
+    return await run_solr_query_async(
+        AuthorSearchScheme(),
+        {"q": "*:*"},
+        rows=limit,
+        sort="random.hourly",
+        request_label="RANDOM_AUTHORS",
+    )
+
+
+async def rewrite_list_query(q: str, page, offset, limit, params: dict):
     """Takes a solr query. If it doesn't contain a /lists/ key, then
     return the query, unchanged, exactly as it entered the
     function. If it does contain a lists key, then use the pagination
     information to fetch the right block of keys from the
     lists_editions and lists_works API and then feed these editions resulting work
-    keys into solr with the form key:(OL123W, OL234W). This way, we
+    keys into solr as a `{!terms f=key}` filter. This way, we
     can use the solr API to fetch list works and render them in
     carousels in the right format.
+
+    The filter goes into `params["fq"]`, not into the query itself:
+    inside the main query the keys would be parsed by edismax as user
+    text, which is expensive for long key lists and does not support
+    `{!terms}` syntax.
     """
-    from openlibrary.core.lists.model import List
+    from openlibrary.core.lists.model import get_work_keys_async
 
-    def cached_get_list_book_keys(key: str, offset: int | None, limit: int | None):
-        offset = offset or 0
-        limit = limit or 100
-
-        # make cacheable
-        if 'env' not in web.ctx:
-            delegate.fakeload()
-        lst = cast(List, web.ctx.site.get(key))
-        return list(itertools.islice(lst.get_work_keys(), offset, offset + limit))
-
-    if list_key_match := re.match(r'^(/people/[^/]+)?/lists/OL\d+L', q):
+    if list_key_match := re.match(r"^(/people/[^/]+)?/lists/OL\d+L", q):
         # we're making an assumption that q is just a list key
-        book_keys = cache.memcache_memoize(
-            cached_get_list_book_keys, "search.list_books_query", timeout=5 * 60
-        )(list_key_match.group(0), offset, limit)
+        book_keys = await get_work_keys_async(list_key_match.group(0), offset or 0, limit or 100)
 
-        # Compose a query for book_keys or fallback special query w/ no results
-        q = re.sub(
-            r'^(/people/[^/]+)?/lists/OL\d+L',
-            f"key:({' OR '.join(book_keys)})" if book_keys else "-key:*",
-            q,
-        )
+        # {!terms} avoids parsing every key as a BooleanQuery clause; an
+        # empty list must match nothing. Append rather than overwrite so any
+        # fq filters already present on the query are preserved.
+        existing_fq = params.get("fq") or []
+        if isinstance(existing_fq, str):
+            existing_fq = [existing_fq]
+        fq_filter = "{!terms f=key}" + ",".join(book_keys) if book_keys else "-key:*"
+        params["fq"] = [*existing_fq, fq_filter]
+        q = "*:*"
 
         # We've applied the offset to fetching get_list_editions to
         # produce the right set of discrete work IDs. We don't want
@@ -1074,49 +1177,40 @@ class PreparedQuery:
     limit: int
 
 
-def _process_solr_search_response(response: SearchResponse, fields: str) -> dict:
+async def _process_solr_search_response(response: SearchResponse, fields: str) -> dict:
     """
     Handles the post-processing of the Solr response, which is common
     to both sync and async versions.
     """
-    processed_response = response.raw_resp['response']
+    if response.raw_resp is None:
+        raise SolrUnavailableError(response.error or "Solr query failed", solr_select=response.solr_select)
+    processed_response = response.raw_resp["response"]
 
     if response.highlighting is not None:
-        processed_response['highlighting'] = response.highlighting
+        processed_response["highlighting"] = response.highlighting
 
     # For backward compatibility
-    processed_response['num_found'] = processed_response['numFound']
+    processed_response["num_found"] = processed_response["numFound"]
 
-    if fields == '*' or 'availability' in fields:
-        docs_for_availability = [
-            (
-                work['editions']['docs'][0]
-                if work.get('editions', {}).get('docs')
-                else work
-            )
-            for work in processed_response.get('docs', [])
-        ]
-        add_availability(docs_for_availability)
+    if fields == "*" or "availability" in fields:
+        docs_for_availability = [(work["editions"]["docs"][0] if work.get("editions", {}).get("docs") else work) for work in processed_response.get("docs", [])]
+        await add_availability_async(docs_for_availability)
 
     return processed_response
 
 
-def _prepare_work_search_query(
-    query: dict, page: int, offset: int, limit: int
-) -> PreparedQuery:
+async def _prepare_work_search_query(query: dict, page: int, offset: int, limit: int) -> PreparedQuery:
     """
     Prepares the query by making a deep copy and rewriting list queries,
     returning a structured dataclass.
     """
     # Ensure we don't mutate the `query` passed in by reference
     prepared_query_dict = copy.deepcopy(query)
-    prepared_query_dict['wt'] = 'json'
+    prepared_query_dict["wt"] = "json"
 
     # Deal with special /lists/ key queries
-    q_val, new_page, new_offset, new_limit = rewrite_list_query(
-        prepared_query_dict.get('q', ''), page, offset, limit
-    )
-    prepared_query_dict['q'] = q_val
+    q_val, new_page, new_offset, new_limit = await rewrite_list_query(prepared_query_dict.get("q", ""), page, offset, limit, params=prepared_query_dict)
+    prepared_query_dict["q"] = q_val
 
     return PreparedQuery(
         query=prepared_query_dict,
@@ -1126,57 +1220,21 @@ def _prepare_work_search_query(
     )
 
 
-# Note: these could share an "implementation" to keep a common interface but it creates a lot more complexity
-# Warning: when changing this please also change the async version
-@public
-def work_search(
-    query: dict,
-    sort: str | None = None,
-    page: int = 1,
-    offset: int = 0,
-    limit: int = 100,
-    fields: str = '*',
-    facet: bool = True,
-    highlight: bool = False,
-    spellcheck_count: int | None = None,
-    request_label: SolrRequestLabel = 'UNLABELLED',
-) -> dict:
-    prepared = _prepare_work_search_query(query, page, offset, limit)
-
-    resp = run_solr_query(
-        WorkSearchScheme(),
-        prepared.query,
-        rows=prepared.limit,
-        page=prepared.page,
-        sort=sort,
-        offset=prepared.offset,
-        fields=fields,
-        facet=facet,
-        highlight=highlight,
-        spellcheck_count=spellcheck_count,
-        request_label=request_label,
-    )
-
-    return _process_solr_search_response(resp, fields)
-
-
-# Warning: when changing this please also change the sync version
-@public
 async def work_search_async(
     query: dict,
     sort: str | None = None,
-    page: int = 1,
-    offset: int = 0,
+    page: int | None = 1,
+    offset: int | None = 0,
     limit: int = 100,
-    fields: str | list[str] = '*',
+    fields: str | list[str] = "*",
     facet: bool = True,
     spellcheck_count: int | None = None,
-    request_label: SolrRequestLabel = 'UNLABELLED',
+    request_label: SolrRequestLabel = "UNLABELLED",
     lang: str | None = None,
-    solr_internals_params: 'SolrInternalsParams | None' = None,
+    solr_internals_params: SolrInternalsParams | None = None,
 ) -> dict:
-    prepared = _prepare_work_search_query(query, page, offset, limit)
-    scheme = WorkSearchScheme(lang=lang)
+    prepared = await _prepare_work_search_query(query, page, offset, limit)
+    scheme = WorkSearchScheme(lang=lang, solr_editions=req_context.get().solr_editions)
     resp = await run_solr_query_async(
         scheme,
         prepared.query,
@@ -1191,32 +1249,70 @@ async def work_search_async(
         solr_internals_params=solr_internals_params,
     )
 
-    return _process_solr_search_response(resp, fields)
+    return await _process_solr_search_response(resp, fields)
 
 
 def validate_search_json_query(q: str | None) -> str | None:
     if q and len(q) < 3:
-        return 'Query too short, must be at least 3 characters'
+        return "Query too short, must be at least 3 characters"
 
-    BLOCKED_QUERIES = {'the'}
+    BLOCKED_QUERIES = {"the"}
     if q and q.lower() in BLOCKED_QUERIES:
-        return (
-            f"Invalid query; the following queries are not allowed: {', '.join(sorted(BLOCKED_QUERIES))}",
-        )
+        return (f"Invalid query; the following queries are not allowed: {', '.join(sorted(BLOCKED_QUERIES))}",)
 
     return None
+
+
+def get_solr_edition_access_for_work(
+    work_key: ThingKey,
+    ebooks_only: bool = False,
+    limit: int | None = None,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> dict[ThingKey, str | None]:
+    """Sorted edition keys for a normalized `/works/OL123W` work key, each with its ``ebook_access``."""
+    if not work_key:
+        return {}
+
+    work_olid = work_key.removeprefix("/works/")
+    filters = [f"work_key:{work_olid}"]
+    if ebooks_only:
+        filters.append("ebook_access:[printdisabled TO *]")
+
+    return _query_edition_access(filters, rows=limit if limit is not None else 10000, sort=sort)
+
+
+def get_solr_edition_access(edition_keys: list[ThingKey]) -> dict[ThingKey, str | None]:
+    """The ``ebook_access`` of each of these editions that Solr has."""
+    keys = " OR ".join(f'"{key}"' for key in edition_keys)
+    return _query_edition_access([f"key:({keys})"], rows=len(edition_keys))
+
+
+def _query_edition_access(filters: list[str], rows: int, sort: str | None = None) -> dict[ThingKey, str | None]:
+    response = run_solr_query(
+        EditionSearchScheme(),
+        {"q": "*:*"},
+        offset=0,
+        rows=rows,
+        fields=["key", "ebook_access"],
+        sort=sort,
+        facet=False,
+        extra_params=[("fq", fq) for fq in filters],
+        request_label="WORK_EDITIONS_TABLE",
+    )
+    if response.error or response.num_found is None:
+        raise RuntimeError(response.error or "Solr edition query failed")
+    return {str(doc["key"]): doc.get("ebook_access") for doc in (response.docs or []) if doc.get("key")}
 
 
 def setup():
     from openlibrary.plugins.worksearch import (
         autocomplete,
-        bulk_search,
         languages,
         publishers,
         subjects,
     )
 
-    bulk_search.setup()
     autocomplete.setup()
     subjects.setup()
     publishers.setup()

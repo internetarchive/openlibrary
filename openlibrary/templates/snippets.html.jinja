@@ -1,0 +1,15 @@
+{# Takes `can_delete` (whether the viewer may delete snippets) and `covers_host`
+   (the coverstore's public origin). js/snippets.js fills the grid from /api/snippets. #}
+<div id="contentHead">
+    <h1>{{ _("Snippets") }}</h1>
+</div>
+<div id="contentBody">
+    <p class="snippets-intro">{{ _("Recently shared highlights from Internet Archive books.") }}</p>
+    <ul class="snippets-grid js-snippets"
+        aria-live="polite"
+        aria-busy="true"
+        data-can-delete="{{ 'true' if can_delete else 'false' }}"
+        data-covers-host="{{ covers_host }}">
+        <li class="snippets-grid__status">{{ _("Loading snippets…") }}</li>
+    </ul>
+</div>

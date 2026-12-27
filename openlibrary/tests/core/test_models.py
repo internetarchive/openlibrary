@@ -1,6 +1,158 @@
+from unittest.mock import Mock, PropertyMock, patch
+
 import pytest
+import web
 
 from openlibrary.core import models
+from openlibrary.mocks import mock_infobase
+from openlibrary.utils.request_context import Visitor, visitor
+from openlibrary.utils.request_context import site as site_var
+
+
+class _FakeGroup:
+    def __init__(self, key: str):
+        self.key = key
+
+
+class TestUserGroupMembership:
+    @pytest.mark.parametrize(
+        ("group_keys", "check_groups", "expected"),
+        [
+            ([], ["/usergroup/librarians"], False),
+            ([], ["/usergroup/librarians", "/usergroup/admin"], False),
+            (["/usergroup/librarians"], ["/usergroup/librarians"], True),
+            (["/usergroup/librarians"], ["/usergroup/admin"], False),
+            (["/usergroup/librarians", "/usergroup/admin"], ["/usergroup/librarians"], True),
+            (["/usergroup/admin"], ["/usergroup/librarians", "/usergroup/admin"], True),
+            (["/usergroup/admin"], ["/usergroup/librarians", "/usergroup/super-librarians"], False),
+            ([], [], False),
+        ],
+    )
+    def test_is_member_of_any(self, monkeypatch, group_keys, check_groups, expected):
+        groups = [_FakeGroup(k) for k in group_keys]
+        user = models.User(MockSite(), "/people/test", data={})
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=groups),
+        )
+        assert user.is_member_of_any(check_groups) == expected
+
+    @pytest.mark.parametrize(
+        ("group_keys", "check_group", "expected"),
+        [
+            ([], "librarians", False),
+            ([], "/usergroup/librarians", False),
+            (["/usergroup/librarians"], "librarians", True),
+            (["/usergroup/librarians"], "/usergroup/librarians", True),
+            (["/usergroup/librarians"], "admin", False),
+            (["/usergroup/librarians"], "/usergroup/admin", False),
+            (["/usergroup/admin"], "librarians", False),
+            (["/usergroup/super-librarians"], "super-librarians", True),
+        ],
+    )
+    def test_is_usergroup_member(self, monkeypatch, group_keys, check_group, expected):
+        groups = [_FakeGroup(k) for k in group_keys]
+        user = models.User(MockSite(), "/people/test", data={})
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=groups),
+        )
+        assert user.is_usergroup_member(check_group) == expected
+
+    def test_is_librarian_or_higher(self, monkeypatch):
+        user = models.User(MockSite(), "/people/test", data={})
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[_FakeGroup("/usergroup/librarians")]),
+        )
+        assert user.is_librarian_or_higher() is True
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[_FakeGroup("/usergroup/admin")]),
+        )
+        assert user.is_librarian_or_higher() is True
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[_FakeGroup("/usergroup/super-librarians")]),
+        )
+        assert user.is_librarian_or_higher() is True
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[]),
+        )
+        assert user.is_librarian_or_higher() is False
+
+    def test_is_librarian_or_higher_marks_the_visitor(self, monkeypatch):
+        monkeypatch.setattr(models.User, "usergroups", PropertyMock(return_value=[_FakeGroup("/usergroup/librarians")]))
+        token = visitor.set(me := Visitor(user_key="/people/test"))
+        try:
+            models.User(MockSite(), "/people/someone-else", data={}).is_librarian_or_higher()
+            assert me.is_librarian is False
+            models.User(MockSite(), "/people/test", data={}).is_librarian_or_higher()
+            assert me.is_librarian is True
+        finally:
+            visitor.reset(token)
+
+    def test_is_super_librarian_or_higher(self, monkeypatch):
+        user = models.User(MockSite(), "/people/test", data={})
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[_FakeGroup("/usergroup/super-librarians")]),
+        )
+        assert user.is_super_librarian_or_higher() is True
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[_FakeGroup("/usergroup/admin")]),
+        )
+        assert user.is_super_librarian_or_higher() is True
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[_FakeGroup("/usergroup/librarians")]),
+        )
+        assert user.is_super_librarian_or_higher() is False
+
+        monkeypatch.setattr(
+            models.User,
+            "usergroups",
+            PropertyMock(return_value=[]),
+        )
+        assert user.is_super_librarian_or_higher() is False
+
+
+class TestUserIsPrintDisabled:
+    """``User.is_printdisabled()`` must read the unified request context, not
+    ``web.cookies()``: FastAPI has no ``web.ctx``, so reading the ``pd``
+    cookie there always returned nothing and print-disabled patrons lost
+    Special Access on FastAPI-rendered carousels and partials.
+    """
+
+    def test_true_from_request_context(self, request_context_fixture, monkeypatch):
+        # Simulate FastAPI: no web.py request exists, so web.cookies() raises.
+        monkeypatch.setattr(web, "cookies", Mock(side_effect=RuntimeError("no web.py request")))
+        request_context_fixture(print_disabled=True)
+        user = models.User(MockSite(), "/people/test", data={})
+        assert user.is_printdisabled() is True
+
+    def test_false_from_request_context(self, request_context_fixture, monkeypatch):
+        monkeypatch.setattr(web, "cookies", Mock(side_effect=RuntimeError("no web.py request")))
+        user = models.User(MockSite(), "/people/test", data={})
+        assert user.is_printdisabled() is False
 
 
 class MockSite:
@@ -151,20 +303,87 @@ class TestWork:
         work3 = {"key": work3_key, "location": work4_key, "type": type_redir}
         work4 = {"key": work4_key, "type": type_work}
 
-        import web
+        mock_site = mock_infobase.MockSite()
+        mock_site.save(web.storage(work1))
+        mock_site.save(web.storage(work2))
+        mock_site.save(web.storage(work3))
+        mock_site.save(web.storage(work4))
+        monkeypatch.setattr(web.ctx, "site", mock_site, raising=False)
+        token = site_var.set(mock_site)
 
-        from openlibrary.mocks import mock_infobase
+        try:
+            work_key = "/works/OL123W"
+            redirect_chain = models.Work.get_redirect_chain(work_key)
+            assert redirect_chain
+            resolved_work = redirect_chain[-1]
+            assert str(resolved_work.type) == type_work["key"], f"{resolved_work} of type {resolved_work.type} should be {type_work['key']}"
+            assert resolved_work.key == work4_key, f"Should be work4.key: {resolved_work}"
+        finally:
+            site_var.reset(token)
 
-        site = mock_infobase.MockSite()
-        site.save(web.storage(work1))
-        site.save(web.storage(work2))
-        site.save(web.storage(work3))
-        site.save(web.storage(work4))
-        monkeypatch.setattr(web.ctx, "site", site, raising=False)
 
-        work_key = "/works/OL123W"
-        redirect_chain = models.Work.get_redirect_chain(work_key)
-        assert redirect_chain
-        resolved_work = redirect_chain[-1]
-        assert str(resolved_work.type) == type_work["key"], f"{resolved_work} of type {resolved_work.type} should be {type_work['key']}"
-        assert resolved_work.key == work4_key, f"Should be work4.key: {resolved_work}"
+class TestLoggedBooksDataLoadRatings:
+    def test_load_ratings_batches_and_keeps_doc_order(self):
+        docs = [web.storage(key=key) for key in ("/works/OL3W", "/works/OL1W", "/works/OL2W")]
+        data = models.LoggedBooksData(username="alice", page_size=25, total_results=3, shelf_totals={}, docs=docs)
+
+        with patch.object(models.Ratings, "get_users_ratings_of_works_sync", return_value={1: 5, 3: 2}) as get_ratings:
+            data.load_ratings()
+
+        get_ratings.assert_called_once_with("alice", [3, 1, 2])
+        assert data.ratings == [2, 5, 0]
+
+
+class TestDataEntryExpiry:
+    """The ("d" + key, sub) memoize sites share one cache entry, so each must write it with the same expiry."""
+
+    @pytest.fixture
+    def cache_set(self, monkeypatch):
+        fake = Mock()
+        fake.get.return_value = None
+        monkeypatch.setattr(models.cache, "shared_cache", lambda: fake)
+        return fake.set
+
+    @pytest.fixture
+    def thing(self):
+        return Mock(key="/works/OL1W", revision=10, _get_versions=Mock(return_value=[]), _get_lists_uncached=Mock(return_value=[]))
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            pytest.param(models.Thing._get_history_preview, id="thing-history"),
+            pytest.param(models.Thing._get_lists_cached, id="thing-lists"),
+            pytest.param(models.Work.__dict__["edition_count"].func, id="work-edition-count"),
+            pytest.param(models.User._get_lists_cached, id="user-lists"),
+        ],
+    )
+    def test_site_writes_shared_expiry(self, cache_set, thing, method):
+        thing._site._request.return_value = 3
+        method(thing)
+        cache_set.assert_called_once()
+        assert cache_set.call_args.args[0] == "d/works/OL1W"
+        assert cache_set.call_args.kwargs["expires"] == models.DATA_ENTRY_EXPIRES == 3600
+
+
+class TestGetListsUncached:
+    """Infobase returns one key per index row, and a list can have a leftover duplicate row (#8998)."""
+
+    RETRO_MAC = "/people/alice/lists/OL1L"
+    DESIGN = "/people/bob/lists/OL2L"
+
+    @pytest.fixture
+    def edition(self):
+        index_rows = [self.RETRO_MAC, self.RETRO_MAC, self.DESIGN]
+
+        def things(query):
+            offset = query.get("offset", 0)
+            return index_rows[offset : offset + query["limit"]]
+
+        return models.Edition(Mock(things=things), "/books/OL1M", data={})
+
+    def test_returns_each_list_once(self, edition):
+        assert edition._get_lists_uncached(limit=50, offset=0) == [self.RETRO_MAC, self.DESIGN]
+
+    def test_pages_over_unique_lists(self, edition):
+        pages = [edition._get_lists_uncached(limit=1, offset=offset) for offset in range(3)]
+        assert pages == [[self.RETRO_MAC], [self.DESIGN], []]

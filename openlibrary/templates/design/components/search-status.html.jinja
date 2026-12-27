@@ -1,0 +1,17 @@
+{% import "design/_example.html.jinja" as ex %}
+{% macro demos() %}
+    {% call ex.example("Notice", "Above search results. Renders nothing when search is up to date, so the page can include it unconditionally.") %}
+        <ol-search-status variant="notice" state="behind" up-to-date-through="2026-12-09T07:13:00Z" transactions-left="134214" updater-last-seen="2026-12-10T00:15:40Z">
+        </ol-search-status>
+    {% endcall %}
+    {% call ex.example("Section", "The full summary on /status, one per state.", output_style="display: grid; gap: 24px;") %}
+        <ol-search-status state="ok" up-to-date-through="2026-12-10T00:13:00Z" transactions-left="12" updater-last-seen="2026-12-10T00:15:40Z">
+        </ol-search-status>
+        <ol-search-status state="behind" up-to-date-through="2026-12-09T07:13:00Z" transactions-left="134214" updater-last-seen="2026-12-10T00:15:40Z">
+        </ol-search-status>
+        <ol-search-status state="stalled" up-to-date-through="2026-12-09T07:13:00Z" transactions-left="134214" updater-last-seen="2026-12-09T23:02:10Z">
+        </ol-search-status>
+        <ol-search-status state="unknown">
+        </ol-search-status>
+    {% endcall %}
+{% endmacro %}

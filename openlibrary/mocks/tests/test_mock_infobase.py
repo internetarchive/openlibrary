@@ -1,6 +1,4 @@
-import datetime
-
-import web
+import datetime as dt
 
 
 class TestMockSite:
@@ -26,7 +24,7 @@ class TestMockSite:
             "type": {"key": "/type/edition"},
             "title": "The Test Book",
         }
-        timestamp = datetime.datetime(2010, 1, 2, 3, 4, 5)
+        timestamp = dt.datetime(2010, 1, 2, 3, 4, 5)
 
         mock_site.save(doc, timestamp=timestamp)
 
@@ -50,7 +48,7 @@ class TestMockSite:
             "isbn_10": ["0123456789"],
             "isbn_13": ["0123456789abc"],
         }
-        timestamp = datetime.datetime(2010, 1, 2, 3, 4, 5)
+        timestamp = dt.datetime(2010, 1, 2, 3, 4, 5)
 
         mock_site.reset()
         mock_site.save(doc, timestamp=timestamp)
@@ -101,14 +99,16 @@ class TestMockSite:
         author_works_q = {"type": "/type/work", "authors": {"author": {"key": a.key}}}
         assert mock_site.things(author_works_q) == ["/works/OL1W"]
 
-    def test_ilike_compatibility(self, mock_site) -> None:
+    def test_like_compatibility(self, mock_site) -> None:
         name = "B. Baggins"
         mock_site.quicksave("/authors/OL1A", "/type/author", name="B. R. Mc Baggins")
         mock_site.quicksave("/authors/OL2A", "/type/author", name="B* Baggins")
         mock_site.quicksave("/authors/OL3A", "/type/author", name=".B. Baggins")
         mock_site.quicksave("/authors/OL4A", "/type/author", name="b_ BaGGinS")
         mock_site.quicksave("/authors/OL5A", "/type/author", name="b. BaGGinS")
+        mock_site.quicksave("/authors/OL6A", "/type/author", name="B. Baggins")
         query = {"type": "/type/author", "name~": name}
 
-        reply = web.ctx.site.things(query)
-        assert reply == ["/authors/OL5A"]
+        reply = mock_site.things(query)
+        # `~` is a case sensitive LIKE in Infobase, so "b. BaGGinS" doesn't match.
+        assert reply == ["/authors/OL6A"]

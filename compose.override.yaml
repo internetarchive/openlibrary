@@ -3,15 +3,57 @@
 # configuration options which we don't want to apply to production/staging
 
 services:
+  # Off by default, as fast_web runs web.py itself. To run web.py as a separate server, as in production:
+  # OL_WEBPY_IN_PROCESS=false docker compose --profile webpy up
   web:
+    profiles: ["webpy"]
     build:
       context: .
       dockerfile: docker/Dockerfile.oldev
     ports:
       # Debugger
-      - 127.0.0.1:3000:3000
+      - 127.0.0.1:${WEB_DEBUG_PORT:-3000}:3000
     volumes:
-      # Persistent volume mount for installed git submodules
+      # nocopy to avoid initialization race conditions with other services --
+      # see comment on fast_web.volumes
+      - type: volume
+        source: ol-vendor
+        target: /openlibrary/vendor
+        volume:
+          nocopy: true
+      # Persistent volume mount for generated css and js
+      - type: volume
+        source: ol-build
+        target: /openlibrary/static/build
+        volume:
+          nocopy: true
+      - ${OL_MOUNT_DIR:-.}:/openlibrary
+    environment:
+      - LOCAL_DEV=true
+      - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      # Browsers need an address they can reach, so not http://mockservices:8090
+      - OL_BOOKREADER_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}
+      - OL_RECAPTCHA_SCRIPT_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}/recaptcha/api.js
+    depends_on:
+      db:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+
+  fast_web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.oldev
+    ports:
+      - ${FAST_WEB_PORT:-8080}:8080
+      # Debugger
+      - 127.0.0.1:${FAST_WEB_DEBUG_PORT:-3001}:3000
+    volumes:
+      # Since we have multiple services using these named volumes, this causes a
+      # race condition when the volume is first copied/populated from the image
+      # -- see https://github.com/moby/moby/issues/43068. To fix, all other
+      # services mount these volumes with "nocopy: true" to skip that initial
+      # copy/population and hence rely on fast_web to do it.
       - ol-vendor:/openlibrary/vendor
       # Persistent volume mount for generated css and js
       - ol-build:/openlibrary/static/build
@@ -22,25 +64,18 @@ services:
       - ${OL_MOUNT_DIR:-.}:/openlibrary
     environment:
       - LOCAL_DEV=true
+      - OL_WEBPY_IN_PROCESS=${OL_WEBPY_IN_PROCESS:-true}
+      # 1 starts debugpy, for "OL: Attach to FastAPI Container" in VS Code
+      - OL_DEBUGPY=${OL_DEBUGPY:-}
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      # Browsers need an address they can reach, so not http://mockservices:8090
+      - OL_BOOKREADER_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}
+      - OL_RECAPTCHA_SCRIPT_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}/recaptcha/api.js
     depends_on:
-      - db
-      - infobase
-
-  fast_web:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.oldev
-    ports:
-      # Debugger
-      - 127.0.0.1:3001:3000
-    volumes:
-      # Persistent volume mount for generated css and js
-      - ol-build:/openlibrary/static/build
-      - ${OL_MOUNT_DIR:-.}:/openlibrary
-    environment:
-      - LOCAL_DEV=true
-      - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      db:
+        condition: service_healthy
+      valkey:
+        condition: service_started
 
   solr:
     environment:
@@ -53,10 +88,22 @@ services:
         -Dsolr.max.booleanClauses=30000
         -Dsolr.environment=dev
       - LOCAL_DEV=true
+      # Local dev's index is tiny compared to prod; shrink the default 512m heap.
+      - SOLR_HEAP=128m
+      # Replaces Solr's default G1 + AlwaysPreTouch flags, which are tuned for large heaps.
+      # On the dev heap, Serial GC and the C1-only JIT use ~115 MiB less with no slower searches.
+      - GC_TUNE=-XX:+UseSerialGC -XX:+PerfDisableSharedMem -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=64m
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8983/solr/openlibrary/admin/ping"]
+      interval: 30s
+      start_interval: 1s
+      start_period: 60s
+      timeout: 5s
+      retries: 24
     volumes:
       - ./docker/ol-local-solr-start.sh:/docker/ol-solr-start.sh:ro
     ports:
-      - 8983:8983
+      - ${SOLR_PORT:-8983}:8983
     # Run the wrapper script which handles schema migrations in dev mode
     command: /docker/ol-solr-start.sh
 
@@ -66,13 +113,23 @@ services:
       dockerfile: docker/Dockerfile.oldev
     environment:
       - OL_SOLR_NEXT=true
+      - LOCAL_DEV=true
+      - OL_URL=http://fast_web:8080/
+    depends_on:
+      solr:
+        condition: service_healthy
     volumes:
-      # Persistent volume mount for installed git submodules
-      - ol-vendor:/openlibrary/vendor
+      # nocopy to avoid initialization race conditions with other services --
+      # see comment on fast_web.volumes
+      - type: volume
+        source: ol-vendor
+        target: /openlibrary/vendor
+        volume:
+          nocopy: true
       - ${OL_MOUNT_DIR:-.}:/openlibrary
 
   db:
-    image: postgres:${POSTGRES_VERSION:-18.3}
+    image: postgres:${POSTGRES_VERSION:-18.7}
     networks:
       - dbnet
     environment:
@@ -85,33 +142,33 @@ services:
       # if the db is empty (ie during first run).
       - ./docker/ol-db-init.sh:/docker-entrypoint-initdb.d/ol-db-init.sh
       - ol-postgres:/var/lib/postgresql
+    healthcheck:
+      # TCP, not the unix socket: the entrypoint's temporary init server only listens on the socket,
+      # so a socket check goes healthy before the real server accepts connections.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 30s
+      start_interval: 1s
+      start_period: 20s
+      timeout: 1s
+      retries: 24
 
   covers:
     build:
       context: .
       dockerfile: docker/Dockerfile.oldev
     ports:
-      - 7075:7075
+      - ${COVERS_PORT:-7075}:7075
     volumes:
-      - ol-vendor:/openlibrary/vendor
+      # nocopy to avoid initialization race conditions with other services --
+      # see comment on fast_web.volumes
+      - type: volume
+        source: ol-vendor
+        target: /openlibrary/vendor
+        volume:
+          nocopy: true
       - ${OL_MOUNT_DIR:-.}:/openlibrary
-
-  infobase:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.oldev
-    # Commented out because not needed for most dev work, and 7000 conflicts
-    # with OS port on Mac. Uncomment if you need to test infobase directly.
-    # Mac users can do eg "7070:7000" to change the port used on the host
-    # machine to avoid conflicts.
-    # See https://github.com/internetarchive/openlibrary/issues/6315
-    # ports:
-    #  - 7000:7000
-    volumes:
-      - ol-vendor:/openlibrary/vendor
-      - ${OL_MOUNT_DIR:-.}:/openlibrary
-    depends_on:
-      - db
+    environment:
+      - LOCAL_DEV=true
 
   home:
     image: "${OLIMAGE:-oldev:latest}"
@@ -130,15 +187,64 @@ services:
         max-size: "512m"
         max-file: "4"
     volumes:
-      - ol-vendor:/openlibrary/vendor
-      - ol-build:/openlibrary/static/build
-      - ol-nodemodules:/openlibrary/node_modules
+      # nocopy to avoid initialization race conditions with other services --
+      # see comment on fast_web.volumes
+      - type: volume
+        source: ol-vendor
+        target: /openlibrary/vendor
+        volume:
+          nocopy: true
+      - type: volume
+        source: ol-build
+        target: /openlibrary/static/build
+        volume:
+          nocopy: true
+      - type: volume
+        source: ol-nodemodules
+        target: /openlibrary/node_modules
+        volume:
+          nocopy: true
       - ${OL_MOUNT_DIR:-.}:/openlibrary
       # For OSP download persistence across restarts
       - solr-updater-data:/solr-updater-data
+    depends_on:
+      solr:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
+  mockservices:
+    build:
+      context: docker/mockservices
+    # Its code is only in the image, so `up` has to rebuild it after an edit
+    pull_policy: build
+    networks:
+      - webnet
+    volumes:
+      # Signed-up accounts and captured email. `docker compose down -v` clears
+      # them together with the database that holds the matching patrons.
+      - ol-mockservices:/data
+    environment:
+      - MOCK_ACCOUNTS_FILE=/data/accounts.json
+      - MP_DATABASE=/data/mailpit.db
+      # Base of the links in mock emails
+      - OL_PUBLIC_URL=${OL_PUBLIC_URL:-http://localhost:${FAST_WEB_PORT:-8080}}
+    ports:
+      # Browse captured email at http://localhost:8025
+      - ${MOCKSERVICES_PORT:-8025}:8090
+    healthcheck:
+      test: ["CMD", "/mockservices", "-healthcheck"]
+      interval: 10s
+      # Probe every 500ms while starting so `web` (depends_on: service_healthy)
+      # isn't held back by a full healthcheck interval; then fall back to `interval`.
+      start_interval: 500ms
+      start_period: 5s
+      timeout: 3s
+      retries: 5
 
 volumes:
   ol-vendor:
   ol-build:
   ol-nodemodules:
   ol-postgres:
+  ol-mockservices:

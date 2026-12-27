@@ -5,12 +5,12 @@ function getIsbnToElementMap(container) {
     const reISBN = /(978)?[0-9]{9}[0-9X]/i;
     const elements = Array.from(document.querySelectorAll(container));
     const isbnElementMap = {};
-    elements.forEach((e) => {
+    elements.forEach(e => {
         const isbnMatches = e.outerHTML.match(reISBN);
         if (isbnMatches) {
             isbnElementMap[isbnMatches[0]] = e;
         }
-    })
+    });
     return isbnElementMap;
 }
 
@@ -25,9 +25,9 @@ async function getAvailabilityDataFromOpenLibrary(isbnList) {
     const jsonResponse = await response.json();
     const olDocs = jsonResponse.docs;
     const isbnToAvailabilityDataMap = {};
-    olDocs.forEach((doc) => {
-        const isbnList = doc.isbn;
-        isbnList.forEach((isbn) => {
+    olDocs.forEach(doc => {
+        const docIsbns = doc.isbn;
+        docIsbns.forEach(isbn => {
             isbnToAvailabilityDataMap[isbn] = doc?.availability;
         });
     });
@@ -48,26 +48,24 @@ async function getAvailabilityDataFromOpenLibrary(isbnList) {
  * });
  */
 async function addOpenLibraryButtons(options) {
-    const {bookContainer, selectorToPlaceBtnIn, textOnBtn} = options
+    const { bookContainer, selectorToPlaceBtnIn, textOnBtn } = options;
     if (bookContainer === undefined) {
-        throw Error(
-            'book container must be specified in options for open library buttons to populate!'
-        )
+        throw Error('book container must be specified in options for open library buttons to populate!');
     }
     const foundIsbnElementsMap = getIsbnToElementMap(bookContainer);
-    const availabilityResults = await getAvailabilityDataFromOpenLibrary(Object.keys(foundIsbnElementsMap))
-    Object.keys(foundIsbnElementsMap).map((isbn) => {
-        const availability = availabilityResults[isbn]
+    const availabilityResults = await getAvailabilityDataFromOpenLibrary(Object.keys(foundIsbnElementsMap));
+    Object.keys(foundIsbnElementsMap).forEach(isbn => {
+        const availability = availabilityResults[isbn];
         if (availability && availability.status !== 'error') {
-            const e = foundIsbnElementsMap[isbn]
+            const e = foundIsbnElementsMap[isbn];
             const buttons = selectorToPlaceBtnIn ? e.querySelector(selectorToPlaceBtnIn) : e;
-            const openLibraryBtnLink = document.createElement('a')
-            openLibraryBtnLink.href = `https://openlibrary.org/works/${availability.openlibrary_work}`
-            openLibraryBtnLink.text = textOnBtn || 'Open Library'
-            openLibraryBtnLink.classList.add('openlibrary-btn')
+            const openLibraryBtnLink = document.createElement('a');
+            openLibraryBtnLink.href = `https://openlibrary.org/works/${availability.openlibrary_work}`;
+            openLibraryBtnLink.text = textOnBtn || 'Open Library';
+            openLibraryBtnLink.classList.add('openlibrary-btn');
             buttons.append(openLibraryBtnLink);
         }
-    })
+    });
 }
 
 // Expose globally so clients can use this method

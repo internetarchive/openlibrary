@@ -27,6 +27,7 @@ class FakeServer:
         :param list[dict] docs:
         """
         self.db: dict = {}  # Mapping of key to (Mp of revision to doc)
+        self.search_queries: list[str] = []
         self.save_many(docs)
 
     def get(self, key: str, revision: int | None = None) -> dict | None:
@@ -51,6 +52,19 @@ class FakeServer:
             if k in self.db:
                 result[k] = self.get(k)
         return result
+
+    def search(self, query: str, limit: int = 10, offset: int = 0, fields: list[str] | None = None) -> dict:
+        """Supports only the `key:("/works/OL1W" OR "/works/OL2W")` queries copy() makes for editions."""
+        self.search_queries.append(query)
+        work_keys = [key.strip('"') for key in query.removeprefix("key:(").removesuffix(")").split(" OR ")]
+        editions = [doc for key in self.db if (doc := self.get(key)) and doc["type"]["key"] == "/type/edition"]
+        docs = []
+        for work_key in work_keys:
+            if work_key in self.db:
+                olids = [e["key"].removeprefix("/books/") for e in editions if {"key": work_key} in e.get("works", [])]
+                # Like Solr, leave out edition_key for a work with no editions
+                docs.append({"edition_key": olids} if olids else {})
+        return {"docs": docs[:limit]}
 
     def save_many(self, docs: list[dict], comment: str | None = None) -> None:
         """
@@ -91,3 +105,13 @@ class TestCopy:
         copy(self.src, self.dest, ["/works/OL1W?v=1"], "asdf")
         assert self.dest.get("/works/OL1W") == self.src.get("/works/OL1W", 1)
         assert len(self.dest.db) == 1
+
+    def test_editions_of_many_works_are_searched_in_batches(self):
+        work_keys = [f"/works/OL{i}W" for i in range(1, 251)]
+        docs = [{"key": key, "revision": 1, "type": {"key": "/type/work"}} for key in work_keys]
+        docs += [{"key": f"/books/OL{i}M", "revision": 1, "type": {"key": "/type/edition"}, "works": [{"key": key}]} for i, key in enumerate(work_keys, start=1)]
+        docs.append({"key": "/works/OL251W", "revision": 1, "type": {"key": "/type/work"}})
+        src = FakeServer(docs)
+        copy(src, self.dest, [*work_keys, "/works/OL251W"], "asdf", editions=True)
+        assert [len(q.split(" OR ")) for q in src.search_queries] == [100, 100, 51]
+        assert len(self.dest.db) == 501

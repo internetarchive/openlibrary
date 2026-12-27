@@ -1,0 +1,60 @@
+{# "Browse the stacks": genre tiles that open home/genre_shelf.html.jinja in place (browse-stacks.js). #}
+{% from "CarouselSkeleton.html.jinja" import carousel_skeleton %}
+{% if genres is defined and genres %}
+    <section class="browse-stacks" aria-labelledby="browse-stacks-title">
+        <div class="carousel-section-header browse-stacks__header">
+            <h2 class="home-h2" id="browse-stacks-title">{{ _("Browse the stacks") }}</h2>
+        </div>
+        <ol-carousel id="browse-stacks-rail" class="browse-stacks__rail" label="{{ _('Browse the stacks') }}" gap="12">
+            {% for genre in genres %}
+                {# For the skeleton; keep the strings in sync with HomeGenrePartial. #}
+                {% set shelf = {
+                    "name": genre.name,
+                    "title": _("Trending") if genre.kind == "featured" else _("Trending in %(genre)s", genre=genre.name),
+                    "subgenres": genre.subgenres | map(attribute="name") | list,
+                } %}
+                <button class="browse-stacks__tile"
+                        type="button"
+                        data-genre="{{ genre.slug }}"
+                        {% if genre.kind == "featured" %}data-pinned{% endif %}
+                        data-shelf="{{ shelf | tojson | forceescape }}"
+                        aria-pressed="false"
+                        aria-controls="browse-stacks-shelf">
+                    <span class="browse-stacks__fan" aria-hidden="true">
+                        {% for cover in genre.covers %}
+                            <img src="//covers.openlibrary.org/b/id/{{ cover }}-M.jpg"
+                                 alt=""
+                                 loading="lazy"
+                                 width="44"
+                                 height="66">
+                        {% endfor %}
+                        {% for blank in range(3 - genre.covers | length) %}
+                            <span class="browse-stacks__blank"></span>
+                        {% endfor %}
+                    </span>
+                    <span class="browse-stacks__name">{{ genre.name }}</span>
+                </button>
+            {% endfor %}
+        </ol-carousel>
+        {# The shelf's loading skeleton, in the shape of home/genre_shelf.html.jinja. #}
+        <template class="browse-stacks__loading">
+            <div class="genre-shelf">
+                <div class="genre-shelf__header">
+                    <div class="genre-shelf__heading">
+                        <h2 class="genre-shelf__title"></h2>
+                        <div class="genre-shelf__jump genre-shelf__jump--loading">
+                            <span class="genre-shelf__jump-label">{{ _("Jump to") }}</span>
+                        </div>
+                    </div>
+                    <span class="skeleton genre-shelf__sort-skeleton"></span>
+                </div>
+                {{ carousel_skeleton(header=true, see_all=true) }}
+                {{ carousel_skeleton(header=true, see_all=true) }}
+            </div>
+        </template>
+        <div class="browse-stacks__shelf" id="browse-stacks-shelf" hidden></div>
+        {# Synchronous, at the end of the section: it shuffles the tiles and draws the open shelf's
+           skeleton before first paint. #}
+        <script src="{{ static_url('build/js/browseStacksBoot.js') }}"></script>
+    </section>
+{% endif %}

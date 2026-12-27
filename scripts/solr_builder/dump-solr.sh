@@ -12,7 +12,7 @@ DUMP_OFFSET_FILE="${SOLR_SERVER}_dump.offset"
 if [ "$SOLR_SERVER" == "ol-solr0" ]; then
     solr_container="openlibrary-solr-1"
     solr_updater_container="openlibrary-solr-updater-1"
-    offset_file="solr-update.offset"
+    offset_file="solr-update.transactions-offset.json"
 elif [ "$SOLR_SERVER" == "ol-solr1" ]; then
     solr_container="solr_builder-solr_prod-1"
     solr_updater_container="openlibrary-solr-next-updater-1"
@@ -116,7 +116,7 @@ ssh $SOLR_SERVER "
 echo "Committing any transient changes into solr before dumping... (takes ~30s)"
 time ssh $SOLR_SERVER "
     set -e
-    curl -s 'http://localhost:8984/solr/openlibrary/update?commit=true'
+    curl -s 'http://localhost:8983/solr/openlibrary/update?commit=true'
     sleep 15  # Just in case
 "
 
@@ -166,13 +166,13 @@ time ssh -t $SOLR_SERVER "
             ia \
             --config-file=/olsystem/etc/ia.ini \
             upload ol_solr_dump \
-            --retries 300 \
-            -H x-archive-keep-old-version:0 \
             /tmp/solr/$DUMP_FILE \
             /tmp/solr/$DUMP_OFFSET_FILE \
-            --metadata 'collection:ol_exports' \
-            --metadata 'year:$(date +%Y)' \
-            --metadata 'format:Data'
+            --retries 300 \
+            --header x-archive-keep-old-version:0 \
+            --metadata collection:ol_exports \
+            --metadata year:$(date +%Y) \
+            --metadata format:Data
         '
     docker logs -f solr-dump-upload
 "

@@ -6,7 +6,6 @@ import json
 import web
 
 from openlibrary.coverstore import config
-from openlibrary.utils import olmemcache
 
 __all__ = ["get", "query"]
 
@@ -25,24 +24,12 @@ def get_db():
     return _db
 
 
-_memcache = None
-
-
-def get_memcache():
-    global _memcache
-    if _memcache is None and config.get("ol_memcache_servers"):
-        _memcache = olmemcache.Client(config.ol_memcache_servers)
-    return _memcache
-
-
 @functools.cache
 def get_property_id(name):
     db = get_db()
     try:
         type_id = db.query("SELECT * FROM thing WHERE key='/type/edition'")[0].id
-        rows = db.query(
-            "SELECT * FROM property WHERE name=$name AND type=$type_id", vars=locals()
-        )
+        rows = db.query("SELECT * FROM property WHERE name=$name AND type=$type_id", vars=locals())
         return rows[0].id
     except IndexError:
         return None
@@ -53,24 +40,13 @@ def query(key, value):
 
     db = get_db()
     rows = db.query(
-        "SELECT thing.key"
-        " FROM thing, edition_str"
-        " WHERE thing.id=edition_str.thing_id"
-        " AND key_id=$key_id"
-        " AND value=$value"
-        " ORDER BY thing.last_modified LIMIT 10",
+        "SELECT thing.key FROM thing, edition_str WHERE thing.id=edition_str.thing_id AND key_id=$key_id AND value=$value ORDER BY thing.last_modified LIMIT 10",
         vars=locals(),
     )
     return [row.key for row in rows]
 
 
 def get(key):
-    # try memcache
-    if memcache := get_memcache():
-        json_data = memcache.get(key)
-        if json_data:
-            return json.loads(json_data)
-
     # try db
     db = get_db()
     try:
