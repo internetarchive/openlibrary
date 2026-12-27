@@ -3,8 +3,8 @@
  * or a hold ready to borrow, and the books on their Currently Reading and Want
  * to Read shelves with a copy free now.
  *
- * The home page is cached and the same for everyone, so the reader's own part
- * is fetched here, in two halves, and put in the skeleton home/index.html
+ * The reader's own books are slow to look up, so they are fetched here after the
+ * page loads, in two halves, and put in the skeleton home/index.html.jinja
  * leaves for it. Signed out, or with nothing to show, the slot is removed.
  *
  * @module home-member

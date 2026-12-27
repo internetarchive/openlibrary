@@ -199,7 +199,7 @@ async def dump_table(table: str, upto: date, limit: int, out_dir: str, metrics: 
     try:
         async with await psycopg.AsyncConnection.connect(**connection_args(database)) as conn:
             progress = CopyProgress(table, await estimated_rows(conn, table, limit), metrics)
-            async with conn.cursor().copy(statement(table, upto, limit)) as copy:
+            async with conn.cursor().copy(statement(table, upto, limit).encode()) as copy:
                 async for chunk in copy:
                     writer.add(chunk)
                     progress.update(writer.rows)

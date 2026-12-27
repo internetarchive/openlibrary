@@ -285,6 +285,7 @@ def changed_regions(mask: Image.Image) -> list[tuple[int, int, int, int]]:
     grid = mask.resize((-(-mask.width // REGION_CELL), -(-mask.height // REGION_CELL)), Image.Resampling.BOX)
     cols, rows = grid.size
     pixels = grid.load()
+    assert pixels is not None
     seen: set[tuple[int, int]] = set()
     boxes = []
     for start in ((x, y) for y in range(rows) for x in range(cols)):

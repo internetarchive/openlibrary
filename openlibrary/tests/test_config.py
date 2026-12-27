@@ -2,7 +2,7 @@ import pytest
 import web
 
 from infogami import config
-from openlibrary.config import PLUGIN_MODULES, SITE_NAME, load_config
+from openlibrary.config import PLUGIN_MODULES, SITE_NAME, load_config, load_infogami_config
 from openlibrary.settings import Settings
 
 
@@ -88,3 +88,14 @@ def test_no_config_file_loads_env_vars_and_defaults(monkeypatch, infobase_config
     assert infobase["db_parameters"] == {"host": "db.example.org"}
     assert infobase["secret_key"] == "key-from-env"
     assert infobase["account_bot"] == Settings.model_fields["infobase__account_bot"].default
+
+
+def test_smtp_port_reaches_web_config_for_the_web_server(monkeypatch, infobase_configs):
+    """The web server loads its config with load_infogami_config(), not load_config()."""
+    monkeypatch.setattr("openlibrary.config.setup_infobase_config", lambda config_file: None)
+    monkeypatch.setattr(config, "smtp_port", 1025, raising=False)
+    monkeypatch.setitem(web.config, "smtp_port", None)
+
+    load_infogami_config("conf/openlibrary.yml")
+
+    assert web.config.smtp_port == 1025

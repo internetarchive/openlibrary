@@ -19,9 +19,10 @@ fi
 # logrotate comes from olsystem which is volume mounted
 # logrotate requires files to be 644 and owned by root??? (WHAT)
 # expect conflicts writing to file
+# Only /etc/cron.daily runs logrotate. Running it here would keep the site down while it
+# compresses a day of logs, which takes minutes.
 chmod 644 /etc/logrotate.d/nginx
 chown root:root /etc/logrotate.d/nginx
-logrotate --verbose /etc/logrotate.d/nginx
 
 # Test the config before serving. Most of what nginx parses here comes from
 # olsystem over a bind mount, so a bad rule lands in this container without ever

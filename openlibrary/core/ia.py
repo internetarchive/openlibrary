@@ -120,10 +120,8 @@ async def _fetch_item_metadata(itemid: str, failed_key: str, http_timeout: float
     return item
 
 
-# ``early`` serves a day-old value while one caller refreshes it, but lets every process fetch a new item at once.
-# The locked cache under it is only reached when ``early`` calls through, so hits never lock.
+# Serves a day-old value while one caller refreshes it.
 @async_cache.cache.early(ttl="7d", early_ttl="1d")
-@async_cache.cache(ttl="1m", lock=True, lock_check_interval=0.2)
 async def _get_download_options_cached(itemid: str) -> dict:
     # Nothing waits on this but the browser. Connecting and waiting for a pooled connection stay short,
     # so an unreachable archive.org can't tie up the pool that other lookups share.

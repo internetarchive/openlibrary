@@ -932,7 +932,7 @@ msgstr ""
 
 #: work_search.html.jinja
 #, python-format
-msgid "Searching solr took %(count)s seconds"
+msgid "Searching %(engine)s took %(count)s seconds"
 msgstr ""
 
 #: about/index.html.jinja openlibrary/fastapi/about.py
@@ -4883,23 +4883,23 @@ msgstr ""
 msgid "Suggested by the subjects"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "About the Project"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "Open Library is an open, editable library catalog, building towards a web page for every book ever published."
 msgstr ""
 
-#: home/about.html lit/OLMarkdownEditor.js search/work_search_facets.html.jinja
+#: home/about.html.jinja lit/OLMarkdownEditor.js search/work_search_facets.html.jinja
 msgid "More"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "Just like Wikipedia, you can contribute new information or corrections to the catalog. You can browse by <a href=\"/subjects\">subjects</a>, <a href=\"/authors\">authors</a> or <a href=\"/lists\">lists</a> members have created. If you love books, why not help build a library?"
 msgstr ""
 
-#: home/about.html
+#: home/about.html.jinja
 msgid "Latest Blog Posts"
 msgstr ""
 
@@ -4935,10 +4935,6 @@ msgstr ""
 
 #: home/genre_shelf.html.jinja search/sort_options.html.jinja
 msgid "Sort by"
-msgstr ""
-
-#: home/index.html home/welcome.html
-msgid "Welcome to Open Library"
 msgstr ""
 
 #: home/library_row.html.jinja
@@ -5036,6 +5032,11 @@ msgid "Your shelves"
 msgstr ""
 
 #: home/member_skeleton.html.jinja
+#, python-format
+msgid "Welcome back, %(name)s"
+msgstr ""
+
+#: home/member_skeleton.html.jinja
 msgid "Welcome back"
 msgstr ""
 
@@ -5043,60 +5044,68 @@ msgstr ""
 msgid "Loading your books"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja openlibrary/fastapi/home.py
+msgid "Welcome to Open Library"
+msgstr ""
+
+#: home/welcome.html.jinja
 msgid "Read Free Library Books Online"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Millions of books available through Controlled Digital Lending"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Set a Yearly Reading Goal"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Learn how to set a yearly reading goal and track what you read"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Keep Track of your Favorite Books"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Organize your Books using Lists & the Reading Log"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Try the virtual Library Explorer"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Digital shelves organized like a physical library"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Try Fulltext Search"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Find matching results within the text of millions of books"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Volunteer at Open Library"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Discover opportunities to improve the library"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Send us feedback"
 msgstr ""
 
-#: home/welcome.html
+#: home/welcome.html.jinja
 msgid "Your feedback will help us improve these cards"
+msgstr ""
+
+#: languages/index.html.jinja
+msgid "The number of works in each language isn't available right now."
 msgstr ""
 
 #: ile/utils/SelectionManager/SelectionManager.js languages/index.html.jinja openlibrary/contribute/manage.py
@@ -6995,11 +7004,6 @@ msgstr ""
 msgid "First published in %s"
 msgstr ""
 
-#: type/edition/title_and_author.html
-#, python-format
-msgid "Book %s"
-msgstr ""
-
 #: type/edition/view.html type/work/view.html
 #, python-format
 msgid "Edition published in %(year)s by %(publishers)s"
@@ -7805,7 +7809,7 @@ msgstr ""
 msgid "Go to next section"
 msgstr ""
 
-#: FormatExpiry.html.jinja
+#: FormatExpiry.html.jinja my-loan.js
 msgid "Expires"
 msgstr ""
 
@@ -7832,15 +7836,6 @@ msgstr ""
 
 #: LoadingIndicator.html.jinja
 msgid "Loading indicator"
-msgstr ""
-
-#: LoanStatus.html.jinja
-msgid "You are <strong>next</strong> on the waiting list"
-msgstr ""
-
-#: LoanStatus.html.jinja
-#, python-format
-msgid "You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list."
 msgstr ""
 
 #: LoanStatus.html.jinja waitlist.js
@@ -7949,11 +7944,6 @@ msgid "added to"
 msgstr ""
 
 #: SearchResultsWork.html.jinja
-#, python-format
-msgid "Book %(position)s"
-msgstr ""
-
-#: SearchResultsWork.html.jinja
 msgid "Show more"
 msgstr ""
 
@@ -7972,6 +7962,31 @@ msgstr ""
 
 #: SearchResultsWork.html.jinja
 msgid "Work Title"
+msgstr ""
+
+#: SearchResultsWork.html.jinja search-modal/constants.js
+#, python-format
+msgid "Readable in %(language)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s of %(total)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s of %(total)s in %(series)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "#%(position)s in %(series)s"
+msgstr ""
+
+#: SeriesChip.html.jinja
+#, python-format
+msgid "%(series)s: %(position)s"
 msgstr ""
 
 #: ShareModal.html
@@ -8189,24 +8204,6 @@ msgid "Buy this book"
 msgstr ""
 
 #: contribute/parts.html.jinja
-#, python-format
-msgid "one of %(count)s editions of this work"
-msgstr ""
-
-#: contribute/parts.html.jinja
-#, python-format
-msgid "Why this book: on about %(count)s readers' shelves."
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Go to book page"
-msgstr ""
-
-#: contribute/parts.html.jinja
-msgid "Go to edit page"
-msgstr ""
-
-#: contribute/parts.html.jinja
 msgid "Just saved"
 msgstr ""
 
@@ -8218,6 +8215,10 @@ msgstr ""
 #: contribute/parts.html.jinja
 #, python-format
 msgid "%(field)s added"
+msgstr ""
+
+#: contribute/parts.html.jinja lit/OlTaskBook.js
+msgid "Go to book page"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -8297,6 +8298,10 @@ msgstr ""
 
 #: contribute/parts.html.jinja
 msgid "View scan"
+msgstr ""
+
+#: contribute/parts.html.jinja lit/OlTaskBook.js
+msgid "Go to edit page"
 msgstr ""
 
 #: contribute/parts.html.jinja
@@ -14646,6 +14651,11 @@ msgstr ""
 msgid "Delete snippet"
 msgstr ""
 
+#: lit/OlTaskBook.js
+#, python-format
+msgid "one of %(count)s editions of this work"
+msgstr ""
+
 #: lit/alert-dialog.js
 msgid "Confirm"
 msgstr ""
@@ -15022,6 +15032,15 @@ msgid "Merge %(count)s author"
 msgid_plural "Merge %(count)s authors"
 msgstr[0] ""
 msgstr[1] ""
+
+#: my-loan.js
+msgid "You are <strong>next</strong> on the waiting list"
+msgstr ""
+
+#: my-loan.js
+#, python-format
+msgid "You are <strong>#%(spot)d</strong> of %(wlsize)d on the waiting list."
+msgstr ""
 
 #: publishing_history.js
 #, python-format
@@ -15473,11 +15492,6 @@ msgstr ""
 
 #: search-modal/constants.js
 msgid "Readable"
-msgstr ""
-
-#: search-modal/constants.js
-#, python-format
-msgid "Readable in %(language)s"
 msgstr ""
 
 #: search-modal/constants.js
@@ -17416,11 +17430,6 @@ msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py
 msgid "Lists Created"
-msgstr ""
-
-#: openlibrary/plugins/openlibrary/home.py
-#, python-format
-msgid "Welcome back, %(name)s"
 msgstr ""
 
 #: openlibrary/plugins/openlibrary/home.py openlibrary/plugins/openlibrary/home_genres.py

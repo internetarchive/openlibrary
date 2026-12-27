@@ -3,7 +3,10 @@
 # configuration options which we don't want to apply to production/staging
 
 services:
+  # Off by default, as fast_web runs web.py itself. To run web.py as a separate server, as in production:
+  # OL_WEBPY_IN_PROCESS=false docker compose --profile webpy up
   web:
+    profiles: ["webpy"]
     build:
       context: .
       dockerfile: docker/Dockerfile.oldev
@@ -11,22 +14,26 @@ services:
       # Debugger
       - 127.0.0.1:${WEB_DEBUG_PORT:-3000}:3000
     volumes:
-      # Since we have multiple services using these named volumes, this causes a
-      # race condition when the volume is first copied/populated from the image
-      # -- see https://github.com/moby/moby/issues/43068. To fix, all other
-      # services mount these volumes with "nocopy: true" to skip that initial
-      # copy/population and hence rely on web to do it.
-      - ol-vendor:/openlibrary/vendor
+      # nocopy to avoid initialization race conditions with other services --
+      # see comment on fast_web.volumes
+      - type: volume
+        source: ol-vendor
+        target: /openlibrary/vendor
+        volume:
+          nocopy: true
       # Persistent volume mount for generated css and js
-      - ol-build:/openlibrary/static/build
-      # Persistent volume mount for node_modules
-      - ol-nodemodules:/openlibrary/node_modules
-      # The above volume mounts are required so that the local dev bind mount below
-      # does not clobber the data generated inside the image / container
+      - type: volume
+        source: ol-build
+        target: /openlibrary/static/build
+        volume:
+          nocopy: true
       - ${OL_MOUNT_DIR:-.}:/openlibrary
     environment:
       - LOCAL_DEV=true
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      # Browsers need an address they can reach, so not http://mockservices:8090
+      - OL_BOOKREADER_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}
+      - OL_RECAPTCHA_SCRIPT_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}/recaptcha/api.js
     depends_on:
       db:
         condition: service_healthy
@@ -42,26 +49,31 @@ services:
       # Debugger
       - 127.0.0.1:${FAST_WEB_DEBUG_PORT:-3001}:3000
     volumes:
-      # nocopy to avoid initialization race conditions with other services --
-      # see comment on web.volumes
-      - type: volume
-        source: ol-vendor
-        target: /openlibrary/vendor
-        volume:
-          nocopy: true
+      # Since we have multiple services using these named volumes, this causes a
+      # race condition when the volume is first copied/populated from the image
+      # -- see https://github.com/moby/moby/issues/43068. To fix, all other
+      # services mount these volumes with "nocopy: true" to skip that initial
+      # copy/population and hence rely on fast_web to do it.
+      - ol-vendor:/openlibrary/vendor
       # Persistent volume mount for generated css and js
-      - type: volume
-        source: ol-build
-        target: /openlibrary/static/build
-        volume:
-          nocopy: true
+      - ol-build:/openlibrary/static/build
+      # Persistent volume mount for node_modules
+      - ol-nodemodules:/openlibrary/node_modules
+      # The above volume mounts are required so that the local dev bind mount below
+      # does not clobber the data generated inside the image / container
       - ${OL_MOUNT_DIR:-.}:/openlibrary
     environment:
       - LOCAL_DEV=true
+      - OL_WEBPY_IN_PROCESS=${OL_WEBPY_IN_PROCESS:-true}
       # 1 starts debugpy, for "OL: Attach to FastAPI Container" in VS Code
       - OL_DEBUGPY=${OL_DEBUGPY:-}
       - OL_EXPOSE_SOLR_INTERNALS_PARAMS=true
+      # Browsers need an address they can reach, so not http://mockservices:8090
+      - OL_BOOKREADER_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}
+      - OL_RECAPTCHA_SCRIPT_URL=${MOCKSERVICES_PUBLIC_URL:-http://localhost:${MOCKSERVICES_PORT:-8025}}/recaptcha/api.js
     depends_on:
+      db:
+        condition: service_healthy
       valkey:
         condition: service_started
 
@@ -102,12 +114,13 @@ services:
     environment:
       - OL_SOLR_NEXT=true
       - LOCAL_DEV=true
+      - OL_URL=http://fast_web:8080/
     depends_on:
       solr:
         condition: service_healthy
     volumes:
       # nocopy to avoid initialization race conditions with other services --
-      # see comment on web.volumes
+      # see comment on fast_web.volumes
       - type: volume
         source: ol-vendor
         target: /openlibrary/vendor
@@ -147,7 +160,7 @@ services:
       - ${COVERS_PORT:-7075}:7075
     volumes:
       # nocopy to avoid initialization race conditions with other services --
-      # see comment on web.volumes
+      # see comment on fast_web.volumes
       - type: volume
         source: ol-vendor
         target: /openlibrary/vendor
@@ -175,7 +188,7 @@ services:
         max-file: "4"
     volumes:
       # nocopy to avoid initialization race conditions with other services --
-      # see comment on web.volumes
+      # see comment on fast_web.volumes
       - type: volume
         source: ol-vendor
         target: /openlibrary/vendor
@@ -202,17 +215,25 @@ services:
 
   mockservices:
     build:
-      context: .
-      dockerfile: docker/mockservices/Dockerfile
+      context: docker/mockservices
+    # Its code is only in the image, so `up` has to rebuild it after an edit
+    pull_policy: build
     networks:
       - webnet
     volumes:
-      - ./docker/mockservices:/app
+      # Signed-up accounts and captured email. `docker compose down -v` clears
+      # them together with the database that holds the matching patrons.
+      - ol-mockservices:/data
+    environment:
+      - MOCK_ACCOUNTS_FILE=/data/accounts.json
+      - MP_DATABASE=/data/mailpit.db
+      # Base of the links in mock emails
+      - OL_PUBLIC_URL=${OL_PUBLIC_URL:-http://localhost:${FAST_WEB_PORT:-8080}}
     ports:
-      # mailpit web UI — browse captured email at http://localhost:8025
-      - ${MOCKSERVICES_PORT:-8025}:8025
+      # Browse captured email at http://localhost:8025
+      - ${MOCKSERVICES_PORT:-8025}:8090
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=2)"]
+      test: ["CMD", "/mockservices", "-healthcheck"]
       interval: 10s
       # Probe every 500ms while starting so `web` (depends_on: service_healthy)
       # isn't held back by a full healthcheck interval; then fall back to `interval`.
@@ -226,3 +247,4 @@ volumes:
   ol-build:
   ol-nodemodules:
   ol-postgres:
+  ol-mockservices:

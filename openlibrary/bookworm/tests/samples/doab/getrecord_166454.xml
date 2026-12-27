@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?><?xml-stylesheet type="text/xsl" href="static/style.xsl"?><OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd"><responseDate>2026-12-13T02:36:08Z</responseDate><request verb="GetRecord" identifier="oai:directory.doabooks.org:20.500.12854/166454" metadataPrefix="xoai">https://directory.doabooks.org/oai/request</request><GetRecord><record><header><identifier>oai:directory.doabooks.org:20.500.12854/166454</identifier><datestamp>2025-09-09T08:30:19Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="editor">
+<element name="none">
+<field name="value">Montalvo Gallego, María Blanca</field>
+<field name="authority">6965bc08-11ca-41d7-8bba-bc8b0d21fe28</field>
+<field name="confidence">600</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2025-09-09T08:30:15Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2025-09-09T08:30:15Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="none">
+<field name="value">2024-10-29</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/166454</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="en_US">
+<field name="value">The exhibition “Present Ab-sence,” curated by artist and Professor of Fine Arts at the University of Malaga, Dr. Blanca Montalvo, is one of the most recent works to be produced under the umbrella of the Educational Innovation Project Artistic Practices as a Method of Knowledge. Artistic dissemination, research, professionalization, and the use of artistic references as a teaching tool (PIE 19-167), but above all, it is the result of cooperation between two sister universities committed to the humanities, art, and education; of teachers and students who speak the same language and who have been able not only to create this project with enthusiasm, but also to inspire us all. The alliance between the University of Malaga and the University of Salisbury has given us these excellent results; it is therefore necessary that they continue to work together, devising, planning, and showcasing the magnificent work of students from both institutions.</field>
+</element>
+</element>
+<element name="version">
+<element name="en_US">
+<field name="value">Published</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="en_US">
+<field name="value">spa</field>
+</element>
+</element>
+<element name="subject">
+<element name="classification">
+<element name="en_US">
+<field name="value">thema EDItEUR::A The Arts::AG The Arts: treatments and subjects::AGC Exhibition catalogues and specific collections</field>
+</element>
+</element>
+<element name="other">
+<element name="en_US">
+<field name="value">Catálogos</field>
+<field name="value">Exposiciones</field>
+<field name="value">Innovación educativa</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="en_US">
+<field name="value">Present Absence</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="abstract">
+<element name="otherlanguage">
+<element name="en_US">
+<field name="value">Qué duda cabe que es, en estos mo- mentos, en los que materializar las ilusiones cobra un mayor sentido. Todavía seguimos inmersos en un paréntesis vital imprevisto a la espera de ver, con claridad, la luz que se vislumbra al final del famoso túnel.&#xd;
+&#xd;
+&#xd;
+En los peores meses de esta pandemia global, han sido el arte y la cultura nuestros cómplices; el arte y la cultura como sinónimo de ilusión, aunque fuese a través de las pantallas. Hoy, cuando comenzamos a recuperar la normalidad y los eventos culturales vuelven tímidamente a la presencialidad, inauguramos esta exposición que se podrá visitar y disfrutar en vivo, como antes.&#xd;
+&#xd;
+Esto no significa que las nuevas tecnologías, que tan cerca han estado en nuestra cotidianeidad, no se incorporen a los quehaceres artísticos más de lo que ya estaban, al revés, nos han permitido otros tiempos y otros espacios sin los que ya, es muy difícil vivir.&#xd;
+&#xd;
+En el arte todo suele sumar más que restar, no se suplanta ni hay que elegir, se retroalimenta y se hace cada vez más rico.</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="doi">
+<element name="en_US">
+<field name="value">10.24310/mumaedmumaed.195</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="none">
+<field name="value">258ecd78-df9e-4b9e-a9bd-5920eb4daded</field>
+</element>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">978-84-1335-378-4.pdf</field>
+<field name="originalName">978-84-1335-378-4.pdf</field>
+<field name="description"/>
+<field name="format">application/pdf</field>
+<field name="size">13961680</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/166454/1/978-84-1335-378-4.pdf</field>
+<field name="checksum">2f06e50ebdc9920989f5841b3902cf61</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">https://monografias.uma.es/index.php/mumaed/catalog/book/195</field>
+<field name="oapenrelationisbn">978-84-1335-378-4</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by-nc-nd/4.0/</field>
+<field name="rights">CC-BY-NC-ND</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">8aae3022-8657-476b-b72b-ff762e0a7636.marc.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">6658</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/166454/2/8aae3022-8657-476b-b72b-ff762e0a7636.marc.xml</field>
+<field name="checksum">f84642275de0f74d6e6cc579d0d8692b</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">2</field>
+</element>
+<element name="bitstream">
+<field name="name">8aae3022-8657-476b-b72b-ff762e0a7636.onix_3.0.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">6529</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/166454/3/8aae3022-8657-476b-b72b-ff762e0a7636.onix_3.0.xml</field>
+<field name="checksum">62aa5e8245e5e6a57182c53c05dd0ef7</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">3</field>
+</element>
+<element name="bitstream">
+<field name="name">8aae3022-8657-476b-b72b-ff762e0a7636.ris</field>
+<field name="format">application/octet-stream</field>
+<field name="size">2402</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/166454/4/8aae3022-8657-476b-b72b-ff762e0a7636.ris</field>
+<field name="checksum">bbb2e1fc7e9bcc3448eb43543f854891</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">4</field>
+</element>
+<element name="bitstream">
+<field name="name">8aae3022-8657-476b-b72b-ff762e0a7636.tsv</field>
+<field name="format">application/octet-stream</field>
+<field name="size">426</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/166454/-1/8aae3022-8657-476b-b72b-ff762e0a7636.tsv</field>
+<field name="checksum">b93c56105ea83c2a6455d212ab3fcaa7</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">-1</field>
+</element>
+</element>
+</element>
+</element>
+<element name="others">
+<field name="uuid">8aae3022-8657-476b-b72b-ff762e0a7636</field>
+<field name="handle">20.500.12854/166454</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/166454</field>
+<field name="lastModifyDate">2025-09-09 08:30:19.062</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">258ecd78-df9e-4b9e-a9bd-5920eb4daded</field>
+<field name="handle">20.500.12854/145913</field>
+<element name="publisher.name">
+<field name="value">UMA Editorial (Universidad de Málaga)</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record></GetRecord></OAI-PMH>

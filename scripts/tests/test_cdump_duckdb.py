@@ -29,6 +29,99 @@ def run(tmp_path, docs, upto="2026-06-15"):
     return [[str(column) for column in row] for row in duckdb.connect().sql(cdump_query(str(path), upto)).fetchall()]
 
 
+def run_parquet(tmp_path, docs, upto="2026-06-15", max_lines=0):
+    directory = tmp_path / "data"
+    directory.mkdir()
+    con = duckdb.connect()
+    con.execute("CREATE TABLE data (thing_id BIGINT, revision BIGINT, data VARCHAR)")
+    con.executemany("INSERT INTO data VALUES (?, 1, ?)", list(enumerate(docs)))
+    con.execute(f"COPY data TO '{directory}/part-00000.parquet' (FORMAT parquet)")
+    return [[str(column) for column in row] for row in con.sql(cdump_query(f"{directory}/", upto, max_lines)).fetchall()]
+
+
+def test_parquet_input_gives_the_same_lines_as_the_gzip_dump(tmp_path):
+    docs = [
+        doc("/a/OL1A", "/type/author", name="x", created={"value": "2020-01-02 03:04:05.5", "type": "/type/datetime"}),
+        doc("/works/OL1W", notes='say "key": "/a/OL1A"\nand a \\ backslash\tand a tab'),
+        doc("/admin/x"),
+    ]
+    assert sorted(run_parquet(tmp_path, docs)) == sorted(run(tmp_path, docs))
+
+
+def test_main_writes_the_cdump_from_parquet(tmp_path):
+    docs = [doc("/works/OL1W"), doc("/works/OL2W", revision=2), doc("/admin/x")]
+    run_parquet(tmp_path, docs)
+    target = tmp_path / "ol_cdump.txt.gz"
+    assert main("2026-06-15", f"{tmp_path / 'data'}/", str(target), None, 0, False) == 0
+    assert sorted(line.split("\t")[1] for line in gzip.decompress(target.read_bytes()).decode().splitlines()) == ["/works/OL1W", "/works/OL2W"]
+
+
+def write_parquet_files(directory, docs, per_file):
+    directory.mkdir()
+    con = duckdb.connect()
+    con.execute("CREATE TABLE data (thing_id BIGINT, revision BIGINT, data VARCHAR)")
+    con.executemany("INSERT INTO data VALUES (?, 1, ?)", list(enumerate(docs)))
+    for number, start in enumerate(range(0, len(docs), per_file)):
+        con.execute(
+            f"COPY (SELECT * FROM data WHERE thing_id >= {start} AND thing_id < {start + per_file}) TO '{directory}/part-{number:05d}.parquet' (FORMAT parquet)"
+        )
+
+
+def test_main_reads_each_parquet_file_in_turn(tmp_path):
+    write_parquet_files(tmp_path / "data", [doc(f"/works/OL{n}W") for n in range(7)], 3)
+    target = tmp_path / "ol_cdump.txt.gz"
+    assert main("2026-06-15", f"{tmp_path / 'data'}/", str(target), None, 0, False) == 0
+    keys = sorted(line.split("\t")[1] for line in gzip.decompress(target.read_bytes()).decode().splitlines())
+    assert keys == [f"/works/OL{n}W" for n in range(7)]
+
+
+def test_main_with_max_lines_reads_only_the_first_parquet_file(tmp_path):
+    write_parquet_files(tmp_path / "data", [doc(f"/works/OL{n}W") for n in range(7)], 3)
+    target = tmp_path / "ol_cdump.txt.gz"
+    assert main("2026-06-15", f"{tmp_path / 'data'}/", str(target), None, 2, False) == 0
+    assert len(gzip.decompress(target.read_bytes()).decode().splitlines()) == 2
+
+
+def test_several_parquet_files_at_once_give_the_whole_cdump(tmp_path, monkeypatch):
+    monkeypatch.setenv("OL_DUCKDB_FILES_AT_ONCE", "3")
+    write_parquet_files(tmp_path / "data", [doc(f"/works/OL{n}W") for n in range(20)], 3)
+    target = tmp_path / "ol_cdump.txt.gz"
+    assert main("2026-06-15", f"{tmp_path / 'data'}/", str(target), None, 0, False) == 0
+    keys = sorted(line.split("\t")[1] for line in gzip.decompress(target.read_bytes()).decode().splitlines())
+    assert keys == sorted(f"/works/OL{n}W" for n in range(20))
+
+
+def test_a_parquet_run_that_failed_resumes_after_its_last_saved_file(tmp_path, monkeypatch, fake_s3):  # noqa: F811
+    monkeypatch.setenv("OL_DUCKDB_FILES_AT_ONCE", "1")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "x")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
+    write_parquet_files(tmp_path / "data", [doc(f"/works/OL{n}W") for n in range(7)], 3)
+    target = "s3://bucket/runs/x/ol_cdump.txt.gz"
+    queried = []
+    real = cdump_query
+
+    def flaky(path, upto, max_lines=0):
+        queried.append(path)
+        if len(queried) == 3:
+            raise duckdb.Error("the pod went away")
+        return real(path, upto, max_lines)
+
+    monkeypatch.setattr(cdump_module, "cdump_query", flaky)
+    with pytest.raises(duckdb.Error, match="went away"):
+        main("2026-06-15", f"{tmp_path / 'data'}/", target, None, 0, False)
+
+    queried.clear()
+    monkeypatch.setattr(cdump_module, "cdump_query", lambda path, upto, max_lines=0: queried.append(path) or real(path, upto, max_lines))
+    assert main("2026-06-15", f"{tmp_path / 'data'}/", target, None, 0, False) == 0
+    assert [path.rsplit("/", 1)[-1] for path in queried] == ["part-00002.parquet"]  # files 0 and 1 were saved
+    assert len(gzip.decompress((fake_s3 / "bucket/runs/x/ol_cdump.txt.gz").read_bytes()).splitlines()) == 7
+
+
+def test_parquet_input_stops_at_max_lines(tmp_path):
+    docs = [doc(f"/works/OL{n}W") for n in range(5)]
+    assert len(run_parquet(tmp_path, docs, max_lines=2)) == 2
+
+
 def test_old_prefixes_and_datetimes_are_rewritten(tmp_path):
     old = doc(
         "/a/OL1A",

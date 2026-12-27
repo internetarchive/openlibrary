@@ -17,6 +17,7 @@ from scripts.dump_tables_duckdb import (
     finished_chunks,
     judge,
     limit_resources,
+    pod_memory_limit,
     publish,
     publish_saved,
     read_chunks,
@@ -75,10 +76,31 @@ def test_compare_ignores_row_order_and_shows_differences(con, tmp_path):
     assert compare(con, "covers-metadata", reference, other) == (3, 3, 1, 1, [("4", "5", "6", "2026-01-02")], [("9", "9", "9", "2026-01-09")])
 
 
+def test_compare_reads_a_row_longer_than_the_default_line_limit(con, tmp_path):
+    long_row = file(tmp_path, "a.txt.gz", ["1\t2\t3\t" + "x" * 5_000_000])
+    assert compare(con, "covers-metadata", long_row, long_row) == (1, 1, 0, 0, [], [])
+
+
 def test_compare_tells_an_empty_string_from_null(con, tmp_path):
     empty_string = file(tmp_path, "a.txt.gz", ['Q1\t""\t'])
     null = file(tmp_path, "b.txt.gz", ["Q1\t\t"])
     assert compare(con, "wikidata", empty_string, null) == (1, 1, 1, 1, [("Q1", "", None)], [("Q1", None, None)])
+
+
+def test_limit_resources_takes_most_of_the_pods_memory_when_none_is_set(con, monkeypatch, tmp_path):
+    monkeypatch.delenv("OL_DUCKDB_MEMORY_LIMIT", raising=False)
+    limit = tmp_path / "memory.max"
+    limit.write_text("10000000000\n")
+    monkeypatch.setattr("scripts.dump_tables_duckdb.pod_memory_limit", lambda: pod_memory_limit(str(limit)))
+    limit_resources(con)
+    assert con.execute("SELECT value FROM duckdb_settings() WHERE name = 'memory_limit'").fetchone()[0].startswith("6.5")
+
+
+def test_pod_memory_limit_is_none_without_a_limit(tmp_path):
+    unlimited = tmp_path / "memory.max"
+    unlimited.write_text("max\n")
+    assert pod_memory_limit(str(unlimited)) is None
+    assert pod_memory_limit(str(tmp_path / "missing")) is None
 
 
 def test_limit_resources(con, monkeypatch, tmp_path):
@@ -289,6 +311,16 @@ def test_read_chunks_cuts_a_gzip_file_into_chunks_one_at_a_time(tmp_path):
         chunks.append(chunk.read_text().splitlines())
     assert chunks == [["0\tx", "1\tx", "2\tx"], ["3\tx", "4\tx", "5\tx"], ["6\tx"]]
     assert list(work.iterdir()) == []
+
+
+def test_read_chunks_reads_past_skipped_chunks_without_writing_them(tmp_path):
+    source = lines_gz(tmp_path / "in.gz", 7)
+    work = tmp_path / "work"
+    work.mkdir()
+    chunks = []
+    for chunk in read_chunks(str(source), 3, work, skip={0, 2}):
+        chunks.append(None if chunk is None else chunk.read_text().splitlines())
+    assert chunks == [None, ["3\tx", "4\tx", "5\tx"], None]
 
 
 def test_read_chunks_stops_at_max_lines(tmp_path):

@@ -1,12 +1,3 @@
-# Temporary container to build ModSecurity
-FROM debian:trixie-slim AS modsec-builder
-
-ARG MODSECURITY_TAG=v1.0.4
-ENV MODSECURITY_TAG=${MODSECURITY_TAG}
-
-COPY scripts/build_modsecurity.sh /tmp/build_modsecurity.sh
-RUN bash /tmp/build_modsecurity.sh
-
 # Builds the frontend. Production never runs node, so only the build output is
 # copied into the final image; docker/Dockerfile.oldev installs node for local dev.
 FROM node:26-slim AS assets
@@ -65,39 +56,36 @@ RUN groupadd --system --gid 999 openlibrary \
   && useradd --no-log-init --system -u 999 --gid openlibrary --create-home openlibrary
 
 # Misc OL dependencies
-RUN apt-get -qq update && apt-get install -y \
+RUN apt-get -qq update && apt-get install -y --no-install-recommends \
 # Listed so they're upgraded from trixie-security, not kept at the base image's version
 # (ca-certificates >= 20250419+deb13u1 drops emSign ECC Root CA - G3; libbrotli1 >= 1.1.0-2+deb13u1 fixes CVE-2026-111497)
     ca-certificates \
     libbrotli1 \
+# psql, for the monthly dump (scripts/oldump.sh) on ol-home0 and `make reindex-solr` in local dev
     postgresql-client \
 # psycopg2 links against it
     libpq5 \
     git \
     make \
     curl \
+# For docker/ol-cron-start.sh. Without systemd-standalone-sysusers, cron installs all of systemd.
+    cron \
+    systemd-standalone-sysusers \
+    less \
     screen \
-# fail2ban used for monitoring nginx logs and banning abusive IPs
-    fail2ban \
 # Editors (for our convenience)
-    vim \
+    vim-tiny \
     mg \
 # util for running things in parallel
     parallel \
 # automatic import pipeline dependencies
     zip \
     unzip \
-    lftp \
+# vim-tiny only installs vi and vim.tiny
+ && ln -s vim.tiny /usr/bin/vim \
+# vi reads vimrc.tiny, which breaks the arrow keys in insert mode
+ && ln -sf vimrc /etc/vim/vimrc.tiny \
  && rm -rf /var/lib/apt/lists/*
-
-# Install nginx
-USER root
-COPY scripts/install_nginx.sh ./
-RUN ./install_nginx.sh && rm ./install_nginx.sh
-COPY --from=modsec-builder /out/ngx_http_modsecurity_module.so /usr/lib/nginx/modules/ngx_http_modsecurity_module.so
-RUN chmod 644 /usr/lib/nginx/modules/ngx_http_modsecurity_module.so \
- && chown root:root /usr/lib/nginx/modules/ngx_http_modsecurity_module.so
-
 
 RUN mkdir -p /var/log/openlibrary /var/lib/openlibrary && chown openlibrary:openlibrary /var/log/openlibrary /var/lib/openlibrary \
  && mkdir /openlibrary && chown openlibrary:openlibrary /openlibrary \

@@ -3,6 +3,7 @@
 fastapiRoutes:
   default:
     # Pages (SitePageRoute)
+    - GET HEAD /
     - GET HEAD /about/team
     - GET HEAD POST /account/create
     - GET HEAD POST /account/email/forgot-ia
@@ -140,13 +141,14 @@ fastapiRoutes:
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - DELETE /snippets/{snippet_id}
+    - GET HEAD /static/{path:path}
     - GET /status.json
     - GET /subjects/{key:path}.json
     - GET /subjects/{subject_key:path}/lists.json
     - GET /tasks/feed.json
     - GET POST /tasks/fill/{olid}/{field}
     - POST /tasks/fill/{olid}/{field}/undo
-    - GET /tasks/rows
+    - GET /tasks/rows.json
     - GET /trending/{period}.json
     - POST /works/OL{work_id}W/bookshelves.json
     - GET /works/OL{work_id}W/editions.json

@@ -219,7 +219,7 @@ function initPage() {
         import('./snippets').then(module => module.initSnippets(snippetsGrid));
     }
 
-    // Carousels rendered with the page (home/welcome.html, account/mybooks.html); lazy rows are set up by lazy-carousel.js.
+    // Carousels rendered with the page (home/welcome.html.jinja, account/mybooks.html); lazy rows are set up by lazy-carousel.js.
     const nativeCarousels = document.querySelectorAll('ol-carousel[data-config]');
     if (nativeCarousels.length) {
         import('./carousel/native.js').then(module => module.initNativeCarousels(nativeCarousels));
@@ -424,6 +424,10 @@ function initPage() {
     // Borrow buttons built from Solr, on the page or in carousels still to load: check whether every copy is out.
     if (document.querySelector('template[data-ol-load-availability], .lazy-carousel, .lazy-carousel-loaded, .browse-stacks')) {
         import('./load-availability').then(module => module.initLoadAvailability());
+    }
+    // The book page's button for a signed-in reader: show their own loan or place in line instead.
+    if (document.querySelector('template[data-ol-my-loan]')) {
+        import('./my-loan').then(module => module.initMyLoan());
     }
 
     const downloadOptions = document.querySelector('[data-ol-download-options]');
