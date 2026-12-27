@@ -21,11 +21,9 @@
             <div class="ac-input__preview">
                 {% if seed.key %}
                     {% if seed.key.startswith('/works/') or seed.key.startswith('/books/') %}
-                        <div class="lazy-thing-preview"
-                             data-key="{{ seed.key }}"></div>
+                        <div class="lazy-thing-preview" data-key="{{ seed.key }}"></div>
                     {% elif seed.key.startswith('/authors/') %}
-                        <div class="lazy-thing-preview"
-                             data-key="{{ seed.key }}"></div>
+                        <div class="lazy-thing-preview" data-key="{{ seed.key }}"></div>
                     {% else %}
                         {{ seed.key }}
                     {% endif %}
