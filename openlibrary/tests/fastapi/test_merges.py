@@ -36,7 +36,7 @@ ROWS = [
 ]
 
 
-def shell_user(is_librarian: bool, *, is_super_librarian: bool = False, is_admin: bool = False) -> ShellUser:
+def shell_user(is_librarian: bool, *, is_super_librarian: bool = False, is_in_super_librarian_group: bool = False) -> ShellUser:
     return ShellUser(
         key="/people/u",
         displayname="u",
@@ -45,7 +45,7 @@ def shell_user(is_librarian: bool, *, is_super_librarian: bool = False, is_admin
         is_librarian=is_librarian,
         is_super_librarian=is_super_librarian,
         open_merges_count=0,
-        is_admin=is_admin,
+        is_in_super_librarian_group=is_in_super_librarian_group,
     )
 
 
@@ -67,8 +67,9 @@ def client(site_page_app, merge_queries, monkeypatch) -> RoleTestClient:
         "visitor": None,
         "member": shell_user(False),
         "librarian": shell_user(True),
-        "super_librarian": shell_user(True, is_super_librarian=True),
-        "admin": shell_user(True, is_super_librarian=True, is_admin=True),
+        "super_librarian": shell_user(True, is_super_librarian=True, is_in_super_librarian_group=True),
+        "admin": shell_user(True, is_super_librarian=True),
+        "admin_super_librarian": shell_user(True, is_super_librarian=True, is_in_super_librarian_group=True),
     }
     role = {"now": "librarian"}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
@@ -114,6 +115,15 @@ def test_an_admin_without_super_librarian_gets_no_merge_controls(client: RoleTes
 
     assert 'class="comment-panel__input"' not in response.text
     assert "mr-review-actions__review-btn hidden" in response.text
+
+
+def test_an_admin_in_both_groups_gets_merge_controls(client: RoleTestClient):
+    client.as_role("admin_super_librarian")
+
+    response = client.get("/merges")
+
+    assert 'class="comment-panel__input"' in response.text
+    assert "mr-review-actions__review-btn hidden" not in response.text
 
 
 def test_mode_all_renders(client, merge_queries):
