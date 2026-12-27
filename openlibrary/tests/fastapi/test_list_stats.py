@@ -61,7 +61,7 @@ def client_as(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyP
 
     def build(user: ShellUser | None) -> TestClient:
         monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: user)
-        return TestClient(site_page_app(pages))
+        return TestClient(site_page_app(pages), headers={"x-user": "u"} if user else None)
 
     return build
 

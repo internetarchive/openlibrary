@@ -36,9 +36,10 @@ class FnToCLI:
 
     def __init__(self, fn: typing.Callable):
         self.fn = fn
-        arg_names = fn.__code__.co_varnames[: fn.__code__.co_argcount]
+        func = typing.cast(types.FunctionType, fn)
+        arg_names = func.__code__.co_varnames[: func.__code__.co_argcount]
         annotations = typing.get_type_hints(fn)
-        defaults: list = fn.__defaults__ or []  # type: ignore[assignment]
+        defaults: list = list(func.__defaults__ or ())
         num_required = len(arg_names) - len(defaults)
         default_args = arg_names[num_required:]
         defaults: dict = {  # type: ignore[no-redef]

@@ -155,7 +155,7 @@ def previous_tag(deploy_dir: Path) -> str | None:
     if not manifests.is_dir():
         return None
     values = subprocess.run(["git", "show", "HEAD~1:ol-web/values.yaml"], cwd=manifests, stdout=subprocess.PIPE, text=True, check=False).stdout
-    match = re.search(r"^  tag: ([0-9a-f]{12})$", values, re.MULTILINE)
+    match = re.search(r'^  tag: "?([0-9a-f]{12})"?$', values, re.MULTILINE)
     return match[1] if match else None
 
 

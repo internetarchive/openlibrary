@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from html import unescape
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -83,6 +84,21 @@ def test_page_repeated_sort_keeps_the_last_value(client: TestClient, language_da
 
     assert response.status_code == 200
     assert 'value="count"' in response.text
+
+
+def test_page_lists_languages_by_name_without_counts(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    names = {key: (name, {}) for key, name in reversed(NAMES.items())}
+    monkeypatch.setattr(languages_code, "get_language_summary", AsyncMock(return_value=None))
+    monkeypatch.setattr(languages_code, "get_language_names", AsyncMock(return_value=names))
+
+    response = client.get("/languages")
+
+    assert response.status_code == 200
+    html = response.text
+    assert html.index('href="/languages/eng"') < html.index('href="/languages/fre"') < html.index('href="/languages/spa"')
+    assert "available right now" in html
+    assert 'class="count"' not in html
+    assert 'class="sort-options"' not in html
 
 
 def test_concurrent_requests_each_get_only_their_own_sort_links(

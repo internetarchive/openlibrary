@@ -6,8 +6,9 @@
 DuckDB reads the tables from Postgres and writes <store>/ol_dump_<table>_<date>.txt.gz, in the dump's format.
 <store> and <reference store> are directories or s3:// prefixes; the reference holds the files dump_tables.py wrote
 for the same date. A table whose rows differ from its reference file, or that fails, fails the run. Settings come
-from OL_* env vars. DuckDB's resources come from OL_DUCKDB_MEMORY_LIMIT (e.g. 10GB), OL_DUCKDB_TEMP_DIRECTORY (where it
-spills past that limit), OL_DUCKDB_MAX_TEMP_SIZE and OL_DUCKDB_THREADS; any left unset keeps DuckDB's default.
+from OL_* env vars. DuckDB's resources come from OL_DUCKDB_MEMORY_LIMIT (e.g. 10GB; unset, it is 70% of the pod's memory limit),
+OL_DUCKDB_TEMP_DIRECTORY (where it spills past that limit), OL_DUCKDB_MAX_TEMP_SIZE and OL_DUCKDB_THREADS; any other left unset keeps
+DuckDB's default.
 OL_DUCKDB_CHUNK_ROWS (default 3000000) is how many lines of a big input DuckDB reads at a time.
 OL_DUCKDB_MAX_DIFF_RATIO (default 0) is the share of a table's rows that may differ from the reference before the table
 fails: the tables keep changing between the two reads.
@@ -22,10 +23,11 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from datetime import date
 from itertools import islice
 from pathlib import Path
+from typing import Any
 
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 import duckdb
@@ -39,7 +41,7 @@ from scripts.dump_tables import SMALL_TABLES, TABLES, connection_args, parse_dat
 # its csv format quotes only what it must.
 TEXT = ({"sep": "\t", "quotechar": "", "escapechar": "", "header": False}, "\\N")
 CSV = ({"sep": "\t", "header": False}, "")
-DIALECTS = {"cdump": TEXT, "reading-log": TEXT, "ratings": TEXT, "covers-metadata": TEXT, "wikidata": CSV}
+DIALECTS: dict[str, tuple[dict[str, Any], str]] = {"cdump": TEXT, "reading-log": TEXT, "ratings": TEXT, "covers-metadata": TEXT, "wikidata": CSV}
 
 # Truncating `created` to the day is a privacy precaution. `<=` the day after `upto` is `<=` the whole of `upto`.
 QUERIES = {
@@ -102,8 +104,10 @@ def write_rows(rows: duckdb.DuckDBPyRelation, target: str, options: dict, null: 
         publish(sorted(Path(parts, "rows").iterdir()), target)
 
 
-def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> Iterator[Path]:
+def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0, skip: Container[int] = ()) -> Iterator[Path | None]:
     """Yields files of `rows` lines each from a gzip file, local or s3://, one at a time; each is deleted before the next is made.
+
+    A chunk whose number is in `skip` is read past without being written, and yields None.
 
     Read in one go, DuckDB runs ahead of its query and holds what it has read, so a file of hundreds of GB needs
     memory to match. A chunk keeps that to its own size. `max_lines` stops after that many lines in all.
@@ -121,15 +125,20 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
     assert gunzip.stdout
     chunk = directory / "chunk.tsv"
     taken = 0
+    number = 0
 
     try:
         while not max_lines or taken < max_lines:
             wanted = min(rows, max_lines - taken) if max_lines else rows
             count = 0
-            with chunk.open("wb") as out:
-                for line in islice(gunzip.stdout, wanted):
-                    out.write(line)
-                    count += 1
+            skipped = number in skip
+            if skipped:
+                count = sum(1 for _ in islice(gunzip.stdout, wanted))
+            else:
+                with chunk.open("wb") as out:
+                    for line in islice(gunzip.stdout, wanted):
+                        out.write(line)
+                        count += 1
             if count < wanted:
                 # A dropped stream also ends the input, with a cut-off last line; fail before anything reads it
                 if gunzip.wait():
@@ -139,7 +148,8 @@ def read_chunks(source: str, rows: int, directory: Path, max_lines: int = 0) -> 
             if not count:
                 break
             taken += count
-            yield chunk
+            number += 1
+            yield None if skipped else chunk
     finally:
         for process in (gunzip, fetch):
             if process and process.poll() is None:
@@ -236,7 +246,7 @@ def compare(con: duckdb.DuckDBPyConnection, table: str, reference: str, target: 
     rows = {}
     for name, path in (("old", reference), ("new", target)):
         # allow_quoted_nulls=false keeps "" (an empty string) apart from an empty field (NULL)
-        con.register(f"{name}_source", con.read_csv(path, **options, na_values=null, all_varchar=True, allow_quoted_nulls=False))
+        con.register(f"{name}_source", con.read_csv(path, **options, na_values=null, all_varchar=True, allow_quoted_nulls=False, max_line_size=33554432))
         con.execute(f"CREATE OR REPLACE TEMP TABLE {name}_hashes AS SELECT hash(t) AS h FROM {name}_source t")
         rows[name] = con.execute(f"SELECT count(*) FROM {name}_hashes").fetchall()[0][0]
     missing = lambda a, b: f"SELECT h FROM {a}_hashes EXCEPT ALL SELECT h FROM {b}_hashes"  # noqa: E731
@@ -264,8 +274,20 @@ def judge(old_rows: int, new_rows: int, only_old: int, only_new: int, max_ratio:
     return f"{differing} rows differ, within the allowed share", failed
 
 
+def pod_memory_limit(path: str = "/sys/fs/cgroup/memory.max") -> int | None:
+    """Returns the memory limit of the pod in bytes, or None if there is none."""
+    try:
+        text = Path(path).read_text().strip()
+    except OSError:
+        return None
+    return int(text) if text.isdigit() else None
+
+
 def limit_resources(con: duckdb.DuckDBPyConnection) -> None:
     """DuckDB sizes itself to the machine, not to the pod, and does not count everything the process allocates."""
+    if not os.environ.get("OL_DUCKDB_MEMORY_LIMIT") and (limit := pod_memory_limit()):
+        # The rest is for what DuckDB's limit does not cover: the process's own memory, gzip and rclone
+        con.execute("SET memory_limit = ?", [f"{int(limit * 0.7)}B"])
     for setting, var in (
         ("memory_limit", "OL_DUCKDB_MEMORY_LIMIT"),
         ("temp_directory", "OL_DUCKDB_TEMP_DIRECTORY"),

@@ -228,7 +228,7 @@ def test_authors_page_offers_merge_and_beta_sorts_to_librarians(client: TestClie
     docs = [_author("OL1A", "Jane Austen"), _author("OL2A", "Jane Austin")]
     with ExitStack() as stack:
         patched_search(stack, _solr_response(*docs, num_found=2))
-        response = client.get("/search/authors?q=jane+austen")
+        response = client.get("/search/authors?q=jane+austen", headers={"x-user": "lib"})
 
     assert response.status_code == 200
     assert "Is the same author listed twice?" in response.text

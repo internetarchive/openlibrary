@@ -1,3 +1,5 @@
+@import "series-chip.css";
+
 /**
  * Search Result Item
  * https://docs.openlibrary.org/designers/design-pattern-library.html#searchresultitem
@@ -104,11 +106,10 @@
 }
 
 .searchResultItem .bookseries {
-  font-size: var(--font-size-body-medium);
-}
-
-.searchResultItem .bookseries [itemprop~="name"] {
-  font-weight: var(--font-weight-bold);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-sm);
+  margin-bottom: var(--spacing-stack-xs);
 }
 
 .searchResultItem .resultDetails {

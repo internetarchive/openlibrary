@@ -1,4 +1,7 @@
-"""Caching utilities."""
+"""Caching utilities, mostly for sync web.py code.
+
+In async code, use ``async_cache`` instead, and follow docs/core/caching.md to cache something slow or unreliable.
+"""
 
 import asyncio
 import functools

@@ -18,27 +18,19 @@ from openlibrary.book_providers import get_book_provider, get_cover_url
 from openlibrary.core.helpers import extract_year, sanitize, urlsafe
 from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
-from openlibrary.plugins.upstream.utils import commify_list, entity_decode, get_language_name, subject_name_to_key, today
-from openlibrary.utils.request_context import get_request_lang
+from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, entity_decode, get_language, get_language_name, subject_name_to_key, today
+from openlibrary.plugins.worksearch.series import SeriesEdge, series_olid, solr_doc_series
+from openlibrary.utils.request_context import get_print_disabled, get_request_lang
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from openlibrary.accounts.model import User
     from openlibrary.core.fulltext import FulltextRow
 
 
 # HTML handed in by a caller: Markup, a rendered Templetor macro, or plain text.
 type CallerHtml = Markup | web.template.TemplateResult | str | None
-
-
-@dataclass(frozen=True)
-class SeriesEdge:
-    key: str
-    name: str | None
-    position: str | None
-
-    @property
-    def url(self) -> str:
-        return f"/series/{self.key}/{urlsafe(self.name or '')}"
 
 
 @dataclass(frozen=True)
@@ -118,13 +110,15 @@ class SearchResultRow:
     cover_w: int
     cover_h: int
     log: FeedEntry | None
-    series: SeriesEdge | None
+    series: list[SeriesEdge]
     author_data: list[dict] | None
     subjects: list[SubjectChip]
     chapters: list[Chapter]
     ia_previews: list[IaPreview]
     languages_display: str | None
     language_count: int
+    # The language(s) of the readable copy this row opens, when the reader might not expect them
+    readable_languages: str | None
     ratings_count: int
     ratings_average: float | None
     want_to_read_count: int
@@ -169,23 +163,21 @@ def _trending_badge(doc: Any) -> TrendingBadge:
     return TrendingBadge(doc["trending_z_score"], [*reversed(daily), doc.get("trending_score_hourly_sum", 0)])
 
 
-def _series_edge(doc: Any, doc_type: str) -> SeriesEdge | None:
+def _series_edges(doc: Any, doc_type: str, totals: dict[str, int] | None, page_series: str | None) -> list[SeriesEdge]:
+    series: list[tuple[str, str | None, str | None]] = []
     if doc_type == "infogami_work":
-        edge = doc.get_primary_series()
-        if not edge:
-            return None
-        return SeriesEdge(edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
-    if doc_type.startswith("solr_"):
-        if doc.get("series"):
-            edge = doc["series"][0]
-            return SeriesEdge(edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
-        if doc.get("series_key"):
-            return SeriesEdge(
-                doc["series_key"][0],
-                (doc.get("series_name") or [None])[0],
-                (doc.get("series_position") or [None])[0],
-            )
-    return None
+        series = [
+            (edge["series"]["key"], edge["series"].get("name"), edge.get("position"))
+            for edge in doc.get("series") or []
+            if edge.get("series") and edge["series"].get("key")
+        ]
+    elif doc_type.startswith("solr_"):
+        series = solr_doc_series(doc)
+    edges = []
+    for key, name, position in series:
+        olid = series_olid(key)
+        edges.append(SeriesEdge(olid, name or olid, position, (totals or {}).get(olid), show_name=olid != page_series))
+    return edges
 
 
 def _author_data(doc: Any, doc_type: str, edition_work: Any) -> list[dict] | None:
@@ -237,6 +229,28 @@ def _chapters(selected_ed: Any, highlighting: dict | None) -> list[Chapter]:
     return rows
 
 
+def _readable_languages(edition: Any, language_filter: Sequence[str]) -> str | None:
+    """The edition's language(s), when it is readable and its language may surprise the reader.
+
+    With no language filter, that is any language but the site's. With several, it is always
+    named, as it could be any of them. With one, every result is already in it.
+
+    Keep in step with `readableLanguageMismatch` and `readableEditionLanguages` in search-modal/constants.js.
+    """
+    readable = {"public", "borrowable"} | ({"printdisabled"} if get_print_disabled() else set())
+    codes = edition.get("language") or []
+    if not codes or edition.get("ebook_access") not in readable or len(language_filter) == 1:
+        return None
+    user_lang = get_request_lang()
+    if not language_filter and (convert_iso_to_marc(user_lang) or "eng") in codes:
+        return None
+    keys = [f"/languages/{code}" for code in codes if code not in ("und", "mul")]
+    names = [str(get_language_name(key, user_lang)) for key in keys if get_language(key)]
+    if not names:
+        return None
+    return ", ".join(names[:2]) + (", …" if len(names) > 2 else "")
+
+
 def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     doc: Any,
     *,
@@ -256,7 +270,10 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
     show_title_year: bool = False,
     reading_states: dict | None = None,
     layout: str | None = None,
+    language_filter: Sequence[str] | None = None,
     debug: bool = False,
+    series_totals: dict[str, int] | None = None,
+    page_series: str | None = None,
 ) -> SearchResultRow:
     """One search result row's data, with every lookup done.
 
@@ -271,7 +288,12 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         queries; left out, the shelf button looks its own up.
     :param seq_index: the row's place on the page; covers after the fourth load lazily.
     :param layout: "grid" puts the shelf button on the cover.
+    :param language_filter: the languages the search is limited to, for the row to say when its readable copy is in
+        another language; None never says.
     :param debug: keep how long the loan lookups took, to print.
+    :param series_totals: `get_series_totals()` for the whole page, keyed by series OLID; left out, the series chip
+        gives the book's place without the series' total.
+    :param page_series: the OLID of the series whose page lists the row; its chip leaves out the series' name.
     """
     doc_type = (
         "infogami_work"
@@ -357,7 +379,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         loan_status = LoanStatus.build(
             selected_ed,
             user=user,
-            work_key=key,
+            learn_more_url=work_edition_url,
             debug=debug,
         )
 
@@ -375,7 +397,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         cover_w=cover_w,
         cover_h=cover_h,
         log=FeedEntry(log["username"], log["shelf"], log["updated"]) if (log := doc.get("log")) else None,
-        series=_series_edge(doc, doc_type),
+        series=_series_edges(doc, doc_type, series_totals, page_series),
         author_data=_author_data(doc, doc_type, edition_work),
         subjects=[
             # Highlighted by Solr with hl.encoder=html, like the chapters.
@@ -386,6 +408,7 @@ def build_search_result_row(  # noqa: PLR0913 - mirrors the template's interface
         ia_previews=[IaPreview(ia, f"{book_url}?edition=ia:{urlquote(ia)}") for ia in (doc.get("ia") or [])[1:6]],
         languages_display=languages_display,
         language_count=language_count,
+        readable_languages=_readable_languages(selected_ed, language_filter) if doc_type == "solr_edition" and language_filter is not None else None,
         ratings_count=doc.get("ratings_count") or 0,
         ratings_average=doc.get("ratings_average"),
         want_to_read_count=doc.get("want_to_read_count") or 0,

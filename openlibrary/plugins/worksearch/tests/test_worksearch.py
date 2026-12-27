@@ -1,6 +1,7 @@
 import asyncio
 from unittest.mock import patch
 
+import httpx2
 import pytest
 import web
 
@@ -8,6 +9,7 @@ from openlibrary.plugins.worksearch import code
 from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     _prepare_solr_query_params,
+    _process_solr_response_and_enrich,
     get_doc,
     process_facet,
 )
@@ -311,3 +313,10 @@ class TestWorksByAuthor:
         assert work_only["availability"]["status"] == "borrow_available"
         assert work_only["availability"]["from_ebook_access"]
         assert "availability" not in unscanned
+
+
+@pytest.mark.parametrize(("headers", "engine"), [({"Server": "minisolr/0.1.0"}, "minisolr/0.1.0"), ({}, "solr")])
+def test_search_response_names_the_engine_that_answered(headers, engine):
+    response = httpx2.Response(200, headers=headers, json={"response": {"numFound": 0, "docs": []}})
+    result = _process_solr_response_and_enrich(response, WorkSearchScheme(), [], None, "http://solr/select", 0.1)
+    assert result.engine == engine

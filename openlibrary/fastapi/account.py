@@ -159,6 +159,10 @@ class AccountLoansResponse(BaseModel):
         ...,
         description="List of the user's current loans, each containing ocaid, book, resource_type, expiry, etc.",
     )
+    waiting: list[dict] = Field(
+        ...,
+        description="The user's places on waiting lists, each with identifier (the ocaid), position, wl_size and status ('available' when it is their turn).",
+    )
 
 
 class AccountLoanHistoryResponse(BaseModel):
@@ -1360,7 +1364,7 @@ def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser |
         displayname=user.displayname if user else "",
         third_party_login_url=third_party_login_url,
         icon_sprite=icon_sprite_url(),
-        recaptcha_public_key=recap.public_key if recap else None,
+        recaptcha=recap,
     )
     return SitePage(body, page=PageMeta(title=_("Sign Up to Open Library"), cssfile="signup"))
 

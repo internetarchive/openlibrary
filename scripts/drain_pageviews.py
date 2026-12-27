@@ -17,6 +17,7 @@ import argparse
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlsplit
 
 import duckdb
@@ -62,7 +63,7 @@ def drain_hour(con: duckdb.DuckDBPyConnection, client: redis.Redis, hour: dateti
         window = hour + timedelta(minutes=minute)
         for field, n in client.hgetall(pageviews.window_key(window)).items():
             windows.append(f"{window:%Y-%m-%d %H:%M}")
-            fields.append(field.decode())
+            fields.append(cast(bytes, field).decode())
             views.append(int(n))
     if views:
         write(con.sql(_HOUR_ROWS, params=[windows, fields, views]), target)
