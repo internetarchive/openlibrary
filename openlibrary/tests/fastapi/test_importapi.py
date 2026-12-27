@@ -1,10 +1,18 @@
 """Tests for the FastAPI import preview endpoints."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 
 def _raise(exc: Exception) -> None:
@@ -33,7 +41,7 @@ def _setup_request_context():
 
 
 @pytest.fixture
-def mock_user_factory(monkeypatch):
+def mock_user_factory(monkeypatch: pytest.MonkeyPatch):
     """Factory fixture to create and mock users with configurable roles.
 
     Usage:
@@ -70,25 +78,27 @@ def mock_import_request():
 class TestImportPreviewAuth:
     """Authentication and authorization tests."""
 
-    def test_get_requires_authentication(self, fastapi_client):
+    def test_get_requires_authentication(self, fastapi_client: TestClient):
         response = fastapi_client.get("/import/preview.json?source=amazon:ASIN123")
         assert response.status_code == 401
 
-    def test_post_requires_authentication(self, fastapi_client):
+    def test_post_requires_authentication(self, fastapi_client: TestClient):
         response = fastapi_client.post("/import/preview.json", data={"source": "amazon:ASIN123"})
         assert response.status_code == 401
 
-    def test_get_forbidden_for_regular_user(self, fastapi_client, mock_authenticated_user, mock_user_factory):
+    def test_get_forbidden_for_regular_user(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory):
         mock_user_factory()
         response = fastapi_client.get("/import/preview.json?source=amazon:ASIN123")
         assert response.status_code == 403
 
-    def test_post_forbidden_for_regular_user(self, fastapi_client, mock_authenticated_user, mock_user_factory):
+    def test_post_forbidden_for_regular_user(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory):
         mock_user_factory()
         response = fastapi_client.post("/import/preview.json", data={"source": "amazon:ASIN123"})
         assert response.status_code == 403
 
-    def test_get_allows_admin(self, fastapi_client, mock_authenticated_user, mock_user_factory, mock_import_request, monkeypatch):
+    def test_get_allows_admin(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory, mock_import_request, monkeypatch: pytest.MonkeyPatch
+    ):
         mock_user_factory(is_admin=True)
         monkeypatch.setattr(
             "openlibrary.fastapi.importapi.ImportPreviewRequest.from_input",
@@ -97,7 +107,9 @@ class TestImportPreviewAuth:
         response = fastapi_client.get("/import/preview.json?source=amazon:ASIN123")
         assert response.status_code == 200
 
-    def test_get_allows_librarian(self, fastapi_client, mock_authenticated_user, mock_user_factory, mock_import_request, monkeypatch):
+    def test_get_allows_librarian(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory, mock_import_request, monkeypatch: pytest.MonkeyPatch
+    ):
         mock_user_factory(is_librarian=True)
         monkeypatch.setattr(
             "openlibrary.fastapi.importapi.ImportPreviewRequest.from_input",
@@ -106,7 +118,9 @@ class TestImportPreviewAuth:
         response = fastapi_client.get("/import/preview.json?source=amazon:ASIN123")
         assert response.status_code == 200
 
-    def test_get_allows_super_librarian(self, fastapi_client, mock_authenticated_user, mock_user_factory, mock_import_request, monkeypatch):
+    def test_get_allows_super_librarian(
+        self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory, mock_import_request, monkeypatch: pytest.MonkeyPatch
+    ):
         mock_user_factory(is_super_librarian=True)
         monkeypatch.setattr(
             "openlibrary.fastapi.importapi.ImportPreviewRequest.from_input",
@@ -120,7 +134,7 @@ class TestImportPreviewGet:
     """GET /import/preview.json endpoint tests."""
 
     @pytest.fixture(autouse=True)
-    def _auth_setup(self, fastapi_client, mock_authenticated_user, mock_user_factory, monkeypatch):
+    def _auth_setup(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory, monkeypatch: pytest.MonkeyPatch):
         self.client = fastapi_client
         self.monkeypatch = monkeypatch
         mock_user_factory(is_admin=True)
@@ -199,7 +213,7 @@ class TestImportPreviewPost:
     """POST /import/preview.json endpoint tests."""
 
     @pytest.fixture(autouse=True)
-    def _auth_setup(self, fastapi_client, mock_authenticated_user, mock_user_factory, monkeypatch):
+    def _auth_setup(self, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory, monkeypatch: pytest.MonkeyPatch):
         self.client = fastapi_client
         self.monkeypatch = monkeypatch
         mock_user_factory(is_admin=True)

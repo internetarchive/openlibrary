@@ -42,7 +42,8 @@ async def publishers_index() -> SitePage:
 @pages.get("/publishers/{name}")
 async def publisher_page(name: str) -> SitePage:
     key = f"/publishers/{name.replace('_', ' ')}"
-    page = await get_subject_async(key, details=True, request_label="SUBJECT_ENGINE_PAGE")
+    # The page shows counts and facets but no works (its carousel runs its own query), so fetch none.
+    page = await get_subject_async(key, details=True, limit=0, request_label="SUBJECT_ENGINE_PAGE")
 
     if not page or page.work_count == 0:
         body = render_jinja_template("publishers/notfound.html.jinja", key=key)

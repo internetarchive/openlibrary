@@ -1,5 +1,7 @@
 """Tests for the GitHub PR client (openlibrary.plugins.openlibrary.github)."""
 
+from __future__ import annotations
+
 from unittest.mock import patch
 
 import pytest

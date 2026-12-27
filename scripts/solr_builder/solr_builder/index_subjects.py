@@ -3,7 +3,7 @@ import json
 from asyncio import Future
 from typing import Literal
 
-import httpx
+import httpx2
 
 from openlibrary.solr.utils import solr_insert_documents
 from openlibrary.utils import normalize_subject_name
@@ -45,7 +45,7 @@ async def index_subjects(
     :return: Returns number of rows added
     """
     print(json.dumps({"event": "starting", "offset": offset}))
-    async with httpx.AsyncClient() as client:
+    async with httpx2.AsyncClient() as client:
         resp = (
             await client.get(
                 f"{solr_base_url}/select",

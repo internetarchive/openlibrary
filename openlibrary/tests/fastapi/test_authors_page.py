@@ -4,7 +4,11 @@ The shell around the page (user, flash messages, language) is tested in
 ``test_site_page.py``; these test the page's own body and inputs.
 """
 
+from __future__ import annotations
+
 import asyncio
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 import pytest
@@ -13,6 +17,10 @@ from fastapi.testclient import TestClient
 from openlibrary.fastapi import authors as authors_page
 from openlibrary.fastapi.authors import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
 
 AUTHORS = [
     {
@@ -45,12 +53,12 @@ def _solr_response() -> SearchResponse:
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
 @pytest.fixture
-def solr(monkeypatch) -> None:
+def solr(monkeypatch: pytest.MonkeyPatch) -> None:
     """Serve AUTHORS from Solr without a Solr server."""
 
     async def fake_random_author_search_async(limit=10) -> SearchResponse:
@@ -60,7 +68,12 @@ def solr(monkeypatch) -> None:
     monkeypatch.setattr(authors_page, "random_author_search_async", fake_random_author_search_async)
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, solr):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    solr,
+):
     """The search field echoes this request's query, never another request's or web.py's leftovers."""
     n = 12
     responses = fetch_concurrently(site_page_app(pages), [(f"/authors?q=query-{i}", {}) for i in range(n)])
@@ -72,7 +85,7 @@ def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_l
         assert not any(f'value="query-{j}"' in html for j in range(n) if j != i)
 
 
-def test_authors_page_lists_authors_and_escapes_the_query(client, solr):
+def test_authors_page_lists_authors_and_escapes_the_query(client: TestClient, solr):
     payload = '"><script>alert(1)</script>'
     response = client.get(f"/authors?q={quote(payload)}")
 
@@ -92,7 +105,7 @@ def test_authors_page_lists_authors_and_escapes_the_query(client, solr):
     assert "including <i>&lt;img src=x onerror=alert(1)&gt;</i>" in html
 
 
-def test_repeated_query_param_keeps_the_last_value(client, solr):
+def test_repeated_query_param_keeps_the_last_value(client: TestClient, solr):
     html = client.get("/authors?q=first&q=last&unknown=1").text
 
     assert 'value="last"' in html

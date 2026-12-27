@@ -1,5 +1,7 @@
 // @ts-check
+import { _, fmt, ngettext } from './i18n.js';
 import { uniqBy } from './nonjquery_utils.js';
+import { escapeHtml } from './utils.js';
 import { BarController, BarElement, CategoryScale, Chart, LinearScale } from 'chart.js';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 
@@ -29,6 +31,9 @@ function truncateToWidth(ctx, label, maxWidth) {
 /**
  * @typedef {object} Work
  * @property {string} key
+ * @property {string} title
+ * @property {string | null} [subtitle]
+ * @property {Author[]} [authors]
  * @property {number | null} first_publish_year
  * @property {string | null} [first_publish_decade]
  * @property {string | null} [first_publish_century]
@@ -37,6 +42,7 @@ function truncateToWidth(ctx, label, maxWidth) {
 /**
  * @typedef {object} Author
  * @property {string} key
+ * @property {string} name
  */
 
 /**
@@ -53,6 +59,41 @@ function truncateToWidth(ctx, label, maxWidth) {
  * @property {string} key
  * @property {string[]} [exclude]
  */
+
+/**
+ * @param {Work[]} works
+ * @returns {string} HTML
+ */
+export function renderWorksList(works) {
+    const items = works.map(work => {
+        const title = work.subtitle ? `${work.title}: ${work.subtitle}` : work.title;
+        const year = work.first_publish_year || '????';
+        const yearTitle = fmt(_('First published in %(year)s'), { year });
+        const authors = work.authors.map(author => `<a href="${escapeHtml(author.key)}">${escapeHtml(author.name)}</a>`).join(', ');
+        const byline = fmt(escapeHtml(_('by %(name)s')), { name: authors });
+        return `<li>
+            <a class="works-list__title" href="${escapeHtml(work.key)}">${escapeHtml(title)}</a>
+            <span title="${escapeHtml(yearTitle)}">(${escapeHtml(year)})</span>
+            ${byline}
+        </li>`;
+    });
+    return `<ul class="works-list">${items.join('')}</ul>`;
+}
+
+/**
+ * @param {Work[]} works the works a chart leaves out
+ * @param {number} total how many works there are in all
+ * @returns {string} HTML
+ */
+export function renderExcludedWorks(works, total) {
+    const count = works.length;
+    if (!count) return '';
+    const summary = fmt(ngettext('%(count)s work excluded due to missing data', '%(count)s works excluded due to missing data', count), { count });
+    return `<details class="excluded-works">
+        <summary class="excluded-works__summary"><meter value="${total - count}" max="${total}"></meter> ${escapeHtml(summary)}</summary>
+        ${renderWorksList(works)}
+    </details>`;
+}
 
 /**
  * @param {Config} config
@@ -90,14 +131,14 @@ export function init(config) {
         selected = selectedChart ? { chart: selectedChart, index: selectedIndex } : null;
         for (const chart of charts) {
             const dataset = chart.data.datasets[0];
-            dataset.backgroundColor = dataset.data.map((_, i) => (chart === selectedChart && i === selectedIndex ? selectedBarColor : barColor));
+            dataset.backgroundColor = dataset.data.map((count, i) => (chart === selectedChart && i === selectedIndex ? selectedBarColor : barColor));
             chart.update('none');
         }
         // The full label, since the chart axis may show it shortened
         selectedWorksSelection.textContent = bar ? `${bar[0]} (${bar[1].length})` : '';
         selectedWorksHint.hidden = Boolean(bar);
         selectedWorksHeading.hidden = !bar;
-        selectedWorksList.innerHTML = bar ? window.render_works_list(bar[1]) : '';
+        selectedWorksList.innerHTML = bar ? renderWorksList(bar[1]) : '';
         // Open the panel to show a new selection, and collapse it when the selection is cleared
         selectedWorks.open = Boolean(bar);
     }
@@ -203,7 +244,7 @@ export function init(config) {
         });
         charts.push(chart);
 
-        container.insertAdjacentHTML('beforeend', window.render_excluded_works_list(excluded, pageConfig.works.length));
+        container.insertAdjacentHTML('beforeend', renderExcludedWorks(excluded, pageConfig.works.length));
     }
 
     const defaultFieldRender = field => `OPTIONAL { ?x ${field.relation} ?${field.name}. }`;

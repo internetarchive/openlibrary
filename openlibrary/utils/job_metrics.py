@@ -15,9 +15,12 @@ import os
 import signal
 import sys
 import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Self
 
-import httpx
+import httpx2
 
 from openlibrary.settings import get_settings
 
@@ -59,6 +62,13 @@ class JobMetrics:
         key = _make_key(name, labels)
         with self._lock:
             self._values[key] = value
+
+    @contextmanager
+    def timed(self, name: str, /, **labels: Any) -> Iterator[None]:
+        """Set `name` to the seconds the block took, unless it raises."""
+        started = time.monotonic()
+        yield
+        self.set(name, round(time.monotonic() - started, 1), **labels)
 
     def summary(self, **fields: Any) -> None:
         """Add fields that appear only in the `job_summary` line, not in the pushed metrics."""
@@ -108,8 +118,8 @@ class JobMetrics:
             return
         try:
             # The URL is inside the cluster; scripts that run setup_requests() export IA's proxy, which refuses it.
-            httpx.post(url, content=body.encode(), timeout=5, trust_env=False).raise_for_status()
-        except httpx.HTTPError as e:
+            httpx2.post(url, content=body.encode(), timeout=5, trust_env=False).raise_for_status()
+        except httpx2.HTTPError as e:
             if not self._warned:
                 self._warned = True
                 logger.warning("Pushing job metrics failed: %s", e)

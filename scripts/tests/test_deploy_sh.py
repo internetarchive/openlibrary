@@ -1,7 +1,7 @@
 """Tests for deploy.sh's nexus warm and server access check.
 
 Each test sources deploy.sh's functions (everything above its CLI dispatch) with gh, curl,
-jq and ssh replaced by shell functions, so nothing touches the network or a server.
+jq, uv and ssh replaced by shell functions, so nothing touches the network or a server.
 """
 
 import os
@@ -24,6 +24,7 @@ PRELUDE = rf"""
 gh() {{ return 1; }}  # as if not logged in, so github_api uses curl
 curl() {{ echo "$CURL_ANSWER"; }}
 jq() {{ cat > /dev/null; echo "$JQ_ANSWER"; }}
+uv() {{ :; }}
 source "$DEPLOY_FUNCS"
 ssh() {{ echo "$*" >> "$SSH_LOG"; }}  # after the source, which defines its own ssh
 rm -rf "$DEPLOY_DIR"; DEPLOY_DIR=$(mktemp -d)  # the source made one; the EXIT trap deletes this one
@@ -211,7 +212,7 @@ def test_start_olbase_build_waits_on_a_running_build_of_the_deploy_commit(run):
     assert "run=7" in out
 
 
-# For tests of deploy_k8s: Docker Hub has the image once `gh run watch` has run, and gh and
+# For tests of deploy_k8s: Docker Hub has the image once `gh run view` has run, and gh and
 # python3 calls are logged. The run list finds no build already running.
 K8S_STUBS = r"""
 DEPLOY_SHA=""
@@ -219,7 +220,7 @@ built() { [ -f "$SSH_LOG.built" ] && echo "$JQ_ANSWER"; }
 jq() { cat > /dev/null; built; }
 gh() {
     echo "gh $*" >> "$SSH_LOG"
-    [ "$1 $2" = "run watch" ] && touch "$SSH_LOG.built"
+    [ "$1 $2" = "run view" ] && touch "$SSH_LOG.built" && echo success
     [ "$1" = workflow ] && echo "https://github.com/internetarchive/openlibrary/actions/runs/42"
     return 0
 }
@@ -230,7 +231,7 @@ python3() { echo "python3 $*" >> "$SSH_LOG"; }
 def test_k8s_builds_a_missing_image_before_pushing(run):
     rc, out, calls = run(K8S_STUBS + f"deploy_k8s {SHA} --push")
     assert rc == 0, out
-    assert [c.split(" --")[0] for c in calls[:3]] == ["gh run list", "gh workflow run olbase.yaml", "gh run watch 42"], calls
+    assert [c.split(" --")[0] for c in calls[:3]] == ["gh run list", "gh workflow run olbase.yaml", "gh run view 42"], calls
     assert calls[3].startswith("python3 "), calls
     assert calls[3].endswith(f"{SHA} --push"), calls
 
@@ -273,6 +274,28 @@ def test_k8s_command_stops_unless_confirmed(run):
     assert rc == 0, out
     assert "Not deploying." in out
     assert not [c for c in calls if c.startswith("deploy_k8s")], calls
+
+
+def test_k8s_command_with_auto_deploys_without_asking(run):
+    rc, out, calls = run(K8S_COMMAND_STUBS + "AUTO=1; deploy_k8s_command < /dev/null", jq_answer="Add a thing (#1)")
+    assert rc == 0, out
+    assert "Add a thing (#1)" in out
+    assert calls[-1] == f"deploy_k8s {'d' * 40}", calls
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ("--auto", "AUTO=1 args="),
+        ("k8s --auto", "AUTO=1 args=k8s"),
+        (f"k8s --auto {SHA} --push", f"AUTO=1 args=k8s {SHA} --push"),
+        (f"k8s {SHA}", f"AUTO= args=k8s {SHA}"),
+    ],
+)
+def test_the_auto_flag_sets_auto_and_is_removed_from_the_arguments(args, expected, run):
+    rc, out, _ = run(f'set -- {args}; source "$DEPLOY_FUNCS"; echo "AUTO=$AUTO args=$*"')
+    assert rc == 0, out
+    assert out.splitlines()[-1] == expected
 
 
 def test_k8s_command_passes_a_sha_through_without_asking(run):
@@ -637,8 +660,8 @@ def test_the_wizard_skips_the_pull(setup, run, tmp_path):
     assert "went on" in out
 
 
-def test_the_auto_command_sets_auto_for_the_restart_and_deploy_k8s(run):
-    rc, out, _ = run('set -- auto; source "$DEPLOY_FUNCS"; bash -c \'echo "child AUTO=$AUTO"\'')
+def test_the_auto_flag_sets_auto_for_the_restart_and_deploy_k8s(run):
+    rc, out, _ = run('set -- --auto; source "$DEPLOY_FUNCS"; bash -c \'echo "child AUTO=$AUTO"\'')
     assert rc == 0, out
     assert "child AUTO=1" in out
 
@@ -799,20 +822,53 @@ def test_auto_fails_when_kubernetes_does(failing, run):
 # For tests of wait_for_olbase_image: Docker Hub has the image after $BUILT_AFTER sleeps.
 OLBASE_WAIT = r"""
 OLBASE_RUN_ID=42
-sleep() { echo sleep >> "$SSH_LOG"; }
+sleep() { echo "sleep $1" >> "$SSH_LOG"; }
 jq() { cat > /dev/null; [ "$(grep -c sleep "$SSH_LOG")" -ge "$BUILT_AFTER" ] && echo "$JQ_ANSWER"; }
 """
 
 
-def test_auto_waits_a_little_for_docker_hub_after_the_build(run):
+def test_wait_for_olbase_image_goes_on_once_the_image_is_there(run):
     rc, out, calls = run("AUTO=1; BUILT_AFTER=2" + OLBASE_WAIT + 'gh() { return 0; }; wait_for_olbase_image; echo "went on"')
     assert rc == 0, out
-    assert calls == ["sleep", "sleep"]
+    assert calls == ["sleep 5", "sleep 5"]
     assert "went on" in out
 
 
-def test_auto_stops_at_once_when_the_olbase_build_fails(run):
-    rc, out, calls = run("AUTO=1; BUILT_AFTER=99" + OLBASE_WAIT + 'gh() { return 1; }; wait_for_olbase_image; echo "went on"')
+def test_auto_waits_a_little_for_docker_hub_after_the_build(run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=2" + OLBASE_WAIT + 'gh() { echo success; }; wait_for_olbase_image; echo "went on"')
+    assert rc == 0, out
+    assert calls == ["sleep 30", "sleep 30"]
+    assert "went on" in out
+
+
+@pytest.mark.parametrize(("gh", "sleeps"), [("echo failure", 0), ("echo cancelled", 0), ("return 1", 2)])
+def test_auto_stops_when_the_olbase_build_cannot_succeed(gh, sleeps, run):
+    rc, out, calls = run("AUTO=1; BUILT_AFTER=99" + OLBASE_WAIT + f'gh() {{ {gh}; }}; wait_for_olbase_image; echo "went on"')
     assert rc == 1, out
-    assert calls == []
+    assert calls == ["sleep 5"] * sleeps
     assert "Stopping the unattended deploy" in out
+
+
+@pytest.mark.parametrize(
+    ("mounted", "previous"),
+    [
+        ("olsystem", "live"),  # containers restarted after the last deploy
+        ("olsystem_previous", "previous"),  # the last deploy stopped before the restart
+        ("olsystem_previous/etc/haproxy.cfg", "previous"),
+        ("olsystem_previous//deleted", "live"),
+        ("other", "live"),
+    ],
+)
+def test_swap_keeps_the_folder_containers_use(run, tmp_path, mounted, previous):
+    for name in ("olsystem", "olsystem_previous", "olsystem_new"):
+        (tmp_path / "opt" / name).mkdir(parents=True)
+        (tmp_path / "opt" / name / "version").write_text(name.removeprefix("olsystem_").replace("olsystem", "live"))
+    (tmp_path / "proc/1").mkdir(parents=True)
+    (tmp_path / "proc/1/mountinfo").write_text(f"9 8 254:1 {tmp_path}/opt/{mounted} /olsystem rw - ext4 /dev/vda1 rw\n")
+    status, output, _ = run(f"""
+sudo() {{ [ "$1" = chown ] || "$@"; }}
+eval "$(swap_commands olsystem | sed 's#/opt/#{tmp_path}/opt/#g; s#/proc/#{tmp_path}/proc/#g')"
+""")
+    assert status == 0, output
+    assert (tmp_path / "opt/olsystem/version").read_text() == "new"
+    assert (tmp_path / "opt/olsystem_previous/version").read_text() == previous

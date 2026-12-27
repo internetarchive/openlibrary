@@ -126,10 +126,24 @@ test('push_trigger_ignore_merge_commits: a push that only merges the base branch
     assert.equal((await mark(mockGitHub({ ...baseMerge, cmpStatus: 'diverged' }))).minutes, '10');
     assert.equal((await mark(mockGitHub({ ...baseMerge, parents: [SHA('q'), SHA('m')] }))).minutes, '10');
 });
-test('never overwrites an existing code-review status, and skips drafts and closed PRs', async () => {
+test('never overwrites an existing code-review status, and skips unlabelled drafts and closed PRs', async () => {
     assert.equal((await mark(mockGitHub({ reviews: reviewed, statuses: [{ context: 'code-review', state: 'success' }] }))).posted.length, 0);
     assert.equal((await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, { draft: true }))).posted.length, 0);
     assert.equal((await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, { state: 'closed' }))).posted.length, 0);
+});
+test('a push to a reviewed draft is reviewed only with the fast review label', async () => {
+    const draft = { draft: true, labels: [{ name: 'Bot: Fast Review' }] };
+    assert.equal((await mark(mockGitHub({ reviews: reviewed }), context('synchronize', undefined, draft))).minutes, '0');
+    assert.equal((await mark(mockGitHub(), context('synchronize', undefined, draft))).posted.length, 0, 'never reviewed');
+
+    const gh = mockGitHub({ live: draft, statuses: waiting });
+    await requestAfterQuiet({ github: gh.github, context: context(), core: core(), minutes: 0, sleep: async () => {} });
+    assert.equal(gh.calls.requested.length, 1);
+});
+test('marked ready with unreviewed commits: the status does not only tell the author to ask', async () => {
+    const { posted } = await mark(mockGitHub({ reviews: reviewed }), context('ready_for_review'));
+    assert.match(posted[0].description, /^Not reviewed at this commit\./);
+    assert.ok(posted[0].description.length <= 140);
 });
 test('every status description fits GitHub limit of 140 characters', async () => {
     for (const [gh, s] of [

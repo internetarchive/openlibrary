@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 
 from scripts.monitoring import cover_archival_check
@@ -85,7 +85,7 @@ class FakeServer:
             return LOCAL
         return None
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
         url = str(request.url)
         self.reads[url] += 1
         if any(s in url for s in self.raise_on):
@@ -93,38 +93,38 @@ class FakeServer:
         if url.startswith("https://archive.org/metadata/"):
             item = url.rsplit("/", 1)[1]
             if item not in self.zips:
-                return httpx.Response(200, json=FIXTURES["missing_item_metadata"])
+                return httpx2.Response(200, json=FIXTURES["missing_item_metadata"])
             names = self.second_metadata[item] if item in self.second_metadata and self.reads[url] > 1 else self.zips[item]
             if names is None:
-                return httpx.Response(500)
-            return httpx.Response(200, json={"files": [{"name": f"{n}.zip"} for n in names]})
+                return httpx2.Response(500)
+            return httpx2.Response(200, json={"files": [{"name": f"{n}.zip"} for n in names]})
         if url.startswith("https://archive.org/download/"):
             name = url.rstrip("/").rsplit("/", 1)[1].removesuffix(".zip")
             span = self.second_listing[name] if name in self.second_listing and self.reads[url] > 1 else self.listings.get(name)
             if span is None:
-                return httpx.Response(404)
+                return httpx2.Response(404)
             first, last = span
-            return httpx.Response(200, text=listing_page(name, first, last, complete=name not in self.truncated))
+            return httpx2.Response(200, text=listing_page(name, first, last, complete=name not in self.truncated))
         cover_id = int(request.url.path.rsplit("/", 1)[1].split("-")[0].removesuffix(".json"))
         if cover_id in self.unreachable:
-            raise httpx.ConnectError("injected")
+            raise httpx2.ConnectError("injected")
         if request.method == "HEAD":
             status = self.heads.get(cover_id, 200 if self.filename(cover_id) else 404)
             if status == 404 and request.url.params.get("default") != "false":
-                return httpx.Response(200, headers={"Content-Type": "image/gif"})  # the placeholder
-            return httpx.Response(status)
+                return httpx2.Response(200, headers={"Content-Type": "image/gif"})  # the placeholder
+            return httpx2.Response(status)
         filename = self.filename(cover_id)
         if filename is None:
-            return httpx.Response(404)
+            return httpx2.Response(404)
         record = {"id": cover_id, "filename": filename}
         override = self.pointers.get(cover_id)
         if override:  # a test may pin per-size pointers (filename_s/_m/_l) on the record
             record |= {k: v for k, v in override.items() if k.startswith("filename_")}
-        return httpx.Response(200, json=record)
+        return httpx2.Response(200, json=record)
 
 
 def make_http(server: FakeServer | None = None, max_requests: int = 10_000) -> Http:
-    return Http(max_requests=max_requests, delay=0, client=httpx.Client(transport=httpx.MockTransport(server or FakeServer())))
+    return Http(max_requests=max_requests, delay=0, client=httpx2.Client(transport=httpx2.MockTransport(server or FakeServer())))
 
 
 def run_to_strings(server=None, known=None, items=None, baseline=None, main_batches=2, max_requests=10_000, checker_cls=Checker):

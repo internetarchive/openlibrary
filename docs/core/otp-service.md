@@ -2,9 +2,11 @@
 
 Open Library acts as a TOTP (Timed One-Time Password) provider for Lenny, the Internet Archive book-lending service. Lenny requests an OTP, Open Library generates one and emails it to the patron, and the patron enters it in Lenny, which forwards it back to Open Library for verification.
 
+**The service is currently off.** `OTP_SERVICE_ENABLED` in `openlibrary/fastapi/account.py` is `False`, so both endpoints answer 503 `{"error": "otp_service_disabled"}` until the team settles how lending nodes should verify patrons. Set it to `True` to use the steps below locally.
+
 **Relevant files:**
 - `openlibrary/core/auth.py` — `TimedOneTimePassword` class (generate, validate, rate-limit)
-- `openlibrary/plugins/upstream/account.py` — `otp_service_issue` and `otp_service_redeem` endpoints
+- `openlibrary/fastapi/account.py` — `otp_service_issue` and `otp_service_redeem` endpoints
 
 ## Endpoints
 

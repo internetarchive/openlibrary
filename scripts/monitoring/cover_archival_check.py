@@ -103,7 +103,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import httpx
+import httpx2
 
 BATCH_SIZE = 10_000
 ITEM_SIZE = 1_000_000
@@ -211,13 +211,13 @@ def newest_existing_id(
 class Http:
     """GETs and HEADs with a hard request cap, a delay between requests and an identifying UA."""
 
-    def __init__(self, max_requests: int = DEFAULT_MAX_REQUESTS, delay: float = 1.0, client: httpx.Client | None = None):
+    def __init__(self, max_requests: int = DEFAULT_MAX_REQUESTS, delay: float = 1.0, client: httpx2.Client | None = None):
         self.max_requests = max_requests
         self.delay = delay
         self.count = 0
-        self.client = client or httpx.Client(headers={"User-Agent": UA}, timeout=120, follow_redirects=True)
+        self.client = client or httpx2.Client(headers={"User-Agent": UA}, timeout=120, follow_redirects=True)
 
-    def request(self, method: str, url: str, **kwargs) -> httpx.Response:
+    def request(self, method: str, url: str, **kwargs) -> httpx2.Response:
         if self.count >= self.max_requests:
             raise BudgetExceeded(f"request cap of {self.max_requests} reached before {url}")
         if self.count and self.delay:
@@ -225,10 +225,10 @@ class Http:
         self.count += 1
         return self.client.request(method, url, **kwargs)
 
-    def get(self, url: str) -> httpx.Response:
+    def get(self, url: str) -> httpx2.Response:
         return self.request("GET", url)
 
-    def head(self, url: str) -> httpx.Response:
+    def head(self, url: str) -> httpx2.Response:
         return self.request("HEAD", url, follow_redirects=False)
 
 
@@ -329,7 +329,7 @@ class Checker:
         try:
             r = self.http.get(z.listing_url)
             r.raise_for_status()
-        except httpx.HTTPError:
+        except httpx2.HTTPError:
             return None
         return parse_listing(r.text, z)
 
@@ -348,7 +348,7 @@ class Checker:
         field = "filename" if not tier else f"filename_{tier}"
         try:
             r = self.http.get(f"https://covers.openlibrary.org/b/id/{cover_id}.json")
-        except httpx.TransportError:
+        except httpx2.TransportError:
             return 0, None
         if r.status_code != 200:
             return r.status_code, None
@@ -381,7 +381,7 @@ class Checker:
                 r = self.http.get(f"https://archive.org/metadata/{item_name(z.tier, z.item)}")
                 r.raise_for_status()
                 self._reread[z.tier, z.item] = parse_zip_names(r.json(), z.tier, z.item)
-            except httpx.HTTPError:
+            except httpx2.HTTPError:
                 self._reread[z.tier, z.item] = None
         reread = self._reread[z.tier, z.item]
         return reread is not None and z not in reread
@@ -427,7 +427,7 @@ class Checker:
         """HEAD status for the image. Without default=false a missing cover answers 200 with a placeholder."""
         try:
             return self.http.head(f"https://covers.openlibrary.org/b/id/{cover_id}-{size}.jpg?default=false").status_code
-        except httpx.TransportError:
+        except httpx2.TransportError:
             return None
 
     def probe_above(self, top: Zip) -> None:

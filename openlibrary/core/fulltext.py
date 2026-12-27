@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import web
+from markupsafe import Markup
 
 from infogami import config
 from openlibrary.core import ia
@@ -126,9 +127,9 @@ class Snippet:
     segments: list[tuple[str, bool]]
 
     @property
-    def html(self) -> str:
+    def html(self) -> Markup:
         """Escaped markup with matches in <strong>; the one place snippet text is escaped."""
-        return "".join(f"<strong>{web.websafe(text)}</strong>" if is_match else web.websafe(text) for text, is_match in self.segments)
+        return Markup("".join(f"<strong>{web.websafe(text)}</strong>" if is_match else web.websafe(text) for text, is_match in self.segments))
 
 
 @dataclass(frozen=True)
@@ -313,7 +314,7 @@ async def fulltext_search_api(params):
         response = await ia.get_async_session().get(search_select, headers=headers, timeout=30, extensions={"server_timing": "ia-fts"})
         response.raise_for_status()
         return response.json()
-    except httpx.HTTPStatusError, httpx.TimeoutException:
+    except httpx2.HTTPStatusError, httpx2.TimeoutException:
         return {"error": "Unable to query search engine"}
     except json.decoder.JSONDecodeError:
         return {"error": "Error converting search engine data to JSON"}
@@ -360,13 +361,27 @@ async def fulltext_search_async(q, page=1, offset=None, limit=100, js=False, fac
 
         edition_keys = list(site.get().things({"type": "/type/edition", "ocaid": ocaids, "limit": len(ocaids)}))
         editions = site.get().get_many(edition_keys)
+        preload_works_and_authors(editions)
         # Keyed by ocaid so hits sharing an ocaid all get their edition.
         editions_by_ocaid = {ed.ocaid: ed for ed in editions}
         for hit, ocaid in zip(hits, ocaids):
             if ed := editions_by_ocaid.get(ocaid):
-                hit["edition"] = format_book_data(ed, fetch_availability=False) if js else ed
+                hit["edition"] = format_book_data(ed) if js else ed
                 hit["availability"] = availability.get(ocaid, {})
     return ia_results
 
 
 fulltext_search = async_bridge.wrap(fulltext_search_async)
+
+
+def preload_works_and_authors(editions: list[Any]) -> None:
+    """Load the editions' works, then their authors, one batch each.
+
+    A hit's search row reads its edition's work and authors; loaded here, those
+    lazy references come from the site's cache instead of one request per row.
+    """
+    work_keys = list(dict.fromkeys(works[0].key for ed in editions if (works := getattr(ed, "works", None))))
+    works = site.get().get_many(work_keys)
+    author_keys = [a.author.key for work in works for a in (getattr(work, "authors", None) or []) if getattr(a, "author", None)]
+    author_keys += [a.key for ed in editions for a in (getattr(ed, "authors", None) or [])]
+    site.get().get_many(list(dict.fromkeys(author_keys)))

@@ -7,9 +7,9 @@ name: Auto-assign Code Review
 # runs in the base-repo context and keeps the write token.
 #
 # The usual pull_request_target caveat (it can expose secrets to untrusted fork code)
-# does not apply here: this job checks out no code at all -- it only calls the GitHub
-# API via actions/github-script, using payload metadata. Nothing from the fork is executed.
-on:  # zizmor: ignore[dangerous-triggers] -- safe: no checkout, no fork code executed; only GitHub API calls via actions/github-script using payload metadata
+# does not apply here: this job checks out only the review scripts, from this workflow's own
+# commit, and never the PR. Nothing from the fork is executed.
+on:  # zizmor: ignore[dangerous-triggers] -- safe: checks out only this workflow's own review scripts, never the PR
   pull_request_target:
     types: [opened, ready_for_review]
 
@@ -52,15 +52,23 @@ jobs:
     if: >
       !github.event.pull_request.draft
     steps:
-      - name: Request the code-reviewer team if not already requested
+      # Only the review scripts, from the same commit as this workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: /.github/scripts/
+          sparse-checkout-cone-mode: false
+
+      - name: Request the code-reviewer team if the head is not reviewed
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           # Fine-grained PAT (openlibrary-bot) -- the same org-aware identity the review-post step in
           # code_review_action.yml uses. Requesting a TEAM reviewer needs an identity that can resolve
           # the org team; the default GITHUB_TOKEN is repo-scoped and cannot reliably do so, which would
           # make requestReviewers a silent no-op and leave the auto-review path dead. This job runs on
-          # every non-draft PR including forks (#14482), checks out no code, and executes nothing from
-          # the PR -- it only calls the GitHub API with payload metadata -- so holding the PAT under
+          # every non-draft PR including forks (#14482), never checks out the PR, and executes nothing
+          # from it, so holding the PAT under
           # pull_request_target is safe for forks too: widening to forks adds no code-execution surface.
           # Same posture as the post/status jobs. The GET-verify below still catches the no-op if the
           # team is not resolvable.
@@ -77,7 +85,7 @@ jobs:
             // Extracted as a named fn (closing over nothing) so a unit test can drive it with a mock
             // github/core and prove both the happy path and the fail-loud silent-no-op path. See
             // tests/unit/js/code_review_trigger.test.js.
-            const requestReviewTeam = async ({ github, core, owner, repo, prNumber, team, authorAssociation }) => {
+            const requestReviewTeam = async ({ github, core, owner, repo, prNumber, team, authorAssociation, isReviewed, readied }) => {
               // SOFT SPEND GATE: auto-request only for a known author_association. pull_request_target
               // is NOT held by GitHub's first-time-contributor "Approve and run" gate, so without this
               // every drive-by/throwaway fork PR would spend the bot's Claude budget (merge-gate DoS;
@@ -94,20 +102,26 @@ jobs:
                 return;
               }
 
+              const reviews = await github.paginate(github.rest.pulls.listReviews, {
+                owner, repo, pull_number: prNumber, per_page: 100,
+              });
+              if (isReviewed(reviews)) {
+                core.info(`PR #${prNumber} head already has an openlibrary-bot review -- skipping.`);
+                return;
+              }
+
               const { data: requested } = await github.rest.pulls.listRequestedReviewers({
                 owner, repo, pull_number: prNumber,
               });
               if ((requested.teams || []).some((t) => t.slug === team)) {
-                core.info(`PR #${prNumber} already has the ${team} team requested -- skipping.`);
-                return;
-              }
-
-              const reviews = await github.paginate(github.rest.pulls.listReviews, {
-                owner, repo, pull_number: prNumber, per_page: 100,
-              });
-              if (reviews.some((r) => r.user && r.user.login === 'openlibrary-bot')) {
-                core.info(`PR #${prNumber} already has an openlibrary-bot review -- skipping.`);
-                return;
+                if (!readied) {
+                  core.info(`PR #${prNumber} already has the ${team} team requested -- skipping.`);
+                  return;
+                }
+                // A request left from the draft fires no new event: remove it, then request again.
+                await github.rest.pulls.removeRequestedReviewers({
+                  owner, repo, pull_number: prNumber, reviewers: [], team_reviewers: [team],
+                });
               }
 
               await github.rest.pulls.requestReviewers({
@@ -134,7 +148,11 @@ jobs:
               core.info(`Requested the ${team} team as reviewer on PR #${prNumber}.`);
             };
 
+            const { botReviews, coversSha } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/shared.cjs`);
+            const headSha = context.payload.pull_request.head.sha;
             await requestReviewTeam({
               github, core, owner, repo, prNumber, team: TEAM,
               authorAssociation: context.payload.pull_request.author_association,
+              isReviewed: (reviews) => botReviews(reviews).some((r) => coversSha(r, headSha)),
+              readied: context.payload.action === 'ready_for_review',
             });

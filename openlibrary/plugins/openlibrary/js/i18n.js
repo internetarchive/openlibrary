@@ -13,9 +13,6 @@
  * count into an index into those forms. So `ngettext` picks exactly the form
  * the server would, for every form the language has, not just a
  * singular/plural pair that only fits English.
- *
- * jsdef templates get their own `_()` and `ungettext()` in the browser, from
- * jsdef.js; those are pass-throughs, not translations.
  */
 
 /** "%(name)s" (or "%(name)d") style interpolation, matching the server-side i18n strings. */
@@ -52,19 +49,4 @@ export function lookup(strings, key, vars) {
     let s = strings[key] ?? key;
     if (typeof s === 'function') s = s(vars?.count ?? 0);
     return vars ? fmt(s, vars) : s;
-}
-
-/**
- * Fill `%s` placeholders in order, or `%(name)s` ones from an object passed as
- * the only argument; `%%` is a literal percent. jsdef templates use it. New code
- * uses `fmt` with `_()` / `ngettext()` instead.
- */
-export function sprintf(s) {
-    const args = arguments;
-    let i = 1;
-    return s.replace(/%(?:\((\w+)\))?[%s]/g, function (match, name) {
-        if (match === '%%') return '%';
-        if (name) return args[1][name];
-        return args[i++];
-    });
 }

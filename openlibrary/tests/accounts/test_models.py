@@ -1,12 +1,16 @@
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from unittest import mock
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import requests
 import web
 from requests.models import Response
 
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, model
+from openlibrary.core import lending
 
 
 def get_username(account):
@@ -55,6 +59,57 @@ def test_xauth_http_error_with_json(monkeypatch):
     resp._content = b'{"error": "Unknown Parameter Blah"}'
     monkeypatch.setattr(model.requests, "post", lambda url, **kwargs: resp)
     assert xauth("create", s3_key="_", s3_secret="_") == {"error": "Unknown Parameter Blah"}
+
+
+def test_xauth_passes_timeout_and_handles_request_errors(monkeypatch):
+    seen = {}
+    resp = Response()
+    resp.status_code = 200
+    resp._content = b'{"success": true}'
+
+    def fake_post(url, **kwargs):
+        seen["timeout"] = kwargs.get("timeout")
+        return resp
+
+    monkeypatch.setattr(lending, "config_ia_ol_xauth_s3", {"s3_key": "_", "s3_secret": "_"})
+    monkeypatch.setattr(model.requests, "post", fake_post)
+    assert InternetArchiveAccount.xauth("info", email="a@example.com") == {"success": True}
+    assert seen["timeout"] == 30
+
+    monkeypatch.setattr(model.requests, "post", mock.Mock(side_effect=requests.Timeout("timed out")))
+    assert InternetArchiveAccount.xauth("info", email="a@example.com") == {
+        "error": "request_timeout",
+        "code": 504,
+    }
+    assert model.audit_accounts("a@example.com", "pw") == {"error": "request_timeout"}
+    with pytest.raises(model.OLAuthenticationError, match="request_timeout"):
+        InternetArchiveAccount.create("user", "a@example.com", "pw", retries=0)
+
+    monkeypatch.setattr(model.requests, "post", mock.Mock(side_effect=requests.ConnectionError("refused")))
+    assert model.audit_accounts("a@example.com", "pw") == {"error": "undefined_error"}
+    with pytest.raises(model.OLAuthenticationError, match="undefined_error"):
+        InternetArchiveAccount.create("user", "a@example.com", "pw", retries=0)
+
+
+def test_s3auth_passes_timeout_and_handles_audit_timeout(monkeypatch):
+    seen = {}
+    resp = Response()
+    resp.status_code = 200
+    resp._content = b'{"authorized": true, "username": "a@example.com"}'
+
+    def fake_get(url, **kwargs):
+        seen["timeout"] = kwargs.get("timeout")
+        return resp
+
+    monkeypatch.setattr(lending, "config_ia_s3_auth_url", "https://s3.example.test/")
+    monkeypatch.setattr(model.requests, "get", fake_get)
+    assert InternetArchiveAccount.s3auth("ak", "sk") == {"authorized": True, "username": "a@example.com"}
+    assert seen["timeout"] == 30
+
+    monkeypatch.setattr(model.requests, "get", mock.Mock(side_effect=requests.Timeout("timed out")))
+    with pytest.raises(requests.Timeout):
+        InternetArchiveAccount.s3auth("ak", "sk")
+    assert model.audit_accounts(None, None, s3_access_key="ak", s3_secret_key="sk") == {"error": "request_timeout"}
 
 
 @pytest.mark.asyncio
@@ -204,6 +259,30 @@ def test_get(mock_web, mock_site):
     key = f"test/{retrieved_username}"
     retrieved_account = OpenLibraryAccount.get_by_key(key)
     assert retrieved_account
+
+
+def test_send_pd_email_outside_web_py(monkeypatch, request_context_fixture):
+    """FastAPI's threadpool threads have no web.ctx.headers or Infogami context."""
+    request_context_fixture(lang="en")
+    monkeypatch.setattr(model.config, "from_address", "noreply@example.org", raising=False)
+    monkeypatch.setattr(OpenLibraryAccount, "pd_authority", "some_org")
+    monkeypatch.setattr(OpenLibraryAccount, "displayname", "Zoë O'Neil & Co")
+    monkeypatch.setattr(OpenLibraryAccount, "update_pd", update_pd := MagicMock())
+    monkeypatch.setattr(model, "get_pd_org", lambda org_id: {"identifier": org_id, "title": "Readers' Aid & Friends"})
+    monkeypatch.setattr(web, "sendmail", sendmail := MagicMock())
+
+    account = OpenLibraryAccount(email="patron@example.com")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(copy_context().run, account.send_pd_email).result()
+
+    sendmail.assert_called_once()
+    assert sendmail.call_args.args == ("noreply@example.org", "patron@example.com")
+    assert sendmail.call_args.kwargs["subject"] == "Qualifying for Print Disability Special Access"
+    message = sendmail.call_args.kwargs["message"]
+    assert message.startswith("Hello Zoë O'Neil & Co,\n\nThank you")
+    assert "\n\nReaders' Aid & Friends was selected" in message
+    assert "https://archive.org/details/some_org?tab=about" in message
+    update_pd.assert_called_once_with(rpd=model.PDRequestStatus.EMAILED.value)
 
 
 # --- InternetArchiveAccount.verify() ---

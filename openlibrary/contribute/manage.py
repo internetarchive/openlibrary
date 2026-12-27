@@ -153,7 +153,7 @@ def build_saves(docs: list[dict], slug: str) -> dict:
     """Saves by day over the last ``SAVES_DAYS``, as bar heights, with the 28-day total and how many were since undone."""
     days = [{"day": doc["_key"][-10:], "count": (doc.get("tasks_saves_by_initiative_1d") or {}).get(slug)} for doc in docs[-SAVES_DAYS:]]
     counted = [d for d in days if d["count"] is not None]
-    peak = max((d["count"] for d in counted), default=0)
+    peak = max((d["count"] or 0 for d in counted), default=0)
     window = next((w[slug] for doc in reversed(docs) if slug in (w := doc.get("tasks_saves_by_initiative_28d") or {})), None)
     saves, undone = (window["saves"], window["undone"]) if window else (None, None)
     return {

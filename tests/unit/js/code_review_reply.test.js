@@ -30,14 +30,14 @@ test('declineText: who can ask, when reviews start on their own, and the doc', (
     assert.match(t, DOC);
     assert.doesNotMatch(reply.declineText({ login: 'x', settings: settings(false) }), /minutes/, 'no push promise when push reviews are off');
 });
-test('skippedText: draft, closed, and an already-reviewed commit', () => {
-    assert.match(reply.skippedText({ reason: 'draft', settings: settings() }), /is a draft/);
+test('skippedText: closed, and an already-reviewed commit', () => {
     assert.match(reply.skippedText({ reason: 'closed', settings: settings() }), /is closed/);
     const t = reply.skippedText({ reason: 'reviewed', sha: 'abcdef1234', settings: settings() });
     assert.match(t, /already reviewed this commit \(`abcdef1`\)/);
     assert.match(t, /I'll review them 10 minutes after new commits stop arriving\./);
     assert.match(t, DOC);
     assert.match(reply.skippedText({ reason: 'reviewed', sha: 'a', settings: settings(false) }), /Push new commits, then ask again\./);
+    assert.match(reply.skippedText({ reason: 'reviewed_draft', sha: 'a', settings: settings() }), /Push new commits, then ask again\./);
     assert.equal(reply.skippedText({ reason: 'other', settings: settings() }), null);
 });
 
@@ -61,23 +61,18 @@ test('postOnce: posts with the tag, and never twice', async () => {
     assert.equal(await reply.postOnce({ ...m, owner: 'o', repo: 'r', issue_number: 1, body: 'Hi', tag }), true, "someone else's copy of the tag doesn't count");
 });
 
-test('range: a draft or closed PR skips with a reason', async () => {
-    for (const [pr, reason] of [
-        [{ draft: true, state: 'open' }, 'draft'],
-        [{ draft: false, state: 'closed' }, 'closed']
-    ]) {
-        const outputs = {};
-        const core = { info: () => {}, setOutput: (k, v) => (outputs[k] = v) };
-        const github = { rest: { pulls: { get: async () => ({ data: pr }) } } };
-        await range.resolveRange({
-            github,
-            context: { repo: { owner: 'o', repo: 'r' }, eventName: 'issue_comment', payload: { issue: { number: 1 } } },
-            core,
-            require: load,
-            process: { env: {} }
-        });
-        assert.deepEqual(outputs, { skip: 'true', skip_reason: reason });
-    }
+test('range: a closed PR skips with a reason', async () => {
+    const outputs = {};
+    const core = { info: () => {}, setOutput: (k, v) => (outputs[k] = v) };
+    const github = { rest: { pulls: { get: async () => ({ data: { draft: false, state: 'closed' } }) } } };
+    await range.resolveRange({
+        github,
+        context: { repo: { owner: 'o', repo: 'r' }, eventName: 'issue_comment', payload: { issue: { number: 1 } } },
+        core,
+        require: load,
+        process: { env: {} }
+    });
+    assert.deepEqual(outputs, { skip: 'true', skip_reason: 'closed' });
 });
 
 // ========================= the jobs =========================

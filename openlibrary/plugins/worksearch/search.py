@@ -5,7 +5,7 @@ import os
 from typing import Any
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 
 from infogami import config
 from openlibrary.utils.async_utils import async_bridge
@@ -33,7 +33,7 @@ async def execute_solr_query_async(
     params: dict | list[tuple[str, Any]],
     _timeout: int | None = DEFAULT_SOLR_TIMEOUT_SECONDS,
     _pass_time_allowed: bool = DEFAULT_PASS_TIME_ALLOWED,
-) -> httpx.Response | None:
+) -> httpx2.Response | None:
     try:
         response = await get_solr().raw_request(
             solr_path,
@@ -41,7 +41,7 @@ async def execute_solr_query_async(
             _timeout=_timeout,
             _pass_time_allowed=_pass_time_allowed,
         )
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         logger.exception("Failed solr query")
         return None
     return response

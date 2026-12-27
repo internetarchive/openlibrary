@@ -27,7 +27,7 @@ async function markPending({ github, context, core, process }) {
               : context.payload.issue.number;
 
     const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-    if ((pr.draft && context.eventName !== 'workflow_dispatch') || pr.state !== 'open') return;
+    if (pr.state !== 'open') return;
     const head = pr.head.sha;
 
     const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, {
