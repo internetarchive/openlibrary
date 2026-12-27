@@ -520,71 +520,6 @@ msgstr ""
 msgid "Continue without waiting"
 msgstr ""
 
-#: login.html shell/header.html.jinja
-msgid "Log In"
-msgstr ""
-
-#: login.html
-msgid "This is a development instance, the default credentials are automatically filled."
-msgstr ""
-
-#: login.html
-msgid "email:"
-msgstr ""
-
-#: login.html
-msgid "password:"
-msgstr ""
-
-#: login.html
-msgid "Log in to use your free Open Library card to borrow digital books from the nonprofit Internet Archive"
-msgstr ""
-
-#: account/create.html.jinja login.html
-msgid "OR"
-msgstr ""
-
-#: account/create.html.jinja login.html
-#, python-format
-msgid "You are already logged into Open Library as %(user)s."
-msgstr ""
-
-#: account/create.html.jinja login.html
-msgid "If you'd like to create a new, different Open Library account, you'll need to <a href=\"javascript:;\" onclick=\"document.forms['hamburger-logout'].submit()\">log out</a> and start the signup process afresh."
-msgstr ""
-
-#: login.html
-msgid "Please enter your <a href=\"https://archive.org\">Internet Archive</a> email and password to access your Open Library account."
-msgstr ""
-
-#: login.html openlibrary/plugins/upstream/forms.py
-msgid "Email"
-msgstr ""
-
-#: login.html
-msgid "Forgot your Internet Archive email?"
-msgstr ""
-
-#: account/email/forgot-ia.html.jinja login.html openlibrary/plugins/upstream/forms.py
-msgid "Password"
-msgstr ""
-
-#: login.html
-msgid "Forgot your Password?"
-msgstr ""
-
-#: account/create.html.jinja login.html
-msgid "Toggle Password Visibility"
-msgstr ""
-
-#: login.html
-msgid "Remember me"
-msgstr ""
-
-#: login.html
-msgid "Don't have an account? <a href=\"/account/create\">Sign up now</a>."
-msgstr ""
-
 #: messages.html
 msgid "Created new author record."
 msgstr ""
@@ -995,6 +930,10 @@ msgstr ""
 msgid "If you volunteer with Open Library and would like to be listed as part of the team, then complete the <a href=\"https://forms.gle/zPyuXGf4Bg6RzbDA7\">Open Library team information form</a>."
 msgstr ""
 
+#: account/create.html.jinja
+msgid "Toggle Password Visibility"
+msgstr ""
+
 #: BulkSearch/components/BulkSearchControls.vue LibraryExplorer/components/OLCarousel.vue MergeUI.vue RelatedSubjects.html.jinja account/create.html.jinja librarian-dashboard/index.js librarian_dashboard/data_quality_table.html.jinja search/work_search_facets.html.jinja signup.js
 msgid "Loading..."
 msgstr ""
@@ -1009,6 +948,19 @@ msgstr ""
 
 #: account/create.html.jinja
 msgid "Get your free Open Library card and borrow digital books from the nonprofit Internet Archive"
+msgstr ""
+
+#: account/create.html.jinja
+msgid "OR"
+msgstr ""
+
+#: account/create.html.jinja
+#, python-format
+msgid "You are already logged into Open Library as %(user)s."
+msgstr ""
+
+#: account/create.html.jinja
+msgid "If you'd like to create a new, different Open Library account, you'll need to <a href=\"javascript:;\" onclick=\"document.forms['hamburger-logout'].submit()\">log out</a> and start the signup process afresh."
 msgstr ""
 
 #: account/create.html.jinja
@@ -1803,6 +1755,10 @@ msgstr ""
 
 #: account/email/forgot-ia.html.jinja
 msgid "Open Library Email"
+msgstr ""
+
+#: account/email/forgot-ia.html.jinja openlibrary/plugins/upstream/forms.py
+msgid "Password"
 msgstr ""
 
 #: account/email/forgot-ia.html.jinja
@@ -6367,6 +6323,10 @@ msgstr ""
 
 #: shell/header.html.jinja
 msgid "Search by barcode"
+msgstr ""
+
+#: openlibrary/fastapi/account.py shell/header.html.jinja
+msgid "Log In"
 msgstr ""
 
 #: shell/header.html.jinja
@@ -16692,7 +16652,7 @@ msgstr ""
 msgid "How well can a patron determine if this edition is relevant to their needs before accessing it?"
 msgstr ""
 
-#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
+#: openlibrary/fastapi/account.py
 msgid "Thank you for registering an Open Library account and requesting special print disability access. You should receive an email detailing next steps in the process."
 msgstr ""
 
@@ -17901,6 +17861,10 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/forms.py
 msgid "Must be between 3 and 20 letters and numbers"
+msgstr ""
+
+#: openlibrary/plugins/upstream/forms.py
+msgid "Email"
 msgstr ""
 
 #: openlibrary/plugins/upstream/forms.py

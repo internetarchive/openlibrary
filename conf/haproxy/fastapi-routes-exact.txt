@@ -7,6 +7,7 @@ GET /account/create
 GET /account/email/forgot-ia
 GET /account/loan-history.json
 GET /account/loans.json
+GET /account/login
 GET /account/validate
 GET /account/validate.json
 GET /account/verify
@@ -93,6 +94,7 @@ HEAD /
 HEAD /about/team
 HEAD /account/create
 HEAD /account/email/forgot-ia
+HEAD /account/login
 HEAD /account/waitlist
 HEAD /advancedsearch
 HEAD /authors

@@ -517,8 +517,7 @@ def _login_error_response(
     """Redirect back to the login form with the error shown as a flash banner.
 
     Mirrors web.py's render_error (form re-shown, inputs preserved, message
-    displayed): GET /account/login is still rendered by web.py, which reads
-    the flash cookie in the site layout.
+    displayed): GET /account/login shows the flash from the site layout.
     """
     params = {"redirect": redirect, "action": action}
     if username:
@@ -1340,10 +1339,53 @@ def _recaptcha() -> recaptcha.Recaptcha | None:
     return None
 
 
-def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser | None, recap: recaptcha.Recaptcha | None) -> SitePage:
+def _third_party_login_url(request: Request) -> str:
     origin = str(request.base_url).rstrip("/").replace("http:", "https:", 1)
     host = ia_host_for_dev(request.query_params.get("dev_host", ""))
-    third_party_login_url = f"https://{host}/account/login.thirdparty.php?{urlencode({'origin': origin})}"
+    return f"https://{host}/account/login.thirdparty.php?{urlencode({'origin': origin})}"
+
+
+def _login_referer(request: Request) -> str:
+    referer = request.headers.get("referer", "")
+    parsed_referer = urlparse(referer)
+    this_host = request.headers.get("host", "")
+    if ":" in this_host:
+        this_host = this_host.split(":", 1)[0]
+    return referer if parsed_referer.hostname == this_host else ""
+
+
+def _render_login(
+    request: Request,
+    user: ShellUser | None,
+    *,
+    username: str = "",
+    redirect: str = "",
+    action: str = "",
+) -> SitePage:
+    form = forms.Login()
+    form.redirect.value = redirect
+    form.action.value = action
+    body = render_jinja_template(
+        "login.html.jinja",
+        form=form,
+        user=user,
+        displayname=user.displayname if user else "",
+        username=username,
+        is_local_dev=get_ol_env().LOCAL_DEV,
+        third_party_login_url=_third_party_login_url(request) if not user else "",
+    )
+    return SitePage(body, page=PageMeta(title=_("Log In"), cssfile="signup"))
+
+
+@pages.get("/account/login")
+def account_login_form(request: Request, user: CurrentUserDep) -> SitePage:
+    q = request.query_params
+    redirect = q.get("redirect", _login_referer(request))
+    return _render_login(request, user, username=q.get("username", ""), redirect=redirect, action=q.get("action", ""))
+
+
+def _render_create(form: forms.RegisterForm, request: Request, user: ShellUser | None, recap: recaptcha.Recaptcha | None) -> SitePage:
+    third_party_login_url = _third_party_login_url(request)
     body = render_jinja_template(
         "account/create.html.jinja",
         form=form,

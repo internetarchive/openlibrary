@@ -7,7 +7,6 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
-from urllib.parse import urlparse
 from warnings import deprecated
 
 import web
@@ -22,7 +21,6 @@ from infogami.utils.view import (
 from openlibrary import accounts
 from openlibrary.accounts import (
     OpenLibraryAccount,
-    audit_accounts,
     clear_cookies,
     encrypt_s3_keys,
 )
@@ -37,9 +35,7 @@ from openlibrary.core.lending import AccountNotFoundError, get_loan_history_data
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.upstream import forms
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate
-from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils.dateutil import elapsed_time
 from openlibrary.utils.request_context import site
 
@@ -156,148 +152,6 @@ def _set_login_cookies(
         _setcookie("sfw", "yes" if ol_user.get_safe_mode() == "yes" else "")
         if pref_key := ol_user.preferences().get("yrg_banner_pref"):
             web.setcookie(pref_key, "1", expires=3600 * 24 * 365)
-
-
-class account_login(delegate.page):
-    """Account login.
-
-    Login can fail because of the following reasons:
-
-    * account_not_found: Error message is displayed.
-    * account_bad_password: Error message is displayed with a link to reset password.
-    * account_not_verified: Error page is displayed with button to "resend verification email".
-    """
-
-    path = "/account/login"
-
-    def render_error(self, error_key, i):
-        f = forms.Login()
-        f.fill(i)
-        f.note = get_login_error(error_key)
-        return render.login(f)
-
-    def perform_post_login_action(self, action, ol_account):
-        if action:
-            op, args = (action.split(":", 1) + [""])[:2]
-            if op == "follow" and args:
-                publisher = args
-                if publisher_account := OpenLibraryAccount.get_by_username(publisher):
-                    PubSub.subscribe_sync(subscriber=ol_account.username, publisher=publisher)
-
-                    publisher_name = publisher_account["data"]["displayname"]
-                    flash_message = f"You are now following {publisher_name}!"
-                    return flash_message
-
-    def GET(self):
-        referer = web.ctx.env.get("HTTP_REFERER", "")
-        # Don't set referer if request is from offsite
-        parsed_referer = urlparse(referer)
-        this_host = web.ctx.host
-        if ":" in this_host:
-            # Remove port number
-            this_host = this_host.split(":", 1)[0]
-        if parsed_referer.hostname != this_host:
-            referer = None
-        i = web.input(redirect=referer, action="")
-        f = forms.Login()
-        f["redirect"].value = i.redirect
-        f["action"].value = i.action
-        return render.login(f)
-
-    def POST(self):
-        i = web.input(
-            username="",
-            connect=None,
-            password="",
-            remember=False,
-            redirect=None,
-            test=False,
-            access=None,
-            secret=None,
-            action="",
-        )
-        return self.login(
-            username=i.username,
-            connect=i.connect,
-            password=i.password,
-            remember=i.remember,
-            redirect=i.redirect,
-            test=i.test,
-            access=i.access,
-            secret=i.secret,
-            action=i.action,
-        )
-
-    def set_cookies(self, remember=False, **kwargs):
-        expires = 3600 * 24 * 365 if remember else ""
-        for k, v in kwargs.items():
-            web.setcookie(k, v, expires=expires if v else 1)
-
-    def login(
-        self,
-        username="",
-        connect=None,
-        password="",
-        remember=False,
-        redirect=None,
-        test=False,
-        access=None,
-        secret=None,
-        action="",
-    ):
-        email = "" if (access and secret) else username
-        audit = audit_accounts(
-            email,
-            password,
-            require_link=True,
-            s3_access_key=access or web.ctx.env.get("HTTP_X_S3_ACCESS"),
-            s3_secret_key=secret or web.ctx.env.get("HTTP_X_S3_SECRET"),
-            test=test,
-        )
-        if error := audit.get("error"):
-            return self.render_error(
-                error,
-                web.storage(
-                    username=username,
-                    password=password,
-                    remember=remember,
-                    redirect=redirect,
-                    access=access,
-                    secret=secret,
-                    action=action,
-                ),
-            )
-        email = email or audit.get("ia_email") or audit.get("ol_email")
-
-        ol_account = OpenLibraryAccount.get_by_email(email)
-        _set_login_cookies(audit, ol_account, remember=remember)
-
-        if ol_account and web.cookies().get("pda"):
-            add_flash_message(
-                "info",
-                _(
-                    "Thank you for registering an Open Library account and "
-                    "requesting special print disability access. You should receive "
-                    "an email detailing next steps in the process."
-                ),
-            )
-            web.setcookie("pda", "", expires=1)
-
-        blacklist = [
-            "/account/login",
-            "/account/create",
-            "/account/verify",
-        ]
-
-        if flash_message := self.perform_post_login_action(action, ol_account):
-            add_flash_message("note", _(flash_message))
-
-        if not is_safe_redirect(redirect) or any(path in redirect for path in blacklist):
-            redirect = "/account/books"
-        else:
-            web.setcookie("pending_action", "", expires=-1)
-        app_metrics.login("password")
-        raise web.seeother(redirect)
 
 
 class account_logout(delegate.page):
