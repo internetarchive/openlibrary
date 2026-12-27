@@ -28,10 +28,6 @@ def filled_in_comment(fields: list[str], from_book_page: bool = False) -> str:
     return f"Filled in {names} from {'the book page' if from_book_page else 'Open Library Tasks'}"
 
 
-def undid_filling_in_comment(field: str) -> str:
-    return f"Undid filling in {FIELD_NAMES[field]}"
-
-
 def _fixed_comments() -> dict[str, str]:
     return {
         ADDED_BOOK: _("Added new book."),
@@ -89,7 +85,7 @@ def edit_comment_label(comment: str | None) -> str:
         return _("Filled in %(field)s from Open Library Tasks", field=field) if m[2] else comment
     if m := re.fullmatch(r"revert(?:ed)? to revision (\d+)", comment):
         return _("reverted to revision %(revision)s", revision=m[1])
-    if m := re.fullmatch(r"Added an (\S+) identifier\.", comment):
+    if m := re.fullmatch(r"Added an (ISBN 1[03]) identifier\.", comment):
         return _("Added an %(name)s identifier.", name=m[1])
     if comment.startswith("undo "):
         return _("undo %(comment)s", comment=edit_comment_label(comment.removeprefix("undo ")))

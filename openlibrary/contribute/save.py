@@ -14,7 +14,7 @@ import web
 from isbnlib import canonical
 
 from openlibrary.contribute.field_guides import AMAZON_COVER
-from openlibrary.core.edit_comments import filled_in_comment, undid_filling_in_comment
+from openlibrary.core.edit_comments import FIELD_NAMES, filled_in_comment
 from openlibrary.core.tags import MANY, find_tag
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.covers import add_cover
@@ -210,7 +210,7 @@ def undo_answer(edition, fld: str, raw: str, user_key: str) -> bool:
     except InvalidAnswer:
         return False
     del doc[fld]
-    site.get().save(doc, comment=undid_filling_in_comment(fld), action=ACTION, data={"field": fld, "undo": True})
+    site.get().save(doc, comment=f"Undid filling in {FIELD_NAMES[fld]}", action=ACTION, data={"field": fld, "undo": True})
     return True
 
 

@@ -2,7 +2,7 @@ import pytest
 
 from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import edit_comments
-from openlibrary.core.edit_comments import FIELD_NAMES, edit_comment_label, filled_in_comment, undid_filling_in_comment
+from openlibrary.core.edit_comments import FIELD_NAMES, edit_comment_label, filled_in_comment
 
 WRITTEN_BY_OPEN_LIBRARY = [
     *edit_comments._fixed_comments(),
@@ -11,7 +11,8 @@ WRITTEN_BY_OPEN_LIBRARY = [
     "Filled in Publisher from the book page",
     "Undid filling in ISBN",
     "reverted to revision 3",
-    "Added an isbn_13 identifier.",
+    "Added an ISBN 10 identifier.",
+    "Added an ISBN 13 identifier.",
     "undo Update covers",
 ]
 WRITTEN_BY_PEOPLE = ["Counted the pages in my copy", "Filled in the gaps", "undo", "revert to revision", "/b/id/1-S.jpg"]
@@ -57,7 +58,7 @@ def test_field_names_match_the_field_guides(request_context_fixture):
     [
         *(filled_in_comment([f]) for f in FIELD_NAMES),
         *(filled_in_comment([f], from_book_page=True) for f in FIELD_NAMES),
-        *(undid_filling_in_comment(f) for f in FIELD_NAMES),
+        *(f"Undid filling in {FIELD_NAMES[f]}" for f in FIELD_NAMES),
         filled_in_comment(["literary_forms", "genres"]),
     ],
 )
