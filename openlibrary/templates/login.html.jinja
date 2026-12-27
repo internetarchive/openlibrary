@@ -11,25 +11,23 @@
         </div>
     </div>
 {% endif %}
-
 <div class="ol-page-signup">
     <div id="contentHead" class="ol-signup-hero">
         <h1 class="ol-signup-hero__title">{{ _("Log In") }}</h1>
         <p class="ol-signup-hero__subtitle">{{ _("Log in to use your free Open Library card to borrow digital books from the nonprofit Internet Archive") }}</p>
     </div>
-
     <div id="contentBody" class="ol-signup-form">
         {% if not user %}
             {% include "account/ia_thirdparty_logins.html.jinja" %}
             <div class="ol-signup-form__big-or">{{ _("OR") }}</div>
         {% endif %}
-
         {% if user %}
             {% set user_link %}<a href="{{ user.key }}">{{ displayname }}</a>{% endset %}
             <p>{{ _("You are already logged into Open Library as %(user)s.", user=user_link) | safe }}</p>
             <p>{{ _("If you'd like to create a new, different Open Library account, you'll need to <a href=\"javascript:;\" onclick=\"document.forms['hamburger-logout'].submit()\">log out</a> and start the signup process afresh.") | safe }}</p>
         {% else %}
-            <ol-otp-login redirect="{{ form.redirect.value or '/account/books' }}"></ol-otp-login>
+            <ol-otp-login redirect="{{ form.redirect.value or '/account/books' }}">
+            </ol-otp-login>
             <div class="ol-signup-form__big-or">{{ _("OR") }}</div>
             <form id="register" class="login olform" name="login" method="post">
                 {% if form.note %}
@@ -45,7 +43,6 @@
                         <label for="username">{{ _("Email") }}</label>
                         <a class="ol-signup-form__note" href="/account/email/forgot-ia">{{ _("Forgot your Internet Archive email?") }}</a>
                     </div>
-
                     <div class="input">
                         <input type="email"
                                id="username"
@@ -58,11 +55,11 @@
                                required />
                     </div>
                 </div>
-
                 <div class="formElement ol-signup-form__input">
                     <div class="label">
                         <label for="password">{{ _("Password") }}</label>
-                        <a class="ol-signup-form__note" href="https://archive.org/forgot-password">{{ _("Forgot your Password?") }}</a>
+                        <a class="ol-signup-form__note"
+                           href="https://archive.org/forgot-password">{{ _("Forgot your Password?") }}</a>
                     </div>
                     <div class="input">
                         <input type="password"
@@ -77,18 +74,21 @@
                         </a>
                     </div>
                 </div>
-
                 <div class="formElement ol-signup-form__checkbox">
                     <input name="remember" type="checkbox" id="remember" />
                     <label for="remember" class="small">{{ _("Remember me") }}</label>
                 </div>
-
                 <input type="hidden" id="secret" value="" name="secret" />
                 <input type="hidden" id="access" value="" name="access" />
-                <input type="hidden" id="redirect" value="{{ form.redirect.value or '' }}" name="redirect" />
-                <input type="hidden" id="action" value="{{ form.action.value or '' }}" name="action" />
+                <input type="hidden"
+                       id="redirect"
+                       value="{{ form.redirect.value or '' }}"
+                       name="redirect" />
+                <input type="hidden"
+                       id="action"
+                       value="{{ form.action.value or '' }}"
+                       name="action" />
                 <input type="hidden" id="debug_token" value="" name="debug_token" />
-
                 <div class="formElement bottom">
                     <br />
                     <button value="{{ _('Log In') }}"
