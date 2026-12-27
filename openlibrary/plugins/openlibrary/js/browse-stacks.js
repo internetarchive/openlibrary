@@ -3,6 +3,8 @@
  * The open stack is kept in ?stack= so it survives a trip to a book page and back.
  */
 
+import { shelfSkeleton } from './browse-stacks-skeleton.js';
+import { _ } from './i18n.js';
 import { trackEvent } from './ol.analytics.js';
 import { buildPartialsUrl } from './utils';
 
@@ -13,7 +15,6 @@ export function initBrowseStacks(root) {
     const rail = root.querySelector('.browse-stacks__rail');
     const shelf = root.querySelector('.browse-stacks__shelf');
     const tiles = Array.from(root.querySelectorAll('.browse-stacks__tile'));
-    const i18n = JSON.parse(root.dataset.i18n || '{}');
     const skeleton = root.querySelector('.browse-stacks__loading')?.content;
     let current = null;
     let controller = null;
@@ -88,40 +89,9 @@ export function initBrowseStacks(root) {
     }
 
     /**
-     * A skeleton in the loaded shelf's shape. Keep in sync with the inline script in browse_stacks.html.jinja.
-     * @param {HTMLElement} tile
-     * @returns {DocumentFragment}
-     */
-    function skeletonFor(tile) {
-        const fragment = skeleton ? skeleton.cloneNode(true) : document.createDocumentFragment();
-        const [genreRow, subgenreRow] = fragment.querySelectorAll('.carousel-skeleton');
-        if (!genreRow) return fragment;
-        const data = JSON.parse(tile.dataset.shelf);
-        const entitle = (row, name) => {
-            row.querySelector('.carousel-skeleton__title').textContent = name;
-        };
-        fragment.querySelector('.genre-shelf').dataset.genre = tile.dataset.genre;
-        fragment.querySelector('.genre-shelf__title').textContent = data.name;
-        const jump = fragment.querySelector('.genre-shelf__jump');
-        if (data.subgenres.length) {
-            jump.append(...data.subgenres.map(name => Object.assign(document.createElement('span'), { textContent: name })));
-        } else {
-            jump.remove();
-        }
-        entitle(genreRow, data.title);
-        data.subgenres.forEach(name => {
-            const row = subgenreRow.cloneNode(true);
-            entitle(row, name);
-            subgenreRow.before(row);
-        });
-        subgenreRow.remove();
-        return fragment;
-    }
-
-    /**
      * @param {string} slug
      * @param {object} [options]
-     * @param {boolean} [options.initial] - opened on load; the inline script already drew the skeleton
+     * @param {boolean} [options.initial] - opened on load; browse-stacks-boot.js already drew the skeleton
      */
     async function load(slug, { initial = false } = {}) {
         controller?.abort();
@@ -130,7 +100,7 @@ export function initBrowseStacks(root) {
         shelf.setAttribute('aria-busy', 'true');
         if (!initial || shelf.hidden) {
             shelf.hidden = false;
-            shelf.replaceChildren(skeletonFor(tileFor(slug)));
+            shelf.replaceChildren(shelfSkeleton(skeleton, tileFor(slug)));
             shelf.classList.add('browse-stacks__shelf--loading');
         }
         const lazyCarouselModule = import('./lazy-carousel');
@@ -148,7 +118,7 @@ export function initBrowseStacks(root) {
         } catch (e) {
             if (e.name === 'AbortError') return false;
             trackEvent('BrowseStacks', 'LoadError', slug);
-            shelf.innerHTML = `<p class="genre-shelf__error"><a href="#" class="genre-shelf__retry">${i18n.error || 'Try again?'}</a></p>`;
+            shelf.innerHTML = `<p class="genre-shelf__error"><a href="#" class="genre-shelf__retry">${_("Couldn't load this shelf. Try again?")}</a></p>`;
             shelf.querySelector('.genre-shelf__retry').addEventListener('click', ev => {
                 ev.preventDefault();
                 trackEvent('BrowseStacks', 'Retry', slug);

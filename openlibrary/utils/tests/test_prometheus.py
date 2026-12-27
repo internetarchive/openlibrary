@@ -1,8 +1,9 @@
 import pytest
 import web
-from prometheus_client import CollectorRegistry
+from prometheus_client import REGISTRY, CollectorRegistry
 
-from openlibrary.utils import prometheus
+from infogami.utils import stats
+from openlibrary.utils import prometheus, server_timing
 from openlibrary.utils.request_context import Visitor, set_context_from_legacy_web_py, visitor
 from openlibrary.utils.sentry import InfogamiRoute
 
@@ -112,6 +113,20 @@ def app(registry, monkeypatch):
             web.header("Content-Type", "text/html; charset=utf-8")
             if name == "librarian":  # as setup_contextvars and then the page header would
                 visitor.set(Visitor(user_key="/people/alice", is_librarian=True))
+            if name == "backends":
+                stats.begin("infobase")
+                stats.end()
+                for _ in range(2):
+                    with server_timing.timed("valkey"):
+                        pass
+                stats.begin("archive.org")  # as ia.get_api_response does
+                with server_timing.timed("ia-metadata"):
+                    pass
+                stats.end()
+                with server_timing.timed("solr"):  # as the Solr client does, even via async_bridge
+                    pass
+                with server_timing.timed("render-jinja"):  # not a backend
+                    pass
             return "hello"
 
         def POST(self, name=""):
@@ -187,6 +202,39 @@ def test_webpy_labels_bots_from_the_request_context(app, registry):
     assert requests_total(registry, "/things/{key}", visitor="bot") == 1
 
 
+def ai_agent_total(registry, agent, kind, server="webpy", response_type="html"):
+    labels = {"agent": agent, "kind": kind, "server": server, "response_type": response_type}
+    return registry.get_sample_value("ol_ai_agent_requests_total", labels)
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "agent", "kind"),
+    [
+        ("Mozilla/5.0 AppleWebKit/537.36; compatible; ChatGPT-User/1.0; +https://openai.com/bot", "chatgpt-user", "user"),
+        ("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0", "oai-searchbot", "search"),
+        ("Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)", "gptbot", "training"),
+    ],
+)
+def test_webpy_counts_ai_agents(app, registry, user_agent, agent, kind):
+    def setup_contextvars():  # as openlibrary/plugins/openlibrary/code.py does
+        web.ctx.site = None
+        set_context_from_legacy_web_py()
+
+    app.add_processor(web.loadhook(setup_contextvars))
+    app.request("/things/a", env={"HTTP_USER_AGENT": user_agent})
+    assert ai_agent_total(registry, agent, kind) == 1
+
+
+def test_webpy_does_not_count_a_browser_as_an_ai_agent(app, registry):
+    def setup_contextvars():
+        web.ctx.site = None
+        set_context_from_legacy_web_py()
+
+    app.add_processor(web.loadhook(setup_contextvars))
+    app.request("/things/a", env={"HTTP_USER_AGENT": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/120.0"})
+    assert not [s for m in registry.collect() if m.name == "ol_ai_agent_requests" for s in m.samples if s.name.endswith("_total")]
+
+
 @pytest.mark.parametrize(
     ("status", "content_type", "expected"),
     [
@@ -209,3 +257,58 @@ def test_webpy_records_the_response_type(app, registry):
 
     assert requests_total(registry, "/things/{key}") == 1
     assert requests_total(registry, "/things/{key}", status="303", response_type="redirect") == 1
+
+
+def backend_sample(name, server, backend):
+    return REGISTRY.get_sample_value(name, {"server": server, "backend": backend}) or 0
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("infobase", "infobase"),
+        ("valkey", "valkey"),
+        ("db", "db"),
+        ("db-legacy", "db"),
+        ("db-checkout", None),
+        ("solr", "solr"),
+        ("ia", "ia"),
+        ("ia-loans", "ia"),
+        ("archive.org", None),  # timed as ia-metadata too
+        ("render-templetor", None),
+        ("webpy-proxy", None),
+        ("blocking", None),
+        ("get_blog_feeds", None),
+    ],
+)
+def test_backend(name, expected):
+    assert prometheus.backend(name) == expected
+
+
+def test_record_backend_times_observes_each_backend_once_per_request():
+    before = {
+        b: (backend_sample("ol_request_backend_seconds_count", "fastapi", b), backend_sample("ol_request_backend_calls_total", "fastapi", b))
+        for b in ("db", "solr")
+    }
+    sum_before = backend_sample("ol_request_backend_seconds_sum", "fastapi", "db")
+
+    prometheus.record_backend_times("fastapi", [("db", 2, 0.003), ("db-legacy", 1, 0.002), ("solr", 1, 0.01), ("render-jinja", 1, 0.5)])
+
+    assert backend_sample("ol_request_backend_seconds_count", "fastapi", "db") == before["db"][0] + 1
+    assert backend_sample("ol_request_backend_calls_total", "fastapi", "db") == before["db"][1] + 3
+    assert backend_sample("ol_request_backend_seconds_sum", "fastapi", "db") == pytest.approx(sum_before + 0.005)
+    assert backend_sample("ol_request_backend_seconds_count", "fastapi", "solr") == before["solr"][0] + 1
+    assert backend_sample("ol_request_backend_calls_total", "fastapi", "solr") == before["solr"][1] + 1
+
+
+def test_webpy_records_backend_times(app):
+    backends = ("valkey", "infobase", "ia", "solr")
+    before = {b: (backend_sample("ol_request_backend_seconds_count", "webpy", b), backend_sample("ol_request_backend_calls_total", "webpy", b)) for b in backends}
+
+    app.request("/things/backends")
+    app.request("/things/a")  # no backend calls: nothing recorded
+
+    assert {b: backend_sample("ol_request_backend_seconds_count", "webpy", b) - before[b][0] for b in backends} == dict.fromkeys(backends, 1)
+    calls = {b: backend_sample("ol_request_backend_calls_total", "webpy", b) - before[b][1] for b in backends}
+    assert calls == {"valkey": 2, "infobase": 1, "ia": 1, "solr": 1}
+    assert server_timing._current.get() is None  # reset after the request

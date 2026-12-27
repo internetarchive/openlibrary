@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import './OlIcon.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 /**
  * A Netflix-style carousel component with page-based navigation.
@@ -74,6 +75,7 @@ import './OlIcon.js';
  * @cssprop [--ol-carousel-fade-color=var(--color-surface)] - Colour the edge fades blend into; match the surface behind the carousel
  * @cssprop [--ol-carousel-viewport-padding=0px] - Inner viewport padding so slotted items can show a hover lift/shadow without being clipped
  * @cssprop [--ol-carousel-inset=0px] - Space before the first item and after the last at rest; a full-bleed rail still scrolls edge to edge
+ * @cssprop [--ol-carousel-gap] - Gap between items; overrides the `gap` attribute so a token can drive it
  *
  * Browser support: scroll-snap (Safari 11) and scroll-padding (14.5) are the
  * load-bearing ones. scroll-behavior (15.4), scroll-snap-stop (15) and
@@ -412,13 +414,12 @@ export class OlCarousel extends LitElement {
         this.peek = 0.03;
         this.gap = 8;
         this.breakpoints = OlCarousel._breakpoints;
-        // Translatable label defaults (English). Consumers pass $_() values in.
-        this.label = 'Carousel';
-        this.labelPrevious = 'Previous page';
-        this.labelNext = 'Next page';
-        this.labelPages = 'Carousel pages';
-        this.labelGoToPage = 'Go to page {page} of {total}';
-        this.labelPageAnnouncement = 'Page {page} of {total}';
+        this.label = _('Carousel');
+        this.labelPrevious = _('Previous page');
+        this.labelNext = _('Next page');
+        this.labelPages = _('Carousel pages');
+        this.labelGoToPage = _('Go to page {page} of {total}');
+        this.labelPageAnnouncement = _('Page {page} of {total}');
         this.showIndicators = false;
         this._page = 0;
         this._totalPages = 1;
@@ -592,6 +593,13 @@ export class OlCarousel extends LitElement {
         // No `behavior`: defers to CSS scroll-behavior, so the reduced-motion
         // media query covers both paths.
         scroller.scrollTo({ left: this._pageOffsets[clamped] ?? 0 });
+    }
+
+    /** Re-arm near-end after the items are swapped out, which can leave the count unchanged. */
+    resetNearEnd() {
+        this._nearEndEmittedForCount = 0;
+        // A changed count re-checks in updated(); an unchanged one never updates.
+        if (this._items.length === this._itemCount) this._maybeEmitNearEnd();
     }
 
     // ── Geometry ──
@@ -1072,9 +1080,9 @@ export class OlCarousel extends LitElement {
         const gap = this.gap;
         const itemPercent = ((1 - peek * 2) / cols) * 100;
 
-        this.style.setProperty('--_item-width', `calc(${itemPercent}% - ${gap}px + ${gap / cols}px)`);
+        this.style.setProperty('--_gap', `var(--ol-carousel-gap, ${gap}px)`);
+        this.style.setProperty('--_item-width', `calc(${itemPercent}% - var(--_gap) + var(--_gap) / ${cols})`);
         this.style.setProperty('--_peek', String(peek));
-        this.style.setProperty('--_gap', `${gap}px`);
     }
 
     // ── Slot change ──
@@ -1152,7 +1160,7 @@ export class OlCarousel extends LitElement {
     /** Replace {key} placeholders in a translatable label template. Matches
      *  the same helper in <ol-pagination>. */
     _interpolateLabel(template, values) {
-        return template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
+        return template.replace(/\{(\w+)\}/g, (_match, key) => values[key] ?? '');
     }
 
     _renderIndicators() {
@@ -1161,7 +1169,7 @@ export class OlCarousel extends LitElement {
             <div class="indicators" role="tablist" aria-label=${this.labelPages} @keydown=${this._onIndicatorKeydown}>
                 ${Array.from(
                     { length: this._totalPages },
-                    (_, i) => html`
+                    (_unused, i) => html`
                         <button
                             class="indicator"
                             role="tab"

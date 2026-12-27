@@ -25,63 +25,66 @@ import { FILTER_THRESHOLD } from './utils/filter-threshold.js';
 import { MONTHS, formatReadDate, quickYears, partialDate } from './utils/dates.js';
 import { showToast } from './toast.js';
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
-import { translate } from './utils/labels.js';
+import { _, lookup, ngettext } from '../../plugins/openlibrary/js/i18n.js';
 import { getNextKeyboardFocusIndex } from './utils/keyboard-nav.js';
 import './OlPopover.js';
 import './OLButton.js';
 
-export const DEFAULT_LABELS = {
-    actionsFor: 'Actions for %(title)s',
-    readingLog: 'Reading log',
-    wantToRead: 'Want to Read',
-    currentlyReading: 'Currently Reading',
-    alreadyRead: 'Already Read',
-    stoppedReading: 'Stopped Reading',
+export const STRINGS = {
+    actionsFor: _('Actions for %(title)s'),
+    readingLog: _('Reading log'),
+    wantToRead: _('Want to Read'),
+    currentlyReading: _('Currently Reading'),
+    alreadyRead: _('Already Read'),
+    stoppedReading: _('Stopped Reading'),
     // Live-region announcements: a change is confirmed to a screen reader
     // the way the checkmark confirms it on screen.
-    addedToShelf: 'Added to %(shelf)s',
-    removedFromShelf: 'Removed from shelf',
-    rated: 'Rated %(rating)s of 5',
-    ratingCleared: 'Rating cleared',
-    dateSaved: 'Finished %(date)s',
-    dateRemoved: 'Date removed',
-    addDate: 'Add date',
-    rateThisBook: 'Rate this book',
-    rateStar: 'Rate %(rating)s of 5',
-    clearRating: 'Clear rating',
-    addToList: 'Add to list',
-    // A plural set: how many other editions of this book the list already holds.
-    otherEditions: { one: '%(count)s other edition', other: '%(count)s other editions' },
-    anyEdition: 'Any edition',
-    back: 'Back',
-    createList: 'Create a list',
-    listName: 'List name',
-    create: 'Create',
-    filterLists: 'Filter lists…',
-    createFirstList: 'Create your first list',
-    noMatchingLists: 'No lists match.',
-    loadingLists: 'Loading lists…',
-    // A plural set: the form is picked for `count` by the page language's rules.
-    itemsInList: { one: '%(count)s item', other: '%(count)s items' },
-    // A plural set: how many of the reader's lists hold this book.
-    onLists: { one: 'On %(count)s list', other: 'On %(count)s lists' },
-    recentLists: 'Recently used',
-    pinnedLists: 'On this book and recently used',
-    otherLists: 'Other lists',
-    addedToList: 'Added to %(name)s',
-    removedFromList: 'Removed from %(name)s',
-    manageLists: 'Manage lists',
-    errorGeneric: 'Something went wrong. Please try again.',
-    whenFinished: 'When did you finish this book?',
-    skipDate: 'Skip',
-    today: 'Today',
-    inYear: 'In %(year)s',
-    otherDate: 'Other date',
-    year: 'Year',
-    month: 'Month',
-    day: 'Day',
-    saveDate: 'Save',
-    removeDate: 'Remove date'
+    addedToShelf: _('Added to %(shelf)s'),
+    removedFromShelf: _('Removed from shelf'),
+    rated: _('Rated %(rating)s of 5'),
+    ratingCleared: _('Rating cleared'),
+    dateSaved: _('Finished %(date)s'),
+    dateRemoved: _('Date removed'),
+    addDate: _('Add date'),
+    rateThisBook: _('Rate this book'),
+    rateStar: _('Rate %(rating)s of 5'),
+    clearRating: _('Clear rating'),
+    addToList: _('Add to list'),
+    // Above the lists of an edition with no work: why the shelves and stars are missing.
+    listsOnlyEdition: _('This edition has no work record yet, so it can be added to lists but not to your reading log.'),
+    // A function of count: how many other editions of this book the list already holds.
+    otherEditions: count => ngettext('%(count)s other edition', '%(count)s other editions', count),
+    // The list holds the book but not this edition; shown while the row is unticked.
+    alreadyOnList: _('Already on this list'),
+    back: _('Back'),
+    createList: _('Create a list'),
+    listName: _('List name'),
+    create: _('Create'),
+    filterLists: _('Filter lists…'),
+    createFirstList: _('Create your first list'),
+    noMatchingLists: _('No lists match.'),
+    loadingLists: _('Loading lists…'),
+    // A function of count; the plural form is picked by the page language's rules.
+    itemsInList: count => ngettext('%(count)s item', '%(count)s items', count),
+    // A function of count: how many of the reader's lists hold this book.
+    onLists: count => ngettext('On %(count)s list', 'On %(count)s lists', count),
+    recentLists: _('Recently used'),
+    pinnedLists: _('On this book and recently used'),
+    otherLists: _('Other lists'),
+    addedToList: _('Added to %(name)s'),
+    removedFromList: _('Removed from %(name)s'),
+    manageLists: _('Manage lists'),
+    errorGeneric: _('Something went wrong. Please try again.'),
+    whenFinished: _('When did you finish this book?'),
+    skipDate: _('Skip'),
+    today: _('Today'),
+    inYear: _('In %(year)s'),
+    otherDate: _('Other date'),
+    year: _('Year'),
+    month: _('Month'),
+    day: _('Day'),
+    saveDate: _('Save'),
+    removeDate: _('Remove date')
 };
 
 const SHELF_ROWS = Object.values(SHELF).map(id => ({ id, icon: SHELF_ICON[id], iconOn: SHELF_ICON_FILLED[id], label: SHELF_LABEL[id] }));
@@ -139,7 +142,6 @@ export function resetWorkEditionsCache() {
  * @prop {Boolean} pending - The reader's state is not known yet. The shelf and
  *     rating rows dim and ignore clicks until it is: posting the shelf a book
  *     is already on removes it, so a guess could undo a save
- * @prop {Object} labels   - Translated strings (see DEFAULT_LABELS)
  * @prop {String} placement - ol-popover placement; unset uses its default
  * @prop {Element} anchorElement - ol-popover anchorElement: what the panel
  *     lines up under when the trigger is only part of a control
@@ -174,7 +176,6 @@ export class OlShelfActions extends LitElement {
         readDate: { type: String, attribute: 'read-date' },
         eventId: { type: Number, attribute: 'event-id' },
         userKey: { type: String, attribute: 'user-key' },
-        labels: { type: Object },
         placement: { type: String },
         anchorElement: { attribute: false },
         hideRating: { type: Boolean, attribute: 'hide-rating' },
@@ -559,6 +560,19 @@ export class OlShelfActions extends LitElement {
                 font-size: var(--font-size-label-medium);
             }
 
+            /* Under the title of an edition with no work: why this popover is
+           shorter than the reader expects. The title steps up to the text
+           colour so the two lines read as a name and a remark about it. */
+            .header--note .heading {
+                color: var(--color-text);
+            }
+
+            .note {
+                margin: var(--spacing-xs) 0 0;
+                line-height: var(--line-height-snug);
+                text-wrap: pretty;
+            }
+
             /* The question, not a heading: the rows under it are the answer. */
             .caption {
                 padding: var(--spacing-inset-sm) var(--spacing-inset-md);
@@ -868,7 +882,6 @@ export class OlShelfActions extends LitElement {
         this.shelf = null;
         this.rating = null;
         this.userKey = '';
-        this.labels = {};
         this.hideRating = false;
         this.listsOnly = false;
         this._starsElsewhere = false;
@@ -954,7 +967,7 @@ export class OlShelfActions extends LitElement {
 
     /** @param {string} key */
     t(key, vars) {
-        return translate(this.labels, DEFAULT_LABELS, key, vars);
+        return lookup(STRINGS, key, vars);
     }
 
     /**
@@ -1339,7 +1352,7 @@ export class OlShelfActions extends LitElement {
     _renderDateFields() {
         const { year, month, day } = this._date;
         const thisYear = new Date().getFullYear();
-        const years = Array.from({ length: 121 }, (_, i) => thisYear - i);
+        const years = Array.from({ length: 121 }, (_unused, i) => thisYear - i);
         const days = month ? new Date(Number(year), Number(month), 0).getDate() : 31;
         return html`
             <form
@@ -1368,7 +1381,7 @@ export class OlShelfActions extends LitElement {
                     </select>
                     <select class="select" aria-label=${this.t('day')} ?disabled=${!month} @change=${e => this._setDatePart('day', e.target.value)}>
                         <option value="" .selected=${!day}>${this.t('day')}</option>
-                        ${Array.from({ length: days }, (_, i) => i + 1).map(d => html`<option value=${d} .selected=${String(d) === day}>${d}</option>`)}
+                        ${Array.from({ length: days }, (_unused, i) => i + 1).map(d => html`<option value=${d} .selected=${String(d) === day}>${d}</option>`)}
                     </select>
                 </div>
                 <div class="date-actions">
@@ -1378,18 +1391,36 @@ export class OlShelfActions extends LitElement {
         `;
     }
 
+    /** An edition with no work: the one lists-only seed a reader would expect shelves and stars for. */
+    get _orphanedEdition() {
+        return this.listsOnly && (this.book?.key || '').startsWith('/books/');
+    }
+
     _renderLists() {
         const creating = this._creating || this._firstList;
+        const orphan = this._orphanedEdition;
         return html`
+            ${
+                orphan
+                    ? html`
+                          <div class="header header--note">
+                              <span class="heading">${this.book.title}</span>
+                              <p class="note">${this.t('listsOnlyEdition')}</p>
+                          </div>
+                      `
+                    : nothing
+            }
             <div class="lists-header">
                 ${
-                    this.listsOnly
-                        ? html` <span class="lists-title">${this.book.title}</span> `
-                        : html`
-                              <ol-button class="back" variant="ghost" size="small" @click=${this._backToMain}>
-                                  <ol-icon slot="icon-start" name="chevron-left"></ol-icon>${this.t('back')}
-                              </ol-button>
-                          `
+                    orphan
+                        ? nothing
+                        : this.listsOnly
+                          ? html` <span class="lists-title">${this.book.title}</span> `
+                          : html`
+                                <ol-button class="back" variant="ghost" size="small" @click=${this._backToMain}>
+                                    <ol-icon slot="icon-start" name="chevron-left"></ol-icon>${this.t('back')}
+                                </ol-button>
+                            `
                 }
                 ${
                     creating
@@ -1498,13 +1529,20 @@ export class OlShelfActions extends LitElement {
                         <ol-icon class="obd-icon" name=${checked ? 'check' : 'plus'}></ol-icon>
                         <span class="text">
                             <span class="name">${list.listName}</span>
-                            ${other ? html`<span class="other-form">${other.kind === 'edition' ? this.t('otherEditions', { count: other.count }) : this.t('anyEdition')}</span>` : nothing}
+                            ${this._renderOtherForm(other, checked)}
                         </span>
                         <span class="count" aria-label=${this.t('itemsInList', { count: list.members.length })}>${list.members.length}</span>
                     </label>
                 `;
             }
         );
+    }
+
+    /** "N other editions", or, while unticked, that the book is already on the list some other way. */
+    _renderOtherForm(other, checked) {
+        if (other?.kind === 'edition') return html`<span class="other-form">${this.t('otherEditions', { count: other.count })}</span>`;
+        if (other?.kind === 'work' && !checked) return html`<span class="other-form">${this.t('alreadyOnList')}</span>`;
+        return nothing;
     }
 
     willUpdate(changed) {

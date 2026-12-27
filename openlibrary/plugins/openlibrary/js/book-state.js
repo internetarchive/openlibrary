@@ -8,8 +8,7 @@
  *
  * It also fills in what the server could not. Carousel buttons arrive without
  * state (their HTML is cached, or fetched lazily): they get the
- * reader's key from <body data-user-key>, labels from the hidden input in
- * shell/base.html.jinja, and their state from one batched request, repeated for
+ * reader's key from <body data-user-key> and their state from one batched request, repeated for
  * buttons that arrive later. They stay pending until that lands, so nobody can
  * act on a shelf we have not read yet.
  *
@@ -21,7 +20,7 @@
  * @module book-state
  */
 import { SHELF_LABEL, setShelf } from '../../../components/lit/utils/books-api.js';
-import { translate } from '../../../components/lit/utils/labels.js';
+import { _, lookup } from './i18n.js';
 import { debounce } from './nonjquery_utils.js';
 import { showToast } from '../../../components/lit/toast.js';
 import { buildPartialsUrl } from './utils';
@@ -30,41 +29,45 @@ import { buildPartialsUrl } from './utils';
 export const BATCH_SIZE = 100;
 /** How long insertions are pooled before a pass. Long enough to outlast a lazy carousel's fetch. */
 export const HYDRATE_DELAY = 100;
-const LABELS_INPUT = 'input[name="shelf-button-i18n-strings"]';
-/** English fallbacks for the left-shelf notice; core/shell/shelf_labels.py carries the translations. */
-const NOTICE_LABELS = {
-    wantToRead: 'Want to Read',
-    currentlyReading: 'Currently Reading',
-    alreadyRead: 'Already Read',
-    stoppedReading: 'Stopped Reading',
-    movedTo: 'Moved to %(shelf)s',
-    removedFromShelf: 'Removed from shelf',
-    undo: 'Undo',
-    errorGeneric: 'Something went wrong. Please try again.'
+/** The left-shelf notice's strings, keyed like the shelf components' strings. */
+const NOTICE_STRINGS = {
+    wantToRead: _('Want to Read'),
+    currentlyReading: _('Currently Reading'),
+    alreadyRead: _('Already Read'),
+    stoppedReading: _('Stopped Reading'),
+    movedTo: _('Moved to %(shelf)s'),
+    removedFromShelf: _('Removed from shelf'),
+    undo: _('Undo'),
+    errorGeneric: _('Something went wrong. Please try again.')
 };
 
-/** @type {Object<string, string|Object<string, string>>|null} */
-let labels = null;
-/** Buttons that have their labels and user key. */
+const WORK_OLID = /^OL\d+W$/;
+const ORPHAN_KEY = /^\/works\/(OL\d+M)$/;
+
+/**
+ * The edition behind a search "work" that is really an edition with no work:
+ * Solr indexes those under /works/ with the edition's own OLID.
+ * @param {string} key
+ * @returns {string|null} "/books/OL…M", or null for a real work.
+ */
+export function orphanedEditionKey(key) {
+    const match = ORPHAN_KEY.exec(key || '');
+    return match ? `/books/${match[1]}` : null;
+}
+
+/**
+ * Whether ReadingState can be asked about this key. One OLID that is not a
+ * work fails the whole batch, so everything else is left out of it.
+ * @param {string} key
+ */
+export const isWorkKey = key => WORK_OLID.test((key || '').split('/').pop());
+
+/** Buttons that have their user key. */
 const seen = new WeakSet();
 /** Buttons whose state has been fetched, or is in flight. */
 const requested = new WeakSet();
 /** Whether the document listeners are attached; a pending pass is dropped once they are not. */
 let listening = false;
-
-/**
- * The labels shell/base.html.jinja rendered.
- * @returns {Object<string, string|Object<string, string>>|null}
- */
-export function readLabels() {
-    const input = document.querySelector(LABELS_INPUT);
-    if (!input) return null;
-    try {
-        return JSON.parse(input.value);
-    } catch {
-        return null;
-    }
-}
 
 /** @returns {string} The reader's key, e.g. "/people/foo", or "" when logged out. */
 function userKey() {
@@ -94,13 +97,12 @@ export function applyState(button, state) {
 }
 
 /**
- * @param {string} key A key of NOTICE_LABELS.
+ * @param {string} key A key of NOTICE_STRINGS.
  * @param {Object<string, string|number>} [vars] Values for its %(name)s placeholders.
  * @returns {string}
  */
 function t(key, vars) {
-    labels ??= readLabels();
-    return translate(labels, NOTICE_LABELS, key, vars);
+    return lookup(NOTICE_STRINGS, key, vars);
 }
 
 /**
@@ -142,7 +144,7 @@ function renderedShelf(buttons) {
 }
 
 /**
- * Add delta to the first number in the element's text: "27", or "Already Read (194)".
+ * Add delta to the first number in the element's text.
  * @param {HTMLElement} el
  * @param {number} delta
  */
@@ -248,7 +250,7 @@ function onCheckIn(e) {
  * @returns {Promise<void>}
  */
 async function fetchState(buttons) {
-    const olids = [...new Set(buttons.map(b => b.getAttribute('work-key').split('/').pop()))];
+    const olids = [...new Set(buttons.map(b => b.getAttribute('work-key').split('/').pop()))].filter(isWorkKey);
     for (let i = 0; i < olids.length; i += BATCH_SIZE) {
         const chunk = olids.slice(i, i + BATCH_SIZE);
         let works;
@@ -269,7 +271,7 @@ async function fetchState(buttons) {
 }
 
 /**
- * Give every button its labels and the reader's key, then fetch state for the ones the server left without it.
+ * Give every button the reader's key, then fetch state for the ones the server left without it.
  * @returns {Promise<void>}
  */
 export async function hydrate() {
@@ -278,11 +280,17 @@ export async function hydrate() {
     for (const button of document.querySelectorAll('ol-shelf-button')) {
         if (!seen.has(button)) {
             seen.add(button);
-            labels ??= readLabels();
-            if (labels) button.labels = labels;
             if (key && !button.hasAttribute('user-key')) button.userKey = key;
         }
-        if (key && !button.hasAttribute('data-hydrated') && !requested.has(button)) {
+        // An edition with no work has no shelf to ask about, only lists to
+        // join; cached carousel HTML can still carry it as a work.
+        const orphan = orphanedEditionKey(button.getAttribute('work-key'));
+        if (orphan) {
+            button.setAttribute('work-key', orphan);
+            button.listsOnly = true;
+        }
+        const shelvable = !button.listsOnly && isWorkKey(button.getAttribute('work-key'));
+        if (key && shelvable && !button.hasAttribute('data-hydrated') && !requested.has(button)) {
             requested.add(button);
             // Held until its state lands: the shelf POST is a toggle, so a tap
             // now would read the unknown shelf as "none" and take the book off it.
@@ -312,7 +320,6 @@ export function initBookState() {
 
 /** For tests. */
 export function resetBookState() {
-    labels = null;
     listening = false;
     document.removeEventListener('ol-book-state-change', onStateChange);
     document.removeEventListener('ol-book-check-in', onCheckIn);

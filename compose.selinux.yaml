@@ -23,9 +23,6 @@ services:
   covers:
     volumes:
       - .:/openlibrary:z
-  infobase:
-    volumes:
-      - .:/openlibrary:z
   home:
     volumes:
       - .:/openlibrary:z

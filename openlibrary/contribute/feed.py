@@ -1,7 +1,7 @@
 """The public /tasks page's "happening now" feed: recent edits as rows.
 
 ``recent_rows`` rotates through a pool of real recent edits, restamped back from now. The pool is
-rebuilt from recentchanges at most every ``POOL_TTL`` and shared via memcache through ``pool``, so no
+rebuilt from recentchanges at most every ``POOL_TTL`` and shared via Valkey through ``pool``, so no
 request ever builds it; while it's empty the feed is too.
 """
 

@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 from unittest.mock import MagicMock, patch
 
 import pytest
+import web
 
 from openlibrary.plugins.upstream.mybooks import MyBooksTemplate, mybooks_home
 from openlibrary.utils.request_context import RequestContextVars, req_context
@@ -313,13 +316,9 @@ def test_unified_loans_carousel_includes_read_history_and_deduplicates():
 def test_carousel_card_data_includes_is_read_history():
     from openlibrary.plugins.openlibrary.partials import get_carousel_card_data  # noqa: PLC0415
 
-    book = MagicMock()
-    book.key = "/works/OL1W"
-    book.title = "Test Book"
-    book.is_read_history = True
-    book.get.return_value = None
-    with patch("openlibrary.plugins.openlibrary.partials._render_carousel_card_loan_status", return_value=""):
-        data = get_carousel_card_data(book, lazy=False, layout="carousel", key="loans", full_path="/")
+    book = web.storage(key="/works/OL1W", title="Test Book", is_read_history=True)
+    with patch("openlibrary.plugins.openlibrary.partials._carousel_card_loan_status"):
+        data = get_carousel_card_data(book, lazy=False, layout="carousel", key="continuereading", full_path="/", user=None)
     assert data["is_read_history"] is True
 
 

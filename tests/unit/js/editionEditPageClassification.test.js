@@ -1,34 +1,51 @@
-import $ from 'jquery';
 import { initClassificationValidation } from '../../../openlibrary/plugins/openlibrary/js/edit.js';
-import * as testData from './html-test-data';
-import { htmlquote } from '../../../openlibrary/plugins/openlibrary/js/jsdef';
-import { init } from '../../../openlibrary/plugins/openlibrary/js/jquery.repeat';
+import { readClassification } from './html-test-data.js';
 
 beforeEach(() => {
-    // Clear session storage
-    // htmlquote is used inside an eval expression (yuck) so is an implied dependency
-    global.htmlquote = htmlquote;
-    // setup Query repeat
-    init();
-    // setup the HTML
-    $(document.body).html(testData.readClassification);
+    document.body.innerHTML = `<form>${readClassification}</form>`;
     initClassificationValidation();
 });
 
-describe('initClassificationValidation', () => {
-    test.each([
-        // format: [testName, selectValue, classificationValue, expectedDisplay]
-        ['Can have a classification and any value', 'lc_classifications', 'anything at all', 'none'],
-        ['Cannot have both an empty classification and classification value', '', '', 'block'],
-        ['Cannot have an empty classification', '', 'Test', 'block'],
-        ['Cannot have an empty classification value', 'lc_classifications', '', 'block'],
-        ['Cannot have --- as a classification WITHOUT a value', '---', 'test', 'block'],
-        ['Cannot have --- as a classification with a value', '---', '', 'block']
-    ])('Test: %s', (testName, selectValue, classificationValue, expectedDisplay) => {
-        $('#select-classification').val(selectValue);
-        $('#classification-value').val(classificationValue);
-        $('.repeat-add').trigger('click');
-        const displayError = $('#classification-errors').css('display');
-        expect(displayError).toBe(expectedDisplay);
-    });
+test.each([
+    ['', '', 'Please select a classification.', 'select-classification'],
+    ['', 'Test', 'Please select a classification.', 'select-classification'],
+    ['lc_classifications', '', 'You need to give a value to Library of Congress.', 'classification-value'],
+    ['---', '', 'Please select a classification.', 'select-classification'],
+    ['---', 'Test', 'Please select a classification.', 'select-classification']
+])('validates selection %j and value %j in order', (name, value, message, focusId) => {
+    document.getElementById('select-classification').value = name;
+    document.getElementById('classification-value').value = value;
+    document.querySelector('.repeat-add').click();
+
+    const error = document.getElementById('classification-errors');
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toBe(message);
+    expect(document.activeElement.id).toBe(focusId);
+    expect(document.querySelectorAll('#classifications-display .repeat-item')).toHaveLength(1);
+});
+
+test('adds a classification with Enter and submits its key alongside its value', () => {
+    const form = document.querySelector('form');
+    const name = document.getElementById('select-classification');
+    const value = document.getElementById('classification-value');
+    name.value = 'lc_classifications';
+    value.value = '  QA123 <Example>  ';
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    value.dispatchEvent(enter);
+
+    expect(enter.defaultPrevented).toBe(true);
+    expect(name.value).toBe('');
+    expect(value.value).toBe('');
+    expect(document.getElementById('classification-errors').hidden).toBe(true);
+
+    const row = document.getElementById('classifications--1');
+    expect(row.querySelector('strong').textContent).toBe('Library of Congress Classification');
+    expect(row.querySelector('[data-repeat-text="value"]').textContent).toBe('QA123 <Example>');
+    const fields = new FormData(form);
+    expect(fields.get('edition--classifications--0--value')).toBe('530.1/1');
+    expect(fields.get('edition--classifications--1--name')).toBe('lc_classifications');
+    expect(fields.get('edition--classifications--1--value')).toBe('QA123 <Example>');
+
+    row.querySelector('.repeat-remove').click();
+    expect(new FormData(form).has('edition--classifications--1--value')).toBe(false);
 });

@@ -1,0 +1,45 @@
+{# Takes `email` (the account's Archive.org email, once found) and `err` (why it wasn't). #}
+<div id="contentHead">
+    <h2>{{ _("Forgot Your Internet Archive Email?") }}</h2>
+    {% if not email %}
+        <p class="instruct">{{ _("Please enter your Open Library email and password, and we’ll retrieve your Archive.org email.") }}</p>
+    {% endif %}
+</div>
+<div id="contentBody" class="defaultstyling">
+    {% if email %}
+        <p>{{ _("Your email is:") }} <strong>{{ email }}</strong></p>
+        <p><a href="/account/login">← {{ _("Return to Log In?") }}</a></p>
+    {% else %}
+        {% if err %}
+            <div class="note">{{ err }}</div>
+        {% endif %}
+        <form class="forgot-email-form"
+              action="/account/email/forgot-ia"
+              method="post">
+            <div class="form-row">
+                <div>
+                    <label for="email">{{ _("Open Library Email") }}</label>
+                </div>
+                <input type="text" id="email" name="email" autocomplete="email" />
+            </div>
+            <div class="form-row">
+                <div>
+                    <label for="password">{{ _("Password") }}</label>
+                </div>
+                <input type="password"
+                       id="password"
+                       name="password"
+                       autocomplete="current-password" />
+            </div>
+            <div>
+                <input type="submit" value="{{ _('Retrieve Archive.org Email') }}" />
+            </div>
+            <div class="formElement">
+                <div class="label"></div>
+                <div class="input smaller padtop">
+                    <a href="https://archive.org/forgot-password">{{ _("Forgot your Archive.org Password?") }}</a>
+                </div>
+            </div>
+        </form>
+    {% endif %}
+</div>

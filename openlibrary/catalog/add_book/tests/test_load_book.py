@@ -89,8 +89,8 @@ class TestImportAuthor:
             }
             mock_site.save(existing_author)
 
-    def test_author_match_is_case_insensitive_for_names(self, mock_site):
-        """Ensure name searches for John Smith and JOHN SMITH return the same record."""
+    def test_author_match_is_case_sensitive_for_names(self, mock_site):
+        """Name searches use Infobase's case sensitive `~`, so JoHN SmITh doesn't match John Smith."""
         self.add_three_existing_authors(mock_site)
         existing_author = {
             "name": "John Smith",
@@ -100,12 +100,12 @@ class TestImportAuthor:
         mock_site.save(existing_author)
 
         author = {"name": "John Smith"}
-        case_sensitive_author = find_entity(author)
+        same_case_author = find_entity(author)
         author = {"name": "JoHN SmITh"}
-        case_insensitive_author = find_entity(author)
+        different_case_author = find_entity(author)
 
-        assert case_insensitive_author is not None
-        assert case_sensitive_author == case_insensitive_author
+        assert same_case_author is not None
+        assert different_case_author is None
 
     def test_author_wildcard_match_with_no_matches_creates_author_with_wildcard(self, mock_site):
         """This test helps ensure compatibility with production; we should not use this."""
@@ -174,6 +174,22 @@ class TestImportAuthor:
         }
         with pytest.raises(AuthorRemoteIdConflictError):
             author_import_record_to_author(searched_author)
+
+    def test_name_match_with_a_conflicting_id_is_a_different_author(self, mock_site):
+        mock_site.save({"name": "E. M. Forster", "key": "/authors/OL1A", "type": {"key": "/type/author"}, "remote_ids": {"project_gutenberg": "999"}})
+
+        new = author_import_record_to_author({"name": "E. M. Forster", "remote_ids": {"project_gutenberg": "975"}})
+
+        assert "key" not in new
+        assert new["remote_ids"] == {"project_gutenberg": "975"}
+
+    def test_name_match_without_a_conflicting_id_gains_the_id(self, mock_site):
+        mock_site.save({"name": "E. M. Forster", "key": "/authors/OL1A", "type": {"key": "/type/author"}, "remote_ids": {"viaf": "1"}})
+
+        found = author_import_record_to_author({"name": "E. M. Forster", "remote_ids": {"project_gutenberg": "975"}})
+
+        assert found.key == "/authors/OL1A"
+        assert found["remote_ids"] == {"viaf": "1", "project_gutenberg": "975"}
 
     def test_second_match_remote_identifier(self, mock_site):
         """
@@ -377,7 +393,7 @@ class TestImportAuthor:
         mock_site.save(author)
 
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1910",
         }
@@ -386,7 +402,7 @@ class TestImportAuthor:
 
         # But non-exact birth/death date doesn't match.
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1911",
         }
@@ -394,7 +410,7 @@ class TestImportAuthor:
         # No match, so create a new author.
         assert found == {
             "type": {"key": "/type/author"},
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1911",
         }
@@ -439,7 +455,7 @@ class TestImportAuthor:
         mock_site.save(author)
 
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829-09-14",
             "death_date": "November 1910",
         }

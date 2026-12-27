@@ -8,15 +8,16 @@ header data.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from markupsafe import Markup
 
 from openlibrary.core.shell._util import _safe
+from openlibrary.utils import ia_host_for_dev
 
 if TYPE_CHECKING:
+    from openlibrary.contribute.pitch import EditSaved
     from openlibrary.core.shell.request import PageMeta
     from openlibrary.core.shell.user import ShellUser
 
@@ -68,18 +69,17 @@ def _extract_body_classes(page: PageMeta, path: str, user: ShellUser | None) -> 
 
 def _extract_body_attrs(page: PageMeta, user: ShellUser | None) -> list[str]:
     bodyattrs = list(page.bodyattrs)
-    # For book-state.js: carousel shelf buttons are rendered without a reader.
+    # For book-state.js (carousel shelf buttons are rendered without a reader)
+    # and recent-values-boot.js.
     if user:
         bodyattrs.append(Markup('data-user-key="{}"').format(user.key))
     return bodyattrs
 
 
 def _extract_donate_script_url(params: dict[str, str]) -> str:
-    """Pure twin of ``get_ia_host(allow_dev=True)``: a valid ``?dev_host=`` points at that IA host."""
-    dev_host = params.get("dev_host", "")
-    if dev_host and re.match("^[a-zA-Z0-9-.]+$", dev_host):
-        return f"https://{dev_host}.archive.org/includes/donate.js"
-    return "/cdn/archive.org/donate.js"
+    """The donate.js URL, from a valid ``?dev_host=`` ``*.archive.org`` host or the CDN."""
+    host = ia_host_for_dev(params.get("dev_host", ""))
+    return f"https://{host}/includes/donate.js" if host != "archive.org" else "/cdn/archive.org/donate.js"
 
 
 @dataclass(frozen=True)
@@ -102,6 +102,18 @@ def _extract_announcement_banner(banner_dismissed: bool) -> AnnouncementBanner |
     if not ANNOUNCEMENT or not ANNOUNCEMENT_COOKIE or banner_dismissed:
         return None
     return AnnouncementBanner(content=ANNOUNCEMENT, cookie_name=ANNOUNCEMENT_COOKIE, cookie_duration_days=ANNOUNCEMENT_COOKIE_DAYS)
+
+
+def _extract_edit_saved(flash: tuple[dict[str, str], ...]) -> tuple[list[dict[str, str]], EditSaved | None]:
+    """Take the edit pages' thank-you out of the flash messages: it gets a banner of its own (``shell/edit_saved.html.jinja``)."""
+    from openlibrary.contribute import pitch
+    from openlibrary.plugins.openlibrary.contribute import build_edit_saved
+
+    rest = [m for m in flash if m["type"] != pitch.FLASH_TYPE]
+    if (saved := next((m for m in flash if m["type"] == pitch.FLASH_TYPE), None)) is None:
+        return rest, None
+    # The thank-you still shows if the pitch can't be read.
+    return rest, _safe(lambda: build_edit_saved(saved["message"]), pitch.EditSaved())
 
 
 def _extract_ol_env() -> str:

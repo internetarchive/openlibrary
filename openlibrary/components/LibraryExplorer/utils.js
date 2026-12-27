@@ -56,9 +56,8 @@ export function testLuceneSyntax(pattern, string) {
     } else if (pattern.endsWith(']')) {
         const [lo, hi] = pattern.slice(1, -1).split(' TO ');
         return string >= lo && string <= hi;
-    } else {
-        throw new Error(`Unsupported lucene syntax: ${pattern}`);
     }
+    throw new Error(`Unsupported lucene syntax: ${pattern}`);
 }
 
 /**
@@ -110,7 +109,7 @@ export async function pollUntilTruthy(fn, { timeout = 1000, step = 100 } = {}) {
  * @property {string} query
  * @property {number} count
  * @property {ClassificationNode[]} children
- * Internal (not in ddc/lcc.json):
+ * Internal (not in ddc/lcc.js):
  * @property {string | number} position
  * @property {number} offset
  * @property {object} requests

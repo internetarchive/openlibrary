@@ -1,42 +1,24 @@
 """pytest configuration for openlibrary"""
 
-import os
-
-# Tests must behave the same in the dev container as in CI, so drop the
-# deployment flags compose sets before anything reads them (some modules do at
-# import time). A test that needs dev-mode behaviour uses the local_dev fixture.
-os.environ.pop("LOCAL_DEV", None)
-os.environ.pop("OL_DEPLOYMENT_NAME", None)
+from collections.abc import Callable, Generator
+from contextvars import Token
+from typing import Any
 
 import pytest
 import web
 
 from infogami import config
 from infogami.infobase.tests.pytest_wildcard import Wildcard
-from infogami.utils import macro, template
-from infogami.utils import template as infogami_template
-
-
-def _fixed_find(path):
-    for dirname, dirs, files in os.walk(path):
-        rel = os.path.relpath(dirname, path)
-        dirname = "" if rel == "." else rel
-        for f in files:
-            yield os.path.join(dirname, f).replace("\\", "/")
-
-
-infogami_template.find = _fixed_find
+from infogami.utils import template
 from infogami.utils.view import render_template as infobase_render_template
-from openlibrary.core import helpers
+from openlibrary.core import async_cache, helpers
 from openlibrary.core.env import get_ol_env
 from openlibrary.i18n import gettext
 from openlibrary.mocks.mock_ia import mock_ia  # noqa: F401 side effects may be needed
 from openlibrary.mocks.mock_infobase import (
     mock_site,  # noqa: F401 side effects may be needed
 )
-from openlibrary.mocks.mock_memcache import (
-    mock_memcache,  # noqa: F401 side effects may be needed
-)
+from openlibrary.settings import Settings
 from openlibrary.utils.request_context import RequestContextVars, req_context
 
 
@@ -46,6 +28,34 @@ def no_requests(monkeypatch):
         raise Warning("Network requests are blocked in the testing environment")
 
     monkeypatch.setattr("requests.sessions.Session.request", mock_request)
+
+
+@pytest.fixture(autouse=True)
+def no_stored_initiatives(monkeypatch):
+    """Tasks reads its initiatives' definitions from the store on most pages; tests get the built-in ones alone."""
+    monkeypatch.setattr("openlibrary.contribute.initiatives.cached_definitions", list)
+
+
+@pytest.fixture(autouse=True)
+def restore_settings_defaults(monkeypatch):
+    """Copying Settings onto infogami config sets every field that has a default; let monkeypatch undo that."""
+    for name, field in Settings.model_fields.items():
+        if field.default is not None and "__" not in name:
+            monkeypatch.setattr(config, name, getattr(config, name, field.default), raising=False)
+
+
+@pytest.fixture(autouse=True)
+def loaded_settings(monkeypatch):
+    """Load settings with a Valkey URL backed by the isolated fresh_valkey_cache fixture."""
+    test_url = "redis://valkey.test/"
+    monkeypatch.setattr("openlibrary.settings._settings", Settings(async_cache_url=test_url))
+
+    configure = async_cache.configure
+
+    def configure_test_cache(url):
+        configure("mem://" if url == test_url else url)
+
+    monkeypatch.setattr(async_cache, "configure", configure_test_cache)
 
 
 @pytest.fixture
@@ -74,7 +84,7 @@ def no_sleep(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def setup_db_config():
+def setup_db_config(monkeypatch):
     """
     Set up empty database configuration for all tests to prevent db_parameters errors.
 
@@ -84,11 +94,11 @@ def setup_db_config():
     missing or incorrect database parameters when initializing site.
     """
     # Set web.config.db_parameters for OLConnection
-    web.config.db_parameters = {}
+    monkeypatch.setitem(web.config, "db_parameters", {})
 
     # Set infobase_parameters to use local connection instead of OLConnection
     # This prevents the database configuration error when tests run
-    config.infobase_parameters = {"type": "local"}
+    monkeypatch.setattr(config, "infobase_parameters", {"type": "local"}, raising=False)
 
 
 @pytest.fixture
@@ -113,7 +123,7 @@ def monkeytime(monkeypatch):
 
 
 @pytest.fixture
-def request_context_fixture():
+def request_context_fixture() -> Generator[Callable[..., None]]:
     """
     Set up RequestContextVars for tests that need context variables.
 
@@ -121,9 +131,9 @@ def request_context_fixture():
     Automatically cleans up after the test.
     """
 
-    tokens = []
+    tokens: list[Token[RequestContextVars]] = []
 
-    def set_context(**overrides):
+    def set_context(**overrides: Any) -> None:
         current = req_context.get(
             RequestContextVars(
                 x_forwarded_for=None,
@@ -148,7 +158,6 @@ def request_context_fixture():
 
         token = req_context.set(new)
         tokens.append(token)
-        return token
 
     set_context()
 
@@ -167,8 +176,6 @@ def wildcard():
 def render_template(request):
     """Utility to test templates."""
     template.load_templates("openlibrary")
-    macro.load_macros("openlibrary", lazy=True)
-    macro.load_macros("openlibrary/plugins/openlibrary", lazy=True)
 
     # TODO: call setup on upstream and openlibrary plugins to
     # load all globals.

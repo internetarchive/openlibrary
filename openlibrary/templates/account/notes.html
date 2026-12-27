@@ -33,11 +33,13 @@ $def with (notes, user, num_found, page=1, results_per_page=25)
                     $ edition = i['editions'][k]
                     <div class="book-info">
                       <div class="title">
-                        $_('My notes for an edition of ')
                         $if edition.title:
-                          <a href="$edition.url()">$edition.title</a><br>
+                          $ edition_link = '<a href="%s">%s</a>' % (websafe(edition.url()), websafe(edition.title))
                         $else:
-                          <a href="$edition.url()"><em>$_('Title Missing')</em></a>
+                          $ edition_link = '<a href="%s"><em>%s</em></a>' % (websafe(edition.url()), websafe(_('Title Missing')))
+                        $:_('My notes for an edition of %(title)s', title=edition_link)
+                        $if edition.title:
+                          <br>
                         <div class="published">
                           $if edition.publishers and edition.publish_date:
                             $edition.publish_date, $(', '.join(edition.publishers))
@@ -58,14 +60,11 @@ $def with (notes, user, num_found, page=1, results_per_page=25)
                         </div>
                       </div>
                     </div>
-                  <div class="book-note">
-                    $ textarea_id = str(k) + "-notes-textarea"
-                    $ button_div_id = str(k) + "-note-form-buttons"
-                    <textarea class="notes-textarea" id="$textarea_id" rows="10">$i['notes'][k]</textarea>
-                    <input type="hidden" name="workId" value="$work_id" />
-                    <div class="note-page-buttons" id="$button_div_id">
+                  <div class="book-note" data-work-id="$work_id" data-edition-id="$k">
+                    <textarea class="notes-textarea" rows="10">$i['notes'][k]</textarea>
+                    <div class="note-page-buttons">
                       <button class="delete-note-button cta-btn cta-btn--delete" type="button">$_("Delete Note")</button>
-                      <button class="update-note-link-button cta-btn cta-btn--shell">$_("Save Note")</button>
+                      <button class="update-note-link-button cta-btn cta-btn--shell" type="button">$_("Save Note")</button>
                     </div>
                   </div>
                 </li>

@@ -3,6 +3,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import './OLButton.js';
 import './OlIcon.js';
 import { slotHasContent } from './utils/slot-utils.js';
+import { _ } from '../../plugins/openlibrary/js/i18n.js';
 
 /**
  * A transient notification message ("toast").
@@ -229,7 +230,7 @@ export class OlToast extends LitElement {
             /* Applied to the body (not just the message) so slotted rich
                content gets the same treatment */
             font-size: var(--font-size-body-large);
-            font-weight: 500;
+            font-weight: var(--font-weight-medium);
 
             /* Align single-line text to center of the close button height */
             display: flex;
@@ -247,7 +248,7 @@ export class OlToast extends LitElement {
             margin-top: 2px;
             color: var(--color-text-muted);
             font-size: var(--font-size-label-medium);
-            font-weight: normal;
+            font-weight: var(--font-weight-regular);
         }
 
         /* The close control is an <ol-button shape="icon" variant="ghost" size="small">,
@@ -314,7 +315,7 @@ export class OlToast extends LitElement {
         this.description = '';
         this.persistent = false;
         this.timeout = 4000;
-        this.labelClose = 'Close';
+        this.labelClose = _('Close');
         this._announce = false;
         this._timerId = null;
         this._remainingMs = 0;

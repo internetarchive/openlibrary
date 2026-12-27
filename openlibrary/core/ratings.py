@@ -1,6 +1,7 @@
 from math import sqrt
 from typing import TypedDict
 
+from openlibrary.core import cache
 from openlibrary.core.async_db import execute, fetch_all, fetch_one, fetch_val
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.dateutil import DATE_ONE_MONTH_AGO, DATE_ONE_WEEK_AGO
@@ -163,11 +164,14 @@ class Ratings(db.CommonExtras):
 
     @classmethod
     async def remove(cls, username, work_id):
+        from openlibrary.core.bookshelves import Bookshelves
+
         work_id = int(work_id)
         await execute(
             "DELETE FROM ratings WHERE work_id = %(work_id)s AND username = %(username)s",
             {"work_id": work_id, "username": username},
         )
+        await cache.in_shared_cache(lambda: Bookshelves.reading_log_changed(username))
 
     @classmethod
     async def add(cls, username, work_id, rating, edition_id=None):
@@ -203,6 +207,7 @@ class Ratings(db.CommonExtras):
             """,
             {"username": username, "work_id": work_id, "rating": rating, "edition_id": edition_id},
         )
+        await cache.in_shared_cache(lambda: Bookshelves.reading_log_changed(username))
 
     @classmethod
     async def calc_star_rating_counts(cls) -> dict[str, int]:

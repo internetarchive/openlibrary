@@ -1,11 +1,16 @@
 """Tests for locale-aware sorting of language names (#11962)."""
 
+import asyncio
+import datetime as dt
 from typing import Literal
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import pytest_asyncio
 
+from openlibrary.core import async_cache
 from openlibrary.plugins.worksearch import languages
+from openlibrary.utils.solr import SolrUnavailableError
 
 
 async def _get_sorted(
@@ -14,11 +19,8 @@ async def _get_sorted(
     names: dict[str, str],
     counts: list[tuple[str, int]],
 ):
-    source = AsyncMock(side_effect=lambda solr_type, ebook_access=None: counts if solr_type == "work" else [])
-    with (
-        patch.object(languages, "get_all_language_counts", source),
-        patch.object(languages, "get_language_name", lambda key, lang: names[key]),
-    ):
+    summary = {"work": counts, "ebook": [], "names": {key: (name, {}) for key, name in names.items()}}
+    with patch.object(languages, "get_language_summary", AsyncMock(return_value=summary)):
         return await languages.get_top_languages(500, user_lang=user_lang, sort=sort)
 
 
@@ -86,3 +88,106 @@ class TestGetCollator:
         collator = languages._get_collator("zz_QQ")
 
         assert collator.getSortKey("abc")
+
+
+LANGUAGE_DATA = [
+    {"key": "/languages/eng", "name": "English", "name_translated": {"fr": ["anglais"], "de": []}},
+    {"key": "/languages/fre", "name": "French", "name_translated": {"fr": ["français"]}},
+    {"key": "/languages/old", "name": "Old", "deprecated": True},
+]
+
+
+@pytest_asyncio.fixture
+async def summary_sources():
+    """The Solr counts and infobase data behind get_language_summary, and an empty cache around each test."""
+
+    async def counts(solr_type, ebook_access=None):
+        return [("/languages/fre", 2)] if ebook_access else [("/languages/eng", 10), ("/languages/fre", 5), ("/languages/xyz", 1)]
+
+    await async_cache.local_cache.clear()
+    await async_cache.cache.clear()
+    with (
+        patch.object(languages, "get_all_language_counts", AsyncMock(side_effect=counts)) as fetch_counts,
+        patch.object(languages, "latest_data_of_type", AsyncMock(return_value=LANGUAGE_DATA)) as fetch_data,
+    ):
+        yield fetch_counts, fetch_data
+    await async_cache.local_cache.clear()
+    await async_cache.cache.clear()
+
+
+class TestLanguageSummaryCache:
+    @pytest.mark.asyncio
+    async def test_names_follow_the_user_language(self, summary_sources):
+        french = await languages.get_top_languages(10, user_lang="fr")
+        german = await languages.get_top_languages(10, user_lang="de")
+
+        assert [(r.key, r.name, r.count, r.ebook_edition_count) for r in french] == [
+            ("/languages/eng", "anglais", 10, 0),
+            ("/languages/fre", "français", 5, 2),
+            # Like get_language_name, a language infobase doesn't know keeps its key as its name
+            ("/languages/xyz", "/languages/xyz", 1, 0),
+        ]
+        assert [r.name for r in german] == ["English", "French", "/languages/xyz"]
+
+    @pytest.mark.asyncio
+    async def test_deprecated_languages_have_no_name(self, summary_sources):
+        summary = await languages.get_language_summary()
+
+        assert "/languages/old" not in summary["names"]
+
+    @pytest.mark.asyncio
+    async def test_summary_is_computed_once_for_every_ui_language(self, summary_sources):
+        fetch_counts, fetch_data = summary_sources
+
+        for user_lang in ("en", "fr", "de", "en"):
+            await languages.get_top_languages(10, user_lang=user_lang, sort="name")
+
+        assert fetch_counts.await_count == 2  # works and borrowable editions, once each
+        assert fetch_data.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_concurrent_cold_misses_share_one_computation(self, summary_sources):
+        fetch_counts, fetch_data = summary_sources
+
+        await asyncio.gather(*(languages.get_top_languages(10, user_lang="en") for _ in range(20)))
+
+        assert fetch_counts.await_count == 2
+        assert fetch_data.await_count == 1
+
+
+async def _finish_refreshes():
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+class TestSolrTrouble:
+    @pytest.mark.asyncio
+    async def test_a_failed_refresh_keeps_the_old_counts_and_is_not_repeated(self, summary_sources):
+        fetch_counts, _ = summary_sources
+        summary = await languages.get_language_summary()
+        # Make a refresh due, and forget the latest attempt
+        await async_cache.cache.delete_match("rate_limit:*get_language_summary*")
+        async for key in async_cache.cache.scan("early:*get_language_summary*"):
+            refresh_at, value = await async_cache.cache.get(key)
+            await async_cache.cache.set(key, [refresh_at - dt.timedelta(days=2), value], expire=60)
+        fetch_counts.reset_mock()
+        # The work counts succeed and the ebook counts fail
+        fetch_counts.side_effect = [[], RuntimeError("solr down")]
+
+        for _ in range(10):
+            await async_cache.local_cache.clear()
+            assert await languages.get_language_summary() == summary
+            await _finish_refreshes()
+
+        assert fetch_counts.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_a_failure_with_nothing_cached_is_not_repeated(self, summary_sources):
+        fetch_counts, _ = summary_sources
+        fetch_counts.side_effect = RuntimeError("solr down")
+
+        for _ in range(3):
+            with pytest.raises(SolrUnavailableError):
+                await languages.get_top_languages(10, user_lang="en")
+
+        assert fetch_counts.await_count == 1

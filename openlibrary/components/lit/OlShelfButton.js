@@ -1,24 +1,23 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { classMap } from 'lit/directives/class-map.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
-import { translate } from './utils/labels.js';
+import { _, lookup } from '../../plugins/openlibrary/js/i18n.js';
 import { SHELF, SHELF_LABEL, SHELF_ICON_FILLED, SHELF_EVENT, setShelf, redirectToLogin, trackError } from './utils/books-api.js';
 import { showToast } from './toast.js';
 import { trackEvent } from '../../plugins/openlibrary/js/ol.analytics.js';
-import { DEFAULT_LABELS as ACTION_LABELS } from './OlShelfActions.js';
-import './OlShelfActions.js';
+import { STRINGS as ACTION_STRINGS } from './OlShelfActions.js';
 import './OlIcon.js';
 
-export const DEFAULT_LABELS = {
-    ...ACTION_LABELS,
-    save: 'Save %(title)s to your reading log',
-    saved: '%(title)s is on your reading log',
+const STRINGS = {
+    ...ACTION_STRINGS,
+    save: _('Save %(title)s to your reading log'),
+    saved: _('%(title)s is on your reading log'),
     // The main half's accessible name: the shelf it toggles plus the book, so
     // one of twenty in a list still says which. The shelf name leads because
     // it is the visible label.
-    shelfToggle: '%(shelf)s: %(title)s',
-    shelfMenu: 'More options for %(title)s',
-    addToListFor: 'Add %(title)s to a list'
+    shelfToggle: _('%(shelf)s: %(title)s'),
+    shelfMenu: _('More options for %(title)s'),
+    addToListFor: _('Add %(title)s to a list')
 };
 
 /**
@@ -35,7 +34,7 @@ export const DEFAULT_LABELS = {
  * a main half that toggles Want to Read on and off without opening anything.
  * With `lists-only` the same shapes serve a seed that has no work to shelve
  * (an author, an edition on its own): the split becomes one "Add to list"
- * trigger, the glyph a list-plus, and the popover opens on its lists pane.
+ * trigger, the glyph a list, and the popover opens on its lists pane.
  * Once the book is on one of the three reading shelves the main half opens the
  * popover instead: those shelves carry dates, ratings and goal progress, so
  * leaving one goes through the menu, which takes Already Read via its date
@@ -80,7 +79,6 @@ export const DEFAULT_LABELS = {
  * @prop {Boolean} hideRating - Always drop the popover's stars. Without it
  *     the popover drops them itself while a visible star form for the same
  *     book is on the page
- * @prop {Object} labels - Translated strings, merged over DEFAULT_LABELS
  *
  * @fires ol-book-state-change - The shelf or rating changed, optimistically or
  *     rolled back. detail: { key, shelf, rating }
@@ -116,7 +114,6 @@ export class OlShelfButton extends LitElement {
         eventId: { type: Number, attribute: 'event-id' },
         userKey: { type: String, attribute: 'user-key' },
         placement: { type: String },
-        labels: { type: Object },
         hideRating: { type: Boolean, attribute: 'hide-rating' },
         listsOnly: { type: Boolean, attribute: 'lists-only', reflect: true },
         pending: { type: Boolean, reflect: true },
@@ -334,7 +331,9 @@ export class OlShelfButton extends LitElement {
                 drop-shadow(0 -0.5px 0 color-mix(in srgb, var(--black) 25%, transparent));
         }
 
-        .glyph[name='bookmark'] {
+        /* Blue is for a book that is on a shelf; the two resting glyphs stay neutral. */
+        .glyph[name='bookmark'],
+        .glyph[name='list'] {
             color: var(--color-text);
         }
 
@@ -439,20 +438,19 @@ export class OlShelfButton extends LitElement {
         this.shelf = null;
         this.rating = null;
         this.userKey = '';
-        this.labels = {};
         this.hideRating = false;
         this.listsOnly = false;
         this.pending = false;
         this._announce = '';
     }
 
-    /** The badge's glyph: the shelf's own once shelved, a list-plus in lists-only mode. */
+    /** The badge's glyph: the shelf's own once shelved, a plain list in lists-only mode. */
     get _icon() {
-        return this.listsOnly ? 'list-plus' : this._on ? SHELF_ICON_FILLED[this.shelf] : 'bookmark';
+        return this.listsOnly ? 'list' : this._on ? SHELF_ICON_FILLED[this.shelf] : 'bookmark';
     }
 
     t(key, vars) {
-        return translate(this.labels, DEFAULT_LABELS, key, vars);
+        return lookup(STRINGS, key, vars);
     }
 
     /** Read `message` out through the live region; cleared first so a repeat is still a change. */
@@ -495,7 +493,6 @@ export class OlShelfButton extends LitElement {
                 .rating=${this.rating}
                 .readDate=${this.readDate}
                 .eventId=${this.eventId}
-                .labels=${this.labels}
                 user-key=${this.userKey}
                 placement=${ifDefined(this.placement)}
                 .anchorElement=${this._glyphShaped ? null : this}

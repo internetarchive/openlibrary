@@ -1,0 +1,23 @@
+{# Takes `period` (one of `periods`), `periods` (the period labels by URL slug), `page`, and `rows` (the search result rows). #}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+{% from "SearchResultsWork.html.jinja" import search_result %}
+<div id="contentBody">
+    <h1>{{ _("Trending Books") }}: {{ periods[period] }}</h1>
+    <p>{{ _("See what readers from the community are adding to their bookshelves") }}</p>
+    {% if period == "forever" %}
+        <p>{{ _("Earliest trending data is from October 2017") }}</p>
+    {% endif %}
+    <ul class="nav-bar">
+        {% for slug, label in periods.items() %}
+            <li class="{{ 'selected' if slug == period else '' }}">
+                <a href="/trending/{{ slug }}">{{ label }}</a>
+            </li>
+        {% endfor %}
+    </ul>
+    <div class="mybooks-list">
+        <ul class="list-books">
+            {% for row in rows %}{{ search_result(row) }}{% endfor %}
+        </ul>
+    </div>
+    {{ ol_pagination(page, 200 // 20) }}
+</div>

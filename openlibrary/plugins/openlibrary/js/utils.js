@@ -1,33 +1,13 @@
-/*
-These functions are used by jsdef.py
-They must be available in the global JS namespace
-See: https://github.com/internetarchive/openlibrary/pull/9180#issuecomment-2107911798
-*/
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-// Closes the <ol-dialog> that contains the calling iframe.
-export function closePopup() {
-    const dialog = window.frameElement?.closest('ol-dialog');
-    if (dialog) {
-        dialog.open = false;
-    }
-}
-
-// used in templates/admin/imports.html
-export function truncate(text, limit) {
-    if (text.length > limit) {
-        return `${text.substr(0, limit)}...`;
-    } else {
-        return text;
-    }
-}
-
-// used in openlibrary/templates/books/edit/excerpts.html
-export function cond(predicate, true_value, false_value) {
-    if (predicate) {
-        return true_value;
-    } else {
-        return false_value;
-    }
+/**
+ * Escape a value for use in HTML text or a quoted attribute.
+ *
+ * @param {any} value null and undefined give an empty string
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>\u0022\u0027]/g, ch => HTML_ENTITIES[ch]);
 }
 
 /**
@@ -225,4 +205,18 @@ export function queueAction(actionName, itemName, targetUrl, itemType) {
 
     const cookieValue = encodeURIComponent(JSON.stringify(data));
     document.cookie = `pending_action=${cookieValue}; path=/; max-age=129600; samesite=lax`;
+}
+
+export function clearPendingAction() {
+    document.cookie = 'pending_action=; path=/; max-age=0; samesite=lax';
+}
+
+/**
+ * Forget the queued action once the patron follows the banner's link or dismisses the banner.
+ *
+ * @param {HTMLElement} banner the pending-action <ol-banner>
+ */
+export function initPendingActionBanner(banner) {
+    banner.addEventListener('ol-banner-dismiss', clearPendingAction);
+    banner.querySelector('.pending-action-link')?.addEventListener('click', clearPendingAction);
 }

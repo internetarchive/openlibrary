@@ -5,19 +5,21 @@ from __future__ import annotations  # Needed for 'Loan' return types early on
 import logging
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from json import JSONDecodeError
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
-import httpx
+import httpx2
 import web
 
 from infogami.utils import delegate
 from infogami.utils.view import public
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
-from openlibrary.core import cache, stats
+from openlibrary.core import cache
 from openlibrary.core.env import get_ol_env
-from openlibrary.plugins.upstream.utils import urlencode
-from openlibrary.utils import dateutil, uniq
+from openlibrary.i18n import gettext as _
+from openlibrary.plugins.upstream.utils import login_intent_attrs, urlencode
+from openlibrary.utils import dateutil, server_timing, uniq
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import (
     req_context,
@@ -56,13 +58,11 @@ config_ia_loan_api_url = None
 config_ia_xauth_api_url = None
 config_ia_availability_api_v2_url = cast(str, None)
 config_ia_access_secret = None
-config_ia_domain = None
 config_ia_ol_shared_key = None
 config_ia_ol_xauth_s3 = None
 config_ia_s3_auth_url = None
 config_ia_ol_metadata_write_s3 = None
 config_ia_users_loan_history = None
-config_ia_loan_api_developer_key = None
 config_http_request_timeout = None
 config_bookreader_host = None
 config_internal_tests_api_key = None
@@ -77,11 +77,10 @@ def setup(config):
     global config_ia_loan_api_url, config_http_request_timeout
     global config_ia_availability_api_v2_url, config_ia_ol_metadata_write_s3
     global config_ia_xauth_api_url, config_http_request_timeout, config_ia_s3_auth_url
-    global config_ia_users_loan_history, config_ia_loan_api_developer_key
-    global config_ia_domain, config_fts_context, config_ia_s3_loan_url
+    global config_ia_users_loan_history
+    global config_fts_context, config_ia_s3_loan_url
 
     config_bookreader_host = config.get("bookreader_host", "archive.org")
-    config_ia_domain = config.get("ia_base_url", "https://archive.org")
     config_ia_loan_api_url = config.get("ia_loan_api_url")
     config_ia_s3_loan_url = config.get("ia_s3_loan_url")
     config_ia_availability_api_v2_url = cast(str, config.get("ia_availability_api_v2_url"))
@@ -92,7 +91,6 @@ def setup(config):
     config_ia_ol_metadata_write_s3 = config.get("ia_ol_metadata_write_s3")
     config_ia_s3_auth_url = config.get("ia_s3_auth_url")
     config_ia_users_loan_history = config.get("ia_users_loan_history")
-    config_ia_loan_api_developer_key = config.get("ia_loan_api_developer_key")
     config_internal_tests_api_key = config.get("internal_tests_api_key")
     config_http_request_timeout = config.get("http_request_timeout")
     config_fts_context = config.get("fts_context")
@@ -178,7 +176,7 @@ def compose_ia_url(
     return base_url + "?" + urlencode(params)
 
 
-@cache.memoize(engine="memcache", key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
+@cache.memoize(key="gt-availability", expires=5 * dateutil.MINUTE_SECS)
 def get_cached_groundtruth_availability(ocaid):
     return get_groundtruth_availability(ocaid)
 
@@ -192,15 +190,17 @@ async def get_groundtruth_availability_async(ocaid, s3_keys=None):
     try:
         response = await ia.get_async_session().post(url + params, data=s3_keys, timeout=timeout, extensions={"server_timing": "ia-loans"})
         response.raise_for_status()
-    except httpx.TimeoutException:
+    except httpx2.TimeoutException:
         if get_ol_env().LOCAL_DEV:
             logger.warning("Availability request timed out in LOCAL_DEV environment. Returning empty dictionary.")
             return {}
         else:
             logger.error("Availability request timed out in non-LOCAL_DEV environment. Re-raising the exception.")
             raise  # Re-raise the timeout exception if not in LOCAL_DEV
-    except httpx.HTTPError:
-        pass  # TODO: Handle unexpected responses from the availability server.
+    except httpx2.HTTPStatusError:
+        # IA answers 400 for identifiers it doesn't know (e.g. darked items); callers treat {} as not lendable.
+        # 5xx responses are already counted in ol_backend_call_seconds{call="ia-loans", outcome="error"}.
+        return {}
     try:
         data = response.json().get("lending_status", {})
     except JSONDecodeError:
@@ -241,6 +241,15 @@ async def s3_loan_api_async(s3_keys, ocaid=None, action="browse", **kwargs):
 s3_loan_api = async_bridge.wrap(s3_loan_api_async)
 
 
+def loan_api_confirmed(response: httpx2.Response) -> bool:
+    """Whether the loan API's answer says it did what was asked, e.g. ``{"success": true}`` for a new loan."""
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("success") is True
+
+
 async def get_available_async(
     limit=None,
     page=1,
@@ -254,9 +263,7 @@ async def get_available_async(
     archive.org advancedsearch which are available, in the inlibrary
     collection, and optionally apart of an `openlibrary_subject`.
 
-    Returns a list of editions (one available edition per work). Is
-    used in such things as 'Staff Picks' carousel to retrieve a list
-    of unique available books.
+    Returns a list of editions (one available edition per work).
     """
 
     url = url or compose_ia_url(
@@ -345,6 +352,8 @@ class AvailabilityStatusV2(AvailabilityStatus):
     is_restricted: bool
     is_browseable: bool | None
     __src__: str
+    # Built from Solr's ebook_access, not asked of the availability service: "borrowable" may have every copy out.
+    from_ebook_access: NotRequired[bool]
 
 
 def get_ebook_access_availability(ocaid: str, ebook_access: EbookAccess) -> AvailabilityStatusV2:
@@ -376,6 +385,7 @@ def get_ebook_access_availability(ocaid: str, ebook_access: EbookAccess) -> Avai
         "is_restricted": ebook_access <= EbookAccess.BORROWABLE,
         "is_browseable": ebook_access == EbookAccess.BORROWABLE,
         "__src__": "core.models.lending.get_ebook_access_availability",
+        "from_ebook_access": True,
     }
 
 
@@ -407,11 +417,9 @@ async def get_availability_async(
         return {}
 
     def key_func(_id: str) -> str:
-        return cache.build_memcache_key("lending.get_availability", id_type, _id)
+        return cache.build_cache_key("lending.get_availability", id_type, _id)
 
-    mc = cache.get_memcache()
-
-    cached_values = cast(dict[str, AvailabilityStatusV2], mc.get_multi([key_func(_id) for _id in ids]))
+    cached_values = cast(dict[str, AvailabilityStatusV2], await cache.shared_get_multi([key_func(_id) for _id in ids]))
     availabilities = {_id: cached_values[key] for _id in ids if (key := key_func(_id)) in cached_values}
     ids_to_fetch = set(ids) - set(availabilities)
 
@@ -445,7 +453,7 @@ async def get_availability_async(
 
         if not response["success"]:
             logger.warning(f"AvailabilityServiceError: {response['error']}")
-            stats.increment("ol.availability.service_error", rate=0.01)
+            server_timing.IA_AVAILABILITY_SERVICE_ERRORS.inc()
             return {}
 
         uncached_values = {
@@ -456,7 +464,7 @@ async def get_availability_async(
             for _id, availability in response["responses"].items()
         }
         availabilities |= uncached_values
-        mc.set_multi(
+        await cache.shared_set_multi(
             {key_func(_id): availability for _id, availability in uncached_values.items()},
             expires=5 * dateutil.MINUTE_SECS,
         )
@@ -538,6 +546,16 @@ def get_availabilities(items: list) -> dict:
     return result
 
 
+def add_ebook_access_availability(items: list) -> list:
+    """Adds 'availability' built from Solr's ebook_access to the items that have it, without asking archive.org."""
+    from openlibrary.book_providers import EbookAccess
+
+    for item in items:
+        if (ocaid := get_ocaid(item)) and item.get("ebook_access"):
+            item["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(item["ebook_access"]))
+    return items
+
+
 async def add_availability_async(
     items: list,
     mode: Literal["identifier", "openlibrary_work"] = "identifier",
@@ -547,14 +565,10 @@ async def add_availability_async(
     :param items: items with fields containing ocaids
     """
     if mode == "identifier":
-        from openlibrary.book_providers import EbookAccess
         from openlibrary.plugins.openlibrary.code import is_bot
 
         if is_bot() and items and "ebook_access" in items[0]:
-            for item in items:
-                ocaid = get_ocaid(item)
-                if ocaid:
-                    item["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(item["ebook_access"]))
+            add_ebook_access_availability(items)
         else:
             ocaids = [ocaid for ocaid in map(get_ocaid, items) if ocaid]
             availabilities = await get_availability_async("identifier", ocaids)
@@ -581,14 +595,17 @@ def get_items_and_add_availability(ocaids: list[str]) -> dict[str, Edition]:
 
     Returns a dict of the form: `{"ocaid1": edition1, "ocaid2": edition2, ...}`
     """
-    ocaid_availability = get_availability("identifier", ocaids)
-    editions = site.get().get_many([f"/books/{item.get('openlibrary_edition')}" for item in ocaid_availability.values() if item.get("openlibrary_edition")])
+    return editions_for_availability(get_availability("identifier", ocaids))
 
-    # Attach availability
+
+def editions_for_availability(ocaid_availability: dict) -> dict[str, Edition]:
+    """The Open Library editions of the items in an availability answer keyed by ocaid, each with its availability."""
+    # A failed request's answer also holds "error" and "details" strings beside the items.
+    found = {ocaid: availability for ocaid, availability in ocaid_availability.items() if isinstance(availability, dict)}
+    editions = site.get().get_many([f"/books/{item['openlibrary_edition']}" for item in found.values() if item.get("openlibrary_edition")])
     for edition in editions:
-        if edition.ocaid in ocaids:
-            edition.availability = ocaid_availability.get(edition.ocaid)
-
+        if edition.ocaid in found:
+            edition.availability = found[edition.ocaid]
     return {edition.ocaid: edition for edition in editions if edition.ocaid}
 
 
@@ -637,11 +654,22 @@ def get_loans_of_user(user_key: str) -> list[Loan]:
         ia_loans = ia_lending_api.find_loans(userid=account.itemname)
         loans = [Loan.from_ia_loan(d) for d in ia_loans]
     # Set patron's loans in cache w/ now timestamp
-    get_cached_loans_of_user.memcache_set((user_key,), {}, loans or [], time.time())  # rehydrate cache
+    get_cached_loans_of_user.cache_set((user_key,), {}, loans or [], time.time())  # rehydrate cache
     return loans
 
 
-get_cached_loans_of_user = cache.memcache_memoize(
+async def get_loans_of_user_async(user_key: str) -> list[Loan]:
+    account = OpenLibraryAccount.get_by_username(user_key.rsplit("/", maxsplit=1)[-1])
+
+    loans = []
+    if account and account.itemname:
+        ia_loans = await ia_lending_api.find_loans_async(userid=account.itemname)
+        loans = [Loan.from_ia_loan(d) for d in ia_loans]
+    await cache.in_shared_cache(lambda: get_cached_loans_of_user.cache_set((user_key,), {}, loans, time.time()))
+    return loans
+
+
+get_cached_loans_of_user = cache.background_memoize(
     get_loans_of_user,
     key_prefix="lending.cached_loans",
     timeout=5 * dateutil.MINUTE_SECS,  # time to live for cached loans = 5 minutes
@@ -657,18 +685,19 @@ def get_user_waiting_loans(user_key: str) -> list[WaitingLoan]:
 
     if "site" not in web.ctx:
         delegate.fakeload()
+        set_context_from_legacy_web_py()
 
     try:
         account = OpenLibraryAccount.get_by_key(user_key)
         itemname = account.itemname if account else None
         result = WaitingLoan.query(userid=itemname)
-        get_cached_user_waiting_loans.memcache_set((user_key,), {}, result or [], time.time())  # rehydrate cache
+        get_cached_user_waiting_loans.cache_set((user_key,), {}, result or [], time.time())  # rehydrate cache
         return result or []
     except JSONDecodeError:
         return []
 
 
-get_cached_user_waiting_loans = cache.memcache_memoize(
+get_cached_user_waiting_loans = cache.background_memoize(
     get_user_waiting_loans,
     key_prefix="waitinglist.user_waiting_loans",
     timeout=10 * dateutil.MINUTE_SECS,
@@ -701,7 +730,7 @@ class Loan(dict):
         expiry = data.get("until")
 
         d = {
-            "_key": "loan-{}".format(data["identifier"]),
+            "_key": get_loan_key(data["identifier"]),
             "_rev": 1,
             "type": "/type/loan",
             "userid": data["userid"],
@@ -717,6 +746,11 @@ class Loan(dict):
             "loan_link": data["loan_link"],
         }
         return Loan(d)
+
+
+def get_loan_key(ocaid: str) -> str:
+    """The ``_key`` of a loan, which BookReader is given as its ``uuid``."""
+    return f"loan-{ocaid}"
 
 
 def resolve_identifier(identifier: str) -> str | None:
@@ -745,6 +779,12 @@ class IA_Lending_API:
     def find_loans(self, **kw):
         try:
             return self._post(method="loan.query", **kw).get("result", [])
+        except JSONDecodeError:
+            return []
+
+    async def find_loans_async(self, **kw):
+        try:
+            return (await self._post_async(method="loan.query", **kw)).get("result") or []
         except JSONDecodeError:
             return []
 
@@ -781,13 +821,15 @@ class IA_Lending_API:
         response = self._post(method="waitinglist.query", **params)
         return response.get("result")
 
+    async def query_async(self, **params):
+        response = await self._post_async(method="waitinglist.query", **params)
+        return response.get("result")
+
     def request(self, method, **arguments):
         return self._post(method=method, **arguments)
 
     def _post(self, **payload):
         logger.info("POST %s %s", config_ia_loan_api_url, payload)
-        if config_ia_loan_api_developer_key:
-            payload["developer"] = config_ia_loan_api_developer_key
         payload["token"] = config_ia_ol_shared_key
 
         try:
@@ -807,13 +849,127 @@ class IA_Lending_API:
             logger.exception("POST failed")
             raise
 
+    async def _post_async(self, **payload):
+        logger.info("POST %s %s", config_ia_loan_api_url, payload)
+        payload["token"] = config_ia_ol_shared_key
+
+        try:
+            resp = await ia.get_async_session().post(
+                config_ia_loan_api_url,
+                data=payload,
+                timeout=config_http_request_timeout,
+                extensions={"server_timing": "ia-loans"},
+            )
+            # A 5xx body (often an HTML error page) would otherwise read as "no loans", and that empty list gets cached.
+            if resp.is_server_error:
+                resp.raise_for_status()
+            jsontext = resp.json()
+            logger.info("POST response: %s", jsontext)
+        except JSONDecodeError:
+            # Likewise a 3xx or 4xx without a JSON body (a login redirect, a rate-limit page) is a failure, not "no loans".
+            if not resp.is_success:
+                resp.raise_for_status()
+            logger.exception("POST failed to openlibrary.php, no json")
+            return {}
+        except Exception:  # TODO: Narrow exception scope
+            logger.exception("POST failed")
+            raise
+        if not isinstance(jsontext, dict):
+            logger.error("POST to openlibrary.php returned %s, not a JSON object", type(jsontext).__name__)
+            return {}
+        return jsontext
+
 
 ia_lending_api = IA_Lending_API()
 
 
+@dataclass(frozen=True, slots=True)
+class ReadButtonState:
+    """What an Internet Archive Read/Borrow button shows; macros/ReadButton.html.jinja renders it."""
+
+    action: Literal["read", "borrow"]
+    label: str
+    title: str
+    analytics_action: str
+    stream_url: str
+    listen_url: str | None
+    # data-* attributes that let a signed-out patron finish the borrow after logging in
+    intent_attrs: dict[str, str]
+    login_intent: bool
+    loan_userid: str | None
+    show_menu: bool
+
+    @property
+    def listen_title(self) -> str:
+        return _("%(title)s using Read Aloud", title=self.title)
+
+    @property
+    def listen_analytics_action(self) -> str:
+        return f"{self.action.capitalize()}Listen"
+
+
+def get_read_button_state(
+    ocaid: str | None,
+    *,
+    borrow: bool = False,
+    loan: dict | None = None,
+    printdisabled: bool = False,
+    label: str = "",
+    listen: bool = False,
+    edition_key: str | None = None,
+    book_title: str | None = "",
+    signed_in: bool = False,
+    in_carousel: bool = False,
+) -> ReadButtonState:
+    """
+    :param ocaid: the Internet Archive identifier the button reads or borrows
+    :param borrow: the patron may borrow the book (it is lendable and available)
+    :param loan: the patron's current loan of the book, if any; a held loan reads rather than borrows
+    :param printdisabled: the patron qualifies for print-disabled access
+    :param label: label for the borrow button, when the caller wants something other than "Borrow"
+    :param listen: offer Read Aloud in the reading-options menu
+    :param edition_key: the edition's OLID, for the Nearby Libraries menu item and the post-login return page
+    :param book_title: the title a signed-out patron sees on the login prompt
+    :param signed_in: the patron is logged in, so the borrow needs no login prompt
+    :param in_carousel: carousel cards have no room for the reading-options menu
+    """
+    stream_url = f"/borrow/ia/{ocaid}?ref=ol"
+    action: Literal["read", "borrow"]
+    if printdisabled:
+        action, label, title, analytics_action = (
+            "read",
+            _("Special Access"),
+            _("Special ebook access from the Internet Archive for patrons with qualifying print disabilities"),
+            "PrintDisabled",
+        )
+    elif borrow and not loan:
+        action, label, title, analytics_action = "borrow", label or _("Borrow"), _("Borrow ebook from Internet Archive"), "Borrow"
+    else:
+        action, label, title, analytics_action = "read", _("Read"), _("Read ebook from Internet Archive"), "Read"
+        stream_url += "&action=read"
+
+    intent_attrs = login_intent_attrs(label, book_title, edition_key and f"/books/{edition_key}") if action == "borrow" else {}
+
+    return ReadButtonState(
+        action=action,
+        label=label,
+        title=title,
+        analytics_action=analytics_action,
+        stream_url=stream_url,
+        listen_url=f"{stream_url}&_autoReadAloud=show" if listen else None,
+        intent_attrs=intent_attrs,
+        login_intent=bool(intent_attrs) and not signed_in,
+        loan_userid=loan.get("userid") if loan else None,
+        show_menu=bool(listen or edition_key) and not in_carousel,
+    )
+
+
 @public
-def get_lending_state(doc, user=None, check_loan_status=False) -> str:
+def get_lending_state(doc, user=None, check_loan_status=False, *, user_known: bool = False) -> str:
     """Resolves the user-facing lending/availability state of a document (Work, Edition, or Solr dict).
+
+    `user_known` says `user` is the reader already looked up, so None is a visitor
+    rather than a reason to look the reader up.
 
     Returns one of: "borrowed", "partner", "open", "printdisabled", "borrowable", "waitlist", "checkedout", "preview_only", "locate"
     """
@@ -844,7 +1000,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 4. Defer checking DB for user active loan
     if not user_loan and check_loan_status and ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -855,7 +1011,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
     # 5. Check print-disabled user
     if ocaid:
-        if user is None:
+        if user is None and not user_known:
             from openlibrary.accounts import get_current_user
 
             user = get_current_user()
@@ -869,7 +1025,7 @@ def get_lending_state(doc, user=None, check_loan_status=False) -> str:
 
         is_waiting = False
         if not availability.get("available_to_waitlist") and check_loan_status and ocaid:
-            if user is None:
+            if user is None and not user_known:
                 from openlibrary.accounts import get_current_user
 
                 user = get_current_user()
@@ -963,7 +1119,7 @@ def get_loan_history_data(username: str, page: int, s3_cookie: str | None) -> di
 
     # Create 'placeholders' dicts for items in the Internet Archive loan history,
     # but absent from Open Library, and then add loan history.
-    # ia_only['loan'] isn't set because `LoanStatus.html` reads it as a current
+    # ia_only['loan'] isn't set because `LoanStatus.build` reads it as a current
     # loan. No apparently way to distinguish between current and past loans with
     # this API call.
     ia_only_loans = [{"ocaid": ocaid} for ocaid in ocaids if ocaid not in editions_map]

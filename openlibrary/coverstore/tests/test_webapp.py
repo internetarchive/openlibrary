@@ -1,59 +1,15 @@
+import asyncio
 import datetime as dt
-import json
-import urllib
-from os import system
-from os.path import abspath, dirname, join, pardir
 from typing import ClassVar
 
 import pytest
 import web
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
 
-from openlibrary.coverstore import archive, code, config, coverlib, schema, utils
-
-static_dir = abspath(join(dirname(__file__), pardir, pardir, pardir, "static"))
-
-
-@pytest.fixture(scope="module")
-def setup_db():
-    """These tests have to run as the openlibrary user."""
-    system("dropdb coverstore_test")
-    system("createdb coverstore_test")
-    config.db_parameters = {
-        "dbn": "postgres",
-        "db": "coverstore_test",
-        "user": "openlibrary",
-        "pw": "",
-    }
-    db_schema = schema.get_schema("postgres")
-    db = web.database(**config.db_parameters)
-    db.query(db_schema)
-    db.insert("category", name="b")
-
-
-@pytest.fixture
-def image_dir(tmpdir):
-    tmpdir.mkdir("localdisk")
-    tmpdir.mkdir("items")
-    config.data_root = str(tmpdir)
-
-
-class Mock:
-    def __init__(self):
-        self.calls = []
-        self.default = None
-
-    def __call__(self, *a, **kw):
-        for a2, kw2, _return in self.calls:
-            if (a, kw) == (a2, kw2):
-                return _return
-        return self.default
-
-    def setup_call(self, *a, **kw):
-        _return = kw.pop("_return", None)
-        call = a, kw, _return
-        self.calls.append(call)
+from openlibrary.coverstore import code, config
+from openlibrary.utils import saturation_metrics
 
 
 def make_app() -> FastAPI:
@@ -62,46 +18,9 @@ def make_app() -> FastAPI:
     return app
 
 
-class WebTestCase:
-    def setup_method(self, method):
-        self.browser = TestClient(make_app())
-
-    def jsonget(self, path):
-        return self.browser.get(path).json()
-
-    def upload(self, olid, path):
-        """Uploads an image in static dir"""
-        with open(join(static_dir, path), "rb") as file:
-            resp = self.browser.post("/b/upload2", data={"olid": olid}, files={"data": file.read()})
-        return resp.json()["id"]
-
-    def delete(self, id, redirect_url=None):
-        params = {"id": id}
-        if redirect_url:
-            params["redirect_url"] = redirect_url
-        return self.browser.post("/b/delete", data=params).text
-
-    def static_path(self, path):
-        return join(static_dir, path)
-
-
-@pytest.mark.skip(reason="Currently needs running db and openlibrary user. TODO: Make this more flexible.")
-class TestDB:
-    def test_write(self, setup_db, image_dir):
-        path = static_dir + "/logos/logo-en.png"
-        with open(path) as file:
-            data = file.read()
-        d = coverlib.save_image(data, category="b", olid="OL1M")
-
-        assert "OL1M" in d.filename
-        path = config.data_root + "/localdisk/" + d.filename
-        with open(path) as file:
-            assert file.read() == data
-
-
-class TestWebapp(WebTestCase):
+class TestWebapp:
     def test_get(self):
-        assert self.browser.get("/").status_code == 200
+        assert TestClient(make_app()).get("/").status_code == 200
 
 
 class TestCoverRouting:
@@ -208,6 +127,60 @@ class TestProxyScheme:
         r = client.get("/b/id/240727-L.jpg", headers=headers, follow_redirects=False)
         assert r.status_code == 302
         assert r.headers["location"].startswith(expected), r.headers["location"]
+
+
+class TestMissingClusterItems:
+    """archive.org has no olcovers338-olcovers368, so L and original covers 3,380,000-3,689,999
+    must be served from the local tars instead of redirected there (#13770)."""
+
+    @pytest.fixture
+    def client(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(config, "max_coveritem_index", 713, raising=False)
+        monkeypatch.setattr(config, "data_root", str(tmp_path))
+        placeholder = tmp_path / "default.jpg"
+        placeholder.write_bytes(b"placeholder")
+        monkeypatch.setattr(config, "default_image", str(placeholder), raising=False)
+        monkeypatch.setattr(code.db, "details", lambda i: None)
+        code.get_tar_index.cache_clear()
+        yield TestClient(make_app())
+        code.get_tar_index.cache_clear()
+
+    @staticmethod
+    def write_tar(data_root, coverid, prefix, content):
+        """Writes a one-image tar and its index, where get_tar_filename will look."""
+        name = "%010d" % coverid
+        item_dir = data_root / "items" / f"{prefix}_{name[:4]}"
+        item_dir.mkdir(parents=True)
+        stem = f"{prefix}_{name[:4]}_{name[4:6]}"
+        (item_dir / f"{stem}.tar").write_bytes(b"\0" * 512 + content)
+        (item_dir / f"{stem}.index").write_text(f"{name}.jpg\t512\t{len(content)}\n")
+
+    @pytest.mark.parametrize("suffix", ["-L", ""])
+    @pytest.mark.parametrize("cover_id", [3_380_000, 3_685_000, 3_689_999])
+    def test_ids_in_the_gap_are_not_redirected(self, client, cover_id, suffix):
+        r = client.get(f"/b/id/{cover_id}{suffix}.jpg?default=false", follow_redirects=False)
+        assert r.status_code == 404
+        assert "location" not in r.headers
+
+    @pytest.mark.parametrize("suffix", ["-L", ""])
+    @pytest.mark.parametrize(("cover_id", "item"), [(3_379_999, 337), (3_690_000, 369)])
+    def test_ids_either_side_of_the_gap_still_redirect(self, client, cover_id, item, suffix):
+        r = client.get(f"/b/id/{cover_id}{suffix}.jpg", follow_redirects=False)
+        assert r.status_code == 302
+        assert f"/olcovers{item}/olcovers{item}{suffix}.zip/" in r.headers["location"]
+
+    @pytest.mark.parametrize(("suffix", "prefix"), [("-L", "l_covers"), ("", "covers")])
+    def test_a_gap_id_is_served_from_the_local_tar(self, client, tmp_path, suffix, prefix):
+        self.write_tar(tmp_path, 3_385_000, prefix, b"the real cover")
+        r = client.get(f"/b/id/3385000{suffix}.jpg", follow_redirects=False)
+        assert r.status_code == 200
+        assert r.content == b"the real cover"
+
+    @pytest.mark.parametrize("suffix", ["-L", ""])
+    def test_a_gap_id_with_no_local_copy_gets_the_placeholder(self, client, suffix):
+        r = client.get(f"/b/id/3385000{suffix}.jpg", follow_redirects=False)
+        assert r.status_code == 200
+        assert r.content == b"placeholder"
 
 
 class TestHeadAndOptions:
@@ -341,14 +314,14 @@ class TestIaCoverUrl:
 
     @staticmethod
     def _patch_transport(monkeypatch, payload):
-        import httpx
+        import httpx2
 
         from openlibrary.coverstore import utils as cutils
 
         def handler(request):
-            return httpx.Response(200, json=payload)
+            return httpx2.Response(200, json=payload)
 
-        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
         monkeypatch.setattr(cutils, "get_async_session", lambda: client)
         monkeypatch.setattr(code, "get_async_session", lambda: client)
 
@@ -377,17 +350,17 @@ class TestIaCoverUrl:
 
     @pytest.mark.asyncio
     async def test_network_failure_is_swallowed(self, monkeypatch):
-        import httpx
+        import httpx2
 
         from openlibrary.coverstore import utils as cutils
 
         def boom(request):
-            raise httpx.ConnectTimeout("archive.org is down")
+            raise httpx2.ConnectTimeout("archive.org is down")
 
-        client = httpx.AsyncClient(transport=httpx.MockTransport(boom))
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(boom))
         monkeypatch.setattr(cutils, "get_async_session", lambda: client)
         monkeypatch.setattr(code, "get_async_session", lambda: client)
-        # httpx.RequestError is not an OSError, unlike requests' -- easy to miss when porting
+        # httpx2.RequestError is not an OSError, unlike requests' -- easy to miss when porting
         assert await code.get_ia_cover_url("someitem", "M") is None
 
 
@@ -415,105 +388,38 @@ class TestCoverKeyCasing:
         assert TestClient(make_app()).get("/b/ID/123-M.jpg").status_code in (200, 404)
 
 
-@pytest.mark.skip(reason="Currently needs running db and openlibrary user. TODO: Make this more flexible.")
-class TestWebappWithDB(WebTestCase):
-    def test_touch(self):
-        pytest.skip("TODO: touch is no more used. Remove or fix this test later.")
+class TestQueryCallback:
+    @pytest.fixture
+    def client(self, monkeypatch):
+        monkeypatch.setattr(code, "db", type("db", (), {"query": staticmethod(lambda *a, **kw: [])}))
+        return TestClient(make_app())
 
-        b = self.browser
+    def test_valid_callback_wraps_the_json(self, client):
+        response = client.get("/b/query", params={"callback": "handle_covers"})
+        assert response.status_code == 200
+        assert response.text == "handle_covers([]);"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
 
-        id1 = self.upload("OL1M", "logos/logo-en.png")
-        id2 = self.upload("OL1M", "logos/logo-it.png")
+    def test_invalid_callback_is_rejected(self, client):
+        response = client.get("/b/query", params={"callback": "alert(1)//"})
+        assert response.status_code == 400
+        assert "alert" not in response.text
 
-        assert id1 < id2
-        with open(static_dir + "/logos/logo-it.png") as file:
-            assert b.open("/b/olid/OL1M.jpg").read() == file.read()
 
-        b.open("/b/touch", urllib.parse.urlencode({"id": id1}))
-        with open(static_dir + "/logos/logo-en.png") as file:
-            assert b.open("/b/olid/OL1M.jpg").read() == file.read()
+def test_database_queries_and_blocked_time_are_measured(monkeypatch, tmp_path):
+    from openlibrary.coverstore.asgi_app import create_app
 
-    def test_delete(self, setup_db):
-        id1 = self.upload("OL1M", "logos/logo-en.png")
-        data = self.delete(id1)
+    db = web.database(dbn="sqlite", db=str(tmp_path / "covers.db"))
+    db.query("CREATE TABLE cover (id INTEGER)")
+    monkeypatch.setattr(code.db, "_db", db)
 
-        assert data == "cover has been deleted successfully."
+    def count(name, **labels):
+        return REGISTRY.get_sample_value(name, labels) or 0
 
-    def test_upload(self):
-        b = self.browser
-
-        path = join(static_dir, "logos/logo-en.png")
-        with open(path) as file:
-            filedata = file.read()
-        content_type, data = utils.urlencode({"olid": "OL1234M", "data": filedata})
-        b.open("/b/upload2", data, {"Content-Type": content_type})
-        assert b.status == 200
-        id = json.loads(b.data)["id"]
-
-        self.verify_upload(id, filedata, {"olid": "OL1234M"})
-
-    def test_upload_with_url(self, monkeypatch):
-        b = self.browser
-        with open(join(static_dir, "logos/logo-en.png")) as file:
-            filedata = file.read()
-        source_url = "http://example.com/bookcovers/1.jpg"
-
-        mock = Mock()
-        mock.setup_call(source_url, _return=filedata)
-        monkeypatch.setattr(code, "download", mock)
-
-        content_type, data = utils.urlencode({"olid": "OL1234M", "source_url": source_url})
-        b.open("/b/upload2", data, {"Content-Type": content_type})
-        assert b.status == 200
-        id = json.loads(b.data)["id"]
-
-        self.verify_upload(id, filedata, {"source_url": source_url, "olid": "OL1234M"})
-
-    def verify_upload(self, id, data, expected_info=None):
-        expected_info = expected_info or {}
-        b = self.browser
-        b.open("/b/id/%d.json" % id)
-        info = json.loads(b.data)
-        for k, v in expected_info.items():
-            assert info[k] == v
-
-        response = b.open("/b/id/%d.jpg" % id)
-        assert b.status == 200
-        assert response.info().getheader("Content-Type") == "image/jpeg"
-        assert b.data == data
-
-        b.open("/b/id/%d-S.jpg" % id)
-        assert b.status == 200
-
-        b.open("/b/id/%d-M.jpg" % id)
-        assert b.status == 200
-
-        b.open("/b/id/%d-L.jpg" % id)
-        assert b.status == 200
-
-    def test_archive_status(self):
-        id = self.upload("OL1M", "logos/logo-en.png")
-        d = self.jsonget("/b/id/%d.json" % id)
-        assert d["archived"] is False
-        assert d["deleted"] is False
-
-    def test_archive(self):
-        b = self.browser
-
-        f1 = web.storage(olid="OL1M", filename="logos/logo-en.png")
-        f2 = web.storage(olid="OL2M", filename="logos/logo-it.png")
-        files = [f1, f2]
-
-        for f in files:
-            f.id = self.upload(f.olid, f.filename)
-            f.path = join(static_dir, f.filename)
-            with open(f.path) as file:
-                assert b.open("/b/id/%d.jpg" % f.id).read() == file.read()
-
-        archive.archive()
-
-        for f in files:
-            d = self.jsonget("/b/id/%d.json" % f.id)
-            assert "tar:" in d["filename"]
-            with open(f.path) as file:
-                assert b.open("/b/id/%d.jpg" % f.id).read() == file.read()
+    with TestClient(create_app()) as client:
+        queries = count("ol_backend_call_seconds_count", server="covers", call="db-legacy", outcome="ok")
+        lag_samples = count("ol_event_loop_lag_seconds_count")
+        assert client.get("/b/id/1.json").status_code == 404
+        client.portal.call(asyncio.sleep, 3 * saturation_metrics.SAMPLE_INTERVAL)
+    assert count("ol_backend_call_seconds_count", server="covers", call="db-legacy", outcome="ok") == queries + 1
+    assert count("ol_event_loop_lag_seconds_count") > lag_samples

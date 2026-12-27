@@ -1,0 +1,51 @@
+{# Takes `selected` (the label of the current page), `options` (a list of
+   `(label, url)` pairs), and `heading_attrs` (extra attributes for the heading). #}
+{% if not options %}
+    {{ selected }}
+{% elif options|length == 1 %}
+    {% if selected != options[0][0] %}
+        <span class="crumb">
+            <span class="crumbicon">
+                <div class="dropdown">
+                    <h2 class="breadcrumb-title">{{ selected }}</h2>
+                    {{ icon("chevron-right", size="sm", extra_class="icon-link__image down-chevron") }}
+                </div>
+                <select class="disguised-select">
+                    <option selected>{{ selected }}</option>
+                    <option value="{{ options[0][1] }}">{{ options[0][0] }}</option>
+                </select>
+            </span>
+        </span>
+    {% else %}
+        <h1>{{ selected }}</h1>
+    {% endif %}
+{% else %}
+    {% set ns = namespace(breadcrumb_title="") %}
+    {% for (title, url) in options %}
+        {% if '(' in title and title[:title.index('(')-1] == selected %}
+            {% set ns.breadcrumb_title = title %}
+        {% elif title == selected %}
+            {% set ns.breadcrumb_title = title %}
+        {% endif %}
+    {% endfor %}
+    {% set breadcrumb_title = ns.breadcrumb_title or selected %}
+    <span class="crumb">
+        <span class="crumbicon">
+            <div class="dropdown">
+                <h2 class="breadcrumb-title" {{ heading_attrs|safe }}>{{ breadcrumb_title }}</h2>
+                {{ icon("chevron-right", size="sm", extra_class="icon-link__image down-chevron") }}
+            </div>
+            <select class="disguised-select">
+                {% for (title, url) in options %}
+                    {% if '(' in title and title[:title.index('(')-1] == selected %}
+                        <option selected>{{ title }}</option>
+                    {% elif title == selected %}
+                        <option selected>{{ title }}</option>
+                    {% else %}
+                        <option value="{{ url }}">{{ title }}</option>
+                    {% endif %}
+                {% endfor %}
+            </select>
+        </span>
+    </span>
+{% endif %}

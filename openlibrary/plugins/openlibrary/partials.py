@@ -5,21 +5,25 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from hashlib import md5
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Unpack
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack, cast
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
 import web
+from cashews import NOT_NONE
 from markupsafe import Markup
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
+from infogami.utils import delegate
 from infogami.utils.view import public
-from openlibrary.core import cache
+from openlibrary.accounts import get_current_user
+from openlibrary.book_providers import get_book_provider
+from openlibrary.core import async_cache, infobase_async
 from openlibrary.core.follows import PubSub
-from openlibrary.core.fulltext import FulltextRow, all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
-from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc
+from openlibrary.core.fulltext import all_words_query, exclude_ocaids, fulltext_page, fulltext_search_async, phrase_query
+from openlibrary.core.helpers import affiliate_id, commify, datestr, datetimestr_utc, urlsafe
 from openlibrary.core.jinja import get_jinja_env, render_jinja_template
-from openlibrary.core.lending import add_availability_async, compose_ia_url, get_available_async
+from openlibrary.core.lending import add_ebook_access_availability, compose_ia_url, get_available_async
+from openlibrary.core.lists.model import ListDict, get_list_owner_key, get_patron_showcase_async
 from openlibrary.core.reading_state import ReadingState, get_reading_state
 from openlibrary.core.vendors import (
     BetterWorldBooksMetadata,
@@ -28,19 +32,20 @@ from openlibrary.core.vendors import (
     get_betterworldbooks_metadata,
 )
 from openlibrary.i18n import gettext as _
-from openlibrary.plugins.openlibrary import home_genres
-from openlibrary.plugins.openlibrary.code import is_bot
+from openlibrary.plugins.openlibrary import home_genres, home_member
+from openlibrary.plugins.openlibrary.code import is_bot, is_recognized_bot
 from openlibrary.plugins.openlibrary.lists import (
-    convert_list,
     get_lists_async,
     get_user_lists,
 )
 from openlibrary.plugins.upstream.borrow import datetime_from_isoformat
+from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import (
+    convert_iso_to_marc,
+    get_populated_languages,
     get_user_object,
     json_encode,
-    render_macro,
     urlencode,
 )
 from openlibrary.plugins.upstream.yearly_reading_goals import get_reading_goals_async
@@ -50,10 +55,7 @@ from openlibrary.plugins.worksearch.code import (
     run_solr_query_async,
     work_search_async,
 )
-from openlibrary.plugins.worksearch.facets import (
-    render_search_facets,
-    render_selected_search_facets,
-)
+from openlibrary.plugins.worksearch.results import build_fulltext_hits
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.subjects import (
     date_range_to_publish_year_filter,
@@ -61,9 +63,11 @@ from openlibrary.plugins.worksearch.subjects import (
 )
 from openlibrary.utils import extract_numeric_id_from_olid
 from openlibrary.utils.request_context import get_request_lang
+from openlibrary.utils.solr import SolrUnavailableError
 from openlibrary.views.loanstats import get_trending_books
 
 if TYPE_CHECKING:
+    from openlibrary.accounts.model import User
     from openlibrary.fastapi.auth import AuthenticatedUser
 
 logger = logging.getLogger("openlibrary.plugins.openlibrary.partials")
@@ -130,7 +134,7 @@ class WorkEditionsPartial:
 
     @classmethod
     def generate(cls, work_olid: str) -> dict[str, list[str]]:
-        doc = get_solr_works({f"/works/{work_olid}"}, fields={"key", "edition_key"}).get(f"/works/{work_olid}")
+        doc = get_solr_works({f"/works/{work_olid}"}, fields={"key", "edition_key"}, request_label="WORK_EDITION_KEYS").get(f"/works/{work_olid}")
         return {"editions": list(doc.get("edition_key") or []) if doc else []}
 
 
@@ -141,6 +145,17 @@ class ReadingStatePartial:
     async def generate_async(cls, username: str, work_olids: list[str]) -> dict[str, ReadingState]:
         work_ids = [int(extract_numeric_id_from_olid(olid)) for olid in work_olids]
         return {f"OL{work_id}W": state for work_id, state in (await get_reading_state(username, work_ids)).items()}
+
+
+CarouselLayoutName = Literal["ol-carousel", "grid"]
+
+
+def normalize_carousel_layout(layout: str | None) -> CarouselLayoutName:
+    """Anything but "grid" is an <ol-carousel> row, including the pre-slick-removal "carousel" and a missing value."""
+    return "grid" if layout == "grid" else "ol-carousel"
+
+
+CarouselLayout = Annotated[CarouselLayoutName, BeforeValidator(normalize_carousel_layout)]
 
 
 class CarouselLoadMoreParams(BaseModel):
@@ -154,7 +169,7 @@ class CarouselLoadMoreParams(BaseModel):
     subject: str = ""
     hasFulltextOnly: bool = False
     key: str = ""
-    layout: str | None = None
+    layout: CarouselLayout = "ol-carousel"
     published_in: str = ""
 
 
@@ -164,6 +179,12 @@ _CAROUSEL_CARD_FALLBACK_COVER = "https://openlibrary.org/static/images/icons/ava
 # `books/custom_carousel_card.html` hard-coded this host, and the DOM must stay
 # identical. Consider using `get_coverstore_public_url()` in a follow-up change.
 _CAROUSEL_CARD_COVER_HOST = "//covers.openlibrary.org"
+
+
+def _carousel_card_format(book) -> str:
+    """The format of what the card's read button offers ("audio" draws Listen), or "" when nothing is readable."""
+    acquisition = (provider := get_book_provider(book)) and provider.get_read_acquisition(book)
+    return acquisition.format if acquisition else ""
 
 
 def _resolve_carousel_card_cover_url(book) -> str | Literal[False]:
@@ -195,25 +216,15 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
     return []
 
 
-def _render_carousel_card_loan_status(book, *, work_key: str, key: str) -> Markup:
-    """Bridge call into the still-Templetor LoanStatus macro (183 lines, 8
-    other callers; out of scope for this conversion per issue #13570).
-    TODO: Convert LoanStatus to jinja and remove this bridge.
-    """
-    macro = render_macro(
-        "LoanStatus",
-        (book,),
-        work_key=work_key,
-        listen=False,
-        analytics_override="BookCarousel|{action}Click|%s" % key,
-    )
-    return Markup(str(macro["__body__"]))
+def _carousel_card_loan_status(book, *, work_key: str, user: User | None) -> LoanStatus:
+    """A carousel card's read/borrow call to action."""
+    return LoanStatus.build(book, user=user, learn_more_url=work_key, listen=False, in_carousel=True)
 
 
 class CarouselCardData(TypedDict):
     url: str
     title: str
-    byline: str
+    cover_label: str  # the cover's title and alt text: the title, and the authors if known
     author_names: list[str]
     year: str
     cover_url: str | Literal[False]
@@ -226,34 +237,35 @@ class CarouselCardData(TypedDict):
     key: str
     lazy: bool
     layout: str | None
-    loan_status_html: Markup
-    return_confirm_i18n: str
+    loan_status: LoanStatus
     request_fullpath: str
     shelf_button_html: Markup
     book_cover: bool
+    format: str
 
 
 @public
-def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_path: str) -> CarouselCardData:
+def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_path: str, *, user: User | None) -> CarouselCardData:
     """Gather data for books/custom_carousel_card.html.jinja.
 
     Like ReadingGoalProgressPartial.generate_async: Python gathers
-    (hasattr/DB), Jinja only renders. No HTML is built here except
-    loan_status_html which bridges the still-Templetor LoanStatus.
+    (hasattr/DB), Jinja only renders. `user` is the reader, looked up once by the
+    caller rather than once per card.
     """
 
     url = book.get("key") or book.url
     title = book.get("title", "")
     author_names = _resolve_carousel_card_author_names(book)
-    byline = _(" by %(name)s", name=", ".join(author_names)) if author_names else ""
+    # One string for the whole label, so translators can order title and authors (not " by %(name)s" glued on).
+    cover_label = _("%(title)s by %(name)s", title=title, name=", ".join(author_names)) if author_names else title
 
     loan = book.get("loan")
     waitlist_size = 0
     if loan and hasattr(book, "get_waitinglist_size"):
         waitlist_size = book.get_waitinglist_size()
 
-    # Loan cards keep the legacy cover for their overlay badge.
-    book_cover = layout == "ol-carousel" and not loan
+    layout = normalize_carousel_layout(layout)
+    book_cover = layout == "ol-carousel"
 
     expiry = loan.get("expiry") if loan else None
     if expiry:
@@ -267,7 +279,7 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
     return {
         "url": url,
         "title": title,
-        "byline": byline,
+        "cover_label": cover_label,
         "author_names": author_names,
         "year": str(book.get("first_publish_year") or ""),
         "cover_url": _resolve_carousel_card_cover_url(book),
@@ -280,12 +292,12 @@ def get_carousel_card_data(book, lazy: bool, layout: str | None, key: str, full_
         "key": key,
         "lazy": lazy,
         "layout": layout,
-        "loan_status_html": _render_carousel_card_loan_status(book, work_key=url, key=key),
-        "return_confirm_i18n": json_encode({"confirm_return": _("Really return this book?")}),
+        "loan_status": _carousel_card_loan_status(book, work_key=url, user=user),
         "request_fullpath": full_path,
         # No reader or state in the HTML: book-state.js fills both in.
         "shelf_button_html": Markup(shelf_button_for(book, variant="icon", async_load=True, slot="overlay" if book_cover else None)),
         "book_cover": book_cover,
+        "format": _carousel_card_format(book) if book_cover else "",
     }
 
 
@@ -299,13 +311,14 @@ class CarouselCardPartial:
         # Do search
         search_results = await cls._make_book_query(params)
 
+        user = get_current_user()
         # Render cards — gather data in Python, render in Jinja (like ReadingGoalProgressPartial)
         cards = []
         for index, work in enumerate(search_results):
             lazy = index > cls.MAX_VISIBLE_CARDS
             try:
                 book = _carousel_card_book(work)
-                data = get_carousel_card_data(book, lazy, params.layout, params.key, full_path)
+                data = get_carousel_card_data(book, lazy, params.layout, params.key, full_path, user=user)
                 cards.append(render_jinja_template("books/custom_carousel_card.html.jinja", **data))
             except Exception:  # noqa: BLE001  # per-card isolation: one bad card should not break whole carousel
                 continue
@@ -335,7 +348,7 @@ class CarouselCardPartial:
             "first_publish_year",
             "cover_i",
             "ia",
-            "availability",
+            "ebook_access",
             "id_project_gutenberg",
             "id_project_runeberg",
             "id_librivox",
@@ -344,6 +357,10 @@ class CarouselCardPartial:
             "editions",
         ]
         query_params: dict = {"q": params.q}
+        # The subject page's publishing-history chart narrows rows to a year range. An fq, so an OR
+        # in q can't loosen it and list queries (rewritten to *:*) keep it.
+        if publish_year := date_range_to_publish_year_filter(params.published_in):
+            query_params["fq"] = [f"publish_year:{publish_year}"]
         if params.hasFulltextOnly:
             query_params["has_fulltext"] = "true"
 
@@ -354,8 +371,9 @@ class CarouselCardPartial:
             limit=params.limit,
             facet=False,
             offset=params.page,
+            request_label="CAROUSEL_LOAD_MORE",
         )
-        return results.get("docs", [])
+        return add_carousel_availability(results.get("docs", []))
 
     @classmethod
     async def _do_browse_query(cls, params: CarouselLoadMoreParams) -> list:
@@ -580,6 +598,12 @@ class SearchFacetsPartial:
 
     @classmethod
     async def generate_async(cls, data: dict, sfw: bool = False, show_merge_authors: bool = False) -> dict:
+        # Local import: facets imports openlibrary.plugins.openlibrary.code, whose setup
+        # imports this module, so a module-level import here closes that cycle.
+        from openlibrary.plugins.worksearch.facets import (
+            render_search_facets,
+            render_selected_search_facets,
+        )
 
         path = data.get("path")
         query = data.get("query", "")
@@ -599,6 +623,13 @@ class SearchFacetsPartial:
             highlight=False,
             request_label="BOOK_SEARCH_FACETS",
         )
+
+        if search_response.num_found is None:
+            raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
+        # A query that Solr cuts off at timeAllowed comes back with a hit count but some or all facets missing.
+        partial = (search_response.raw_resp or {}).get("responseHeader", {}).get("partialResults")
+        if partial or search_response.facet_counts is None:
+            raise SolrUnavailableError("Solr returned incomplete facet counts", solr_select=search_response.solr_select)
 
         sidebar = render_search_facets(
             param,
@@ -662,23 +693,6 @@ class FullTextSuggestionsPartialResult:
     has_error: bool = False
 
 
-def render_fulltext_suggestion_row(query: str, row: FulltextRow, seq_index: int, all_words: bool = False) -> Markup:
-    """One band row. SearchResultsWork remains Templetor (8 other callers), so it renders here as a bridge."""
-    phrase = all_words_query(query) if all_words else phrase_query(query)
-    if not row.edition:
-        return Markup(render_jinja_template("FulltextResultIA.html.jinja", row=row, phrase=phrase))
-    macro = render_macro(
-        "SearchResultsWork",
-        (row.edition,),
-        cta=False,
-        availability=row.availability,
-        extra_row=render_jinja_template("FulltextSnippet.html.jinja", row=row, phrase=phrase),
-        seq_index=seq_index,
-        show_title_year=True,
-    )
-    return Markup(str(macro["__body__"]))
-
-
 class FullTextSuggestionsPartial:
     """Handler for rendering full-text search suggestions."""
 
@@ -695,7 +709,8 @@ class FullTextSuggestionsPartial:
             macro = render_jinja_template(
                 "FulltextSearchSuggestion.html.jinja",
                 num_found=commify(total),
-                results=[render_fulltext_suggestion_row(query, row, i, all_words=bool(data.get("all_words_fallback"))) for i, row in enumerate(rows[:3])],
+                hits=build_fulltext_hits(rows[:3], user=None, cta=False),
+                phrase=all_words_query(query) if data.get("all_words_fallback") else phrase_query(query),
                 see_all_url="/search/inside?" + urlencode({"q": query}),
                 total=total,
             )
@@ -707,7 +722,7 @@ class BookPageListCard(TypedDict):
 
     url: str
     showcase: dict[str, Any]
-    owner: Any | None
+    owner: dict[str, str] | None
     own_list: bool
     is_public: bool
     is_subscribed: int
@@ -719,30 +734,28 @@ class BookPageListsPartial:
     LIMIT = 5
     RENDER_FALLBACK = "Unable to render this page."
 
-    @classmethod
-    async def get_list_card(cls, lst: Any, user: AuthenticatedUser | None) -> BookPageListCard:
-        """Build data for one card. Keep DB calls out of the template.
+    @staticmethod
+    async def get_list_card(lst: dict[str, Any], user: AuthenticatedUser | None) -> BookPageListCard:
+        key = lst["key"]
+        showcase = await get_patron_showcase_async(cast(ListDict, lst))
 
-        ``lst`` is a web.storage from get_lists_async. Reload the full List
-        for get_url and get_patron_showcase. The public_readlog check matches
-        the old Templetor code. is_subscribed uses the async PubSub query.
-        """
-        own_list = bool(user and lst.owner and lst.owner.key == user.user_key)
-        converted = convert_list(lst.key)
+        owner_key = get_list_owner_key(key)
+        owner = await infobase_async.get(owner_key) if owner_key else None
+        if owner and owner.get("type") == {"key": "/type/delete"}:
+            owner = None
+        own_list = bool(user and owner and owner_key == user.user_key)
         card: BookPageListCard = {
-            "url": converted.get_url(),
-            "showcase": converted.get_patron_showcase(),
-            "owner": lst.owner,
+            "url": f"{key}/{urlsafe(lst.get('name') or 'unnamed')}",
+            "showcase": showcase,
+            "owner": {"key": owner_key} if owner and owner_key else None,
             "own_list": own_list,
             "is_public": False,
             "is_subscribed": 0,
         }
-        if lst.owner and not own_list:
-            owner_username = lst.owner.key.split("/")[-1]
-            owner_account = get_user_object(owner_username)
-            settings = owner_account.get_users_settings()
-            card["is_public"] = bool(settings and settings.get("public_readlog", "no") == "yes")
-            card["is_subscribed"] = 1 if (user and await PubSub.is_subscribed(user.username, owner_username)) else 0
+        if owner and owner_key and not own_list:
+            card["is_public"] = await infobase_async.is_reading_log_public(owner_key)
+            if user:
+                card["is_subscribed"] = int(await PubSub.is_subscribed(user.username, owner_key.rsplit("/", 1)[-1]))
         return card
 
     @classmethod
@@ -769,6 +782,7 @@ class BookPageListsPartial:
                 html = render_jinja_template(
                     "lists/carousel.html.jinja",
                     cards=cards,
+                    current_user_key=user.user_key if user else None,
                     has_more=len(lists) > cls.LIMIT,
                     all_url=all_url,
                 )
@@ -790,7 +804,7 @@ class LazyCarouselParams(BaseModel):
     search: bool = False
     has_fulltext_only: bool = True
     url: str | None = None
-    layout: str = "carousel"
+    layout: CarouselLayout = "ol-carousel"
     fallback: str | None = None
     safe_mode: bool = True
     # Link `url` from a "See all" instead of the title.
@@ -835,6 +849,7 @@ class CarouselPartial:
             },
             layout=params.layout,
             full_path=full_path,
+            user=get_current_user(),
         )
         data = EagerQueryCarouselData(
             search=params.search,
@@ -846,9 +861,6 @@ class CarouselPartial:
             title=book_data["title"],
             url=book_data["url"],
             key=book_data["key"],
-            grid=book_data["grid"],
-            compact=book_data["compact"],
-            loadjs=book_data["loadjs"],
             config_json=book_data["config_json"],
             cards=book_data["cards"],
             count=book_data["count"],
@@ -865,7 +877,7 @@ _CAROUSEL_FIELDS = [
     "editions",
     "author_name",
     "first_publish_year",
-    "availability",
+    "ebook_access",
     "cover_i",
     "ia",
     "id_project_gutenberg",
@@ -876,6 +888,12 @@ _CAROUSEL_FIELDS = [
 ]
 
 _SAFE_MODE_FILTER = '-subject:"content_warning:cover"'
+
+
+def add_carousel_availability(docs: list[dict]) -> list[dict]:
+    """Availability from Solr's ebook_access, on the edition each card shows, so a carousel never waits on archive.org."""
+    add_ebook_access_availability([editions[0] if (editions := (doc.get("editions") or {}).get("docs")) else doc for doc in docs])
+    return docs
 
 
 def _with_sort(url: str, sort: str) -> str:
@@ -891,15 +909,7 @@ class CarouselData(TypedDict):
     error: NotRequired[bool]
 
 
-@cache.memoize(
-    engine="memcache",
-    # TODO: move this into the cache decorator so it supports hashing like memcache_memoize does
-    key=lambda query, sort, limit, has_fulltext_only, safe_mode: (
-        "LazyCarouselData-" + md5(f"{query}-{sort}-{limit}-{has_fulltext_only}-{safe_mode}".encode()).hexdigest()
-    ),
-    expires=300,
-    cacheable=lambda key, value: "error" not in value,
-)
+@async_cache.cache(ttl=300, condition=lambda value, *_, **__: "error" not in value)
 async def gather_lazy_carousel_data_async(
     query: str,
     sort: str,
@@ -926,7 +936,7 @@ async def gather_lazy_carousel_data_async(
         request_label="BOOK_CAROUSEL",
     )
     return_dict: CarouselData = {
-        "docs": results.get("docs", []),
+        "docs": add_carousel_availability(results.get("docs", [])),
     }
     # Add error to make sure we don't cache
     if "error" in results:
@@ -1002,14 +1012,11 @@ class BookCarouselData(CarouselCommonData):
     """Data for books/custom_carousel.html.jinja."""
 
     show: bool
-    grid: str
-    compact: str
-    loadjs: str
     config_json: str
     cards: list[str]
     count: int | None  # shown after the title; a shelf carousel's count is kept live by book-state.js
     shelf: int | None
-    layout: str  # "carousel" (slick), "grid", or "ol-carousel"
+    layout: str  # "ol-carousel" or "grid"
 
 
 class CarouselPlaceholderData(TypedDict):
@@ -1020,7 +1027,6 @@ class CarouselPlaceholderData(TypedDict):
     # For macros/CarouselSkeleton.html.jinja.
     title: str
     title_link: bool
-    layout: str
 
 
 class EagerQueryCarouselData(BookCarouselData):
@@ -1040,9 +1046,9 @@ def get_book_carousel_data(
     min_books: int = 1,
     load_more: dict | None = None,
     test: bool = False,
-    compact_mode: bool = False,
-    layout: str = "carousel",
+    layout: str = "ol-carousel",
     full_path: str,
+    user: User | None,
     count: int | None = None,
     shelf: int | None = None,
     **common: Unpack[CarouselCommonData],
@@ -1051,22 +1057,19 @@ def get_book_carousel_data(
 
     ``show`` is False when there are too few books and ``test`` is not set; the
     template then renders nothing, as the old Templetor ``$if`` did. @public so
-    home/index.html, account/loans.html and account/mybooks.html can call it.
+    home/index.html.jinja, account/loans.html and account/mybooks.html can call it.
     """
     title = common.get("title", "")
     url = common.get("url", "")
     key = common.get("key", "")
     books = books or []
+    layout = normalize_carousel_layout(layout)
     if not (test or (books and len(books) >= min_books)):
-        return BookCarouselData(
-            show=False, title=title, url=url, key=key, grid="", compact="", loadjs="", config_json="", cards=[], count=count, shelf=shelf, layout=layout
-        )
+        return BookCarouselData(show=False, title=title, url=url, key=key, config_json="", cards=[], count=count, shelf=shelf, layout=layout)
 
     config = {
-        "booksPerBreakpoint": [4, 4, 4, 3, 2, 1] if compact_mode else [6, 5, 4, 3, 2, 1],
         "analyticsCategory": "BookCarousel",
         "carouselKey": key,
-        "i18n": {"loading": _("Loading...")},
         "loadMore": (
             {
                 "queryType": load_more.get("queryType", ""),
@@ -1095,6 +1098,7 @@ def get_book_carousel_data(
                 layout,
                 key,
                 full_path,
+                user=user,
             )
             cards.append(render_jinja_template("books/custom_carousel_card.html.jinja", **data))
         except Exception:  # noqa: BLE001  # one bad card does not stop the full carousel
@@ -1104,9 +1108,6 @@ def get_book_carousel_data(
         title=title,
         url=url,
         key=key,
-        grid="carousel--grid" if layout == "grid" else "",
-        compact="carousel--compact" if compact_mode else "",
-        loadjs="carousel--progressively-enhanced" if layout == "carousel" else "",
         config_json=json_encode(config),
         cards=cards,
         count=count,
@@ -1191,7 +1192,6 @@ class HomeGenrePartial:
                 id=row.key,
                 title=row.title,
                 see_all=True,
-                layout=row.layout,
                 fallback=None,
             )
             for row in (cls.row(genre, s) for s in subgenres)
@@ -1208,6 +1208,89 @@ class HomeGenrePartial:
             subgenre_rows=subgenre_rows,
         )
         return {"partials": html}
+
+
+class HomeMemberPartial:
+    """One half of the home page's top for a signed-in reader (home_member.py). The page is cached and the
+    same for everyone, so the reader's own part is fetched after load, each half on its own."""
+
+    @classmethod
+    def generate(cls, username: str, part: str = "loans", s3_cookie: str | None = None) -> dict:
+        # FastAPI runs this sync handler on a threadpool worker with no web.ctx; the lending calls need one.
+        # Only web.ctx: the request context FastAPI set (language, bot or not) must stay as it is, or
+        # availability takes its bot shortcut and reports every borrowable book as free.
+        if "env" not in web.ctx:
+            delegate.fakeload()
+        variant = home_member.cache_variant(username)
+        if (html := home_member.get_cached_html(username, part, variant)) is not None:
+            return {"partials": html}
+        if not (user := get_user_object(username)):
+            return {"partials": ""}
+        member = home_member.build_part(user, part, s3_cookie)
+        html = render_jinja_template("home/member.html.jinja", member=member).strip()
+        # A part that failed to load (a lending outage) is retried on the next view, not kept for five minutes.
+        if member["complete"]:
+            home_member.cache_html(username, part, html, variant, member["cache_secs"])
+        return {"partials": html}
+
+
+@public
+def query_carousel(
+    query: str,
+    title: str | None = None,
+    sort: str = "new",
+    key: str = "",
+    limit: int = 20,
+    search: bool = False,
+    has_fulltext_only: bool = True,
+    url: str | None = None,
+    layout: str = "ol-carousel",
+    user_lang_only: bool = False,
+    fallback: bool = False,
+    safe_mode: bool = True,
+    *,
+    lang: str | None = None,
+) -> str:
+    """Render a query or list carousel placeholder without Templetor.
+
+    Backs the ``{{QueryCarousel(...)}}`` and ``{{ListCarousel(...)}}`` wiki macros.
+
+    :param query: Any Open Library search query, e.g. ``subject:"Textbooks"``, or a list key
+    :param title: A title to show above the carousel (links to /search?q=query)
+    :param sort: Sort param defined within work_search.py ``work_search``
+    :param key: Unique name of the carousel in analytics
+    :param limit: Initial number of books to pull
+    :param search: Whether to include search within collection
+    :param has_fulltext_only: Only include readable titles
+    :param url: Make the title link to this URL
+    :param layout: ``ol-carousel`` (default) or ``grid``
+    :param user_lang_only: Filter results to ``lang`` when it's a populated ebook language;
+        defaults to English when no language is supplied
+    :param fallback: Offer to retry the unfiltered query when the language-filtered one has no results
+    :param safe_mode: Blur covers of books that have a ``content_warning`` tag
+    :param lang: The visitor's ISO 639-1 language, supplied by the caller, never read from the request here
+    """
+    fallback_query = None
+    if user_lang_only:
+        user_lang = convert_iso_to_marc(lang or "en")
+        if user_lang and user_lang in get_populated_languages():
+            fallback_query = query
+            query = query + " language:" + user_lang
+
+    carousel = build_carousel_placeholder_config(
+        query=query,
+        title=title,
+        sort=sort,
+        key=key,
+        limit=limit,
+        search=search,
+        has_fulltext_only=has_fulltext_only,
+        url=url,
+        layout=layout,
+        fallback=fallback and fallback_query,
+        safe_mode=safe_mode,
+    )
+    return render_jinja_template("RawQueryCarouselPlaceholder.html.jinja", **carousel)
 
 
 @public
@@ -1228,7 +1311,7 @@ def build_carousel_placeholder_config(**params: Unpack[CarouselQueryParams]) -> 
         "limit": params.get("limit", 20),
         "search": params.get("search", False),
         "has_fulltext_only": params.get("has_fulltext_only", True),
-        "layout": params.get("layout", "carousel"),
+        "layout": normalize_carousel_layout(params.get("layout")),
         "fallback": params.get("fallback"),
         **({"title": params["title"]} if params.get("title") else {}),
         **({"url": params["url"]} if params.get("url") else {}),
@@ -1238,7 +1321,6 @@ def build_carousel_placeholder_config(**params: Unpack[CarouselQueryParams]) -> 
         fallback=params.get("fallback"),
         title=config.get("title", ""),
         title_link=True,
-        layout=config["layout"],
     )
 
 
@@ -1287,16 +1369,13 @@ def build_nearby_books_placeholder_config(work_key: str, language: str | None = 
         fallback=None,
         title=_("On the Same Shelf"),
         title_link=False,
-        layout="carousel",
     )
 
 
-@cache.memoize(
-    engine="memcache",
-    key=lambda work_key, language, limit: "NearbyBooks-" + md5(f"{work_key}-{language}-{limit}".encode()).hexdigest(),
-    expires=300,
+@async_cache.cache(
+    ttl=300,
     # None means Solr failed; don't pin that for five minutes.
-    cacheable=lambda key, value: value is not None,
+    condition=NOT_NONE,
 )
 async def gather_nearby_books_async(
     work_key: str,
@@ -1330,7 +1409,7 @@ async def gather_nearby_books_async(
     # ddc_sort is stored=false, so read it through /select (docValues are
     # returned there) rather than /get, which may serve from the update log.
     try:
-        anchor_res = await solr.select_async(f'key:"{safe_work_key}"', fields=["ddc_sort"], rows=1)
+        anchor_res = await solr.select_async(f'key:"{safe_work_key}"', fields=["ddc_sort"], rows=1, request_label="NEARBY_BOOKS_ANCHOR")
     except Exception:
         logger.exception("gather_nearby_books_async failed to fetch ddc_sort for %r", work_key)
         return None
@@ -1352,18 +1431,21 @@ async def gather_nearby_books_async(
                 f'type:work AND ddc_sort:"{ddc}"{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_EXACT_MATCH_ROWS,
+                request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
                 f'type:work AND ddc_sort:["000" TO "{ddc}"}}{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort desc",
+                request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
                 f'type:work AND ddc_sort:{{"{ddc}" TO "{_MAX_NUMERIC_DDC}"]{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort asc",
+                request_label="NEARBY_BOOKS",
             ),
         )
     except Exception:
@@ -1390,6 +1472,8 @@ class NearbyBooksPartial:
 
     @classmethod
     async def generate_async(cls, params: NearbyBooksParams, full_path: str = "/") -> dict:
+        if is_recognized_bot():
+            return {"partials": ""}
         books = await gather_nearby_books_async(
             work_key=params.work_key,
             language=params.language,
@@ -1398,11 +1482,7 @@ class NearbyBooksPartial:
         if not books:
             return {"partials": ""}
 
-        # The docs come straight from Solr, so attach archive.org availability
-        # here the way work_search_async does for the other carousels; the
-        # card's Read/Borrow badge reads it. Kept outside the memoized fetch
-        # so lending state is never pinned for five minutes.
-        await add_availability_async(books)
+        add_carousel_availability(books)
 
         # No query backs this carousel, so no title link and no load-more.
         data = get_book_carousel_data(
@@ -1410,7 +1490,9 @@ class NearbyBooksPartial:
             title=_("On the Same Shelf"),
             url=None,
             key="nearby-books",
+            layout="ol-carousel",
             full_path=full_path,
+            user=get_current_user(),
         )
         return {"partials": render_jinja_template("books/custom_carousel.html.jinja", **data)}
 

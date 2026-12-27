@@ -1,5 +1,7 @@
 // @ts-check
+import { _, fmt, ngettext } from './i18n.js';
 import { uniqBy } from './nonjquery_utils.js';
+import { escapeHtml } from './utils.js';
 import { BarController, BarElement, CategoryScale, Chart, LinearScale } from 'chart.js';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 
@@ -29,6 +31,9 @@ function truncateToWidth(ctx, label, maxWidth) {
 /**
  * @typedef {object} Work
  * @property {string} key
+ * @property {string} title
+ * @property {string | null} [subtitle]
+ * @property {Author[]} [authors]
  * @property {number | null} first_publish_year
  * @property {string | null} [first_publish_decade]
  * @property {string | null} [first_publish_century]
@@ -37,6 +42,7 @@ function truncateToWidth(ctx, label, maxWidth) {
 /**
  * @typedef {object} Author
  * @property {string} key
+ * @property {string} name
  */
 
 /**
@@ -49,11 +55,45 @@ function truncateToWidth(ctx, label, maxWidth) {
 
 /**
  * @typedef {object} ChartConfig
- * @property {string} title
  * @property {'wd-chart' | 'work-chart'} type
  * @property {string} key
  * @property {string[]} [exclude]
  */
+
+/**
+ * @param {Work[]} works
+ * @returns {string} HTML
+ */
+export function renderWorksList(works) {
+    const items = works.map(work => {
+        const title = work.subtitle ? `${work.title}: ${work.subtitle}` : work.title;
+        const year = work.first_publish_year || '????';
+        const yearTitle = fmt(_('First published in %(year)s'), { year });
+        const authors = work.authors.map(author => `<a href="${escapeHtml(author.key)}">${escapeHtml(author.name)}</a>`).join(', ');
+        const byline = fmt(escapeHtml(_('by %(name)s')), { name: authors });
+        return `<li>
+            <a class="works-list__title" href="${escapeHtml(work.key)}">${escapeHtml(title)}</a>
+            <span title="${escapeHtml(yearTitle)}">(${escapeHtml(year)})</span>
+            ${byline}
+        </li>`;
+    });
+    return `<ul class="works-list">${items.join('')}</ul>`;
+}
+
+/**
+ * @param {Work[]} works the works a chart leaves out
+ * @param {number} total how many works there are in all
+ * @returns {string} HTML
+ */
+export function renderExcludedWorks(works, total) {
+    const count = works.length;
+    if (!count) return '';
+    const summary = fmt(ngettext('%(count)s work excluded due to missing data', '%(count)s works excluded due to missing data', count), { count });
+    return `<details class="excluded-works">
+        <summary class="excluded-works__summary"><meter value="${total - count}" max="${total}"></meter> ${escapeHtml(summary)}</summary>
+        ${renderWorksList(works)}
+    </details>`;
+}
 
 /**
  * @param {Config} config
@@ -64,7 +104,7 @@ export function init(config) {
     const barColor = token('--color-chart-bar');
     const selectedBarColor = token('--color-chart-bar-selected');
     Chart.defaults.font.family = token('--font-family-body');
-    Chart.defaults.font.size = parseInt(token('--font-size-body-small'));
+    Chart.defaults.font.size = parseInt(token('--font-size-body-small'), 10);
     Chart.defaults.color = token('--color-text-secondary');
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.animation = false;
     /** @type {Chart[]} */
@@ -91,14 +131,14 @@ export function init(config) {
         selected = selectedChart ? { chart: selectedChart, index: selectedIndex } : null;
         for (const chart of charts) {
             const dataset = chart.data.datasets[0];
-            dataset.backgroundColor = dataset.data.map((_, i) => (chart === selectedChart && i === selectedIndex ? selectedBarColor : barColor));
+            dataset.backgroundColor = dataset.data.map((count, i) => (chart === selectedChart && i === selectedIndex ? selectedBarColor : barColor));
             chart.update('none');
         }
         // The full label, since the chart axis may show it shortened
         selectedWorksSelection.textContent = bar ? `${bar[0]} (${bar[1].length})` : '';
         selectedWorksHint.hidden = Boolean(bar);
         selectedWorksHeading.hidden = !bar;
-        selectedWorksList.innerHTML = bar ? window.render_works_list(bar[1]) : '';
+        selectedWorksList.innerHTML = bar ? renderWorksList(bar[1]) : '';
         // Open the panel to show a new selection, and collapse it when the selection is cleared
         selectedWorks.open = Boolean(bar);
     }
@@ -106,18 +146,18 @@ export function init(config) {
 
     /**
      *
-     * @param {Config} config
+     * @param {Config} pageConfig
      * @param {ChartConfig} chartConfig
      * @param {Element} container
      * @param {HTMLCanvasElement} canvas
      */
-    function createWorkChart(config, chartConfig, container, canvas) {
+    function createWorkChart(pageConfig, chartConfig, container, canvas) {
         /** @type {{[key: string]: Work[]}} */
         const grouped = {};
         /** @type {Work[]} */
         const excluded = [];
 
-        for (const work of config.works) {
+        for (const work of pageConfig.works) {
             const result = getPath(work, chartConfig.key);
             const allKeys = Array.isArray(result) ? result : result ? [result] : [];
             const validKeys = [...new Set(allKeys.filter(key => key !== undefined && !chartConfig.exclude?.includes(key)))];
@@ -137,7 +177,8 @@ export function init(config) {
         // Let Chart.js size the canvas to the wrapper so its click hit-testing matches what is drawn
         /** @type {HTMLElement} */ (canvas.parentElement).style.height = `${bars.length * ROW_HEIGHT + 8}px`;
         canvas.setAttribute('role', 'img');
-        canvas.setAttribute('aria-label', `${chartConfig.title}: ${bars.map(([label, works]) => `${label} (${works.length})`).join(', ')}`);
+        const title = container.closest('section')?.querySelector('h3')?.textContent.trim() ?? '';
+        canvas.setAttribute('aria-label', `${title}: ${bars.map(([label, works]) => `${label} (${works.length})`).join(', ')}`);
         const chart = new Chart(canvas, {
             type: 'bar',
             plugins: [ChartDataLabels],
@@ -203,7 +244,7 @@ export function init(config) {
         });
         charts.push(chart);
 
-        container.insertAdjacentHTML('beforeend', window.render_excluded_works_list(excluded, config.works.length));
+        container.insertAdjacentHTML('beforeend', renderExcludedWorks(excluded, pageConfig.works.length));
     }
 
     const defaultFieldRender = field => `OPTIONAL { ?x ${field.relation} ?${field.name}. }`;
@@ -259,21 +300,21 @@ export function init(config) {
                 const qid = binding.x.value.split('/')[4];
                 (grouped[qid] = grouped[qid] || []).push(binding);
             }
-            const records = Object.entries(grouped).map(([qid, bindings]) => {
-                const record = { qid, olids: [...new Set(bindings.map(x => x.olid.value))] };
+            const records = Object.entries(grouped).map(([qid, group]) => {
+                const record = { qid, olids: [...new Set(group.map(x => x.olid.value))] };
                 // { qid: Q123, olids: [ { value: }, {value: }], blah: [ {value:}, {value:} ], blahLabel: [{value:}, {value:},
                 for (const { name, type } of SPARQL_FIELDS) {
                     if (type === 'uri') {
                         // need to dedupe whilst keeping labels in mind
                         const deduped = uniqBy(
-                            bindings.filter(x => x[name]).map(x => ({ [name]: x[name], [`${name}Label`]: x[`${name}Label`] })),
+                            group.filter(x => x[name]).map(x => ({ [name]: x[name], [`${name}Label`]: x[`${name}Label`] })),
                             x => x[name].value
                         );
                         record[name] = deduped.map(x => x[name]);
                         record[`${name}Label`] = deduped.map(x => x[`${name}Label`]);
                     } else {
                         record[name] = uniqBy(
-                            bindings.map(x => x[name]),
+                            group.map(x => x[name]),
                             x => x?.value
                         );
                     }
@@ -321,15 +362,15 @@ export function init(config) {
  */
 function getPath(obj, key) {
     /**
-     * @param {object} obj
+     * @param {object} node
      * @param {string[]} param1
      * @return {any}
      */
-    function main(obj, [head, ...rest]) {
-        if (typeof obj === 'undefined') return undefined;
-        if (!head) return obj;
-        if (head.endsWith('[]')) return obj[head.slice(0, -2)].flatMap(x => main(x, rest));
-        else return main(obj[head], rest);
+    function main(node, [head, ...rest]) {
+        if (node === undefined) return undefined;
+        if (!head) return node;
+        if (head.endsWith('[]')) return node[head.slice(0, -2)].flatMap(x => main(x, rest));
+        return main(node[head], rest);
     }
     return main(obj, key.split('.'));
 }

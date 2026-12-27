@@ -1,4 +1,10 @@
-from openlibrary.plugins.ol_infobase import OLIndexer, fix_table_of_contents
+from unittest.mock import MagicMock
+
+from infogami.infobase import cache
+from openlibrary.core.infobase_cache import Client
+from openlibrary.core.legacy_docs import fix_table_of_contents
+from openlibrary.plugins import ol_infobase
+from openlibrary.plugins.ol_infobase import OLIndexer
 
 
 class TestOLIndexer:
@@ -39,3 +45,24 @@ class TestFixTableOfContents:
 
     def test_drops_empty_rows(self):
         assert fix_table_of_contents(["", {}, {"type": {"key": "/type/toc_item"}}]) == []
+
+
+def test_init_plugin_creates_the_infobase_that_events_listen_on(monkeypatch):
+    infobase = MagicMock()
+    monkeypatch.setattr(ol_infobase.server, "_infobase", None, raising=False)
+
+    def get_site(name):
+        ol_infobase.server._infobase = infobase
+
+    monkeypatch.setattr(ol_infobase.config, "errorlog", None, raising=False)
+    monkeypatch.setattr(ol_infobase.server, "get_site", get_site)
+    monkeypatch.setattr(ol_infobase.server.app, "add_mapping", lambda *args: None)
+    monkeypatch.setattr(ol_infobase, "setup_logging", lambda: None)
+
+    ol_infobase.init_plugin()
+
+    assert ol_infobase.server._infobase is infobase
+
+
+def test_valkey_document_cache_is_registered():
+    assert isinstance(cache.create_cache("valkey"), Client)

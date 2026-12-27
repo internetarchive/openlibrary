@@ -18,6 +18,8 @@ from openlibrary.core.lending import add_availability_async
 from openlibrary.core.models import Subject, Tag
 from openlibrary.solr.query_utils import query_dict_to_str
 from openlibrary.utils.async_utils import async_bridge
+from openlibrary.utils.request_context import set_context_from_legacy_web_py, site
+from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
     from openlibrary.utils.solr import SolrRequestLabel
@@ -56,7 +58,7 @@ NOTABLE_AUTHORS_SORTS = ("readinglog", "osp_count desc")
 # Works with no signal at all can only be tie-broken arbitrarily. Excluding them
 # shrinks the scanned corpus 3-84x depending on the subject.
 NOTABLE_AUTHORS_CANDIDATE_FILTER = "osp_count:[1 TO *] OR readinglog_count:[5 TO *] OR edition_count:[5 TO *]"
-# Long TTL is safe: memcache_memoize is stale-while-revalidate.
+# Long TTL is safe: background_memoize is stale-while-revalidate.
 NOTABLE_AUTHORS_CACHE_TIMEOUT = 12 * 60 * 60  # 12h
 
 
@@ -113,7 +115,7 @@ class subjects(delegate.page):
             slug = Tag.normalize(name)
 
         if tag_keys := Tag.find(slug):
-            tags = web.ctx.site.get_many(tag_keys)
+            tags = site.get().get_many(tag_keys)
             subject.disambiguations = tags
 
             if filtered_tags := [tag for tag in tags if tag.tag_type == tag_type]:
@@ -129,7 +131,7 @@ class subjects(delegate.page):
         """
         Attaches the cached "Notable authors" list for the SubjectAuthors macro.
 
-        Cached authors come back as plain dicts (memcache round-trips through
+        Cached authors come back as plain dicts (Valkey round-trips through
         JSON), so they're rehydrated into web.storage for Templetor's dot access.
         """
         subject.notable_authors = []
@@ -140,7 +142,7 @@ class subjects(delegate.page):
         path = subject.key.removeprefix(engine.prefix)
         try:
             raw_authors = get_cached_notable_authors(subject.subject_type, path)
-            # Rehydration is inside the try as well: memcache entries are written
+            # Rehydration is inside the try as well: cache entries are written
             # without an expiry under a key_prefix that's stable across deploys,
             # so a payload in an older shape can outlive the deploy that changed
             # it, and reading a missing field here would 500 the page for as long
@@ -154,7 +156,7 @@ class subjects(delegate.page):
                 for raw in raw_authors
             ]
         except Exception:
-            # A cold miss touches solr, memcache and infobase; none of them
+            # A cold miss touches Solr, Valkey and Infobase; none of them
             # should be able to take down a page whose main content is ready.
             logger.exception("Failed to load notable authors for %s", subject.key)
 
@@ -230,13 +232,14 @@ def merge_notable_authors(samples: list[list[dict]]) -> list[web.storage]:
 
 def _compute_notable_authors(subject_type: str, path: str) -> list[dict]:
     """
-    Sync seam for memcache_memoize, which is sync-only and needs JSON-encodable
+    Sync seam for background_memoize, which is sync-only and needs JSON-encodable
     args (hence plain strings rather than a SubjectEngine).
     """
     if "site" not in web.ctx:
         # The background refresh thread has no request ctx. Same guard as
         # core/lending.get_user_waiting_loans.
         delegate.fakeload()
+        set_context_from_legacy_web_py()
 
     engine = next((e for e in SUBJECTS if e.name == subject_type), None)
     if engine is None:
@@ -245,11 +248,11 @@ def _compute_notable_authors(subject_type: str, path: str) -> list[dict]:
     return [dict(author) for author in async_bridge.run(engine.get_notable_authors_async(path))]
 
 
-get_cached_notable_authors = cache.memcache_memoize(
+get_cached_notable_authors = cache.background_memoize(
     _compute_notable_authors,
     key_prefix="subjects.notable_authors",
     timeout=NOTABLE_AUTHORS_CACHE_TIMEOUT,
-    hash_args=True,  # long subject slugs would overflow memcache's 250-char key limit
+    hash_args=True,  # Keep keys stable and bound their length for long subject slugs.
 )
 
 
@@ -283,9 +286,13 @@ async def get_subject_async(
     request_label: SolrRequestLabel = "UNLABELLED",
     *,
     facet_fields: list[FacetSpec] | None = None,
+    raise_on_error: bool = True,
     **filters: Any,
 ) -> Subject:
     """Returns data related to a subject.
+
+    A failed Solr query raises SolrUnavailableError, unless ``raise_on_error`` is False:
+    then the subject has ``work_count=None`` and no works.
 
     By default, it returns a storage object with key, name, work_count and works.
     The offset and limit arguments are used to get the works.
@@ -356,11 +363,17 @@ async def get_subject_async(
         limit=limit,
         facet_fields=facet_fields,
         request_label=request_label,
+        raise_on_error=raise_on_error,
         **filters,
     )
 
 
-get_subject = async_bridge.wrap(get_subject_async)
+async def _get_subject_for_webpy(key: SubjectPseudoKey, *args: Any, **kwargs: Any) -> Subject:
+    # web.py has no handler for SolrUnavailableError; its callers read a missing count themselves.
+    return await get_subject_async(key, *args, raise_on_error=False, **kwargs)
+
+
+get_subject = async_bridge.wrap(_get_subject_for_webpy)
 
 
 @dataclass
@@ -381,6 +394,7 @@ class SubjectEngine:
         request_label: SolrRequestLabel = "UNLABELLED",
         *,
         facet_fields: list[FacetSpec] | None = None,
+        raise_on_error: bool = True,
         **filters: Any,
     ):
         # Circular imports are everywhere -_-
@@ -438,6 +452,9 @@ class SubjectEngine:
                 "publish_year",
             },
         )
+
+        if raise_on_error and result.num_found is None:
+            raise SolrUnavailableError(result.error or "Solr query failed", solr_select=result.solr_select)
 
         subject = Subject(
             key=key,

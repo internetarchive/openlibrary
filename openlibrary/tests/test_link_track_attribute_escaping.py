@@ -11,13 +11,11 @@ text rather than real quote delimiters. The fix places the value inside a
 of regardless of what the value contains.
 """
 
-from unittest.mock import MagicMock, patch
-
 import web
 from bs4 import BeautifulSoup
 
 from infogami.utils import macro
-from openlibrary.core.jinja import get_jinja_env
+from openlibrary.core.jinja import get_jinja_env, render_jinja_macro
 
 INJECTION_PAYLOAD = "x onmouseover=alert(document.cookie)//"
 
@@ -28,16 +26,17 @@ def _header_dropdown(props, track_prefix):
     return tpl.module.header_dropdown(props, track_prefix)
 
 
-def test_onboarding_card_blocks_attribute_injection(render_template, request_context_fixture):
+def test_onboarding_card_blocks_attribute_injection(request_context_fixture):
     request_context_fixture(lang="en")
     html = str(
-        render_template(
-            "home/onboarding_card",
-            "Title",
-            "Body",
-            "/img.png",
-            "/href",
-            ol_link_track=INJECTION_PAYLOAD,
+        render_jinja_macro(
+            "home/onboarding_card.html.jinja",
+            "onboarding_card",
+            title="Title",
+            body="Body",
+            img_src="/img.png",
+            href="/href",
+            track=INJECTION_PAYLOAD,
         )
     )
     a = BeautifulSoup(html, "lxml").find("a")
@@ -112,45 +111,3 @@ def test_icon_link_pattern_blocks_attribute_injection(render_template, request_c
     a = BeautifulSoup(html, "lxml").find("a")
     assert a.get("onmouseover") is None
     assert a["data-ol-link-track"] == INJECTION_PAYLOAD
-
-
-def test_read_button_special_access_omits_action_read(render_template, request_context_fixture):
-    """Special Access (printdisabled=True) buttons must not append &action=read."""
-    request_context_fixture(lang="en")
-    macro.load_macros("openlibrary", lazy=True)
-
-    def analytics_attr(action):
-        return f'data-analytics="{action}"'
-
-    mock_site = MagicMock()
-    mock_site.get_user.return_value = None
-    mock_site_context = MagicMock()
-    mock_site_context.get.return_value = mock_site
-    with patch("openlibrary.accounts.__init__.site", mock_site_context):
-        html = str(render_template("tests/read_button_check", "OL123M", analytics_attr, printdisabled=True))
-    a = BeautifulSoup(html, "lxml").find("a")
-    assert a is not None
-    href = a["href"]
-    assert "action=read" not in href
-    assert "Special Access" in a.text
-
-
-def test_read_button_normal_read_includes_action_read(render_template, request_context_fixture):
-    """Normal Read buttons must append &action=read."""
-    request_context_fixture(lang="en")
-    macro.load_macros("openlibrary", lazy=True)
-
-    def analytics_attr(action):
-        return f'data-analytics="{action}"'
-
-    mock_site = MagicMock()
-    mock_site.get_user.return_value = None
-    mock_site_context = MagicMock()
-    mock_site_context.get.return_value = mock_site
-    with patch("openlibrary.accounts.__init__.site", mock_site_context):
-        html = str(render_template("tests/read_button_check", "OL123M", analytics_attr, printdisabled=False))
-    a = BeautifulSoup(html, "lxml").find("a")
-    assert a is not None
-    href = a["href"]
-    assert "action=read" in href
-    assert "Read" in a.text

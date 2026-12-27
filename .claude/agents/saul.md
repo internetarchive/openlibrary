@@ -41,8 +41,8 @@ and [`docs/search/text-analysis.md`](/docs/search/text-analysis.md).
   ([SearchScheme pattern](/docs/search/index.md#searchscheme-pattern)).
 - `openlibrary/fastapi/search.py` — `/search.json` and related endpoints; see
   [Search Endpoints](/docs/search/index.md#search-endpoints).
-- `scripts/solr_updater/solr_updater.py` — the daemon that tails the Infobase
-  changelog; see [The solr-updater daemon](/docs/search/index.md#the-solr-updater-daemon).
+- `scripts/solr_updater/solr_updater.py` — the daemon that reads Infobase's
+  `transaction` table; see [The solr-updater daemon](/docs/search/index.md#the-solr-updater-daemon).
 
 ## Gotchas
 

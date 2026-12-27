@@ -8,9 +8,10 @@ import logging
 import time
 import urllib
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
+import httpx2
 import web
 from markupsafe import Markup, escape
 from pydantic import BaseModel, Field
@@ -18,22 +19,21 @@ from pydantic import BaseModel, Field
 from infogami import config
 from infogami.infobase.utils import parse_datetime
 from infogami.utils import delegate
-from infogami.utils.view import (
-    add_flash_message,
-    public,
-)
+from infogami.utils.view import public
 from openlibrary import accounts
 from openlibrary.accounts.model import OpenLibraryAccount, parse_s3_cookie
 from openlibrary.core import (
+    app_metrics,
+    cache,
     lending,
     models,  # noqa: F401 side effects may be needed
-    stats,
-    vendors,
 )
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
+from openlibrary.plugins.openlibrary import home_member
+from openlibrary.plugins.upstream.utils import is_safe_redirect
 from openlibrary.utils import dateutil, extract_numeric_id_from_olid
-from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import req_context, site
 
 if TYPE_CHECKING:
@@ -77,32 +77,8 @@ bookreader_stream_base = f"https://{bookreader_host}/stream"
 # ######### Page Handlers
 
 
-# Handler for /books/{bookid}/{title}/borrow
-class checkout_with_ocaid(delegate.page):
-    path = "/borrow/ia/(.*)"
-
-    def GET(self, ocaid):
-        """Redirect shim: Translate an IA identifier into an OL identifier and
-        then redirects user to the canonical OL borrow page.
-        """
-        i = web.input()
-        params = urllib.parse.urlencode(i)
-        ia_edition = site.get().get("/books/ia:%s" % ocaid)
-        if not ia_edition:
-            raise web.notfound()
-        edition = site.get().get(ia_edition.location)
-        url = "%s/x/borrow" % edition.key
-        raise web.seeother(url + "?" + params)
-
-    def POST(self, ocaid):
-        """Redirect shim: Translate an IA identifier into an OL identifier and
-        then forwards a borrow request to the canonical borrow
-        endpoint with this OL identifier.
-        """
-        ia_edition = site.get().get("/books/ia:%s" % ocaid)
-        if not ia_edition:
-            raise web.notfound()
-        borrow().POST(ia_edition.location)
+def ia_unavailable_message() -> str:
+    return _("We couldn't reach the Internet Archive's lending service. Please try again in a few minutes.")
 
 
 class BorrowParams(BaseModel):
@@ -117,23 +93,11 @@ class BorrowParams(BaseModel):
     q: str = ""
     redirect: str = ""
 
-    @staticmethod
-    def from_web_input(i) -> BorrowParams:
-        return BorrowParams(
-            action=i.action,
-            format=i.format,
-            auto_read_aloud=i._autoReadAloud,
-            q=i.q,
-            redirect=i.redirect,
-        )
-
 
 @dataclass
 class BorrowRedirect:
     """A redirect outcome of handle_borrow_async(). The actual redirect, flash
-    message, and cookie side effects are performed by whichever
-    framework-specific caller invoked it (web.py or FastAPI), since those are
-    done differently in each.
+    message, and cookie side effects are performed by the FastAPI route.
     """
 
     url: str
@@ -150,7 +114,7 @@ class BorrowNotFound:
 BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered interstitial HTML
 
 
-def _record_read_history(user, edition):
+async def _record_read_history(user, edition):
     if not user or not edition:
         return
     from openlibrary.core.models import User
@@ -184,7 +148,7 @@ def _record_read_history(user, edition):
 
     if work_id:
         try:
-            ReadHistory.add_sync(
+            await ReadHistory.add(
                 username=username,
                 work_id=int(work_id),
                 edition_id=int(edition_id) if edition_id else None,
@@ -193,24 +157,35 @@ def _record_read_history(user, edition):
             logger.exception("Failed to record read history for user %s", username)
 
 
-async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, fastapi: bool = False) -> BorrowOutcome:  # noqa: PLR0912, PLR0915
-    """Shared /borrow POST logic for both the web.py handler (via the
-    handle_borrow sync bridge) and the FastAPI route (awaits directly).
+async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: C901, PLR0911, PLR0912, PLR0915
+    """Shared /borrow logic for the FastAPI routes.
 
     Returns an outcome object rather than performing the redirect/flash/
     cookie side effects itself, since those differ by framework -- except
     the interstitial render, which has no such side effect to bridge, so
-    it's rendered directly here; `fastapi` tells it which framework this
-    is, since it's the one thing this function can't otherwise infer.
+    it's rendered directly here. The route wraps it in the site shell.
 
     :param s3_cookie: Required, not read here: callers must read it on
         their own real thread before this may hop onto AsyncBridge's
         background thread, where web.ctx isn't populated.
+    :param is_post: Whether the request was a POST. The state-changing
+        actions run only on POST; see the guard below.
     """
     action = i.action
     edition = site.get().get(key)
     if not edition:
         return BorrowNotFound()
+
+    # Returning a loan or joining/leaving a waiting list changes state, so these
+    # actions must never run on a GET. Auth cookies are SameSite=Lax, so a
+    # browser attaches them to a top-level cross-site navigation (a link or a
+    # redirect); requiring POST is the other half of that CSRF defense, since a
+    # forged cross-site POST arrives without the cookies. The read flow
+    # (borrow/browse/read/locate) stays reachable on GET. A rejected GET is
+    # inert and bounces to the edition page, like BatchImportApprove.GET does.
+    # See GHSA-f6c7-fpxc-7r63; the templates already submit these as POST forms.
+    if action in ("return", "join-waitinglist", "leave-waitinglist") and not is_post:
+        return BorrowRedirect(edition.url())
 
     from openlibrary.book_providers import get_book_provider
 
@@ -232,9 +207,9 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         # instead of raising.
         and acquisitions[0].access in ("open-access", "borrow", "sample")
     ):
-        stats.increment("ol.loans.webbook")
+        app_metrics.reader_handoff(provider.short_name, acquisitions[0].access)
         if action == "read":
-            _record_read_history(accounts.get_current_user(), edition)
+            await _record_read_history(accounts.get_current_user(), edition)
         url = acquisitions[0].url
         raw_name = acquisitions[0].provider_name or ""
         display_name = raw_name.replace("_", " ").title()
@@ -255,7 +230,6 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             url=url,
             book_provider=book_provider,
             wait=5,
-            fastapi=fastapi,
         )
 
     archive_url = get_bookreader_stream_url(edition.ocaid) + "?ref=ol"
@@ -271,22 +245,15 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
     response = await lending.get_availability_async("identifier", [edition.ocaid])
     availability = response.get(edition.ocaid)
     if availability and availability["status"] == "open":
-        from openlibrary.plugins.openlibrary.code import is_bot
-
-        if not is_bot():
-            stats.increment("ol.loans.openaccess")
-            if action == "read":
-                _record_read_history(accounts.get_current_user(), edition)
+        app_metrics.reader_handoff("ia", "open_access")
+        if action == "read":
+            await _record_read_history(accounts.get_current_user(), edition)
         return BorrowRedirect(archive_url)
 
     error_redirect = archive_url
 
-    # Strip scheme/host to prevent open-redirect attacks.
-    if i.redirect:
-        parsed = urllib.parse.urlsplit(i.redirect)
-        edition_redirect = urllib.parse.urlunsplit(("", "", parsed.path, parsed.query, parsed.fragment))
-    else:
-        edition_redirect = edition.url()
+    # Only same-site paths; anything else lands on the edition page.
+    edition_redirect = i.redirect if is_safe_redirect(i.redirect) else edition.url()
 
     user = accounts.get_current_user()
 
@@ -294,7 +261,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         account = OpenLibraryAccount.get_by_email(user.email)
         ia_itemname = account.itemname if account else None
         s3_keys = parse_s3_cookie(s3_cookie)
-        lending.get_cached_loans_of_user.memcache_delete(user.key, {})  # invalidate cache for user loans
+        await cache.in_shared_cache(lambda: lending.get_cached_loans_of_user.cache_delete_by_args(user.key))
+        await cache.in_shared_cache(lambda: home_member.invalidate_cache(user.key.split("/")[-1]))  # the home page shows those loans
     if not user or not ia_itemname or not s3_keys:
         return_path = f"{edition_redirect}/borrow?action={action}"
         redirect_url = f"/account/login?redirect={urllib.parse.quote(return_path, safe='')}"
@@ -302,113 +270,100 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
             redirect_url += "&_autoReadAloud=" + i.auto_read_aloud
         return BorrowRedirect(redirect_url, clear_login_cookie=True)
 
-    if action == "return":
-        with contextlib.suppress(lending.PatronAccessException):
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan")
+    try:
+        if action == "return":
+            with contextlib.suppress(lending.PatronAccessException):
+                await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="return_loan")
 
-        title = edition.title or _("this book")
+            title = edition.title or _("this book")
 
-        flash: tuple[FlashType, str]
-        if user.has_borrowed(edition):
-            flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
-        else:
-            stats.increment("ol.loans.return")
-            flash = ("success", _("%s has been returned.") % title)
-        return BorrowRedirect(edition_redirect, flash=flash)
-    elif action == "join-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist")
-        stats.increment("ol.loans.joinWaitlist")
-        return BorrowRedirect(edition_redirect, permanent=True)
-    elif action == "leave-waitinglist":
-        lending.get_cached_user_waiting_loans.memcache_delete(user.key, {})  # invalidate cache for user waiting loans
-        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="leave_waitlist")
-        stats.increment("ol.loans.leaveWaitlist")
-        return BorrowRedirect(edition_redirect, permanent=True)
+            flash: tuple[FlashType, str]
+            if await user.has_borrowed_async(edition):
+                app_metrics.loan_return("failed")
+                flash = ("error", _("Unable to return %s. Please try again later or contact info@archive.org.") % title)
+            else:
+                app_metrics.loan_return("returned")
+                flash = ("success", _("%s has been returned.") % title)
+            return BorrowRedirect(edition_redirect, flash=flash)
+        elif action in ("join-waitinglist", "leave-waitinglist"):
+            await cache.in_shared_cache(lambda: lending.get_cached_user_waiting_loans.cache_delete_by_args(user.key))
+            return await _change_waitlist(action, edition, s3_keys, edition_redirect)
 
-    elif action in ("borrow", "browse") and not user.has_borrowed(edition):
-        borrow_access = await user_can_borrow_edition_async(user, edition)
+        loans: list[lending.Loan] | None = None
+        new_loan = False
+        if action in ("borrow", "browse"):
+            loans = await lending.get_loans_of_user_async(user.key)
+            if not any(loan["ocaid"] == edition.ocaid for loan in loans):
+                borrow_access = await user_can_borrow_edition_async(edition, ia_itemname=ia_itemname, loan_count=len(loans))
 
-        if not (s3_keys and borrow_access):
-            stats.increment("ol.loans.outdatedAvailabilityStatus")
-            return BorrowRedirect(error_redirect)
+                if not (s3_keys and borrow_access):
+                    app_metrics.loan_request(None, "unavailable")
+                    return BorrowRedirect(error_redirect)
 
-        try:
-            await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
-            stats.increment("ol.loans.bookreader")
-            stats.increment("ol.loans.%s" % borrow_access)
-        except lending.PatronAccessException:
-            stats.increment("ol.loans.blocked")
-            return BorrowRedirect(
-                key,
-                flash=(
-                    "error",
-                    _("Your account has hit a lending limit. Please try again later or contact info@archive.org."),
-                ),
-            )
+                try:
+                    loan_response = await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="%s_book" % borrow_access)
+                    app_metrics.loan_request(borrow_access, "started")
+                except lending.PatronAccessException:
+                    app_metrics.loan_request(borrow_access, "refused")
+                    return BorrowRedirect(
+                        key,
+                        flash=(
+                            "error",
+                            _("Your account has hit a lending limit. Please try again later or contact info@archive.org."),
+                        ),
+                    )
+                if new_loan := lending.loan_api_confirmed(loan_response):
+                    # The lookup above cached the loans as they were before this one.
+                    await cache.in_shared_cache(lambda: lending.get_cached_loans_of_user.cache_delete_by_args(user.key))
+                else:
+                    # Unconfirmed, so look for the loan below.
+                    loans = None
 
-    if action in ("borrow", "browse", "read"):
-        bookPath = "/stream/" + edition.ocaid
-        if i.auto_read_aloud is not None:
-            bookPath += "?_autoReadAloud=show"
+        if action in ("borrow", "browse", "read"):
+            bookPath = "/stream/" + edition.ocaid
+            if i.auto_read_aloud is not None:
+                bookPath += "?_autoReadAloud=show"
 
-        # Look for loans for this book
-        loans = lending.get_loans_of_user(user.key)
-        for loan in loans:
-            if loan["book"] == edition.key:
+            if loans is None:
+                loans = await lending.get_loans_of_user_async(user.key)
+            # By ocaid, as the held-loan check above does: when several editions share an ocaid, loan["book"] names only one of them.
+            if new_loan or any(loan["ocaid"] == edition.ocaid for loan in loans):
                 if action == "read":
-                    _record_read_history(user, edition)
+                    await _record_read_history(user, edition)
                 return BorrowRedirect(
                     make_bookreader_auth_link(
-                        loan["_key"],
+                        lending.get_loan_key(edition.ocaid),
                         edition.ocaid,
                         bookPath,
                         ia_userid=ia_itemname,
                     )
                 )
+    except httpx2.HTTPError:
+        logger.exception("archive.org lending call failed during %s of %s", action, key)
+        if action in ("borrow", "browse", "read"):
+            # archive.org's own book page can still borrow and open the book when only its lending API is failing.
+            return BorrowRedirect(error_redirect)
+        return BorrowRedirect(edition_redirect, flash=("error", ia_unavailable_message()))
 
     # Action not recognized
     return BorrowRedirect(error_redirect)
 
 
-# Sync wrapper so web.py's borrow.POST (below) can call this without needing
-# to be async itself; the FastAPI route awaits handle_borrow_async directly.
-handle_borrow = async_bridge.wrap(handle_borrow_async)
-
-
-# Handler for /books/{bookid}/{title}/borrow
-class borrow(delegate.page):
-    path = "(/books/.*)/borrow"
-
-    def GET(self, key):
-        return self.POST(key)
-
-    def POST(self, key):
-        """Called when the user wants to borrow the edition"""
-
-        i = web.input(
-            action="borrow",
-            format=None,
-            _autoReadAloud=None,
-            q="",
-            redirect="",
+async def _change_waitlist(action: Literal["join-waitinglist", "leave-waitinglist"], edition, s3_keys: dict, edition_redirect: str) -> BorrowRedirect:
+    join = action == "join-waitinglist"
+    try:
+        await lending.s3_loan_api_async(s3_keys, ocaid=edition.ocaid, action="join_waitlist" if join else "leave_waitlist")
+    except lending.PatronAccessException:
+        app_metrics.waitlist_change("join" if join else "leave", "refused")
+        title = edition.title or _("this book")
+        return BorrowRedirect(
+            edition_redirect,
+            flash=("error", _("Unable to update the waiting list for %s. Please try again later or contact info@archive.org.") % title),
         )
-        params = BorrowParams.from_web_input(i)
-        s3_cookie = web.cookies().get("s3")
-        result = handle_borrow(key, params, s3_cookie=s3_cookie)
-
-        match result:
-            case BorrowNotFound():
-                raise web.notfound()
-            case BorrowRedirect():
-                if result.clear_login_cookie:
-                    web.setcookie(config.login_cookie_name, "", expires=-1)
-                if result.flash:
-                    add_flash_message(*result.flash)
-                raise (web.redirect if result.permanent else web.seeother)(result.url)
-            case _:
-                # The interstitial render_template() result, passed through as-is.
-                return result
+    app_metrics.waitlist_change("join" if join else "leave", "ok")
+    # 303, not 301: this is the result of a POST, so the redirect is
+    # per-request and must not be cached against the borrow URL.
+    return BorrowRedirect(edition_redirect)
 
 
 # Handler for /books/{bookid}/{title}/_borrow_status
@@ -418,6 +373,8 @@ class borrow_status(delegate.page):
     def GET(self, key):
 
         i = web.input(callback=None)
+        if i.callback and not JS_CALLBACK_RE.match(i.callback):
+            raise web.badrequest("Invalid callback")
 
         edition = site.get().get(key)
 
@@ -446,6 +403,7 @@ class borrow_status(delegate.page):
         if i.callback:
             content_type = "text/javascript"
             output_text = f"{i.callback} ( {output_text} );"
+            web.header("X-Content-Type-Options", "nosniff")
 
         return delegate.RawText(output_text, content_type=content_type)
 
@@ -485,7 +443,7 @@ def datetime_from_isoformat(expiry):
 
 @public
 def datetime_from_utc_timestamp(seconds):
-    return datetime.utcfromtimestamp(seconds)
+    return datetime.fromtimestamp(seconds, UTC).replace(tzinfo=None)
 
 
 def get_bookreader_stream_url(itemid: str) -> str:
@@ -495,17 +453,19 @@ def get_bookreader_stream_url(itemid: str) -> str:
 # ######### Helper Functions
 
 
-async def user_can_borrow_edition_async(user, edition) -> Literal["borrow", "browse", False]:
+async def user_can_borrow_edition_async(edition, *, ia_itemname: str, loan_count: int) -> Literal["borrow", "browse", False]:
     """Returns the type of borrow for which patron is eligible, favoring
     "browse" over "borrow" where available, otherwise return False if
     patron is not eligible.
 
+    :param ia_itemname: the patron's archive.org itemname
+    :param loan_count: how many loans the patron holds now
     """
     lending_st = await lending.get_groundtruth_availability_async(edition.ocaid, {})
 
     book_is_lendable = lending_st.get("is_lendable", False)
     book_is_waitlistable = lending_st.get("available_to_waitlist", False)
-    user_is_below_loan_limit = user.get_loan_count() < user_max_loans
+    user_is_below_loan_limit = loan_count < user_max_loans
 
     if book_is_lendable:
         if req_context.get().print_disabled:
@@ -513,17 +473,17 @@ async def user_can_borrow_edition_async(user, edition) -> Literal["borrow", "bro
         elif user_is_below_loan_limit:
             if lending_st.get("available_to_browse"):
                 return "browse"
-            elif lending_st.get("available_to_borrow") or (book_is_waitlistable and is_users_turn_to_borrow(user, edition)):
+            elif lending_st.get("available_to_borrow") or (book_is_waitlistable and await is_users_turn_to_borrow_async(ia_itemname, edition.ocaid)):
                 return "borrow"
     return False
 
 
-def is_users_turn_to_borrow(user, edition) -> bool:
+async def is_users_turn_to_borrow_async(ia_itemname: str, ocaid: str) -> bool:
     """If this user is waiting on this edition, it can only borrowed if
     user is the user is the first in the waiting list.
     """
-    waiting_loan = user.get_waiting_loan_for(edition.ocaid)
-    return waiting_loan and waiting_loan["status"] == "available" and waiting_loan["position"] == 1
+    waiting_loans = await lending.ia_lending_api.query_async(userid=ia_itemname, identifier=ocaid) or []
+    return bool(waiting_loans) and waiting_loans[0].get("status") == "available" and waiting_loans[0].get("position") == 1
 
 
 def is_admin() -> bool:
@@ -559,7 +519,8 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
     Generate a link to BookReaderAuth.php that starts the BookReader
     with the information to initiate reading a borrowed book
     """
-    auth_link = "https://%s/bookreader/BookReaderAuth.php?" % bookreader_host
+    base_url = config.get("bookreader_url") or f"https://{bookreader_host}"
+    auth_link = f"{base_url}/bookreader/BookReaderAuth.php?"
     params = {
         "uuid": loan_key,
         "token": make_ia_token(item_id, BOOKREADER_AUTH_SECONDS),
@@ -572,4 +533,3 @@ def make_bookreader_auth_link(loan_key, item_id, book_path, ia_userid=None) -> s
 
 
 lending.setup(config)
-vendors.setup(config)

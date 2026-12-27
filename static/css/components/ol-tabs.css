@@ -15,7 +15,7 @@
  * The same rules cover the moment before the component upgrades, so the markup
  * already reads as a row of tabs over the panel the component will select: the
  * hash's (`:target`), else the one marked `data-selected`, else the first.
- * Panels are only collapsed early when JS is expected (`body.client-js`):
+ * Panels are only collapsed early when JS is expected (`.client-js` on <html>, set by js/client_js.js):
  * without JS every panel stays visible and the tabs work as in-page links. If
  * the component fails to load, the tabs still switch panels through `:target`.
  */

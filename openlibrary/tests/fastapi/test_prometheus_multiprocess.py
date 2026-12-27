@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import importlib.metadata
 import os
 import signal
@@ -12,6 +14,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pytest
 
 _REAL_SLEEP = time.sleep
 WORKERS = 4
@@ -21,11 +27,12 @@ MAX_REQUESTS = 60
 def _request(base_url, path):
     for attempt in range(30):
         try:
-            with urllib.request.urlopen(base_url + path, timeout=2) as response:
+            # A timeout isn't retried, because the server may have counted the request. 30s so a busy runner doesn't hit it.
+            with urllib.request.urlopen(base_url + path, timeout=30) as response:
                 return response.read().decode()
         except urllib.error.HTTPError:
             raise
-        except urllib.error.URLError, ConnectionError, TimeoutError:
+        except urllib.error.URLError, ConnectionError:
             # A recycled Uvicorn worker closes the connections it accepted but hadn't read a request from yet
             if attempt == 29:
                 raise
@@ -176,7 +183,7 @@ prometheus_multiprocess.expose(app)
                 process.wait()
 
 
-def test_gunicorn_worker_recycling_preserves_prometheus_totals(tmp_path, monkeypatch):
+def test_gunicorn_worker_recycling_preserves_prometheus_totals(tmp_path, monkeypatch: pytest.MonkeyPatch):
     # The repository's autouse no_sleep fixture blocks sleeps, but this test
     # needs real timing while polling a separate Gunicorn process.
     monkeypatch.setattr(time, "sleep", _REAL_SLEEP)
