@@ -37,18 +37,14 @@ def _work_data(request: Request, work_id: str, suffix: str) -> Response:
     return Response(formats.dump(data, "yml"), media_type="text/yaml")
 
 
-def _work_rdf(page) -> Response:
-    body = render_jinja_template("type/work/rdf.html.jinja", work=page)
-    return Response(body, media_type="application/rdf+xml; charset=utf-8")
-
-
 def _work_rdf_data(request: Request, work_id: str, suffix: str = "") -> Response:
     page = _work_or_404(work_id)
     canonical = page.url() + suffix
     if request.url.path != canonical:
         url = request.url.replace(path=canonical)
         return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
-    return _work_rdf(page)
+    body = render_jinja_template("type/work/rdf.html.jinja", work=page)
+    return Response(body, media_type="application/rdf+xml; charset=utf-8")
 
 
 @router.get("/works/OL{work_id}W.json")
