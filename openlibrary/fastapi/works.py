@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 
 from openlibrary.core import formats
 from openlibrary.core.jinja import render_jinja_template
@@ -15,29 +15,34 @@ router = APIRouter()
 
 
 def _work_or_404(work_id: str) -> Any:
-    if not (page := site.get().get(f"/works/OL{work_id}W")):
+    page = site.get().get(f"/works/OL{work_id}W")
+    if not page or page.type.key == "/type/delete":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     return page
 
 
-def _work_data(request: Request, work_id: str, suffix: str) -> Response:
-    page = _work_or_404(work_id)
+def _canonical_redirect(request: Request, page: Any, suffix: str) -> RedirectResponse | None:
     canonical = page.url() + suffix
     if request.url.path != canonical:
         url = request.url.replace(path=canonical)
         return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
+    return None
+
+
+def _work_data(request: Request, work_id: str, suffix: str) -> Response:
+    page = _work_or_404(work_id)
+    if redirect := _canonical_redirect(request, page, suffix):
+        return redirect
     data = page.dict()
     if suffix == ".json":
-        return JSONResponse(data)
+        return Response(formats.dump(data, "json"), media_type="application/json")
     return Response(formats.dump(data, "yml"), media_type="text/yaml")
 
 
 def _work_rdf_data(request: Request, work_id: str, suffix: str = "") -> Response:
     page = _work_or_404(work_id)
-    canonical = page.url() + suffix
-    if request.url.path != canonical:
-        url = request.url.replace(path=canonical)
-        return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
+    if redirect := _canonical_redirect(request, page, suffix):
+        return redirect
     body = render_jinja_template("type/work/rdf.html.jinja", work=page)
     return Response(body, media_type="application/rdf+xml; charset=utf-8")
 
