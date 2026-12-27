@@ -250,7 +250,7 @@ $def with (books=None, books_wo_isbns=None)
                           $books_wo_isbns[id].get(key, '-')
                       </td>
                     <td>
-                      <a href="/search?title=$urlquote(books_wo_isbns[id].get('Title', ''))&author=$urlquote(books_wo_isbns[id].get('Author', ''))" target="_blank" class="cta-btn cta-btn--small">
+                      <a href="/search?title=$urlquote(books_wo_isbns[id].get('Title', ''))&author=$urlquote(books_wo_isbns[id].get('Author', ''))" target="_blank" rel="noopener noreferrer" class="cta-btn cta-btn--small">
                         $_("Search OL")
                       </a>
                     </td>
