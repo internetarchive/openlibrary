@@ -12,6 +12,7 @@ fastapiRoutes:
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner
+    - GET HEAD POST /books/add
     - GET HEAD POST /books/{olid}/{slug}/borrow
     - POST /borrow/ia/{ocaid}
     - GET HEAD /explore

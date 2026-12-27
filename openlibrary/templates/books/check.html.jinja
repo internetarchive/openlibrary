@@ -1,0 +1,82 @@
+{# djlint:off H021 #}
+{# The possible-matches page. Takes `d` (form data), `matches` and `recaptcha`. #}
+{% from "recaptcha.html.jinja" import recaptcha as recaptcha_widget %}
+<div id="contentHead">
+    <h1>{{ _("Add a Book") }}</h1>
+    <p class="instruct">
+        {{ _("One moment... It looks like we already have <em>some potential matches</em> for <b>%(title)s</b> by <b>%(author)s</b>.", title=(d.get('title', '') | e), author=((d.get('author_names') or [''])[0] | e)) | safe }}
+        <br />
+        <br />
+        {{ _("Rather than creating a duplicate record, please click through the result you think best matches your book.") }}
+    </p>
+</div>
+<div id="contentBody">
+    {# Only the captcha is visible; picking a book below submits the form, so solve it first. #}
+    <form method="post"
+          id="addbook"
+          class="olform addbook1{% if not recaptcha %} hidden{% endif %}"
+          name="edit">
+        {% if recaptcha %}
+            {% set recaptcha_script_url = recaptcha.script_url | default('https://www.recaptcha.net/recaptcha/api.js') %}
+            {{ recaptcha_widget(recaptcha.public_key, none, script_url=recaptcha_script_url) }}
+            <p id="recaptcha-needed"
+               class="invalid"
+               role="alert"
+               aria-live="polite"
+               aria-atomic="true"
+               hidden>{{ _("Please complete the reCAPTCHA above before choosing a book.") }}</p>
+        {% endif %}
+        <input type="hidden" id="work" name="work" value="none-of-these" />
+        <input type="hidden" name="book_title" value="{{ d.get('title', '') }}" />
+        <input type="hidden" name="publisher" value="{{ d.get('publisher', '') }}" />
+        <input type="hidden"
+               name="publish_date"
+               value="{{ d.get('publish_date', '') }}" />
+        <input type="hidden" name="id_name" value="{{ d.get('id_name', '') }}" />
+        <input type="hidden" name="id_value" value="{{ d.get('id_value', '') }}" />
+        <input type="hidden"
+               name="web_book_url"
+               value="{{ d.get('web_book_url', '') }}" />
+        {% for author in (d.get('authors') or []) %}
+            <input type="hidden"
+                   name="authors--{{ loop.index0 }}--author--key"
+                   value="{{ author['author']['key'] }}" />
+        {% endfor %}
+        {% for name in (d.get('author_names') or []) %}
+            <input type="hidden"
+                   name="author_names--{{ loop.index0 }}"
+                   value="{{ name }}" />
+        {% endfor %}
+    </form>
+    <div id="searchResults">
+        <ul class="list-books">
+            {% for work in matches %}
+                <li class="workResult" id="{{ work.key.split('/')[-1] }}">
+                    <span class="bookcover">
+                        <a href="{{ work.key }}" title="{{ _('Select this book') }}">
+                            <img src="{{ work.get('cover_url', '') }}" height="70" alt="" />
+                        </a>
+                    </span>
+                    <span class="details">
+                        <span class="resultTitle">
+                            <h3 class="booktitle"><a href="{{ work.key }}" title="{{ _('Select this book') }}">{{ work.get('title', '') }}</a></h3>
+                            <span class="bookauthor">{{ _("by") }}
+                                {% for a in (work.get('authors') or []) %}{{ a.name }}{% if not loop.last %},{% endif %}{% endfor %}
+                            </span>
+                            {% set edition_count = work.get('edition_count', 0) %}
+                            <span class="resultPublisher">{{ ngettext('%(count)s edition', '%(count)s editions', edition_count, count=edition_count | commify) }}
+                                {% if work.get('first_publish_year') %}
+                                    <span class="smallest">•</span> {{ _('First published in %(year)d', year=work.get('first_publish_year')) }}
+                                {% endif %}
+                            </span>
+                        </span>
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+    <p class="small sansserif clearfix">
+        {{ _("None of these match the book I want to add.") }}
+        <button type="button" id="bookAddCont" class="text-button">{{ _("Continue") }}</button>
+    </p>
+</div>

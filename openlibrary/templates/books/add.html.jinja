@@ -1,0 +1,120 @@
+{# djlint:off H021 #}
+{# The add-a-book form. Takes `work`, `authors`, `recaptcha`, `user` (full User or None), `can_edit_ocaid` and `is_librarian`. #}
+{% from "books/author-autocomplete.html.jinja" import author_autocomplete with context %}
+{% from "recaptcha.html.jinja" import recaptcha as recaptcha_widget %}
+<div id="contentHead">
+    <div class="head">
+        <h1>{{ _("Add a book to Open Library") }}</h1>
+    </div>
+    <p class="instruct">{{ _("We require a minimum set of fields to create a new record. These are those fields.") }}</p>
+    {% if not user %}
+        {% include "lib/not_logged.html.jinja" %}
+    {% endif %}
+</div>
+<div id="contentBody">
+    <form method="post"
+          action=""
+          id="addbook"
+          class="olform addbook1"
+          name="edit">
+        <div class="formElement">
+            <div class="label">
+                <label for="title">{{ _("Title") }}</label>
+                <span class="tip">{{ _("Use <b><i>Title: Subtitle</i></b> to add a subtitle.") | safe }}</span>
+                <span class="red">*<span class="tip">{{ _("Required field") }}</span></span>
+            </div>
+            <div class="input">
+                <input type="text"
+                       id="title"
+                       name="book_title"
+                       value="{{ work.title if work else '' }}"
+                       class="title"
+                       required />
+            </div>
+        </div>
+        <div class="formElement">
+            <div class="label">
+                <label for="author">{{ _("Author") }}</label>
+                <span class="smaller lighter">{{ _("Like, \"Agatha Christie\" or \"Jean-Paul Sartre.\" We'll also do a live check to see if we already know the author.") }}</span>
+            </div>
+            {{ author_autocomplete(authors, "author_names", "authors", readonly=work is not none) }}
+        </div>
+        <div class="formElement">
+            <div class="label">
+                <label for="publisher">{{ _("Who is the publisher?") }}</label>
+                <span class="tip">{{ _("For example:") }} <em>{{ _("Oxford University Press; Penguin; W.W. Norton") }}</em></span>
+                <span class="red">*<span class="tip">{{ _("Required field") }}</span></span>
+            </div>
+            <div class="input">
+                <input type="text" name="publisher" id="publisher" required />
+            </div>
+        </div>
+        <div class="formElement">
+            <div class="label">
+                <label for="publish_date">{{ _("When was it published?") }}</label>
+                <span class="tip">{{ _("You should be able to find this in the first few pages of the book.") }}</span>
+                <span class="red">*<span class="tip">{{ _("Required field") }}</span></span>
+            </div>
+            <div id="publish-date-errors" class="note hidden"></div>
+            <div class="input">
+                <input type="text" name="publish_date" id="publish_date" required />
+            </div>
+        </div>
+        <div class="formElement">
+            <div class="label">
+                <label for="id_value">{{ _("And optionally, an ID number &#151; like an ISBN &#151; would be helpful...") | safe }}</label>
+            </div>
+            <label for="id_name" class="hidden">{{ _("ID Type") }}</label>
+            <div id="id-errors" class="note hidden"></div>
+            <div id="confirm-add" class="note hidden">{{ _("ISBN may be invalid. Click \"Add\" again to submit.") }}</div>
+            <div class="input">
+                <select name="id_name" id="id_name">
+                    <option value="">{{ _("Select") }}</option>
+                    {% if can_edit_ocaid %}<option value="ocaid">{{ _("Internet Archive") }}</option>{% endif %}
+                    <option value="isbn_10">{{ _("ISBN 10") }}</option>
+                    <option value="isbn_13">{{ _("ISBN 13") }}</option>
+                    <option value="lccn">{{ _("LCCN") }}</option>
+                    <option value="librivox">{{ _("LibriVox") }}</option>
+                    <option value="oclc_numbers">{{ _("OCLC/WorldCat") }}</option>
+                    <option value="project_gutenberg">{{ _("Project Gutenberg") }}</option>
+                </select>
+                &nbsp;
+                <input type="text"
+                       name="id_value"
+                       id="id_value"
+                       size="20"
+                       style="width:200px" />
+            </div>
+        </div>
+        {% if is_librarian %}
+            <div class="formElement">
+                <div class="label">
+                    <label for="web_book_url">{{ _("Book URL") }}</label>
+                    <span class="tip">{{ _("Only fill this out if this is a web book") }}</span>
+                </div>
+                <div class="input">
+                    <input type="text" name="web_book_url" id="web_book_url" />
+                </div>
+                <div id="web-book-url-errors" class="note hidden"></div>
+            </div>
+        {% endif %}
+        {% if recaptcha %}
+            {% set recaptcha_script_url = recaptcha.script_url | default('https://www.recaptcha.net/recaptcha/api.js') %}
+            {{ recaptcha_widget(recaptcha.public_key, none, script_url=recaptcha_script_url) }}
+        {% endif %}
+        <div class="formElement bottom">
+            <br />
+            <div class="cclicense">
+                {{ _('By saving a change to this wiki, you agree that your contribution is given freely to the world under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer" title="%(cc_link_title)s">CC0</a>.', cc_link_title=_("This link to Creative Commons will open in a new window")) | safe }}
+            </div>
+            <div class="input">
+                <button type="submit"
+                        name="_save"
+                        title="{{ _('Add this book now') }}"
+                        class="larger">{{ _("Add") }}</button>
+                &nbsp;
+                <button type="button" class="text-button attn go-back-link">{{ _("Cancel") }}</button>
+            </div>
+        </div>
+    </form>
+</div>

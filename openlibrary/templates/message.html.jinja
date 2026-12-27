@@ -1,0 +1,7 @@
+{# A simple message page. Takes `title` and `message` (trusted HTML). #}
+<div id="contentHead">
+    <h1>{{ title }}</h1>
+</div>
+<div id="contentBody">
+    <p class="instruct">{{ message | safe }}</p>
+</div>
