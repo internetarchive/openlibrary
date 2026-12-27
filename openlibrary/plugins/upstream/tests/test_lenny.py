@@ -33,6 +33,20 @@ def _no_built_assets(monkeypatch):
     monkeypatch.setitem(get_jinja_env().globals, "static_url", lambda path: f"/static/{path}")
 
 
+REAL_CLIENT_REQUEST = httpx2.Client.request
+
+
+@pytest.fixture(autouse=True)
+def _no_httpx2_network(monkeypatch):
+    """The autouse `no_requests` guard in conftest only blocks `requests`."""
+
+    def blocked(*args, **kwargs):
+        raise AssertionError("Network requests are blocked in the testing environment")
+
+    monkeypatch.setattr(httpx2.Client, "request", blocked)
+    monkeypatch.setattr(httpx2.AsyncClient, "request", blocked)
+
+
 #: The shipping `upsert`, captured at import time. Fixtures below replace the
 #: attribute on the class, so a test that wants the real one back cannot read
 #: it off `ProviderToken` by then -- it would get the fixture's stand-in.
@@ -109,11 +123,11 @@ class TestDiscovery:
     def test_reads_and_caches(self, memcache, monkeypatch):
         calls = []
 
-        def fake_get(url, timeout=None):
+        def fake_get(url, **kwargs):
             calls.append(url)
             return self._resp(DISCOVERY)
 
-        monkeypatch.setattr(lenny.requests, "get", fake_get)
+        monkeypatch.setattr(lenny.httpx2, "get", fake_get)
         assert lenny.discover(NODE["issuer"])["token_endpoint"] == DISCOVERY["token_endpoint"]
         lenny.discover(NODE["issuer"])
         assert len(calls) == 1, "second call should come from cache"
@@ -123,24 +137,24 @@ class TestDiscovery:
         """Fails closed. `plain` is refused by every node today, so a node
         offering it is either much older or lying."""
         monkeypatch.setattr(
-            lenny.requests,
+            lenny.httpx2,
             "get",
-            lambda url, timeout=None: self._resp({**DISCOVERY, "code_challenge_methods_supported": ["plain"]}),
+            lambda url, **kwargs: self._resp({**DISCOVERY, "code_challenge_methods_supported": ["plain"]}),
         )
         with pytest.raises(ValueError, match="S256"):
             lenny.discover(NODE["issuer"])
 
     def test_rejects_a_document_missing_an_endpoint(self, memcache, monkeypatch):
         broken = {k: v for k, v in DISCOVERY.items() if k != "token_endpoint"}
-        monkeypatch.setattr(lenny.requests, "get", lambda url, timeout=None: self._resp(broken))
+        monkeypatch.setattr(lenny.httpx2, "get", lambda url, **kwargs: self._resp(broken))
         with pytest.raises(ValueError, match="token_endpoint"):
             lenny.discover(NODE["issuer"])
 
     def test_a_rejected_document_is_not_cached(self, memcache, monkeypatch):
         monkeypatch.setattr(
-            lenny.requests,
+            lenny.httpx2,
             "get",
-            lambda url, timeout=None: self._resp({**DISCOVERY, "code_challenge_methods_supported": []}),
+            lambda url, **kwargs: self._resp({**DISCOVERY, "code_challenge_methods_supported": []}),
         )
         with pytest.raises(ValueError, match="S256"):
             lenny.discover(NODE["issuer"])
@@ -247,13 +261,13 @@ class TestTokenExchange:
             def json(self):
                 return {"access_token": "at-123", "refresh_token": "rt-456", "token_type": "Bearer"}
 
-        def fake_post(url, data=None, headers=None, timeout=None):
+        def fake_post(url, **kwargs):
             captured["url"] = url
-            captured["data"] = data
+            captured["data"] = kwargs["data"]
             return Resp()
 
         monkeypatch.setattr(lenny, "discover", lambda issuer: DISCOVERY)
-        monkeypatch.setattr(lenny.requests, "post", fake_post)
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
         pending = {
             "issuer": NODE["issuer"],
             "client_id": NODE["client_id"],
@@ -281,7 +295,7 @@ class TestTokenExchange:
                 return {"access_token": "at-only"}
 
         monkeypatch.setattr(lenny, "discover", lambda issuer: DISCOVERY)
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         pending = {"issuer": NODE["issuer"], "code_verifier": "v", "client_id": "c", "client_secret": "s", "redirect_uri": "r"}
         grant = lenny.exchange_code(pending, "code")
         assert grant.access_token == "at-only"
@@ -298,7 +312,7 @@ class TestTokenExchange:
                 return {"token_type": "Bearer"}
 
         monkeypatch.setattr(lenny, "discover", lambda issuer: DISCOVERY)
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(ValueError, match="no access_token"):
             lenny.exchange_code({"issuer": NODE["issuer"], "code_verifier": "v", "client_id": "c", "client_secret": "s", "redirect_uri": "r"}, "code")
 
@@ -317,11 +331,11 @@ class TestBorrowCall:
             def json(self):
                 return {"status": "borrowed", "edition_id": 51008637, "due_at": "2026-09-24"}
 
-        def fake_post(url, data=None, headers=None, timeout=None):
-            captured.update(url=url, data=data, headers=headers)
+        def fake_post(url, **kwargs):
+            captured.update(url=url, data=kwargs["data"], headers=kwargs["headers"])
             return Resp()
 
-        monkeypatch.setattr(lenny.requests, "post", fake_post)
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
         loan = lenny.borrow(self._pending(), "at-123", 51008637)
         assert loan["status"] == "borrowed"
         assert captured["url"] == "https://lennyforlibraries.org/v1/api/oauth2/borrow"
@@ -339,7 +353,7 @@ class TestBorrowCall:
             def json(self):
                 return {"error": error}
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(lenny.LennyBorrowError) as excinfo:
             lenny.borrow(self._pending(), "at-123", 1)
         assert excinfo.value.error == error
@@ -355,11 +369,71 @@ class TestBorrowCall:
             def json(self):
                 raise ValueError("not json")
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(lenny.LennyBorrowError) as excinfo:
             lenny.borrow(self._pending(), "at-123", 1)
         assert excinfo.value.error == "unknown_error"
         assert excinfo.value.message
+
+
+class TestHttpConfiguration:
+    """Every httpx2 call must opt into redirects and keep its explicit timeout."""
+
+    def test_all_five_calls_follow_redirects_with_explicit_timeouts(self, memcache, monkeypatch):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(("get", kwargs))
+            return httpx2.Response(200, json=DISCOVERY, request=httpx2.Request("GET", url))
+
+        def fake_post(url, **kwargs):
+            calls.append(("post", kwargs))
+            return httpx2.Response(200, json={"access_token": "at", "refresh_token": "rt"}, request=httpx2.Request("POST", url))
+
+        monkeypatch.setattr(lenny.httpx2, "get", fake_get)
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
+
+        lenny.discover(NODE["issuer"])
+        lenny.exchange_code({**NODE, "code_verifier": "v", "redirect_uri": "r"}, "code")
+        memcache.store.clear()
+        lenny.node_refresher(NODE)("rt-1")
+        lenny.borrow({"issuer": NODE["issuer"]}, "at", 1)
+        lenny.return_loan(NODE["issuer"], "at", 1)
+
+        assert [(method, kwargs["timeout"], kwargs["follow_redirects"]) for method, kwargs in calls] == [
+            ("get", lenny.HTTP_TIMEOUT_SECONDS, True),
+            ("post", lenny.HTTP_TIMEOUT_SECONDS, True),
+            ("get", lenny.REFRESH_TIMEOUT_SECONDS, True),
+            ("post", lenny.REFRESH_TIMEOUT_SECONDS, True),
+            ("post", lenny.HTTP_TIMEOUT_SECONDS, True),
+            ("post", lenny.HTTP_TIMEOUT_SECONDS, True),
+        ]
+
+    def test_a_redirect_is_followed_rather_than_treated_as_a_final_answer(self, monkeypatch):
+        """With httpx2's default follow_redirects=False, a 302 on return would
+        look like a 2xx and falsely report the loan as returned."""
+        monkeypatch.setattr(httpx2.Client, "request", REAL_CLIENT_REQUEST)
+
+        def handler(request):
+            if request.url.path == "/v1/api/oauth2/return" and not request.url.params:
+                return httpx2.Response(302, headers={"Location": "/v1/api/oauth2/return?final=1"}, request=request)
+            return httpx2.Response(404, json={"error": "not_found"}, request=request)
+
+        def fake_post(url, **kwargs):
+            with httpx2.Client(transport=httpx2.MockTransport(handler)) as client:
+                return client.post(
+                    url,
+                    data=kwargs["data"],
+                    headers=kwargs["headers"],
+                    timeout=kwargs["timeout"],
+                    follow_redirects=kwargs["follow_redirects"],
+                )
+
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
+        with pytest.raises(lenny.LennyReturnError) as excinfo:
+            lenny.return_loan(NODE["issuer"], "at-123", 1)
+        assert excinfo.value.error == "not_found"
+        assert excinfo.value.status == 404
 
 
 class TestAuthorizeUrl:
@@ -544,16 +618,16 @@ class TestRefresher:
         whatever the node feels like."""
         timeouts = []
 
-        def fake_get(url, timeout=None):
-            timeouts.append(timeout)
+        def fake_get(url, **kwargs):
+            timeouts.append(kwargs["timeout"])
             return self._post_resp(DISCOVERY)
 
-        def fake_post(url, data=None, headers=None, timeout=None):
-            timeouts.append(timeout)
+        def fake_post(url, **kwargs):
+            timeouts.append(kwargs["timeout"])
             return self._post_resp({"access_token": "at-2", "refresh_token": "rt-2", "expires_in": 3600})
 
-        monkeypatch.setattr(lenny.requests, "get", fake_get)
-        monkeypatch.setattr(lenny.requests, "post", fake_post)
+        monkeypatch.setattr(lenny.httpx2, "get", fake_get)
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
         lenny.node_refresher(NODE)("rt-1")
         assert timeouts == [lenny.REFRESH_TIMEOUT_SECONDS, lenny.REFRESH_TIMEOUT_SECONDS]
         assert lenny.REFRESH_TIMEOUT_SECONDS < lenny.HTTP_TIMEOUT_SECONDS
@@ -561,12 +635,12 @@ class TestRefresher:
     def test_presents_the_refresh_token_grant(self, memcache, monkeypatch):
         captured = {}
 
-        def fake_post(url, data=None, headers=None, timeout=None):
-            captured.update(data)
+        def fake_post(url, **kwargs):
+            captured.update(kwargs["data"])
             return self._post_resp({"access_token": "at-2", "refresh_token": "rt-2"})
 
         monkeypatch.setattr(lenny, "discover", lambda issuer, timeout=None: DISCOVERY)
-        monkeypatch.setattr(lenny.requests, "post", fake_post)
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
         grant = lenny.node_refresher(NODE)("rt-1")
         assert captured["grant_type"] == "refresh_token"
         assert captured["refresh_token"] == "rt-1"
@@ -589,9 +663,69 @@ class TestRefresher:
                 return {}
 
         monkeypatch.setattr(lenny, "discover", lambda issuer, timeout=None: DISCOVERY)
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(RuntimeError):
             lenny.node_refresher(NODE)("rt-1")
+
+
+class TestHttpx2Errors:
+    """Verified against real httpx2.Response and transport errors rather than custom Resp stubs."""
+
+    @pytest.mark.parametrize("status", [400, 503])
+    def test_discover_propagates_httpx_status_error_without_caching(self, memcache, monkeypatch, status):
+        def fake_get(url, **kwargs):
+            return httpx2.Response(status, request=httpx2.Request("GET", url), content=b"")
+
+        monkeypatch.setattr(lenny.httpx2, "get", fake_get)
+        with pytest.raises(httpx2.HTTPStatusError) as excinfo:
+            lenny.discover(NODE["issuer"])
+        assert excinfo.value.response.status_code == status
+        assert memcache.store == {}
+
+    def test_exchange_code_propagates_httpx_status_error(self, memcache, monkeypatch):
+        monkeypatch.setattr(lenny, "discover", lambda issuer: DISCOVERY)
+        monkeypatch.setattr(
+            lenny.httpx2,
+            "post",
+            lambda url, **kwargs: httpx2.Response(500, request=httpx2.Request("POST", url), content=b""),
+        )
+        with pytest.raises(httpx2.HTTPStatusError) as excinfo:
+            lenny.exchange_code({**NODE, "code_verifier": "v", "redirect_uri": "r"}, "code")
+        assert excinfo.value.response.status_code == 500
+
+    def test_refresh_propagates_httpx_status_error(self, memcache, monkeypatch):
+        monkeypatch.setattr(lenny, "discover", lambda issuer, timeout=None: DISCOVERY)
+        monkeypatch.setattr(
+            lenny.httpx2,
+            "post",
+            lambda url, **kwargs: httpx2.Response(400, request=httpx2.Request("POST", url), content=b"invalid_grant"),
+        )
+        with pytest.raises(httpx2.HTTPStatusError) as excinfo:
+            lenny.node_refresher(NODE)("rt-1")
+        assert excinfo.value.response.status_code == 400
+
+    @pytest.mark.parametrize("exc", [httpx2.ReadTimeout("slow"), httpx2.ConnectError("refused"), httpx2.RemoteProtocolError("reset")])
+    def test_return_loan_propagates_httpx2_transport_errors(self, memcache, monkeypatch, exc):
+        def fake_post(url, **kwargs):
+            raise exc
+
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
+        with pytest.raises(type(exc)):
+            lenny.return_loan(NODE["issuer"], "at-123", 1)
+
+    @pytest.mark.parametrize("exc", [httpx2.ReadTimeout("slow"), httpx2.ConnectError("refused")])
+    def test_refresh_propagates_transport_errors_without_retry(self, memcache, monkeypatch, exc):
+        calls = []
+
+        def fake_post(url, **kwargs):
+            calls.append(url)
+            raise exc
+
+        monkeypatch.setattr(lenny, "discover", lambda issuer, timeout=None: DISCOVERY)
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
+        with pytest.raises(type(exc)):
+            lenny.node_refresher(NODE)("rt-1")
+        assert len(calls) == 1
 
 
 class TestAccessTokenFor:
@@ -1481,11 +1615,11 @@ class TestReturnCall:
             def json(self):
                 return {"status": "returned", "edition_id": 51008637}
 
-        def fake_post(url, data=None, headers=None, timeout=None):
-            captured.update(url=url, data=data, headers=headers)
+        def fake_post(url, **kwargs):
+            captured.update(url=url, data=kwargs["data"], headers=kwargs["headers"])
             return Resp()
 
-        monkeypatch.setattr(lenny.requests, "post", fake_post)
+        monkeypatch.setattr(lenny.httpx2, "post", fake_post)
         lenny.return_loan(NODE["issuer"], "at-123", 51008637)
         assert captured["url"] == "https://lennyforlibraries.org/v1/api/oauth2/return"
         assert captured["data"] == {"edition_id": 51008637}
@@ -1501,7 +1635,7 @@ class TestReturnCall:
             def json(self):
                 return {}
 
-        monkeypatch.setattr(lenny.requests, "post", lambda url, **k: captured.update(url=url) or Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda url, **k: captured.update(url=url) or Resp())
         lenny.return_loan(NODE["issuer"] + "/", "at-123", 1)
         assert captured["url"] == "https://lennyforlibraries.org/v1/api/oauth2/return"
 
@@ -1516,7 +1650,7 @@ class TestReturnCall:
             def json(self):
                 raise ValueError("no body")
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         assert lenny.return_loan(NODE["issuer"], "at-123", 1) == {}
 
     def test_a_json_header_with_an_empty_success_body_does_not_crash(self, monkeypatch):
@@ -1535,7 +1669,7 @@ class TestReturnCall:
             def json(self):
                 raise ValueError("empty body")
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         assert lenny.return_loan(NODE["issuer"], "at-123", 1) == {}
 
     @pytest.mark.parametrize(("status", "error"), [(401, "invalid_token"), (403, "insufficient_scope"), (404, "not_found"), (409, "conflict")])
@@ -1549,7 +1683,7 @@ class TestReturnCall:
             def json(self):
                 return {"error": error}
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(lenny.LennyReturnError) as excinfo:
             lenny.return_loan(NODE["issuer"], "at-123", 1)
         assert excinfo.value.status == status
@@ -1565,7 +1699,7 @@ class TestReturnCall:
             def json(self):
                 raise ValueError("not json")
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(lenny.LennyReturnError) as excinfo:
             lenny.return_loan(NODE["issuer"], "at-123", 1)
         assert excinfo.value.status == 502
@@ -1587,7 +1721,7 @@ class TestReturnCall:
             def json(self):
                 raise ValueError("empty body")
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(lenny.LennyReturnError) as excinfo:
             lenny.return_loan(NODE["issuer"], "at-123", 1)
         assert excinfo.value.status == 404
@@ -1604,7 +1738,7 @@ class TestReturnCall:
             def json(self):
                 return ["not", "an", "object"]
 
-        monkeypatch.setattr(lenny.requests, "post", lambda *a, **k: Resp())
+        monkeypatch.setattr(lenny.httpx2, "post", lambda *a, **k: Resp())
         with pytest.raises(lenny.LennyReturnError) as excinfo:
             lenny.return_loan(NODE["issuer"], "at-123", 1)
         assert excinfo.value.status == 400
@@ -1711,9 +1845,19 @@ class TestLennyReturnRoute:
         for the full TTL."""
 
         def slow(issuer, token, edition_id):
-            raise lenny.requests.exceptions.ReadTimeout("timed out")
+            raise httpx2.ReadTimeout("timed out")
 
         monkeypatch.setattr(lenny, "return_loan", slow)
+        self._go()
+        assert ret["invalidated"] == ["patron"]
+        assert self._flash()[0][0] == "error"
+
+    @pytest.mark.parametrize("exc", [httpx2.ConnectError("refused"), httpx2.RemoteProtocolError("reset"), httpx2.ReadTimeout("slow")])
+    def test_httpx2_transport_errors_invalidate_because_the_write_may_have_landed(self, ret, monkeypatch, exc):
+        def boom(issuer, token, edition_id):
+            raise exc
+
+        monkeypatch.setattr(lenny, "return_loan", boom)
         self._go()
         assert ret["invalidated"] == ["patron"]
         assert self._flash()[0][0] == "error"

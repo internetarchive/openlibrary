@@ -2,7 +2,7 @@
 
 import logging
 
-import requests
+import httpx2
 import web
 
 from infogami import config
@@ -53,14 +53,15 @@ class Recaptcha(web.form.Input):
             "response": response,
             "remoteip": remoteip,
         }
+        params = {k: v for k, v in params.items() if v is not None}
 
         try:
             with server_timing.timed("recaptcha") as call:
-                r = requests.get(url, params=params, timeout=3)
+                r = httpx2.get(url, params=params, timeout=3, follow_redirects=True)
                 call.failed = r.status_code >= 500
             r.raise_for_status()
             data = r.json()
-        except requests.exceptions.RequestException, ValueError:
+        except httpx2.HTTPError, ValueError:
             logger.exception("Recaptcha call failed: %s", "letting user through" if fail_open else "refusing")
             return fail_open
 

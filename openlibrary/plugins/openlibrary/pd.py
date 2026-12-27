@@ -1,7 +1,7 @@
 import logging
 from dataclasses import dataclass
 
-import requests
+import httpx2
 
 from infogami import config
 from openlibrary.core import cache
@@ -67,7 +67,7 @@ def make_pd_org_query() -> list:
     # Logged here because background_memoize refreshes on a thread, where no caller sees the exception.
     try:
         with server_timing.timed("ia-pd-orgs"):
-            response = requests.get(url, timeout=5)
+            response = httpx2.get(url, timeout=5, follow_redirects=True)
             response.raise_for_status()
             if not (org_list := response.json().get("response", {}).get("docs")):
                 raise ValueError("archive.org returned no print disability organizations")
@@ -81,7 +81,7 @@ def cached_pd_org_query() -> list:
     mc = cache.background_memoize(make_pd_org_query, "pd-org-query", timeout=DAY_SECS)
     try:
         return mc()
-    except requests.RequestException, ValueError, AttributeError, TypeError:  # already logged; the last two are malformed replies
+    except httpx2.HTTPError, ValueError, AttributeError, TypeError:  # already logged; the last two are malformed replies
         return []
 
 
