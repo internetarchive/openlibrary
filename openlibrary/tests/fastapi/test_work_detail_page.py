@@ -174,3 +174,14 @@ def test_adding_and_removing_observations(work_page, monkeypatch):
     assert response.status_code == 200
     assert response.json() == {"success": "Observations removed"}
     assert removed == [("alice", "1")]
+
+
+@pytest.mark.parametrize("method", ["get", "post", "delete"])
+def test_non_numeric_work_id_returns_404_for_observations(work_page, monkeypatch, method):
+    _page, client = work_page
+    monkeypatch.setattr(fastapi_works.accounts, "get_current_user", lambda: SimpleNamespace(key="/people/alice"))
+    monkeypatch.setattr(fastapi_works, "Observations", SimpleNamespace())
+
+    response = getattr(client, method)("/works/OLabcW/observations")
+
+    assert response.status_code == 404

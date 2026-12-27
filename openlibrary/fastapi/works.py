@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from openlibrary import accounts
@@ -19,6 +19,15 @@ from openlibrary.plugins.upstream.utils import get_coverstore_public_url
 from openlibrary.utils.request_context import site, web_ctx_ip
 
 router = APIRouter()
+
+
+def _numeric_work_id(work_id: str) -> str:
+    if not (work_id.isascii() and work_id.isdigit()):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return work_id
+
+
+ObservationWorkId = Annotated[str, Depends(_numeric_work_id)]
 
 
 def _work_or_404(work_id: str) -> Any:
@@ -161,7 +170,7 @@ def work_add_cover(
 
 
 @router.get("/works/OL{work_id}W/observations")
-def work_observations(work_id: str) -> Response:
+def work_observations(work_id: ObservationWorkId) -> Response:
     if not (user := accounts.get_current_user()):
         return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -174,7 +183,7 @@ def work_observations(work_id: str) -> Response:
 
 
 @router.post("/works/OL{work_id}W/observations")
-def work_observations_add(work_id: str, data: dict) -> Response:
+def work_observations_add(work_id: ObservationWorkId, data: dict) -> Response:
     if not (user := accounts.get_current_user()):
         return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -183,7 +192,7 @@ def work_observations_add(work_id: str, data: dict) -> Response:
 
 
 @router.delete("/works/OL{work_id}W/observations")
-def work_observations_remove(work_id: str) -> Response:
+def work_observations_remove(work_id: ObservationWorkId) -> Response:
     if not (user := accounts.get_current_user()):
         return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
 
