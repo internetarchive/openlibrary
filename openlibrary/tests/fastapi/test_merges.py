@@ -14,6 +14,7 @@ from openlibrary.core.edits import CommunityEditsQueue
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import merges as fastapi_merges
 
+
 class RoleTestClient(TestClient):
     """A client whose shell-user role a test can switch mid-test (see the client fixture)."""
 
