@@ -15,6 +15,7 @@ from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.utils.isbn import canonical, remove_high_priority
+from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
     from openlibrary.core.shell.user import ShellUser
@@ -43,9 +44,23 @@ def _redirect_encoding(request: Request) -> str | None:
     return None
 
 
+def _page_list(path: str) -> list:
+    """Pages under a /templates or /macros path, as PageList.html.jinja expects."""
+    current_site = site.get()
+    query = {
+        "key~": path + "/*",
+        "a:type!=": "/type/delete",
+        "b:type!=": "/type/redirect",
+        "sort": "key",
+        "limit": 500,
+    }
+    return [current_site.get(key, lazy=True) for key in current_site.things(query)]
+
+
 def _not_found(request: Request, user: ShellUser | None, *, create: bool) -> Response:
     path = request.url.path
-    body = render_jinja_template("notfound.html.jinja", path=path, create=create, user=user, page_list_html="")
+    pages = _page_list(path) if "/templates" in path or "/macros" in path else None
+    body = render_jinja_template("notfound.html.jinja", path=path, create=create, user=user, pages=pages)
     return SitePage(body, page=PageMeta(title=_("%(path)s is not found", path=path)), status_code=status.HTTP_404_NOT_FOUND)
 
 

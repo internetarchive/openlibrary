@@ -1,4 +1,5 @@
-{# A not-found page. Takes `path`, `create`, `user` and `page_list_html`. #}
+{# A not-found page. Takes `path`, `create`, `user` and `pages` (optional page objects to list). #}
+{% import "PageList.html.jinja" as PageListMacro %}
 <div id="contentHead">
     <h1>{{ _("404 - Page Not Found") }}</h1>
 </div>
@@ -7,10 +8,10 @@
     {% if create and user and user.is_super_librarian %}
         <p><a class="adminOnly" href="?m=edit">{{ _("Create it?") }}</a></p>
     {% endif %}
-    {% if page_list_html %}
+    {% if pages %}
         <div>
             <h3>{{ _("Looking for a template/macro?") }}</h3>
-            {{ page_list_html | safe }}
+            {{ PageListMacro.page_list(pages) }}
         </div>
     {% endif %}
 </div>

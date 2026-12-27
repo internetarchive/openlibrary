@@ -242,6 +242,18 @@ def test_an_unknown_isbn_hides_the_create_link_from_an_admin(isbn_client, monkey
     assert "Create it?" not in response.text
 
 
+def test_notfound_escapes_page_keys(isbn_client, monkeypatch):
+    pages = [SimpleNamespace(key="/<script>alert(1)</script>", type=SimpleNamespace(key="/type/page"))]
+    monkeypatch.setattr(fastapi_isbn, "_page_list", lambda path: pages)
+    monkeypatch.setattr(fastapi_isbn.Edition, "from_isbn", lambda **kwargs: None)
+
+    response = isbn_client.get("/isbn/9780306406157/templates")
+
+    assert response.status_code == 404
+    assert "<script>alert(1)</script>" not in response.text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in response.text
+
+
 def test_a_lookup_error_keeps_the_webpy_response(isbn_client, monkeypatch):
     def raise_error(**kwargs):
         raise ValueError("boom")
