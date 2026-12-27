@@ -28,8 +28,17 @@ ROWS = [
 ]
 
 
-def shell_user(is_librarian: bool) -> ShellUser:
-    return ShellUser(key="/people/u", created=None, ia_id=None, is_librarian=is_librarian, is_super_librarian=False, open_merges_count=0)
+def shell_user(is_librarian: bool, *, is_super_librarian: bool = False, is_admin: bool = False) -> ShellUser:
+    return ShellUser(
+        key="/people/u",
+        displayname="u",
+        created=None,
+        ia_id=None,
+        is_librarian=is_librarian,
+        is_super_librarian=is_super_librarian,
+        open_merges_count=0,
+        is_admin=is_admin,
+    )
 
 
 @pytest.fixture
@@ -46,7 +55,13 @@ def merge_queries(monkeypatch):
 
 @pytest.fixture
 def client(site_page_app, merge_queries, monkeypatch):
-    roles = {"visitor": None, "member": shell_user(False), "librarian": shell_user(True)}
+    roles = {
+        "visitor": None,
+        "member": shell_user(False),
+        "librarian": shell_user(True),
+        "super_librarian": shell_user(True, is_super_librarian=True),
+        "admin": shell_user(True, is_super_librarian=True, is_admin=True),
+    }
     role = {"now": "librarian"}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
     test_client = TestClient(site_page_app(fastapi_merges.pages), headers={"x-user": "reader"}, follow_redirects=False)
@@ -72,6 +87,25 @@ def test_the_queue_renders(client, merge_queries):
     assert "please merge" in response.text
     assert 'href="/stats/merges"' in response.text
     assert "<ol-pagination" in response.text
+
+
+def test_a_super_librarian_gets_merge_controls(client):
+    client.as_role("super_librarian")
+
+    response = client.get("/merges")
+
+    assert 'class="comment-panel__input"' in response.text
+    assert "mr-review-actions__review-btn " in response.text
+    assert "mr-review-actions__review-btn hidden" not in response.text
+
+
+def test_an_admin_without_super_librarian_gets_no_merge_controls(client):
+    client.as_role("admin")
+
+    response = client.get("/merges")
+
+    assert 'class="comment-panel__input"' not in response.text
+    assert "mr-review-actions__review-btn hidden" in response.text
 
 
 def test_mode_all_renders(client, merge_queries):
