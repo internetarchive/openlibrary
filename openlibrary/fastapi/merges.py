@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationInfo, field_validator
 
 from openlibrary.core.edits import ApiMode, CommunityEditsQueue
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.fastapi.shared.dependencies import get_fullpath
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.plugins.upstream.edits import process_merge_request
 
@@ -49,11 +50,13 @@ class MergeRequestForm(BaseModel):
         raise HTTPException(400, detail=f'Invalid order parameter: "{value}". Must be "asc" or "desc".')
 
 
-def require_login(request: Request, user: CurrentUserDep) -> Any:
+def require_login(user: CurrentUserDep, fullpath: Annotated[str, Depends(get_fullpath)]) -> Any:
     """Send a visitor to log in and back, as web.py's ``require_login`` did."""
     if user is None:
-        path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": "/account/login?" + urlencode({"redirect": path})})
+        raise HTTPException(
+            status.HTTP_303_SEE_OTHER,
+            headers={"Location": "/account/login?" + urlencode({"redirect": fullpath})},
+        )
     return user
 
 
