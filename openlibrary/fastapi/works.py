@@ -30,6 +30,41 @@ def _numeric_work_id(work_id: str) -> str:
 ObservationWorkId = Annotated[str, Depends(_numeric_work_id)]
 
 
+@router.get("/works/OL{work_id}W/observations.json")
+@router.get("/works/OL{work_id}W/observations")
+def work_observations(work_id: ObservationWorkId) -> Response:
+    if not (user := accounts.get_current_user()):
+        return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    username = user.key.split("/")[2]
+    patron_observations = defaultdict(list)
+    for record in Observations.get_patron_observations(username, work_id):
+        kv_pair = Observations.get_key_value_pair(record["type"], record["value"])
+        patron_observations[kv_pair.key].append(kv_pair.value)
+    return JSONResponse(patron_observations)
+
+
+@router.post("/works/OL{work_id}W/observations.json")
+@router.post("/works/OL{work_id}W/observations")
+def work_observations_add(work_id: ObservationWorkId, data: dict) -> Response:
+    if not (user := accounts.get_current_user()):
+        return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    Observations.persist_observation(user.key.split("/")[-1], work_id, data["observation"], data["action"])
+    return JSONResponse({"success": "Observations added"})
+
+
+@router.delete("/works/OL{work_id}W/observations.json")
+@router.delete("/works/OL{work_id}W/observations")
+def work_observations_remove(work_id: ObservationWorkId) -> Response:
+    if not (user := accounts.get_current_user()):
+        return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    username = user.key.split("/")[2]
+    Observations.remove_observations(username, work_id)
+    return JSONResponse({"success": "Observations removed"})
+
+
 def _work_or_404(work_id: str) -> Any:
     if not (page := site.get().get(f"/works/OL{work_id}W")):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
@@ -167,35 +202,3 @@ def work_add_cover(
     with web_ctx_ip(client_ip):
         kind.save(page, [coverid] + [image.id for image in kind.images(page)], new_id=coverid, url=url or None)
     return HTMLResponse(f'<p class="imageSaved" data-image-id="{coverid}">Saved!</p>')
-
-
-@router.get("/works/OL{work_id}W/observations")
-def work_observations(work_id: ObservationWorkId) -> Response:
-    if not (user := accounts.get_current_user()):
-        return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
-
-    username = user.key.split("/")[2]
-    patron_observations = defaultdict(list)
-    for record in Observations.get_patron_observations(username, work_id):
-        kv_pair = Observations.get_key_value_pair(record["type"], record["value"])
-        patron_observations[kv_pair.key].append(kv_pair.value)
-    return JSONResponse(patron_observations)
-
-
-@router.post("/works/OL{work_id}W/observations")
-def work_observations_add(work_id: ObservationWorkId, data: dict) -> Response:
-    if not (user := accounts.get_current_user()):
-        return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
-
-    Observations.persist_observation(user.key.split("/")[-1], work_id, data["observation"], data["action"])
-    return JSONResponse({"success": "Observations added"})
-
-
-@router.delete("/works/OL{work_id}W/observations")
-def work_observations_remove(work_id: ObservationWorkId) -> Response:
-    if not (user := accounts.get_current_user()):
-        return RedirectResponse("/account/login", status_code=status.HTTP_303_SEE_OTHER)
-
-    username = user.key.split("/")[2]
-    Observations.remove_observations(username, work_id)
-    return JSONResponse({"success": "Observations removed"})

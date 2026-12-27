@@ -157,6 +157,7 @@ fastapiRoutes:
     - GET /works/OL{work_id}W/editions.json
     - GET /works/OL{work_id}W/lists.json
     - DELETE GET POST /works/OL{work_id}W/observations
+    - DELETE GET POST /works/OL{work_id}W/observations.json
     - POST /works/OL{work_id}W/ratings.json
     - GET /works/OL{work_id}W/widget
     - GET /works/OL{work_id}W/{name}.json
