@@ -144,6 +144,7 @@ fastapiRoutes:
     - GET /status.json
     - GET /subjects/{key:path}.json
     - GET /subjects/{subject_key:path}/lists.json
+    - GET /sw.js
     - GET /tasks/feed.json
     - GET POST /tasks/fill/{olid}/{field}
     - POST /tasks/fill/{olid}/{field}/undo

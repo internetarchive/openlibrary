@@ -79,6 +79,7 @@ GET /stats/series.json
 GET /stats/tasks.json
 GET /status
 GET /status.json
+GET /sw.js
 GET /tag/add
 GET /tags
 GET /tasks/admin
