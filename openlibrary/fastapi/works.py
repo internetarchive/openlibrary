@@ -73,7 +73,7 @@ def work_yml_named(request: Request, work_id: str, name: str) -> Response:
 
 @router.get("/works/OL{work_id}W.rdf")
 def work_rdf(request: Request, work_id: str) -> Response:
-    return _work_rdf_data(request, work_id)
+    return _work_rdf_data(request, work_id, ".rdf")
 
 
 @router.get("/works/OL{work_id}W/{name}.rdf")

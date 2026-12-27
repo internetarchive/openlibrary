@@ -89,6 +89,15 @@ def test_the_rdf_format_returns_rdf(work_page):
     assert "<dcterms:title>The Work</dcterms:title>" in response.text
 
 
+def test_the_bare_rdf_url_redirects_to_the_title(work_page):
+    _page, client = work_page
+
+    response = client.get("/works/OL1W.rdf", follow_redirects=False)
+
+    assert response.status_code == 301
+    assert response.headers["location"] == "/works/OL1W/The_Work.rdf"
+
+
 def test_the_widget_renders(work_page, monkeypatch):
     _page, client = work_page
     monkeypatch.setattr(
