@@ -59,6 +59,17 @@ async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResp
     return JSONResponse({"detail": "Search is temporarily unavailable. Please try again shortly."}, status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
 
 
+def get_shell_user_sync(request: Request) -> ShellUser | None:
+    """Load and cache the request's shell user from a worker thread.
+
+    A request without a session has no user to find and skips the lookup.
+    """
+    if not hasattr(request.state, "current_user"):
+        has_session = site.get()._conn.get_auth_token() is not None
+        request.state.current_user = load_shell_user() if has_session else None
+    return request.state.current_user
+
+
 async def get_shell_user(request: Request) -> ShellUser | None:
     """The logged-in user, or None for a visitor. Looked up once per request.
 
@@ -70,8 +81,7 @@ async def get_shell_user(request: Request) -> ShellUser | None:
     ``CurrentUserDep`` costs no second lookup.
     """
     if not hasattr(request.state, "current_user"):
-        has_session = site.get()._conn.get_auth_token() is not None
-        request.state.current_user = await run_in_threadpool(load_shell_user) if has_session else None
+        request.state.current_user = await run_in_threadpool(get_shell_user_sync, request)
     return request.state.current_user
 
 

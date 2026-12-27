@@ -205,6 +205,16 @@ def test_short_segments_render_the_generic_404_without_a_lookup(isbn_client, mon
     assert f"{path} does not exist." in response.text
 
 
+def test_a_redirect_skips_the_user_lookup(isbn_client, monkeypatch):
+    loads = []
+    monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: loads.append(1))
+
+    response = isbn_client.get("/isbn/9780306406157", headers={"x-user": "bob"}, follow_redirects=False)
+
+    assert response.status_code == 302
+    assert loads == []
+
+
 def test_a_short_segment_offers_the_create_link_to_an_admin(isbn_client, monkeypatch):
     admin = ShellUser(
         key="/people/admin",

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -12,13 +11,10 @@ from infogami.utils.app import media_types, parse_accept
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.models import Edition
 from openlibrary.core.shell.request import PageMeta
-from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute, get_shell_user_sync
 from openlibrary.i18n import gettext as _
 from openlibrary.utils.isbn import canonical, remove_high_priority
 from openlibrary.utils.request_context import site
-
-if TYPE_CHECKING:
-    from openlibrary.core.shell.user import ShellUser
 
 logger = logging.getLogger(__name__)
 
@@ -57,14 +53,16 @@ def _page_list(path: str) -> list:
     return [current_site.get(key, lazy=True) for key in current_site.things(query)]
 
 
-def _not_found(request: Request, user: ShellUser | None, *, create: bool) -> Response:
+def _not_found(request: Request, *, create: bool) -> Response:
     path = request.url.path
     pages = _page_list(path) if "/templates" in path or "/macros" in path else None
+    # Only the create link reads the user, so a plain missing ISBN costs no lookup.
+    user = get_shell_user_sync(request) if create else None
     body = render_jinja_template("notfound.html.jinja", path=path, create=create, user=user, pages=pages)
     return SitePage(body, page=PageMeta(title=_("%(path)s is not found", path=path)), status_code=status.HTTP_404_NOT_FOUND)
 
 
-def _lookup(request: Request, isbn: str, user: ShellUser | None) -> Response:
+def _lookup(request: Request, isbn: str) -> Response:
     # Strip the suffix before canonicalizing, even when the chosen encoding came from a header.
     for encoding in ENCODINGS:
         if isbn.endswith("." + encoding):
@@ -73,7 +71,7 @@ def _lookup(request: Request, isbn: str, user: ShellUser | None) -> Response:
 
     if len(isbn) < MIN_ISBN_LENGTH:
         # Shorter paths fell through to web.py's generic 404, which offers the create link to admins.
-        return _not_found(request, user, create=True)
+        return _not_found(request, create=True)
 
     ext = ""
     if (redirect_encoding := _redirect_encoding(request)) and request.url.path.endswith("." + redirect_encoding):
@@ -96,14 +94,14 @@ def _lookup(request: Request, isbn: str, user: ShellUser | None) -> Response:
         logger.error(e)
         return HTMLResponse(repr(e))
 
-    return _not_found(request, user, create=False)
+    return _not_found(request, create=False)
 
 
 @pages.get("/isbn/{isbn:path}")
-def isbn(request: Request, isbn: str, user: CurrentUserDep) -> Response:
-    return _lookup(request, isbn, user)
+def isbn(request: Request, isbn: str) -> Response:
+    return _lookup(request, isbn)
 
 
 @pages.get("/ISBN/{isbn:path}")
-def isbn_upper(request: Request, isbn: str, user: CurrentUserDep) -> Response:
-    return _lookup(request, isbn, user)
+def isbn_upper(request: Request, isbn: str) -> Response:
+    return _lookup(request, isbn)
