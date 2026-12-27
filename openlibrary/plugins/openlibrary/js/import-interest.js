@@ -6,7 +6,7 @@
  * it has been clicked, and remembers that in localStorage so the same
  * patron doesn't count twice on a later visit.
  */
-import { _ } from './i18n.js';
+import { _, fmt } from './i18n.js';
 
 const STORAGE_KEY = 'ol-import-interest';
 
@@ -36,11 +36,21 @@ function markRecorded(btn) {
     btn.classList.replace('cta-btn--available', 'cta-btn--unavailable');
 }
 
+/** A live region is only announced reliably if it's on the page before its text changes. */
+function addStatusRegion() {
+    const status = document.createElement('div');
+    status.className = 'shift';
+    status.setAttribute('role', 'status');
+    document.body.append(status);
+    return status;
+}
+
 /**
  * @param {NodeListOf<HTMLButtonElement>} buttons
  */
 export function initImportInterest(buttons) {
     const recorded = getRecorded();
+    const status = addStatusRegion();
     buttons.forEach(btn => {
         const service = btn.dataset.service;
         if (recorded.includes(service)) {
@@ -51,7 +61,10 @@ export function initImportInterest(buttons) {
             saveRecorded(service);
             // Disable after the click finishes bubbling, so the document-level
             // Matomo listener still sees this click
-            setTimeout(() => markRecorded(btn));
+            setTimeout(() => {
+                markRecorded(btn);
+                status.textContent = fmt(_('Interest in %(service)s recorded'), { service });
+            });
         });
     });
 }

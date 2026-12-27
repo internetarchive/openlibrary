@@ -60,4 +60,28 @@ describe('initImportInterest', () => {
 
         expect(libraryThing.disabled).toBe(false);
     });
+
+    test('still disables the button when storage is blocked', () => {
+        const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('Blocked', 'SecurityError');
+        });
+        const [libraryThing] = render();
+        libraryThing.click();
+        vi.runAllTimers();
+
+        expect(setItem).toHaveBeenCalled();
+        setItem.mockRestore();
+        expect(libraryThing.disabled).toBe(true);
+    });
+
+    test('announces each click to screen readers, but not earlier visits', () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(['StoryGraph']));
+        const [libraryThing] = render();
+        const status = document.querySelector('[role="status"]');
+        expect(status.textContent).toBe('');
+
+        libraryThing.click();
+        vi.runAllTimers();
+        expect(status.textContent).toBe('Interest in LibraryThing recorded');
+    });
 });
