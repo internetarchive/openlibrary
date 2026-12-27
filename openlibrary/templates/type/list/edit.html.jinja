@@ -22,12 +22,10 @@
                 {% if seed.key %}
                     {% if seed.key.startswith('/works/') or seed.key.startswith('/books/') %}
                         <div class="lazy-thing-preview"
-                             data-key="{{ seed.key }}"
-                             data-render-fn="render_lazy_work_preview"></div>
+                             data-key="{{ seed.key }}"></div>
                     {% elif seed.key.startswith('/authors/') %}
                         <div class="lazy-thing-preview"
-                             data-key="{{ seed.key }}"
-                             data-render-fn="render_lazy_author_preview"></div>
+                             data-key="{{ seed.key }}"></div>
                     {% else %}
                         {{ seed.key }}
                     {% endif %}
@@ -83,6 +81,7 @@
                 {{ seed_field(loop.index0, seed) }}
             {% endfor %}
             <a href="#" class="mia__add">{{ _("Add another book") }}</a>
+            <template class="mia__template">{{ seed_field(0, {'key': '', 'position': '', 'notes': ''}) }}</template>
         </ol>
         <hr />
         <div class="formElement bottom">

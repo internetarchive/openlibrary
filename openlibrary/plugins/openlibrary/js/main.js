@@ -6,7 +6,6 @@ import './experiments.js';
 import '../../../../static/css/js-all.css';
 import { initPendingActionBanner, queueAction } from './utils';
 import { initRecentValues } from './recent-values-boot.js';
-import './list-edit-globals.js';
 
 // Global listener for login intent buttons
 document.addEventListener(

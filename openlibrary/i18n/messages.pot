@@ -268,7 +268,7 @@ msgstr ""
 msgid "Revision %d"
 msgstr ""
 
-#: books/check.html covers/book_cover.html diff.html list-edit-globals.js
+#: books/check.html covers/book_cover.html diff.html
 msgid "by"
 msgstr ""
 
@@ -7218,11 +7218,11 @@ msgstr ""
 msgid "Edit List"
 msgstr ""
 
-#: list-edit-globals.js type/list/edit.html type/list/edit.html.jinja type/series/edit.html
+#: type/list/edit.html type/list/edit.html.jinja type/series/edit.html
 msgid "Move..."
 msgstr ""
 
-#: IdentifiersInput.vue TestingEnvironment/utils.js list-edit-globals.js lists/ListViewBody.js lit/OlCoverManager.js type/list/edit.html type/list/edit.html.jinja type/series/edit.html
+#: IdentifiersInput.vue TestingEnvironment/utils.js lists/ListViewBody.js lit/OlCoverManager.js type/list/edit.html type/list/edit.html.jinja type/series/edit.html
 msgid "Remove"
 msgstr ""
 
@@ -7230,11 +7230,11 @@ msgstr ""
 msgid "Search for a book"
 msgstr ""
 
-#: list-edit-globals.js type/list/edit.html type/list/edit.html.jinja type/series/edit.html
+#: type/list/edit.html type/list/edit.html.jinja type/series/edit.html
 msgid "Position (optional), e.g. 1, 2, 1-7"
 msgstr ""
 
-#: list-edit-globals.js type/list/edit.html type/list/edit.html.jinja type/series/edit.html
+#: type/list/edit.html type/list/edit.html.jinja type/series/edit.html
 msgid "Notes (optional)"
 msgstr ""
 
@@ -14811,7 +14811,7 @@ msgstr ""
 msgid "Subjects: %(subjects)s"
 msgstr ""
 
-#: autocomplete-items.js list-edit-globals.js
+#: autocomplete-items.js
 #, python-format
 msgid "No books associated with %(name)s"
 msgstr ""
@@ -15031,34 +15031,6 @@ msgstr ""
 #: history.js
 #, python-format
 msgid "Compare revisions %(a)s and %(b)s"
-msgstr ""
-
-#: list-edit-globals.js
-msgid "1 edition"
-msgstr ""
-
-#: list-edit-globals.js
-msgid "editions"
-msgstr ""
-
-#: list-edit-globals.js
-msgid "1 book"
-msgstr ""
-
-#: list-edit-globals.js
-msgid "books"
-msgstr ""
-
-#: list-edit-globals.js
-msgid "titled"
-msgstr ""
-
-#: list-edit-globals.js
-msgid "including"
-msgstr ""
-
-#: list-edit-globals.js
-msgid "Subjects:"
 msgstr ""
 
 #: merge.js
