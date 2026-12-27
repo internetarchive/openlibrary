@@ -52,7 +52,7 @@
                        class="filter"
                        placeholder="{{ _('Filter reviewers') }}"
                        id="reviewer-filter">
-                {% set no_reviewer_href = changequery(reviewer='None', page=None) if reviewer != 'None' else changequery(reviewer=None, page=None) %}
+                {% set no_reviewer_href = changequery(reviewer='None', page=None) if reviewer is none else changequery(reviewer=None, page=None) %}
                 <a href="{{ no_reviewer_href }}" class="dropdown-item"><span class="{{ '' if reviewer == 'None' else 'invisible' }} item-checked">✓</span><span><b>{{ _("Assigned to nobody") }}</b></span></a>
                 {% for r in librarians['reviewers'] %}
                     {% set reviewer_name = r.get('reviewer', 'default reviewer') %}

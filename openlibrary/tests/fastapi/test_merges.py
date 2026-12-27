@@ -168,6 +168,25 @@ def test_links_keep_the_query_and_reset_the_page(client):
     assert links["✓alice"] == "/merges?mode=closed&extra=kept&order=asc&submitter=alice"
 
 
+@pytest.mark.parametrize(
+    ("query", "expected_href", "checked"),
+    [
+        ("", "/merges?reviewer=None", False),
+        ("?reviewer=bob", "/merges", False),
+        ("?reviewer=None", "/merges", True),
+    ],
+)
+def test_assigned_to_nobody_link(client, query, expected_href, checked):
+    response = client.get("/merges" + query)
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    link = next(a for a in soup.select("#reviewer-menu-button a.dropdown-item") if "Assigned to nobody" in a.get_text())
+    assert link["href"] == expected_href
+    checked_span = link.select_one("span.item-checked")
+    assert checked_span is not None
+    assert ("invisible" in checked_span["class"]) is not checked
+
+
 def test_post_dispatches_a_create_request(client, monkeypatch):
     seen = []
     monkeypatch.setattr(fastapi_merges, "process_merge_request", lambda rtype, data: seen.append((rtype, data)) or {"status": "ok"})
