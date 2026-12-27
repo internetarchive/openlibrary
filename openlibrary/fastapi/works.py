@@ -26,7 +26,7 @@ def _work_data(request: Request, work_id: str, suffix: str) -> Response:
     if request.url.path != canonical:
         url = request.url.replace(path=canonical)
         return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
-    data = page.dict() if hasattr(page, "dict") else dict(page)
+    data = page.dict()
     if suffix == ".json":
         return JSONResponse(data)
     return Response(formats.dump(data, "yml"), media_type="text/yaml")
