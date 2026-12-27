@@ -268,14 +268,17 @@ class MockUser:
     displayname = "Super Librarian"
     created = dt.datetime(2020, 1, 1)
 
-    def __init__(self, librarian: bool = True, super_librarian: bool = True):
-        self.librarian, self.super_librarian = librarian, super_librarian
+    def __init__(self, librarian: bool = True, super_librarian: bool = True, admin: bool = False):
+        self.librarian, self.super_librarian, self.admin = librarian, super_librarian, admin
 
     def is_librarian_or_higher(self):
         return self.librarian
 
     def is_super_librarian_or_higher(self):
         return self.super_librarian
+
+    def is_admin(self):
+        return self.admin
 
 
 def test_load_shell_user(monkeypatch):
@@ -293,12 +296,18 @@ def test_load_shell_user(monkeypatch):
         open_merges_count=42,
     )
 
-    # Only super-librarians see the merge count, so it isn't looked up for anyone else.
-    monkeypatch.setattr("openlibrary.core.shell.user.get_current_user", lambda: MockUser(super_librarian=False))
-    monkeypatch.setattr("openlibrary.core.shell.user.cached_get_counts_by_mode", pytest.fail)
+    monkeypatch.setattr("openlibrary.core.shell.user.get_current_user", lambda: MockUser(admin=True))
     user = load_shell_user()
     assert user is not None
-    assert (user.is_librarian, user.is_super_librarian, user.open_merges_count) == (True, False, 0)
+    assert user.is_admin is True
+
+    # Only super-librarians see the merge count or the admin flag, so neither is looked up for anyone else.
+    monkeypatch.setattr("openlibrary.core.shell.user.get_current_user", lambda: MockUser(super_librarian=False))
+    monkeypatch.setattr("openlibrary.core.shell.user.cached_get_counts_by_mode", pytest.fail)
+    monkeypatch.setattr(MockUser, "is_admin", pytest.fail)
+    user = load_shell_user()
+    assert user is not None
+    assert (user.is_librarian, user.is_super_librarian, user.open_merges_count, user.is_admin) == (True, False, 0, False)
 
 
 def test_load_shell_user_degrades_safely(monkeypatch):

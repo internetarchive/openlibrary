@@ -57,5 +57,5 @@ def load_shell_user() -> ShellUser | None:
         is_librarian=_safe(lambda: bool(user.is_librarian_or_higher()), False),
         is_super_librarian=is_super_librarian,
         open_merges_count=_safe(lambda: int(cached_get_counts_by_mode(mode="open") or 0), 0) if is_super_librarian else 0,
-        is_admin=_safe(lambda: bool(user.is_admin()), False),
+        is_admin=_safe(lambda: bool(user.is_admin()), False) if is_super_librarian else False,
     )
