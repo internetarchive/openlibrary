@@ -1,7 +1,7 @@
 {# RDF for a work. Takes `work`. #}
 <?xml version="1.0" encoding="utf-8"?>
 <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:rdrel="http://RDVocab.info/RDARelationshipsWEMI/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcam="http://purl.org/dc/dcam/" xmlns:ov="http://open.vocab.org/terms/" xmlns:frbr="http://purl.org/vocab/frbr/core#" xmlns:foaf="http://xmlns.com/foaf/0.1/">
-{% set wuri = "http://openlibrary.org" + work.key %}
+{% set wuri = "http://openlibrary.org" ~ work.key %}
 {% if work.get('subtitle') %}
     {% set title = work.get('title') + ": " + work.get('subtitle') %}
 {% else %}
