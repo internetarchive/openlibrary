@@ -28,7 +28,7 @@
                                     class="share-popover__link embed-work-btn"
                                     title="{{ _('Embed this book in your website') }}"
                                     data-ol-link-track="Share|Embed"
-                                    data-embed-code="{{ iframe_html | trim }}">{{ icon('code', size='sm') }}{{ _("Embed") }}</button>
+                                    data-embed-code="{{ iframe_html | trim | forceescape }}">{{ icon('code', size='sm') }}{{ _("Embed") }}</button>
                         </li>
                     {% endif %}
                     <li>

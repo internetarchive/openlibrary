@@ -117,8 +117,8 @@ def _canonical_redirect(page, request: Request) -> RedirectResponse | None:
     return None
 
 
-def _loan_status_html(doc, *, user, redirect_to: str, debug: bool, **kwargs) -> Markup:
-    status = LoanStatus.build(doc, user=user, redirect_to=redirect_to, debug=debug, **kwargs)
+def _loan_status_html(doc, *, user, debug: bool, **kwargs) -> Markup:
+    status = LoanStatus.build(doc, user=user, debug=debug, **kwargs)
     return get_jinja_env().get_template("LoanStatus.html.jinja").module.loan_status(status=status)
 
 
@@ -150,7 +150,6 @@ def _citation(page) -> str | None:
 
 
 def _helpers(user, request: Request, debug: bool) -> SimpleNamespace:
-    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
     return SimpleNamespace(
         affiliate_id=affiliate_id,
         bookreader_host=bookreader_host,
@@ -162,7 +161,7 @@ def _helpers(user, request: Request, debug: bool) -> SimpleNamespace:
         is_http_url=is_http_url,
         isbn_13_to_isbn_10=isbn_13_to_isbn_10,
         lang=req_context.get().lang or "en",
-        loan_status=lambda doc, **kwargs: _loan_status_html(doc, user=user, redirect_to=path, debug=debug, **kwargs),
+        loan_status=lambda doc, **kwargs: _loan_status_html(doc, user=user, debug=debug, **kwargs),
         query_carousel=_query_carousel,
         subject_name_to_key=subject_name_to_key,
         thingrepr=thingrepr,
@@ -246,9 +245,7 @@ def _render_book_page(page, request: Request) -> Response:
     star_ratings_stats_mobile = _star_ratings_stats(work, mobile=True, ratings=False)
     star_ratings_form = _star_ratings(work, edition=edition, user=user, h=h) if work else Markup("")
     cover_config_json = json.dumps({"key": page.type.key, "url": get_coverstore_public_url(), "selector": ".edition-cover .bookCover img"})
-    loan_status_html = _loan_status_html(
-        page, user=user, redirect_to=request.url.path, debug=debug, is_book_page=True, check_loan_status=True, lending_state=ctx.lending_state
-    )
+    loan_status_html = _loan_status_html(page, user=user, debug=debug, is_book_page=True, check_loan_status=True, lending_state=ctx.lending_state)
     notes_username = user and user.key.split("/")[-1]
     user_book_note = work.get_users_notes(notes_username, edition.key.split("/")[-1]) if (notes_username and work and edition) else None
     observation_form_html = _observation_form_html(work, user) if (work and user) else Markup("")

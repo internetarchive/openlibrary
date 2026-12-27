@@ -6,6 +6,7 @@ import json
 import pathlib
 from collections.abc import Callable
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 import jinja2
@@ -53,6 +54,30 @@ class RenderableUndefined(jinja2.Undefined):
     """
 
     __eq__ = __ne__ = __lt__ = __gt__ = __le__ = __ge__ = lambda s, o: s
+    __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = lambda s, o: RenderableUndefined()
+    __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = __mod__ = __rmod__ = lambda s, o: RenderableUndefined()
+    __pow__ = __rpow__ = __pos__ = __neg__ = lambda s, *a: RenderableUndefined()
+
+    def __int__(self) -> int:
+        return 0
+
+    def __float__(self) -> float:
+        return 0.0
+
+    def __complex__(self) -> complex:
+        return 0j
+
+    def __index__(self) -> int:
+        return 0
+
+    def __ceil__(self) -> int:
+        return 0
+
+    def __floor__(self) -> int:
+        return 0
+
+    def __round__(self, ndigits: int | None = None) -> RenderableUndefined:
+        return RenderableUndefined()
 
     def __getattr__(self, name: str) -> RenderableUndefined:
         if name.startswith("__") and name.endswith("__"):
@@ -136,9 +161,11 @@ def assert_valid_html(html_string: str) -> None:
     if "<" not in html_string or ">" not in html_string:
         return  # plain text, nothing to validate
 
-    parser = lxml_html.HTMLParser(recover=False)
+    # Duplicate IDs are not what this test checks, and libxml treats <a name> as an ID too.
+    parser = lxml_html.HTMLParser(recover=False, collect_ids=False)
     try:
-        lxml_html.fromstring(html_string, parser=parser)
+        # XML templates carry an encoding declaration, which lxml only accepts on bytes.
+        lxml_html.fromstring(html_string.encode(), parser=parser)
     except LxmlParseError as e:
         # libxml2's HTML parser is HTML4-based and flags HTML5 semantic elements
         # (header, footer, nav, aside, main, section, details, summary) as invalid tags.
@@ -505,6 +532,40 @@ def _sample_fulltext_hit() -> dict[str, Any]:
     return {"hit": FulltextHit(row, build_search_result_row(row.edition, user=None, cta=False)), "phrase": '"whale"'}
 
 
+def _sample_book_page() -> SimpleNamespace:
+    return SimpleNamespace(
+        key="/books/OL1M",
+        title="A Book",
+        volumes=[],
+        works=[],
+        get_authors=list,
+        get=lambda key, default=None: {"by_statement": ""}.get(key, default),
+        get_cover_url=lambda size: None,
+        get_cover_aspect_ratio=lambda: None,
+        is_fake_record=lambda: True,
+    )
+
+
+def _sample_notes_modal_dialog() -> dict[str, Any]:
+    work = web.storage(key="/works/OL1W", title="A Book")
+    edition = web.storage(key="/books/OL1M", title="A Book", publishers=["Publisher"], edition_name="", publish_date="2000")
+    return {"work": work, "edition": edition, "id": "notes-modal"}
+
+
+def _sample_databar_work() -> dict[str, Any]:
+    return {
+        "page": _sample_book_page(),
+        "affiliate_links": "",
+        "editions_page": True,
+        "loan_status_html": "<p>Borrow</p>",
+    }
+
+
+def _sample_table_of_contents() -> dict[str, Any]:
+    chapter = SimpleNamespace(level=1, label="", title="Chapter 1", subtitle="", authors=[], pagenum=None, description=None)
+    return {"table_of_contents": SimpleNamespace(entries=[chapter], min_level=1)}
+
+
 # Macro files hold only definitions, so each macro is called with representative arguments.
 SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str, Any]]] = {
     ("BookByline.html.jinja", "book_byline"): {
@@ -517,9 +578,57 @@ SAMPLE_MACRO_CALLS: dict[tuple[str, str], dict[str, Any] | Callable[[], dict[str
     ("CarouselSkeleton.html.jinja", "carousel_skeleton"): {"title": "Trending", "title_link": True, "header": True, "see_all": True},
     ("CheckWorldcat.html.jinja", "check_worldcat"): {"edition_key": "OL1M"},
     ("CodeBlock.html.jinja", "code_block"): {"caller": lambda: "<p>An example</p>"},
+    ("EditionNavBar.html.jinja", "edition_nav_bar"): {"reader_observations": {}, "edition_count": 1},
     ("FormatExpiry.html.jinja", "format_expiry"): {"expiry_utc": "2026-12-05T00:00:00Z", "expiry_display": "December 5, 2026"},
     ("FulltextHit.html.jinja", "fulltext_hit"): _sample_fulltext_hit,
     ("LoanStatus.html.jinja", "loan_status"): _sample_loan_status,
+    ("NotesModal.html.jinja", "notes_modal"): {"link_markup": Markup("<span>Notes</span>")},
+    ("NotesModalDialog.html.jinja", "notes_modal_dialog"): _sample_notes_modal_dialog,
+    ("ObservationsModal.html.jinja", "observations_modal"): {
+        "work": web.storage(key="/works/OL1W"),
+        "link_markup": Markup('<a href="#">Reviews</a>'),
+        "id": "stats",
+    },
+    ("Profile.html.jinja", "profile"): {"component_times": {"TotalTime": 1.0, "Page": 1.0}, "path": "/books/OL1M"},
+    ("ShareModal.html.jinja", "share_modal"): {
+        "share_links": [{"url": "https://example.org", "track": "Twitter", "icon": "link", "text": "Twitter"}],
+        "page_url": "/books/OL1M",
+        "link_markup": Markup("<button>Share</button>"),
+        "domain": "openlibrary.org",
+    },
+    ("StarRatings.html.jinja", "star_ratings"): {
+        "work": web.storage(key="/works/OL1W", title="A Book"),
+        "edition": web.storage(key="/books/OL1M", title="A Book"),
+        "h": SimpleNamespace(get_preserve_intent_attrs=lambda *args, **kwargs: ""),
+    },
+    ("StarRatingsStats.html.jinja", "star_ratings_stats"): {
+        "work": SimpleNamespace(
+            get_rating_stats=lambda: {"avg_rating": 4.0, "num_ratings": 1},
+            get_num_users_by_bookshelf=lambda: {"want-to-read": 2},
+        )
+    },
+    ("SubjectTags.html.jinja", "subject_tags"): {
+        "work": SimpleNamespace(
+            key="/works/OL1W",
+            get_subjects=lambda: ["Fiction"],
+            subject_people=[],
+            subject_places=[],
+            subject_times=[],
+        ),
+        "tags": ["Subjects"],
+        "h": SimpleNamespace(subject_name_to_key=lambda subject, prefix="": f"/subjects/{prefix}{subject}"),
+    },
+    ("TableOfContents.html.jinja", "table_of_contents"): _sample_table_of_contents,
+    ("databarView.html.jinja", "databar_view"): {
+        "databar": SimpleNamespace(
+            author_link=None,
+            date="today",
+            history_url="/books/OL1M?m=history",
+            edit_url="/books/OL1M/edit",
+            show_edit=True,
+        )
+    },
+    ("databarWork.html.jinja", "databar_work"): _sample_databar_work,
     ("icon.html.jinja", "icon"): {"name": "search", "label": "Search", "extra_class": "x", "slot": "icon-start"},
     ("NotInLibrary.html.jinja", "not_in_library"): {},
     ("PreviewSearchInside.html.jinja", "preview_search_inside"): {"ocaid": "abook00"},
