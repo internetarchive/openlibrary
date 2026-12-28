@@ -9,6 +9,7 @@
 ^GET /api/volumes/[^/]+/json/[^/]+\.json$
 ^GET /authors/OL[^/]+A/lists\.json$
 ^GET /authors/OL[^/]+A/works\.json$
+^GET /authors/OL[^/]+A\.json$
 ^GET /authors/[^/]+/photos\.json$
 ^GET /books/OL[^/]+M/lists\.json$
 ^GET /books/OL[^/]+M\.json$

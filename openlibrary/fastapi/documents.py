@@ -76,3 +76,8 @@ async def work_json(request: Request, work_id: str, query: Annotated[DocumentJso
 @router.get("/books/OL{edition_id}M.json")
 async def edition_json(request: Request, edition_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
     return await document_json(request, f"/books/OL{edition_id}M", query)
+
+
+@router.get("/authors/OL{author_id}A.json")
+async def author_json(request: Request, author_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
+    return await document_json(request, f"/authors/OL{author_id}A", query)

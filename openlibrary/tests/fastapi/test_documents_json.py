@@ -1,4 +1,4 @@
-"""GET .json of a work and of an edition on FastAPI."""
+"""GET .json of a work, an edition and an author on FastAPI."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from openlibrary.fastapi import documents
 WORK = {"key": "/works/OL1W", "type": {"key": "/type/work"}, "title": "The Work", "revision": 3}
 OLD_WORK = {**WORK, "title": "Le Travail", "revision": 1}
 EDITION = {"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "The Edition", "revision": 2}
+AUTHOR = {"key": "/authors/OL1A", "type": {"key": "/type/author"}, "name": "An Author", "revision": 4}
 REDIRECT = {"key": "/works/OL2W", "type": {"key": "/type/redirect"}, "location": "/works/OL1W"}
 
 
@@ -21,7 +22,7 @@ def work_client(site_page_app, monkeypatch):
     calls = []
 
     async def get(key):
-        return {"/works/OL1W": WORK, "/works/OL2W": REDIRECT, "/books/OL1M": EDITION}.get(key)
+        return {"/works/OL1W": WORK, "/works/OL2W": REDIRECT, "/books/OL1M": EDITION, "/authors/OL1A": AUTHOR}.get(key)
 
     async def get_revisions(pairs):
         return {("/works/OL1W", 1): OLD_WORK} if list(pairs) == [("/works/OL1W", 1)] else {}
@@ -109,11 +110,17 @@ def test_an_unknown_mode_redirects_without_it(work_client):
     assert client.get("/works/OL1W.json?m=nonsense", follow_redirects=False).headers["location"] == "/works/OL1W.json"
 
 
-def test_an_edition_is_served_the_same_way(work_client):
+@pytest.mark.parametrize(
+    ("kind", "doc"),
+    [("books/OL1M", EDITION), ("authors/OL1A", AUTHOR)],
+)
+def test_editions_and_authors_are_served_the_same_way(work_client, kind, doc):
     calls, client = work_client
+    other = kind.replace("1", "9")
+    junk = kind.replace("1", "x")
 
-    assert client.get("/books/OL1M.json", follow_redirects=False).json() == EDITION
-    assert client.get("/books/OL9M.json").json() == {"error": "notfound", "key": "/books/OL9M"}
-    assert client.get("/books/OLxM.json").status_code == 404
-    client.get("/books/OL1M.json?m=history")
-    assert calls == [("/books/OL1M", None, 0, 20)]
+    assert client.get(f"/{kind}.json", follow_redirects=False).json() == doc
+    assert client.get(f"/{other}.json").json() == {"error": "notfound", "key": f"/{other}"}
+    assert client.get(f"/{junk}.json").status_code == 404
+    client.get(f"/{kind}.json?m=history")
+    assert calls == [(f"/{kind}", None, 0, 20)]

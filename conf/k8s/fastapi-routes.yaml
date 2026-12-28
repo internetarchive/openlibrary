@@ -80,6 +80,7 @@ fastapiRoutes:
     - GET /api/volumes/{brief_or_full}/json/{req}.json
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}.json
+    - GET /authors/OL{author_id}A.json
     - GET /authors/OL{author_id}A/lists.json
     - GET /authors/OL{author_id}A/works.json
     - POST /authors/merge.json
