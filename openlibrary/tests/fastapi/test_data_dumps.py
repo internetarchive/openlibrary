@@ -53,19 +53,14 @@ def test_dump_redirects_to_archive_org(client, path, item, filename):
         assert response.headers["location"] == f"{data_dumps.IA_BASE_URL}/download/{item}/{filename}.txt.gz"
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "ol_dump_works_2000-01-01",
-        "ol_cdump_2000-01-01",
-        "ol_dump_nosuchtype_latest",
-        "ol_dump_works_2026-12-1",
-        "ol_dump_works",
-        "ol_cdump_works_latest",
-    ],
-)
-def test_unknown_dump_is_not_found(client, path):
+@pytest.mark.parametrize("path", ["ol_dump_2000-01-01", "ol_dump_works_2000-01-01", "ol_cdump_2000-01-01"])
+def test_missing_dump_is_not_found(client, path):
     assert client.get(f"/data/{path}.txt.gz").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["ol_dump_nosuchtype_latest", "ol_dump_works_2026-12-1", "ol_dump_works", "ol_cdump_works_latest"])
+def test_malformed_dump_name_is_rejected(client, path):
+    assert client.get(f"/data/{path}.txt.gz").status_code == 422
 
 
 def test_type_is_added_only_to_the_start_of_the_item_name(client, fetch_dumps):

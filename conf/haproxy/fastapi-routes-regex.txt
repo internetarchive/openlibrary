@@ -19,6 +19,7 @@
 ^GET /cdn/snippets/[^/]+$
 ^GET /data/ol_cdump_[^/]+\.txt\.gz$
 ^GET /data/ol_dump_[^/]+\.txt\.gz$
+^GET /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
 ^GET /download_options/ia/[^/]+\.json$
 ^GET /lists/[^/]+/editions\.json$
 ^GET /lists/[^/]+/seeds\.json$
@@ -61,6 +62,7 @@
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /data/ol_cdump_[^/]+\.txt\.gz$
 ^HEAD /data/ol_dump_[^/]+\.txt\.gz$
+^HEAD /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
 ^HEAD /publishers/[^/]+$

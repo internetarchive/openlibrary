@@ -1,5 +1,6 @@
 """The ``/data/*.txt.gz`` links, which redirect to the data dumps on archive.org."""
 
+import datetime as dt
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
@@ -12,7 +13,7 @@ from openlibrary.fastapi.shared.nonblocking import nonblocking
 router = APIRouter()
 
 # Should include openlibrary/data/dump.py split_dump's types at least
-DUMP_TYPES = (
+type DumpType = Literal[
     "authors",
     "covers_metadata",
     "editions",
@@ -25,7 +26,8 @@ DUMP_TYPES = (
     "ratings",
     "reading-log",
     "wikidata",
-)
+]
+type DumpDate = dt.date | Literal["latest"]
 
 
 @async_cache.cache.early(ttl="30d", early_ttl="30m")
@@ -38,16 +40,10 @@ async def get_ol_dumps() -> list[str]:
     return sorted(doc["identifier"] for doc in docs)
 
 
-async def _redirect_to_dump(kind: Literal["ol_dump", "ol_cdump"], version: str) -> RedirectResponse:
-    """``version`` is like "latest", "2026-11-30" or "works_latest"."""
-    dump_type, _, edition = version.rpartition("_")
-    # Only ol_dump is split by type.
-    if dump_type and (kind == "ol_cdump" or dump_type not in DUMP_TYPES):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-
+async def _redirect_to_dump(kind: Literal["ol_dump", "ol_cdump"], date: DumpDate, dump_type: DumpType | None = None) -> RedirectResponse:
     items = [item for item in await get_ol_dumps() if item.startswith(kind)]
-    if edition != "latest":
-        items = [item for item in items if item == f"{kind}_{edition}"]
+    if date != "latest":
+        items = [item for item in items if item == f"{kind}_{date}"]
     if not items:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
@@ -56,13 +52,20 @@ async def _redirect_to_dump(kind: Literal["ol_dump", "ol_cdump"], version: str) 
     return RedirectResponse(f"{IA_BASE_URL}/download/{item}/{filename}.txt.gz", status_code=status.HTTP_302_FOUND)
 
 
+# Must come before ol_dump, whose path matches these URLs too.
 @nonblocking
-@router.api_route("/data/ol_dump_{version}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
-async def ol_dump(version: str) -> RedirectResponse:
-    return await _redirect_to_dump("ol_dump", version)
+@router.api_route("/data/ol_dump_{dump_type}_{date}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
+async def ol_dump_of_type(dump_type: DumpType, date: DumpDate) -> RedirectResponse:
+    return await _redirect_to_dump("ol_dump", date, dump_type)
 
 
 @nonblocking
-@router.api_route("/data/ol_cdump_{version}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
-async def ol_cdump(version: str) -> RedirectResponse:
-    return await _redirect_to_dump("ol_cdump", version)
+@router.api_route("/data/ol_dump_{date}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
+async def ol_dump(date: DumpDate) -> RedirectResponse:
+    return await _redirect_to_dump("ol_dump", date)
+
+
+@nonblocking
+@router.api_route("/data/ol_cdump_{date}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
+async def ol_cdump(date: DumpDate) -> RedirectResponse:
+    return await _redirect_to_dump("ol_cdump", date)
