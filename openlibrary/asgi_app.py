@@ -166,6 +166,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.cdn import router as cdn_router
     from openlibrary.fastapi.checkins import router as checkins_router
     from openlibrary.fastapi.covers import router as covers_router
+    from openlibrary.fastapi.data_dumps import router as data_dumps_router
     from openlibrary.fastapi.home import pages as home_pages
     from openlibrary.fastapi.importapi import router as importapi_router
     from openlibrary.fastapi.internal.api import router as internal_router
@@ -211,6 +212,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(cdn_router)
     app.include_router(checkins_router)
     app.include_router(covers_router)
+    app.include_router(data_dumps_router)
     app.include_router(importapi_router)
     app.include_router(internal_router)
     app.include_router(admin_router)

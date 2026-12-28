@@ -482,10 +482,6 @@ def setup():
     checkins.setup()
     yearly_reading_goals.setup()
 
-    from openlibrary.plugins.upstream import data
-
-    data.setup()
-
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext
 
