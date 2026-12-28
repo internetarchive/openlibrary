@@ -7,6 +7,17 @@ import { uniqBy } from '../../nonjquery_utils.js';
 
 /** @typedef {{total: Number, failed: Number}} MoveResult */
 
+const EDITION_OLID_REGEX = /^OL\d+M$/;
+
+/**
+ * Check whether an OLID identifies an edition (`OL…M`).
+ * @param {unknown} olid
+ * @returns {boolean}
+ */
+export function isEditionOlid(olid) {
+    return typeof olid === 'string' && EDITION_OLID_REGEX.test(olid);
+}
+
 /**
  * Move the given editions from one work to another.
  * @param {EditionOLID[]} edition_ids
@@ -17,8 +28,20 @@ import { uniqBy } from '../../nonjquery_utils.js';
 export async function move_to_work(edition_ids, old_work, new_work) {
     let failed = 0;
     for (const olid of edition_ids) {
+        if (!isEditionOlid(olid)) {
+            failed += 1;
+            // eslint-disable-next-line no-console
+            console.warn(`skipping non-edition ${olid}`);
+            continue;
+        }
         const url = `/books/${olid}.json`;
         const record = await fetch(url).then(r => r.json());
+        if (!record || (record.type?.key && record.type.key !== '/type/edition')) {
+            failed += 1;
+            // eslint-disable-next-line no-console
+            console.warn(`skipping non-edition ${olid}`);
+            continue;
+        }
 
         record.works = [{ key: `/works/${new_work}` }];
         record._comment = 'move to correct work';

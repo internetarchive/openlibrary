@@ -312,3 +312,71 @@ test('selecting and clearing an author handle restores text selection on the aut
     expect(link.classList.contains('ile-selected')).toBe(false);
     expect(link.draggable).toBe(false);
 });
+
+describe('SelectionManager "Move to this work" drop handler', () => {
+    const originalFetch = global.fetch;
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+        delete window.ILE;
+        history.replaceState({}, '', '/');
+    });
+
+    function setupDropTarget(path) {
+        const dropTarget = document.createElement('div');
+        dropTarget.id = 'test-body-mobile';
+        document.body.append(dropTarget);
+        history.replaceState({}, '', path);
+        const ile = mountILE(path);
+        window.ILE = ile;
+        return { ile, dropTarget };
+    }
+
+    function dropPayload(dropTarget, payload) {
+        const event = new Event('drop', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'dataTransfer', {
+            value: {
+                types: ['application/x.ile+json'],
+                getData: type => (type === 'application/x.ile+json' ? JSON.stringify(payload) : '')
+            }
+        });
+        dropTarget.dispatchEvent(event);
+    }
+
+    test('rejects dropped work OLIDs without fetching or saving', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+        global.fetch = vi.fn();
+        const { ile, dropTarget } = setupDropTarget('/books/OL3M');
+
+        dropPayload(dropTarget, { from: 'OL1W', items: ['OL99W'] });
+        await Promise.resolve();
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(ile.statusText.textContent).toBe('Something went wrong: 1/1 failed to save.');
+        expect(warnSpy).toHaveBeenCalledWith('skipping non-edition OL99W');
+        logSpy.mockRestore();
+    });
+
+    test('moves valid editions and skips non-editions in a mixed drop', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+        global.fetch = vi
+            .fn()
+            .mockResolvedValueOnce({ json: () => Promise.resolve({ type: { key: '/type/edition' }, works: [{ key: '/works/OL1W' }] }) })
+            .mockResolvedValueOnce({ ok: true, status: 200 });
+        const { ile, dropTarget } = setupDropTarget('/works/OL2W');
+
+        dropPayload(dropTarget, { from: 'OL1W', items: ['OL99W', 'OL5M'] });
+        await vi.waitFor(() => {
+            expect(ile.statusText.textContent).toBe('Something went wrong: 1/2 failed to save.');
+        });
+
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(global.fetch.mock.calls[0][0]).toBe('/books/OL5M.json');
+        expect(global.fetch.mock.calls[1][0]).toBe('/books/OL5M.json');
+        expect(JSON.parse(global.fetch.mock.calls[1][1].body).works).toEqual([{ key: '/works/OL2W' }]);
+        expect(warnSpy).toHaveBeenCalledWith('skipping non-edition OL99W');
+        logSpy.mockRestore();
+    });
+});

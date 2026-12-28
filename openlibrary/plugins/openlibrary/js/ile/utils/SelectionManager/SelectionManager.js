@@ -1,6 +1,6 @@
 // @ts-check
 import { _, fmt, ngettext } from '../../../i18n.js';
-import { move_to_work, move_to_author } from '../ol.js';
+import { isEditionOlid, move_to_work, move_to_author } from '../ol.js';
 import './SelectionManager.css';
 
 const EDITION_TABLE_SELECTOR = 'table:is(#editions, #listResults)';
@@ -420,6 +420,21 @@ SelectionManager.DROP_HANDLERS = [
         async ondrop(data) {
             // eslint-disable-next-line no-console
             console.log('move', data);
+            const items = Array.isArray(data?.items) ? data.items : [];
+            const editionIds = items.filter(isEditionOlid);
+            if (items.length > 0 && editionIds.length === 0) {
+                for (const olid of items) {
+                    // eslint-disable-next-line no-console
+                    console.warn(`skipping non-edition ${olid}`);
+                }
+                window.ILE.setStatusText(
+                    fmt(_('Something went wrong: %(failed)s/%(total)s failed to save.'), {
+                        failed: items.length,
+                        total: items.length
+                    })
+                );
+                return;
+            }
             window.ILE.setStatusText(_('Working...'));
             try {
                 let workOlid = location.pathname.match(/OL\d+W/)?.[0];
@@ -427,7 +442,7 @@ SelectionManager.DROP_HANDLERS = [
                     const ed = await fetch(`/books/${location.pathname.match(/OL\d+M/)[0]}.json`).then(r => r.json());
                     workOlid = ed.works[0].key.match(/OL\d+W/)[0];
                 }
-                const { total, failed } = await move_to_work(data.items, data.from, workOlid);
+                const { total, failed } = await move_to_work(items, data.from, workOlid);
                 if (failed) {
                     window.ILE.setStatusText(fmt(_('Something went wrong: %(failed)s/%(total)s failed to save.'), { failed, total }));
                 } else {

@@ -33,6 +33,48 @@ describe('move_to_work', () => {
         expect(warnSpy).toHaveBeenCalledWith('failed to move OL1M; 500');
         warnSpy.mockRestore();
     });
+
+    it('skips non-edition OLIDs without fetching or PUTting', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        global.fetch = vi.fn();
+
+        const result = await move_to_work(['OL1W', 'OL2A', 'OL1W:OL3M'], 'OL1W', 'OL2W');
+
+        expect(result).toEqual({ total: 3, failed: 3 });
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(warnSpy).toHaveBeenCalledWith('skipping non-edition OL1W');
+        warnSpy.mockRestore();
+    });
+
+    it('moves valid editions while skipping non-edition OLIDs in the same batch', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        global.fetch = vi
+            .fn()
+            .mockResolvedValueOnce({ json: () => Promise.resolve({ works: [] }) })
+            .mockResolvedValueOnce({ ok: true, status: 200 });
+
+        const result = await move_to_work(['OL1W', 'OL2M'], 'OL1W', 'OL2W');
+
+        expect(result).toEqual({ total: 2, failed: 1 });
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(global.fetch.mock.calls[0][0]).toBe('/books/OL2M.json');
+        expect(global.fetch.mock.calls[1][0]).toBe('/books/OL2M.json');
+        warnSpy.mockRestore();
+    });
+
+    it('skips PUT if fetched record type is not /type/edition', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        global.fetch = vi.fn().mockResolvedValueOnce({
+            json: () => Promise.resolve({ type: { key: '/type/work' }, title: 'Work record' })
+        });
+
+        const result = await move_to_work(['OL1M'], 'OL1W', 'OL2W');
+
+        expect(result).toEqual({ total: 1, failed: 1 });
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalledWith('skipping non-edition OL1M');
+        warnSpy.mockRestore();
+    });
 });
 
 describe('move_to_author', () => {
