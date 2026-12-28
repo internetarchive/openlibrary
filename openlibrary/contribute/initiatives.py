@@ -708,7 +708,7 @@ def record_not_found(site, edition_key: str, fld: str, user_key: str, note: str 
     they said so when that wasn't a Tasks page, as on a save.
     """
     key = f"{NOT_FOUND_TYPE}-{edition_key.rsplit('/', maxsplit=1)[-1]}-{fld}"
-    doc = site.store.get(key) or {"type": NOT_FOUND_TYPE, "edition": edition_key, "field": fld, "people": []}
+    doc: dict = site.store.get(key) or {"type": NOT_FOUND_TYPE, "edition": edition_key, "field": fld, "people": []}
     changed = user_key not in doc["people"]
     if changed:
         doc["people"] = [*doc["people"], user_key]

@@ -1,10 +1,5 @@
 import { _ } from '../i18n.js';
-
-/** Escape a translated string for the markup below. */
-const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-function esc(text) {
-    return text.replace(/[&<>\u0022\u0027]/g, ch => ENTITIES[ch]);
-}
+import { escapeHtml as esc } from '../utils.js';
 
 /**
  * Returns the HMTL for the Bulk Tagger component.

@@ -288,8 +288,6 @@ class TestHomeGenreShelf:
             patch("openlibrary.plugins.openlibrary.home_genres.language_marc", return_value=marc),
             patch("openlibrary.plugins.openlibrary.home_genres.user_language_clause", return_value=""),
             patch.object(CarouselPartial, "generate_async", render),
-            # Stub the macro, not the Jinja global: imported macros snapshot globals on first import.
-            patch.dict(web.template.Template.globals, {"macros": {"icon": lambda *a, **kw: ""}}),
         ):
             html = (await HomeGenrePartial.generate_async(HomeGenreParams(genre=genre["slug"])))["partials"]
         return html, render.call_args.args[0]

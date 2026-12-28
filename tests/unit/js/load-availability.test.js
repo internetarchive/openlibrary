@@ -1,4 +1,10 @@
-import { BATCH_DELAY, BATCH_SIZE, initLoadAvailability, loadAvailability } from '../../../openlibrary/plugins/openlibrary/js/load-availability';
+import {
+    BATCH_DELAY,
+    BATCH_SIZE,
+    initLoadAvailability,
+    loadAvailability,
+    loadNewAvailability
+} from '../../../openlibrary/plugins/openlibrary/js/load-availability';
 
 // What LoanStatus.html.jinja renders for a Borrow built from Solr's ebook_access.
 function cards(...ocaids) {
@@ -157,4 +163,20 @@ test('splits a long list of books into requests of BATCH_SIZE', async () => {
     await loadAvailability(mount(...ocaids));
     expect(global.fetch).toHaveBeenCalledTimes(2);
     expect(askedFor(global.fetch.mock.calls[1])).toBe(`ia:("id${BATCH_SIZE}")`);
+});
+
+describe('editions table rows', () => {
+    test('a borrowable row with every copy out sorts as checked out, in the document or not', async () => {
+        respond([out('a00'), free('b00')]);
+        const rows = ['a00', 'b00'].map(ocaid => {
+            const row = document.createElement('tr');
+            row.innerHTML = `<td data-sort="cccc">${cards(ocaid)}</td>`;
+            return row;
+        });
+        const table = document.createElement('table');
+        table.append(...rows);
+        await loadNewAvailability(table);
+
+        expect(rows.map(row => row.cells[0].dataset.sort)).toEqual(['dddd', 'cccc']);
+    });
 });

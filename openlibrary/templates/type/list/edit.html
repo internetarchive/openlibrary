@@ -30,10 +30,8 @@ $ can_save = True
 </div>
 
 $# Render the ith seed input field
-$jsdef render_seed_field(i, seed):
-    $# seed['key'] errors in python; seed.get('key') errors in js. So need
-    $# to run different code on the server and client.
-    $if jsdef_get(seed, 'key') != None:
+$def render_seed_field(i, seed):
+    $if seed.get('key') is not None:
         $ seed = { 'thing': seed, 'notes': '' }
 
     $ key = ''
@@ -59,29 +57,31 @@ $jsdef render_seed_field(i, seed):
             />
 
             <div class="ac-input__preview">
-                $# Note: Cannot use "in" because this is a jsdef function
-                $if key:
-                    $ prefix = key.split('/')[1]
-                    $if prefix == 'works' or prefix == 'books':
-                        $:lazy_thing_preview(key, 'render_lazy_work_preview')
-                    $elif prefix == 'authors':
-                        $:lazy_thing_preview(key, 'render_lazy_author_preview')
-                    $else:
-                        $key
+                $# lazy-thing-preview.js replaces the contents of .lazy-thing-preview
+                $if key.startswith(('/works/', '/books/')):
+                    <div class="lazy-thing-preview" data-key="$key">
+                        <div class="ac_work">
+                            <div class="cover"></div>
+                            <div class="olid">$key</div>
+                            <div class="clear"></div>
+                        </div>
+                    </div>
+                $elif key.startswith('/authors/'):
+                    <div class="lazy-thing-preview" data-key="$key">
+                        <div class="ac_author"><div class="olid">$key</div></div>
+                    </div>
                 $else:
                     $key
             </div>
 
-            $# Position only renders for series; but this jsdef method doesn't know whether we're on
-            $# a series page or not, so, rather awkwardly, the rendering of this is controlled by the
-            $# CSS class.
+            $# Position is only for series, and notes only for lists; page-list-edit.css hides the other.
             <div class="floating-label le__position">
                 <span class="floating-label__text">$_('Position (optional), e.g. 1, 2, 1-7')</span>
                 <input
                     class="floating-label__input"
                     name="seeds--$i--position"
                     placeholder="$_('Position (optional), e.g. 1, 2, 1-7')"
-                    value="$(jsdef_get(seed, 'position') or '')"
+                    value="$(seed.get('position') or '')"
                 >
             </div>
 
@@ -91,43 +91,10 @@ $jsdef render_seed_field(i, seed):
                     class="floating-label__input"
                     name="seeds--$i--notes"
                     placeholder="$_('Notes (optional)')"
-                >$(jsdef_get(seed, 'notes') or '')</textarea>
+                >$(seed.get('notes') or '')</textarea>
             </div>
         </div>
     </li>
-
-$# import the side-effect of the jsdef function
-$:render_template('jsdef/LazyWorkPreview', None)
-$:render_template('jsdef/LazyAuthorPreview', None)
-
-$jsdef lazy_thing_preview(key, render_fn_name):
-    <div class="lazy-thing-preview" data-key="$key" data-render-fn="$render_fn_name">
-        $if not is_jsdef():
-            $ prefix = key.split('/')[1]
-            $if prefix == 'works' or prefix == 'books':
-                $code:
-                    fake_book = {
-                        'key': key,
-                        'title': '...',
-                        'full_title': '...',
-                        'author_name': ['...'],
-                        'edition_count': '_',
-                        'cover_i': None,
-                    }
-                $:render_template('jsdef/LazyWorkPreview', fake_book)
-            $elif prefix == 'authors':
-                $code:
-                    fake_author = {
-                        'key': key,
-                        'name': '...',
-                        'birth_date': None,
-                        'death_date': None,
-                        'work_count': '_',
-                        'top_work': ['...'],
-                        'subjects': ['...'],
-                    }
-                $:render_template('jsdef/LazyAuthorPreview', fake_author)
-    </div>
 
 <div id="contentBody">
     <form
@@ -180,6 +147,7 @@ $jsdef lazy_thing_preview(key, render_fn_name):
             $else:
                 $:render_seed_field(0, {'key': ''})
             <a href="javascript:;" class="mia__add">$_('Add another book')</a>
+            <template class="mia__template">$:render_seed_field(0, {'key': ''})</template>
         </ol>
 
         <hr />

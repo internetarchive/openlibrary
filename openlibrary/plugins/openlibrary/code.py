@@ -115,12 +115,10 @@ schema.register_schema()
 
 from openlibrary.core import models
 
-models.register_models()
 models.register_types()
 
 import openlibrary.core.lists.model as list_models
 
-list_models.register_models()
 list_models.register_types()
 
 # Remove movefiles install hook. openlibrary manages its own files.

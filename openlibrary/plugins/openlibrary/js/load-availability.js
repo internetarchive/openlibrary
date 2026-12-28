@@ -19,8 +19,8 @@ export const BATCH_DELAY = 100;
 
 const SELECTOR = 'template[data-ol-load-availability]';
 
-/** Templates already looked up, or being looked up. */
-const requested = new WeakSet();
+/** Each template's lookup, finished or not. */
+const lookups = new WeakMap();
 
 /**
  * Look up these templates' books and swap in the matching template for the ones with every copy out.
@@ -72,6 +72,9 @@ function swapIn(template) {
     const alternatives = [];
     for (let el = borrowButton.nextElementSibling; el?.matches(SELECTOR); el = el.nextElementSibling) alternatives.push(el);
     const hadFocus = borrowButton.contains(document.activeElement);
+    // The editions table sorts by this: a borrowable row ("cccc") with every copy out sorts as checked out.
+    const cell = template.dataset.olAvailability !== 'specialaccess' && template.closest('td[data-sort="cccc"]');
+    if (cell) cell.dataset.sort = 'dddd';
     const replacement = template.content.cloneNode(true);
     const firstControl = replacement.querySelector('button, a, ol-button');
     borrowButton.replaceWith(replacement);
@@ -79,11 +82,20 @@ function swapIn(template) {
     if (hadFocus) firstControl?.focus();
 }
 
-/** Look up every template on the page not looked up yet. */
-function loadNewAvailability() {
-    const fresh = [...document.querySelectorAll(SELECTOR)].filter(template => !requested.has(template));
-    fresh.forEach(template => requested.add(template));
-    loadAvailability(fresh);
+/**
+ * Look up the templates under `root` that haven't been.
+ *
+ * @param {ParentNode} [root]
+ * @returns {Promise<unknown>} settles once every template under `root` has been looked up
+ */
+export function loadNewAvailability(root = document) {
+    const templates = [...root.querySelectorAll(SELECTOR)];
+    const fresh = templates.filter(template => !lookups.has(template));
+    if (fresh.length) {
+        const lookup = loadAvailability(fresh);
+        fresh.forEach(template => lookups.set(template, lookup));
+    }
+    return Promise.all(templates.map(template => lookups.get(template)));
 }
 
 /**
@@ -94,7 +106,7 @@ function loadNewAvailability() {
  */
 export function initLoadAvailability() {
     loadNewAvailability();
-    const observer = new MutationObserver(debounce(loadNewAvailability, BATCH_DELAY));
+    const observer = new MutationObserver(debounce(() => loadNewAvailability(), BATCH_DELAY));
     observer.observe(document.body, { childList: true, subtree: true });
     return observer;
 }

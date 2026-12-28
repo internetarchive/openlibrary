@@ -1,5 +1,7 @@
 """Tests for the FastAPI → web.py fallback proxy (openlibrary/fastapi/proxy.py)."""
 
+from __future__ import annotations
+
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -129,7 +131,7 @@ def test_hop_by_hop_headers_are_filtered():
 
 
 @pytest.mark.parametrize("status_code", [201, 301, 302, 303, 307, 308])
-def test_location_is_rewritten_to_client_host(status_code):
+def test_location_is_rewritten_to_client_host(status_code: int):
     """Any Location pointing at the internal web.py URL must point back at the public host."""
     fake_client = FakeClient(
         FakeResponse(

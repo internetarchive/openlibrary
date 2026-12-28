@@ -438,7 +438,7 @@ class MigrationMiddleware(ConnectionMiddleware):
 
 
 @functools.cache
-def _update_infobase_config():
+def update_infobase_config():
     """Updates infobase config when this function is called for the first time.
 
     From next time onwards, it doesn't do anything because this function is memoized.
@@ -454,7 +454,7 @@ def _update_infobase_config():
 
 def OLConnection() -> client.Connection | ConnectionMiddleware:
     """Create an in-process connection to Open Library's Infobase."""
-    _update_infobase_config()
+    update_infobase_config()
     conn: client.Connection | ConnectionMiddleware = cast(
         client.LocalConnection,
         client.connect(type="local", **web.config.db_parameters),

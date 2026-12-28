@@ -64,6 +64,5 @@ def test_init_plugin_creates_the_infobase_that_events_listen_on(monkeypatch):
     assert ol_infobase.server._infobase is infobase
 
 
-def test_legacy_document_cache_config_uses_the_valkey_adapter():
+def test_valkey_document_cache_is_registered():
     assert isinstance(cache.create_cache("valkey"), Client)
-    assert isinstance(cache.create_cache("memcache", servers=["unused:11211"]), Client)

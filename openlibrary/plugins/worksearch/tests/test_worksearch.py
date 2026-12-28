@@ -1,6 +1,7 @@
 import asyncio
 from unittest.mock import patch
 
+import httpx2
 import pytest
 import web
 
@@ -8,6 +9,7 @@ from openlibrary.plugins.worksearch import code
 from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     _prepare_solr_query_params,
+    _process_solr_response_and_enrich,
     get_doc,
     process_facet,
 )
@@ -223,7 +225,7 @@ class TestRunWorkSearch:
     the main search, and the count matches what the old sequential code gave."""
 
     @staticmethod
-    def _fake_solr(num_found: int, readable_num_found: int, calls: list):
+    def _fake_solr(num_found: int, readable_num_found: int | None, calls: list):
         both_started = asyncio.Event()
 
         async def fake_run_solr_query_async(scheme, param, **kwargs):
@@ -276,6 +278,11 @@ class TestRunWorkSearch:
         _, _, readable_count = await self._run({"q": "zzzz"}, self._fake_solr(0, 0, []))
         assert readable_count is None
 
+    @pytest.mark.asyncio
+    async def test_no_readable_count_when_count_query_fails(self):
+        _, _, readable_count = await self._run({"q": "harry potter"}, self._fake_solr(100, None, []))
+        assert readable_count is None
+
 
 class TestWorksByAuthor:
     @pytest.mark.asyncio
@@ -306,3 +313,10 @@ class TestWorksByAuthor:
         assert work_only["availability"]["status"] == "borrow_available"
         assert work_only["availability"]["from_ebook_access"]
         assert "availability" not in unscanned
+
+
+@pytest.mark.parametrize(("headers", "engine"), [({"Server": "minisolr/0.1.0"}, "minisolr/0.1.0"), ({}, "solr")])
+def test_search_response_names_the_engine_that_answered(headers, engine):
+    response = httpx2.Response(200, headers=headers, json={"response": {"numFound": 0, "docs": []}})
+    result = _process_solr_response_and_enrich(response, WorkSearchScheme(), [], None, "http://solr/select", 0.1)
+    assert result.engine == engine

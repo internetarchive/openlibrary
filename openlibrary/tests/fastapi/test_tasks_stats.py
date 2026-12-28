@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from openlibrary.core import async_cache
 from openlibrary.fastapi.stats import MAX_DAYS
 
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
-def test_series_line_up_with_one_entry_per_calendar_day(fastapi_client):
+
+def test_series_line_up_with_one_entry_per_calendar_day(fastapi_client: TestClient):
     today = date.today()
     yesterday = today - timedelta(days=1)
     # The day before yesterday was never gathered; yesterday has the daily keys, today only some.
@@ -37,12 +41,12 @@ def test_series_line_up_with_one_entry_per_calendar_day(fastapi_client):
     assert body["initiatives"] == {"most-read-2026-11": [None, 900, 880], "fiction-2026-11": [None, None, 40]}
 
 
-def test_series_rejects_more_than_the_cached_range(fastapi_client):
+def test_series_rejects_more_than_the_cached_range(fastapi_client: TestClient):
     assert fastapi_client.get("/stats/tasks.json", params={"days": 401}).status_code == 422
     assert fastapi_client.get("/stats/tasks.json", params={"days": 0}).status_code == 422
 
 
-def test_all_stats_series_share_the_async_cache(fastapi_client):
+def test_all_stats_series_share_the_async_cache(fastapi_client: TestClient):
     asyncio.run(async_cache.cache.clear())
     try:
         with patch("openlibrary.core.admin.read_count_docs_by_day", return_value={}) as read_docs:

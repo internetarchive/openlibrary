@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from fastapi.dependencies.models import Dependant  # codespell:ignore
 
-REGENERATE = "uv run --with-requirements requirements_test.txt python -m scripts.generate_fastapi_routes"
+REGENERATE = "uv run python -m scripts.generate_fastapi_routes"
 CONF = Path(__file__).resolve().parent.parent / "conf"
 OUTPUT = CONF / "k8s" / "fastapi-routes.yaml"
 # compose.production.yaml mounts this directory into web_haproxy, and olsystem's haproxy.cfg loads the files by name.

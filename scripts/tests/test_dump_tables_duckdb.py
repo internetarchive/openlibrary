@@ -1,5 +1,6 @@
 import gzip
 import re
+import subprocess
 import sys
 from datetime import date
 from unittest.mock import MagicMock
@@ -11,7 +12,20 @@ import pytest
 sys.modules["_init_path"] = MagicMock()
 
 from scripts.dump_tables import LocalGzipWriter, S3GzipWriter
-from scripts.dump_tables_duckdb import compare, judge, limit_resources, publish, show, write, write_empty_gzip
+from scripts.dump_tables_duckdb import (
+    compare,
+    finished_chunks,
+    judge,
+    limit_resources,
+    publish,
+    publish_saved,
+    read_chunks,
+    save_chunk,
+    show,
+    upload,
+    write,
+    write_empty_gzip,
+)
 
 UPTO = date(2026, 12, 21)
 
@@ -139,7 +153,7 @@ def test_show_cuts_long_values():
 
 @pytest.fixture
 def fake_s3(monkeypatch, tmp_path):
-    """An rclone over a local directory: lsf, cat, rcat and purge on :s3:<bucket>/<key>."""
+    """An rclone over a local directory: lsf, cat, rcat, size and purge on :s3:<bucket>/<key>."""
     root = tmp_path / "s3"
     root.mkdir()
     rclone = tmp_path / "rclone"
@@ -152,9 +166,11 @@ path=$r/${{1#:s3:}}
 case $cmd in
   lsf) cd "$path" && find . -type f | sed 's|^./||' ;;
   cat) cat "$path" ;;
+  copyto) cp "$path" "$2" ;;
   rcat) mkdir -p "$(dirname "$path")" && cat > "$path" ;;
   purge) rm -r "$path" ;;
   deletefile) rm -f "$path" ;;
+  size) echo "{{\\"bytes\\": $(wc -c < "$path" | tr -d ' ')}}" ;;
 esac
 """
     )
@@ -173,6 +189,35 @@ def test_publish_joins_the_files_into_one_gzip(tmp_path, fake_s3):
     publish(files, "s3://bucket/out.gz")
     assert gzip.decompress((tmp_path / "out.gz").read_bytes()) == b"a\nb\nc\n"
     assert gzip.decompress((fake_s3 / "bucket" / "out.gz").read_bytes()) == b"a\nb\nc\n"
+
+
+def test_saved_chunks_are_listed_once_finished_and_published_in_order(tmp_path, fake_s3):
+    def chunk(number, *lines):
+        files = []
+        for i, line in enumerate(lines):
+            files.append(tmp_path / f"data_{i}.csv.gz")
+            files[-1].write_bytes(gzip.compress(line.encode()))
+        return files
+
+    prefix = "s3://bucket/runs/x/cdump.txt.gz.parts"
+    assert finished_chunks(prefix) == set()
+    save_chunk(chunk(0, "a\n", "b\n"), 0, prefix)
+    save_chunk(chunk(1, "c\n"), 1, prefix)
+    upload(chunk(2, "d\n"), f"{prefix}/000002/data_0.csv.gz")  # stored, but its marker never was
+    assert finished_chunks(prefix) == {0, 1}
+    publish_saved(2, prefix, "s3://bucket/runs/x/cdump.txt.gz")
+    assert gzip.decompress((fake_s3 / "bucket/runs/x/cdump.txt.gz").read_bytes()) == b"a\nb\nc\n"
+    assert not (fake_s3 / "bucket/runs/x/cdump.txt.gz.parts").exists()
+
+
+def test_publish_saved_refuses_a_missing_chunk(tmp_path, fake_s3):
+    prefix = "s3://bucket/runs/x/cdump.txt.gz.parts"
+    file = tmp_path / "data_0.csv.gz"
+    file.write_bytes(gzip.compress(b"a\n"))
+    save_chunk([file], 0, prefix)
+    save_chunk([file], 2, prefix)
+    with pytest.raises(duckdb.Error, match="chunks \\[1\\] are not stored"):
+        publish_saved(3, prefix, "s3://bucket/runs/x/cdump.txt.gz")
 
 
 def test_s3_gzip_writer_gzips_the_chunks_into_the_object(fake_s3):
@@ -211,3 +256,61 @@ def test_write_empty_gzip(tmp_path):
 def test_write_empty_gzip_to_s3(fake_s3):
     write_empty_gzip("s3://bucket/empty.gz")
     assert gzip.decompress((fake_s3 / "bucket" / "empty.gz").read_bytes()) == b""
+
+
+@pytest.mark.parametrize(("code", "output"), [(1, b""), (0, b"not json"), (0, b"{}")])
+def test_a_size_that_cant_be_read_doesnt_fail_the_upload(fake_s3, monkeypatch, code, output):
+    real_run = subprocess.run
+
+    def run(command, *args, **kwargs):
+        if "size" in command:
+            return subprocess.CompletedProcess(command, code, output, b"")
+        return real_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    writer = S3GzipWriter("s3://bucket/runs/x/data.txt.gz")
+    writer.add(b"1\ta\n")
+    writer.finish()
+    assert (fake_s3 / "bucket" / "runs" / "x" / "data.txt.gz").exists()
+    assert (writer.rows, writer.size) == (1, 0)
+
+
+def lines_gz(path, count):
+    path.write_bytes(gzip.compress("".join(f"{i}\tx\n" for i in range(count)).encode()))
+    return path
+
+
+def test_read_chunks_cuts_a_gzip_file_into_chunks_one_at_a_time(tmp_path):
+    source = lines_gz(tmp_path / "in.gz", 7)
+    work = tmp_path / "work"
+    work.mkdir()
+    chunks = []
+    for chunk in read_chunks(str(source), 3, work):
+        chunks.append(chunk.read_text().splitlines())
+    assert chunks == [["0\tx", "1\tx", "2\tx"], ["3\tx", "4\tx", "5\tx"], ["6\tx"]]
+    assert list(work.iterdir()) == []
+
+
+def test_read_chunks_stops_at_max_lines(tmp_path):
+    source = lines_gz(tmp_path / "in.gz", 7)
+    work = tmp_path / "work"
+    work.mkdir()
+    sizes = [len(chunk.read_text().splitlines()) for chunk in read_chunks(str(source), 3, work, max_lines=4)]
+    assert sizes == [3, 1]
+
+
+def test_read_chunks_reads_from_s3(tmp_path, fake_s3):
+    (fake_s3 / "bucket").mkdir()
+    lines_gz(fake_s3 / "bucket" / "in.gz", 5)
+    work = tmp_path / "work"
+    work.mkdir()
+    assert [len(chunk.read_text().splitlines()) for chunk in read_chunks("s3://bucket/in.gz", 2, work)] == [2, 2, 1]
+
+
+def test_read_chunks_fails_on_a_truncated_file(tmp_path):
+    source = tmp_path / "in.gz"
+    source.write_bytes(gzip.compress(b"1\tx\n" * 1000)[:-20])
+    work = tmp_path / "work"
+    work.mkdir()
+    with pytest.raises(duckdb.Error):
+        list(read_chunks(str(source), 10, work))

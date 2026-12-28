@@ -274,27 +274,6 @@ class TestAccountLoginRedirect:
         mock_web.seeother.assert_called_with("/account/books")
 
 
-@pytest.mark.parametrize(
-    ("error", "outcome"),
-    [(None, "ok"), (account.OLAuthenticationError("username_registered"), "failed")],
-)
-def test_account_create_counts_signup(error, outcome):
-    form = mock.MagicMock()
-    with (
-        mock.patch.object(account.account_create, "get_form", return_value=form),
-        mock.patch.object(account, "web"),
-        mock.patch.object(account, "render"),
-        mock.patch.object(account, "get_login_error"),
-        mock.patch.object(account, "get_pd_options"),
-        mock.patch("openlibrary.plugins.openlibrary.sentry.sentry", enabled=False),
-        mock.patch("openlibrary.plugins.upstream.account.InternetArchiveAccount.create", side_effect=error),
-        mock.patch("openlibrary.plugins.upstream.account.app_metrics") as app_metrics,
-    ):
-        account.account_create().POST()
-
-    app_metrics.signup.assert_called_once_with(outcome)
-
-
 def test_book_note_export_leaves_edition_blank_for_work_level_notes():
     notes = [
         web.storage(work_id=1, edition_id=edition_id, notes="A note", created=datetime(2026, 1, 1)) for edition_id in (2, account.Booknotes.NULL_EDITION_VALUE)

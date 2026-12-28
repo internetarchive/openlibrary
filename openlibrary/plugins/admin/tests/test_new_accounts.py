@@ -3,9 +3,8 @@ from unittest.mock import Mock
 
 import pytest
 import web
-from markupsafe import Markup
 
-from openlibrary.core.jinja import get_jinja_env, render_jinja_template
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.admin import code as admin_code
 from openlibrary.plugins.admin import new_accounts
 from openlibrary.plugins.admin.new_accounts import build_report, clamp_param, format_duration
@@ -29,12 +28,6 @@ def signup(site, username: str, when: datetime, bot: bool = False) -> str:
 def write(site, username: str, key: str, when: datetime, title: str = "A title", kind: str = "add-book", comment: str = ""):
     doc = {"key": key, "type": {"key": "/type/work"}, "title": title}
     site.save(doc, timestamp=when, action=kind, comment=comment, author=web.storage(key=f"/people/{username}"))
-
-
-@pytest.fixture(autouse=True)
-def stub_icon(monkeypatch):
-    """The icon sprite macro isn't loaded in tests."""
-    monkeypatch.setitem(get_jinja_env().globals, "icon", lambda name, **kwargs: Markup(f'<svg class="ol-icon" data-icon="{name}"></svg>'))
 
 
 @pytest.fixture
