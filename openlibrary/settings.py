@@ -71,12 +71,12 @@ class Settings(YamlFileSettings):
     files_url: str | None = None
     # The page view store (scripts/drain_pageviews.py), and its keys if they aren't the AWS_* ones
     pageviews_url: str | None = None
-    pageviews_access_key_id: str | None = None
-    pageviews_secret_access_key: str | None = None
+    pageviews_access_key_id: SecretStr | None = None
+    pageviews_secret_access_key: SecretStr | None = None
     # The folder of test Parquet search files. Its bucket also holds private database exports, so keep the folder in the URL.
     search_test_url: str | None = None
-    search_test_access_key_id: str | None = None
-    search_test_secret_access_key: str | None = None
+    search_test_access_key_id: SecretStr | None = None
+    search_test_secret_access_key: SecretStr | None = None
     # Cache Infobase documents when async_cache_url is Valkey. Turn off where some writers can't invalidate
     # that Valkey.
     infobase_cache_to_valkey: bool = True

@@ -83,6 +83,7 @@
 ^HEAD /trending/[^/]+$
 ^OPTIONS /files/pageviews/.+\.parquet$
 ^OPTIONS /files/search-test/[^/]+/[^/]+\.parquet$
+^OPTIONS /static/sitemaps/[^/]+$
 ^POST /admin/people/[^/]+$
 ^POST /authors/[^/]+/photos\.json$
 ^POST /books/[^/]+/[^/]+/borrow$

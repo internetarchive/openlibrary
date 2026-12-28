@@ -4,15 +4,18 @@ nginx caches what's under /static/ and drops its cookies, so files that check wh
 """
 
 import re
-from typing import TYPE_CHECKING, Annotated, Literal
+from datetime import timedelta
+from functools import cache
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import Response, StreamingResponse
 from obstore.exceptions import GenericError
+from obstore.store import ObjectStore, from_url
+from pydantic import SecretStr  # noqa: TC002
 
 from openlibrary.fastapi.auth import require_librarian
 from openlibrary.settings import get_settings
-from openlibrary.utils.object_store import get_store
 
 if TYPE_CHECKING:
     from obstore import GetOptions
@@ -23,7 +26,23 @@ router = APIRouter()
 FILE_METHODS = ["GET", "HEAD", "OPTIONS"]
 
 
-async def serve_file(request: Request, url: str | None, key: str, media_type: str, cache_control: str, *keys: str | None) -> Response:
+@cache
+def get_store(url: str, access_key_id: SecretStr | None = None, secret_access_key: SecretStr | None = None) -> ObjectStore:
+    """One store per URL, so its connections are reused. S3 takes its endpoint, and any keys not given here, from the AWS_* env vars."""
+    keys: dict[str, Any] = {}
+    if access_key_id and secret_access_key:
+        keys = {"access_key_id": access_key_id.get_secret_value(), "secret_access_key": secret_access_key.get_secret_value()}
+    return from_url(
+        url,
+        **keys,
+        # "timeout" covers the whole download, at whatever speed the client reads it. allow_http: inside the cluster Ceph is plain HTTP.
+        client_options={"connect_timeout": timedelta(seconds=5), "timeout": timedelta(hours=1), "allow_http": True},
+        # The defaults retry for minutes, far longer than a request should wait.
+        retry_config={"max_retries": 2, "retry_timeout": timedelta(seconds=15)},
+    )
+
+
+async def serve_file(request: Request, url: str | None, key: str, media_type: str, cache_control: str, *keys: SecretStr | None) -> Response:
     """:param url: the store's s3:// or file:// URL, or None if it isn't configured"""
     if not url:
         raise HTTPException(status_code=404)
@@ -62,8 +81,8 @@ async def serve_file(request: Request, url: str | None, key: str, media_type: st
     return StreamingResponse(chunks, status_code=206 if "range" in options else 200, media_type=media_type, headers=headers)
 
 
-# The set the monthly dumps workflow's publish-sitemaps step copies there
-@router.api_route("/static/sitemaps/{filename}", methods=["GET", "HEAD"], include_in_schema=False)
+# Where the monthly dumps workflow's publish-sitemaps step copies the sitemap files
+@router.api_route("/static/sitemaps/{filename}", methods=FILE_METHODS, include_in_schema=False)
 async def sitemap(request: Request, filename: Annotated[str, Path(pattern=r"^(siteindex|sitemap_(authors|works)_\d+)\.xml\.gz$")]) -> Response:
     return await serve_file(request, get_settings().files_url, f"sitemaps/current/{filename}", "application/gzip", "public, max-age=3600")
 

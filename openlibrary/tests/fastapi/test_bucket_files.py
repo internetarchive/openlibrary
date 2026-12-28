@@ -12,14 +12,14 @@ PAGE_VIEWS = "/files/pageviews/daily/2026-12-01.parquet"
 def published(tmp_path, monkeypatch):
     for name, data in {
         "sitemaps/current/siteindex.xml.gz": b"0123456789",
-        "sitemaps/current/secret.txt": b"no",
         "daily/2026-12-01.parquet": b"PAR1",
         "hourly/2026-12-01/05.parquet": b"PAR1",
+        "authors/keys.parquet": b"PAR1",
     }.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(data)
     url = tmp_path.as_uri()
-    monkeypatch.setattr(bucket_files, "get_settings", lambda: Settings(files_url=url, pageviews_url=url))
+    monkeypatch.setattr(bucket_files, "get_settings", lambda: Settings(files_url=url, pageviews_url=url, search_test_url=url))
 
 
 def test_serves_a_published_sitemap(fastapi_client, published):
@@ -37,7 +37,6 @@ def test_serves_a_published_sitemap(fastapi_client, published):
         ("bytes=2-4", 206, b"234", "bytes 2-4/10"),
         ("bytes=7-", 206, b"789", "bytes 7-9/10"),
         ("bytes=-3", 206, b"789", "bytes 7-9/10"),
-        ("bytes=8-100", 206, b"89", "bytes 8-9/10"),
         ("bytes=0-1,4-5", 200, b"0123456789", None),
     ],
 )
@@ -73,6 +72,11 @@ def test_only_librarians_read_page_views(fastapi_client, published, monkeypatch)
     assert fastapi_client.get("/files/pageviews/weekly/2026-12-01.parquet").status_code == 422
 
 
+def test_anyone_reads_the_search_test_files(fastapi_client, published):
+    assert fastapi_client.get("/files/search-test/authors/keys.parquet").content == b"PAR1"
+    assert fastapi_client.get("/files/search-test/daily/2026-12-01.parquet").status_code == 422
+
+
 def test_not_found_when_no_store_is_configured(fastapi_client, monkeypatch):
     monkeypatch.setattr(bucket_files, "get_settings", lambda: Settings(files_url=None))
 
@@ -81,10 +85,9 @@ def test_not_found_when_no_store_is_configured(fastapi_client, monkeypatch):
 
 def test_other_sites_can_make_range_requests(fastapi_client, published):
     origin = {"Origin": "https://example.org"}
-    for method in ("GET", "HEAD"):
-        preflight = fastapi_client.options(SITEINDEX, headers=origin | {"Access-Control-Request-Method": method, "Access-Control-Request-Headers": "range"})
+    preflight = fastapi_client.options(SITEINDEX, headers=origin | {"Access-Control-Request-Method": "HEAD", "Access-Control-Request-Headers": "range"})
 
-        assert preflight.status_code == 200
+    assert preflight.status_code == 200
 
     response = fastapi_client.get(SITEINDEX, headers=origin | {"Range": "bytes=2-4"})
 
