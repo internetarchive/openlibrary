@@ -43,6 +43,7 @@ class RequestContextVars:
     is_recognized_bot: bool = False
     is_bot: bool = False
     provider_pref: str | None = None
+    preferred_lang: str | None = None
 
 
 req_context: ContextVar[RequestContextVars] = ContextVar("req_context")
@@ -339,6 +340,7 @@ def set_context_from_fastapi(request: Request) -> None:
             is_recognized_bot=is_recognized_bot,
             is_bot=is_bot,
             provider_pref=provider_pref,
+            preferred_lang=getattr(request.state, "preferred_lang", None) or request.state.lang or "en",
         )
     )
 
@@ -417,5 +419,17 @@ def get_request_lang() -> str:
     the unified `req_context` works on both. Falls back to 'en'."""
     try:
         return req_context.get().lang or "en"
+    except LookupError:
+        return "en"
+
+
+def get_preferred_lang() -> str:
+    """The reader's first language choice (for picking books and editions),
+    even when the site UI is not translated into it. Falls back to the
+    request UI language (for legacy web.py and tests that only set `lang`),
+    then 'en'."""
+    try:
+        ctx = req_context.get()
+        return ctx.preferred_lang or ctx.lang or "en"
     except LookupError:
         return "en"

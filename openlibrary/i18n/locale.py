@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import math
 import re
-from collections.abc import Iterable
 
 from babel.core import negotiate_locale
 
@@ -48,6 +46,9 @@ SUPPORTED_UI_LOCALES: tuple[str, ...] = (
     "ko",
 )
 
+# Chrome sends "fil" (or "fil-PH") for Filipino, while our translation code is "tl".
+_UI_LOCALE_ALIASES = {"fil": "tl", "fil_ph": "tl"}
+
 _LANGUAGE_TAG_RE = re.compile(r"^[A-Za-z]{1,8}(?:[-_][A-Za-z0-9]{1,8})*$")
 
 
@@ -80,7 +81,7 @@ def parse_accept_language(header: str) -> list[str]:
                 except ValueError:
                     valid = False
                     break
-                if not math.isfinite(quality) or not (0.0 <= quality <= 1.0):
+                if not (0.0 <= quality <= 1.0):
                     valid = False
                     break
         if not valid or quality <= 0.0:
@@ -92,21 +93,20 @@ def parse_accept_language(header: str) -> list[str]:
     return [tag for _, _, tag in weighted]
 
 
-def negotiate_ui_locale(
-    accept_language: str,
-    available_locales: Iterable[str] = SUPPORTED_UI_LOCALES,
-    *,
-    default: str = "en",
-) -> str:
+def parse_preferred_lang(accept_language: str) -> str | None:
+    """Return the reader's top base language from an HTTP Accept-Language header, or None."""
+    preferred = parse_accept_language(accept_language)
+    if not preferred:
+        return None
+    base = preferred[0].split("_", 1)[0].lower()
+    return _UI_LOCALE_ALIASES.get(base, base)
+
+
+def negotiate_ui_locale(accept_language: str) -> str:
     """Return the best supported UI locale for an HTTP Accept-Language header."""
     preferred = parse_accept_language(accept_language)
     if not preferred:
-        return default
+        return "en"
 
-    available = tuple(available_locales)
-    matched = negotiate_locale(preferred, available)
-    if not matched:
-        return default
-
-    canonical = {locale.lower(): locale for locale in available}
-    return canonical.get(matched.lower(), default)
+    matched = negotiate_locale(preferred, SUPPORTED_UI_LOCALES, aliases=_UI_LOCALE_ALIASES)
+    return matched.lower() if matched else "en"

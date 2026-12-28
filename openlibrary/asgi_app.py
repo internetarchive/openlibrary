@@ -21,7 +21,7 @@ from openlibrary.fastapi import proxy, webpy_in_process
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
-from openlibrary.i18n.locale import negotiate_ui_locale
+from openlibrary.i18n.locale import negotiate_ui_locale, parse_preferred_lang
 from openlibrary.settings import get_settings
 from openlibrary.utils import csp, prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
@@ -103,18 +103,13 @@ def _setup_models_and_infobase() -> None:
 
 
 def setup_i18n(app: FastAPI):
-    """Sets up i18n middleware for FastAPI to set request.state.lang based on language preferences.
-    Keep in sync with
-    https://github.com/internetarchive/infogami/blob/58be1edd4cd2c834cf8272993f377afd4777ed8b/infogami/utils/i18n.py#L130-L164
+    """Sets up i18n middleware for FastAPI.
+
+    Sets ``request.state.lang`` to the negotiated UI locale (via Babel against
+    ``SUPPORTED_UI_LOCALES``) and ``request.state.preferred_lang`` to the reader's
+    first language choice (used for picking books and editions), with ``?lang=``
+    and the ``HTTP_LANG`` cookie taking precedence over ``Accept-Language``.
     """
-
-    def parse_lang_header(request: Request) -> str | None:
-        """Parses HTTP Accept-Language header and negotiates the best supported UI locale."""
-        accept_language = request.headers.get("accept-language", "")
-        if not accept_language:
-            return None
-
-        return negotiate_ui_locale(accept_language)
 
     def parse_lang_cookie(request: Request) -> str | None:
         """Parses HTTP_LANG cookie."""
@@ -126,9 +121,17 @@ def setup_i18n(app: FastAPI):
 
     @app.middleware("http")
     async def i18n_middleware(request: Request, call_next):
-        """Middleware to set request.state.lang based on language preferences."""
-        lang = parse_query_string(request) or parse_lang_cookie(request) or parse_lang_header(request) or None
-        request.state.lang = lang
+        """Middleware to set request.state.lang and request.state.preferred_lang."""
+        explicit_lang = parse_query_string(request) or parse_lang_cookie(request)
+        if explicit_lang:
+            request.state.lang = explicit_lang
+            request.state.preferred_lang = explicit_lang
+        elif accept_language := request.headers.get("accept-language", ""):
+            request.state.lang = negotiate_ui_locale(accept_language)
+            request.state.preferred_lang = parse_preferred_lang(accept_language)
+        else:
+            request.state.lang = None
+            request.state.preferred_lang = None
 
         response = await call_next(request)
         return response

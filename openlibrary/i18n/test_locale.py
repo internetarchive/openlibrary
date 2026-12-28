@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from openlibrary.i18n.locale import SUPPORTED_UI_LOCALES, negotiate_ui_locale, parse_accept_language
+from openlibrary.i18n.locale import SUPPORTED_UI_LOCALES, negotiate_ui_locale, parse_accept_language, parse_preferred_lang
 
 
 @pytest.mark.parametrize(
@@ -27,30 +27,42 @@ def test_parse_accept_language(header: str, expected: list[str]) -> None:
     assert parse_accept_language(header) == expected
 
 
-def test_negotiate_region_match_and_fallback() -> None:
-    header = "pt-BR,pt;q=0.9,es-419;q=0.8,en;q=0.7"
-    assert negotiate_ui_locale(header, ["en", "es", "fr", "pt_BR", "pt"]) == "pt_BR"
-    assert negotiate_ui_locale(header, ["en", "es", "fr", "pt"]) == "pt"
-    assert negotiate_ui_locale(header) == "pt"
-
-
-def test_negotiate_falls_back_to_later_supported_language_not_english() -> None:
-    # When the first preference isn't available, select the next supported preference
-    # instead of falling straight back to English.
-    assert negotiate_ui_locale("nl, fr", ["en", "fr"]) == "fr"
-    assert negotiate_ui_locale("eo, fr;q=0.9, en;q=0.8") == "fr"
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("el-GR,el;q=0.9,en;q=0.8", "el"),
+        ("he-IL,he;q=0.9,en-US;q=0.8,en;q=0.7", "he"),
+        ("fi-FI,fi;q=0.9,en;q=0.8", "fi"),
+        ("pt-BR,pt;q=0.9,es-419;q=0.8,en;q=0.7", "pt"),
+        ("eo, fr;q=0.9, en;q=0.8", "eo"),
+        ("fil-PH, en;q=0.8", "tl"),
+        ("fr;q=0.5, es;q=0.9", "es"),
+        ("fr;q=0, en;q=0.8", "en"),
+        ("PT-br", "pt"),
+        ("*", None),
+        ("", None),
+    ],
+)
+def test_parse_preferred_lang(header: str, expected: str | None) -> None:
+    assert parse_preferred_lang(header) == expected
 
 
 @pytest.mark.parametrize(
     ("header", "expected"),
     [
+        ("pt-BR,pt;q=0.9,es-419;q=0.8,en;q=0.7", "pt"),
         ("pt-BR, en;q=0.8", "pt"),
+        ("eo, fr;q=0.9, en;q=0.8", "fr"),
         ("es-419, en;q=0.5", "es"),
         ("zh-Hant-TW, en;q=0.5", "zh"),
         ("zh-CN, en;q=0.5", "zh"),
         ("da-DK, en;q=0.5", "da"),
+        ("fil, en;q=0.8", "tl"),
+        ("fil-PH, en;q=0.8", "tl"),
+        ("FIL-ph, en;q=0.8", "tl"),
         ("fr;q=0.5, es;q=0.9", "es"),
         ("fr;q=0, es;q=0.5", "es"),
+        ("el-GR,el;q=0.9,en;q=0.8", "en"),
         ("el, fr;q=0.9", "fr"),
         ("el", "en"),
         ("PT-br", "pt"),
@@ -59,16 +71,6 @@ def test_negotiate_falls_back_to_later_supported_language_not_english() -> None:
         ("", "en"),
     ],
 )
-def test_negotiate_ui_locale_defaults(header: str, expected: str) -> None:
+def test_negotiate_ui_locale(header: str, expected: str) -> None:
     assert negotiate_ui_locale(header) == expected
-
-
-def test_negotiate_preserves_canonical_casing_from_available() -> None:
-    assert negotiate_ui_locale("PT-br", ["en", "pt_BR"]) == "pt_BR"
-    assert negotiate_ui_locale("pt-br", ["en", "pt_BR"]) == "pt_BR"
-    assert negotiate_ui_locale("PT-br", ["en", "pt"]) == "pt"
-
-
-def test_negotiate_with_empty_available_locales() -> None:
-    assert negotiate_ui_locale("fr, en", []) == "en"
     assert "en" in SUPPORTED_UI_LOCALES

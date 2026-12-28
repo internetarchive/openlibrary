@@ -300,6 +300,31 @@ def test_readable_editions_asks_for_the_readers_language(request_context_fixture
                 assert real(docs) is None
 
 
+def test_readable_editions_uses_preferred_lang_when_ui_falls_back(request_context_fixture: Callable[..., None], no_search):
+    request_context_fixture(lang="en", preferred_lang="el")
+    asked = {}
+
+    class Solr:
+        async def raw_request(self, path, payload, _timeout=None):
+            from urllib.parse import parse_qs  # noqa: PLC0415
+
+            asked.update(parse_qs(payload))
+            return SimpleNamespace(json=lambda: {"response": {"docs": [{"key": "/works/OL1W"}]}})
+
+    with (
+        patch("openlibrary.plugins.upstream.utils.convert_iso_to_marc", side_effect={"el": "gre", "en": "eng"}.get),
+        patch("openlibrary.plugins.worksearch.search.get_solr", return_value=Solr()),
+    ):
+        assert no_search.real([web.storage(key="/works/OL1W")]) == {"/works/OL1W": []}
+
+    assert "language:gre^40" in asked["copies.q"][0]
+    with patch.object(_home_member().Bookshelves, "reading_log_version", return_value="v1"):
+        greek_variant = _home_member().cache_variant("reader")
+        request_context_fixture(lang="en", preferred_lang="en")
+        english_variant = _home_member().cache_variant("reader")
+    assert greek_variant != english_variant
+
+
 def test_want_brief_links_to_the_copy_that_was_checked(request_context_fixture: Callable[..., None]):
     request_context_fixture(lang="en")
     doc = web.storage(key="/works/OL1W", title="free", ia=["free00"], availability={"status": "open", "identifier": "free00"})
