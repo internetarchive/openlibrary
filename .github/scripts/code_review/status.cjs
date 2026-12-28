@@ -42,6 +42,7 @@ const decideStatus = ({ postSucceeded, findings, withheld, unresolved }) => {
     else if (withheld && findings > 0) description = 'Feedback withheld for maintainer review.';
     // Published findings are already public, so their count is too.
     else if (findings > 0) description = `${findings} finding${findings === 1 ? '' : 's'} to address.`;
+    else if (unresolved === null) description = 'Review threads unavailable.';
     else description = `${unresolved} unresolved review thread${unresolved === 1 ? '' : 's'}.`;
     return { pass, state: pass ? 'success' : 'failure', description };
 };
@@ -92,28 +93,34 @@ async function postStatus({ github, context, core, process }) {
     }
 
     // GraphQL, because REST has no resolved/outdated state.
+    // A failed read leaves the count null, which fails closed: a failure status is still posted.
     let threads = [],
-        cursor = null;
-    for (;;) {
-        const page = await github.graphql(
-            `query($owner:String!,$repo:String!,$pr:Int!,$cursor:String){
-           repository(owner:$owner,name:$repo){
-             pullRequest(number:$pr){
-               reviewThreads(first:100, after:$cursor){
-                 nodes { isResolved isOutdated comments(first:1){ nodes { author { login } body } } }
-                 pageInfo { hasNextPage endCursor }
+        cursor = null,
+        unresolved = null;
+    try {
+        for (;;) {
+            const page = await github.graphql(
+                `query($owner:String!,$repo:String!,$pr:Int!,$cursor:String){
+               repository(owner:$owner,name:$repo){
+                 pullRequest(number:$pr){
+                   reviewThreads(first:100, after:$cursor){
+                     nodes { isResolved isOutdated comments(first:1){ nodes { author { login } body } } }
+                     pageInfo { hasNextPage endCursor }
+                   }
+                 }
                }
-             }
-           }
-         }`,
-            { owner, repo, pr, cursor }
-        );
-        const rt = page.repository.pullRequest.reviewThreads;
-        threads = threads.concat(rt.nodes);
-        if (!rt.pageInfo.hasNextPage) break;
-        cursor = rt.pageInfo.endCursor;
+             }`,
+                { owner, repo, pr, cursor }
+            );
+            const rt = page.repository.pullRequest.reviewThreads;
+            threads = threads.concat(rt.nodes);
+            if (!rt.pageInfo.hasNextPage) break;
+            cursor = rt.pageInfo.endCursor;
+        }
+        unresolved = unresolvedThreadCount(threads);
+    } catch (e) {
+        core.info(`Could not read review threads (${e.message}) -- failing closed.`);
     }
-    const unresolved = unresolvedThreadCount(threads);
 
     // On a repost no model ran: read the verdict back from the bot's last review on this head, or
     // on VERDICT_SHA when the commits since that review only merged the base branch.
@@ -207,7 +214,7 @@ async function postStatus({ github, context, core, process }) {
                     : 'not posted'
         ],
         ['Findings', withheld ? '—' : (findings ?? 'unknown')],
-        ['Unresolved threads', unresolved],
+        ['Unresolved threads', unresolved ?? 'unknown'],
         ['Status', `${d.state}: ${d.description}`],
         [SECURITY_REVIEW_STATUS, security ? `${security.state}: ${security.description}` : 'left to the security review']
     ]);

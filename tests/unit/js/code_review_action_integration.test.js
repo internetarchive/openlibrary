@@ -662,6 +662,35 @@ test('#14486 Finding 2: a transient reviewThreads GraphQL error routes to a repo
     assert.equal(res.outputs.skip, 'false', 'it falls back to NOT skipping');
     assert.equal(res.outputs.repost, 'true', 'and routes to the authoritative status repost');
 });
+test('status: a reviewThreads GraphQL error still posts code-review, as a failure', async () => {
+    // The status job is the one that decides, so a failed threads read fails closed instead of throwing
+    // before any status is posted.
+    const head = SHA('a');
+    const { github, calls } = mockGitHub({
+        prGet: async () => ({ data: { head: { sha: head } } }),
+        listReviews: async () => ({ data: [{ user: { login: 'openlibrary-bot' }, commit_id: head, body: 'x\n<!-- ol-pr-review-bot f=0 -->' }] })
+    });
+    github.graphql = async () => {
+        throw new Error('API rate limit exceeded (secondary)');
+    };
+    const env = {
+        PR: '1',
+        HEAD_SHA: head,
+        POST_RESULT: 'success',
+        PUBLIC_FINDINGS_COUNT: '0',
+        WITHHELD: 'false',
+        WITHHELD_BLOCKING: 'false',
+        REPOST: 'false',
+        RUN_URL: 'u'
+    };
+    const res = await runScript(status.postStatus, { github, context, env });
+    assert.equal(res.failed, null);
+    assert.equal(calls.createCommitStatus.length, 1);
+    assert.equal(calls.createCommitStatus[0].sha, head);
+    assert.equal(calls.createCommitStatus[0].state, 'failure', 'unknown threads never pass');
+    assert.equal(calls.createCommitStatus[0].description, 'Review threads unavailable.');
+    assert.match(res.summary, /\| Unresolved threads \| unknown \|/);
+});
 
 // ===================== A withheld review is not automatically red =====================
 test('D3a analyze-gate: a backstop-tripping summary -> held back, NON-blocking, rest kept', async () => {

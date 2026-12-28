@@ -99,6 +99,12 @@ test('decideStatus FAILS CLOSED when the findings count is unavailable (null), e
     assert.equal(d.state, 'failure');
     assert.equal(d.description, 'Review findings count unavailable.');
 });
+test('decideStatus FAILS CLOSED when the review threads could not be read (null)', () => {
+    const d = decideStatus({ postSucceeded: true, findings: 0, unresolved: null });
+    assert.equal(d.pass, false);
+    assert.equal(d.state, 'failure');
+    assert.equal(d.description, 'Review threads unavailable.');
+});
 test('decideStatus never leaks finding content -- description is counts and fixed phrases only', () => {
     for (const c of [
         { postSucceeded: true, findings: 0, unresolved: 0 },
