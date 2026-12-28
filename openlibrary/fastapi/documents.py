@@ -8,9 +8,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ValidationInfo, field_validator
 
 from openlibrary.core import infobase_async
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 
 router = APIRouter()
 
@@ -30,7 +31,7 @@ class DocumentJsonQuery(BaseModel):
 
     @field_validator("v", "offset", "limit", mode="before")
     @classmethod
-    def _number_or_default(cls, value: Any, info) -> int | None:
+    def _number_or_default(cls, value: Any, info: ValidationInfo) -> int | None:
         try:
             return int(value)
         except TypeError, ValueError:
@@ -80,21 +81,25 @@ async def document_json(request: Request, key: str, query: DocumentJsonQuery) ->
     return _json(doc, query) if doc is not None else _not_found(key)
 
 
+@nonblocking
 @router.get("/works/OL{work_id}W.json")
 async def work_json(request: Request, work_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
     return await document_json(request, f"/works/OL{work_id}W", query)
 
 
+@nonblocking
 @router.get("/books/OL{edition_id}M.json")
 async def edition_json(request: Request, edition_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
     return await document_json(request, f"/books/OL{edition_id}M", query)
 
 
+@nonblocking
 @router.get("/authors/OL{author_id}A.json")
 async def author_json(request: Request, author_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
     return await document_json(request, f"/authors/OL{author_id}A", query)
 
 
+@nonblocking
 @router.get("/people/{username}.json")
 async def person_json(request: Request, username: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
     return await document_json(request, f"/people/{username}", query)

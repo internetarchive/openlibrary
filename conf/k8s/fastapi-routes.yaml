@@ -80,13 +80,11 @@ fastapiRoutes:
     - GET /api/volumes/{brief_or_full}/json/{req}.json
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}
     - GET /api/volumes/{brief_or_full}/{idtype}/{idval}.json
-    - GET /authors/OL{author_id}A.json
     - GET /authors/OL{author_id}A/lists.json
     - GET /authors/OL{author_id}A/works.json
     - POST /authors/merge.json
     - GET POST /authors/{olid}/photos.json
     - GET POST /availability/v2
-    - GET /books/OL{edition_id}M.json
     - GET /books/OL{edition_id}M/lists.json
     - GET POST /books/{olid}/covers.json
     - GET /borrow/ia/{ocaid}
@@ -117,7 +115,6 @@ fastapiRoutes:
     - GET /partials/SubjectPublishingHistory.json
     - GET /partials/SubjectRelated.json
     - GET /partials/WorkEditions.json
-    - GET /people/{username}.json
     - GET /people/{username}/books/{key}.json
     - POST /people/{username}/follows.json
     - GET POST /people/{username}/lists.json
@@ -152,7 +149,6 @@ fastapiRoutes:
     - POST /tasks/fill/{olid}/{field}/undo
     - GET /tasks/rows.json
     - GET /trending/{period}.json
-    - GET /works/OL{work_id}W.json
     - POST /works/OL{work_id}W/bookshelves.json
     - GET /works/OL{work_id}W/editions.json
     - GET /works/OL{work_id}W/lists.json
@@ -161,7 +157,9 @@ fastapiRoutes:
   nonblocking:
     # JSON / API
     - POST /account/logout
+    - GET /authors/OL{author_id}A.json
     - GET /awards/count.json
+    - GET /books/OL{edition_id}M.json
     - GET /cdn/archive.org/{filename}
     - GET /cdn/graphite/{name}
     - GET /cdn/snippets/{annotation_id}
@@ -173,6 +171,7 @@ fastapiRoutes:
     - GET /languages.json
     - GET /observations.json
     - GET /partials/ReadingState.json
+    - GET /people/{username}.json
     - GET /people/{username}/follows.json
     - GET POST /reading-goal.json
     - GET /search/authors.json
@@ -182,6 +181,7 @@ fastapiRoutes:
     - GET /stats/series.json
     - GET /stats/tasks.json
     - POST /verify_human
+    - GET /works/OL{work_id}W.json
     - POST /works/OL{work_id}W/awards.json
     - GET /works/OL{work_id}W/bookshelves.json
     - POST /works/OL{work_id}W/check-ins
