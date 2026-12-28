@@ -26,8 +26,8 @@ def test_drain(tmp_path):
 
     assert files(tmp_path) == ["daily/2026-12-31.parquet", "hourly/2026-12-31/22.parquet", "hourly/2026-12-31/23.parquet", "monthly/2026-12.parquet"]
     assert duckdb.sql(f"SELECT * FROM '{tmp_path}/monthly/2026-12.parquet'").fetchall() == [
-        (date(2026, 12, 31), "home", None, None, None, "spider", False, "none", 24),
-        (date(2026, 12, 31), "work", "OL1W", "OL1W", "OL2M", "user", True, "search", 48),
+        (date(2026, 12, 31), "home", None, None, None, "spider", False, "none", "valkey", 24),
+        (date(2026, 12, 31), "work", "OL1W", "OL1W", "OL2M", "user", True, "search", "valkey", 48),
     ]
     assert duckdb.sql(f"SELECT min(window_start), count(*) FROM '{tmp_path}/hourly/2026-12-31/23.parquet'").fetchall() == [(datetime(2026, 12, 31, 23, 0), 24)]
 
@@ -46,3 +46,13 @@ def test_drain(tmp_path):
     ]
     assert duckdb.sql(f"SELECT sum(views) FROM '{tmp_path}/hourly/2026-12-31/22.parquet'").fetchall() == [(33,)]
     assert duckdb.sql(f"SELECT sum(views) FROM '{tmp_path}/daily/2026-12-31.parquet'").fetchall() == [(72,)]
+
+
+def test_drain_leaves_old_days_to_the_backfill(tmp_path):
+    # A day the backfill is writing: hourly files and no day file yet
+    (tmp_path / "hourly/2026-12-01").mkdir(parents=True)
+    duckdb.sql("SELECT TIMESTAMP '2026-12-01 10:00' AS window_start, 1::BIGINT AS views").write_parquet(str(tmp_path / "hourly/2026-12-01/10.parquet"))
+
+    drain(str(tmp_path), fakeredis.FakeRedis(), datetime(2026, 12, 20, tzinfo=UTC), JobMetrics("test"))
+
+    assert files(tmp_path) == ["hourly/2026-12-01/10.parquet"]
