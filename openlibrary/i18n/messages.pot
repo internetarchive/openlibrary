@@ -605,16 +605,16 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: notfound.html openlibrary/fastapi/account.py
+#: notfound.html openlibrary/fastapi/account.py openlibrary/fastapi/lists.py
 #, python-format
 msgid "%(path)s is not found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: account/follows_notfound.html.jinja notfound.html notfound.html.jinja
 msgid "404 - Page Not Found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: account/follows_notfound.html.jinja notfound.html notfound.html.jinja
 #, python-format
 msgid "%(path)s does not exist."
 msgstr ""
@@ -1374,11 +1374,11 @@ msgstr ""
 msgid "My notes for an edition of %(title)s"
 msgstr ""
 
-#: account/notes.html lists/export_as_html.html type/work/editions.html
+#: account/notes.html lists/export_as_html.html lists/export_as_html.html.jinja type/work/editions.html
 msgid "Publish date unknown"
 msgstr ""
 
-#: account/notes.html books/edition-sort.html lists/export_as_html.html type/work/editions.html
+#: account/notes.html books/edition-sort.html lists/export_as_html.html lists/export_as_html.html.jinja type/work/editions.html
 msgid "Publisher unknown"
 msgstr ""
 
@@ -5222,24 +5222,24 @@ msgstr ""
 msgid "Page {page} of {total}"
 msgstr ""
 
-#: lists/export_as_html.html
+#: lists/export_as_html.html lists/export_as_html.html.jinja
 #, python-format
 msgid "%(list)s - Editions"
 msgstr ""
 
-#: lists/export_as_html.html type/list/embed.html type/list/view_body.html
+#: lists/export_as_html.html lists/export_as_html.html.jinja type/list/embed.html type/list/view_body.html
 msgid "Unknown authors"
 msgstr ""
 
-#: lists/export_as_html.html
+#: lists/export_as_html.html lists/export_as_html.html.jinja
 msgid "Title unknown"
 msgstr ""
 
-#: lists/export_as_html.html
+#: lists/export_as_html.html lists/export_as_html.html.jinja
 msgid "First publish date unknown"
 msgstr ""
 
-#: lists/export_as_html.html
+#: lists/export_as_html.html lists/export_as_html.html.jinja
 msgid "Name unknown"
 msgstr ""
 

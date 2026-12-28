@@ -26,11 +26,15 @@
 ^GET /people/[^/]+/followers$
 ^GET /people/[^/]+/following$
 ^GET /people/[^/]+/follows\.json$
+^GET /people/[^/]+/lists/[^/]+/[^/]+/export$
 ^GET /people/[^/]+/lists/[^/]+/editions\.json$
+^GET /people/[^/]+/lists/[^/]+/export$
 ^GET /people/[^/]+/lists/[^/]+/seeds\.json$
 ^GET /people/[^/]+/lists/[^/]+/subjects\.json$
 ^GET /people/[^/]+/lists/[^/]+\.json$
 ^GET /people/[^/]+/lists\.json$
+^GET /people/[^/]+/series/[^/]+/[^/]+/export$
+^GET /people/[^/]+/series/[^/]+/export$
 ^GET /people/[^/]+/series/[^/]+/seeds\.json$
 ^GET /publishers/.+\.json$
 ^GET /publishers/[^/]+$
@@ -59,6 +63,10 @@
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
+^HEAD /people/[^/]+/lists/[^/]+/[^/]+/export$
+^HEAD /people/[^/]+/lists/[^/]+/export$
+^HEAD /people/[^/]+/series/[^/]+/[^/]+/export$
+^HEAD /people/[^/]+/series/[^/]+/export$
 ^HEAD /publishers/[^/]+$
 ^HEAD /show-marc/.+$
 ^HEAD /show-records/.+:[^/]+:[^/]+$
