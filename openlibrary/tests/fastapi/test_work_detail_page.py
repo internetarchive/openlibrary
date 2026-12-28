@@ -71,6 +71,15 @@ def test_an_unknown_work_is_a_404_with_the_key(work_client):
     assert response.json() == {"error": "notfound", "key": "/works/OL9W"}
 
 
+@pytest.mark.parametrize("work_id", ["abc", "1x2", "١٢"])
+def test_a_work_id_that_is_not_a_number_is_a_404_without_a_lookup(work_client, work_id):
+    calls, client = work_client
+
+    for query in ("", "?v=1", "?m=history"):
+        assert client.get(f"/works/OL{work_id}W.json{query}").status_code == 404
+    assert calls == []
+
+
 def test_history_lists_the_versions(work_client):
     calls, client = work_client
 
