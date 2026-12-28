@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlencode
+
 from isbnlib import canonical
 
 
@@ -134,3 +136,17 @@ def get_isbn_10s_and_13s(isbns: str | list[str]) -> tuple[list[str], list[str]]:
                 isbn_13.append(isbn)
 
     return (isbn_10, isbn_13)
+
+
+def remove_high_priority(query: str) -> str:
+    """
+    Remove `high_priority=true` and `high_priority=false` from query parameters,
+    as the API expects to pass URL parameters through to another query, and
+    these may interfere with that query.
+
+    >>> remove_high_priority('high_priority=true&v=1')
+    'v=1'
+    """
+    query_params = parse_qs(query)
+    query_params.pop("high_priority", None)
+    return urlencode(query_params, doseq=True)
