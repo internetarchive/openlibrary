@@ -138,8 +138,7 @@ def assert_valid_html(html_string: str) -> None:
 
     parser = lxml_html.HTMLParser(recover=False)
     try:
-        # XML templates carry an encoding declaration, which lxml only accepts on bytes.
-        lxml_html.fromstring(html_string.encode(), parser=parser)
+        lxml_html.fromstring(html_string, parser=parser)
     except LxmlParseError as e:
         # libxml2's HTML parser is HTML4-based and flags HTML5 semantic elements
         # (header, footer, nav, aside, main, section, details, summary) as invalid tags.
