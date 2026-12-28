@@ -1,0 +1,88 @@
+{# djlint:off H021 #}
+{# Takes `list`, `owner`, `items`, `page`, `total_pages`, and `description_html`. #}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+<div id="contentHead" style="margin-bottom:0;">
+    <div class="superNav">
+        <a href="/" title="{{ _('Visit Open Library') }}">
+            <img src="{{ static_url('images/logo_OL-sm.png') }}"
+                 width="90"
+                 height="71"
+                 alt="{{ _('Open Library logo') }}"
+                 class="right" />
+        </a>
+        {% if owner %}
+            <a href="{{ owner.key }}">{{ owner.displayname }}</a>
+            /
+            <a href="{{ owner.key }}/lists">{{ _("Lists") }}</a>
+        {% endif %}
+    </div>
+    <h1>{{ list.name }}</h1>
+    <p class="collapse sansserif">
+        <span class="darkgreen"><strong>{{ ngettext('%(count)d item', '%(count)d items', list.seeds | length, count=list.seeds | length) }}</strong></span>
+    </p>
+</div>
+<div id="contentBody">
+    {% macro render_authors(item) %}
+        {% if item.authors %}
+            {% for author in item.authors %}
+                <a href="{{ author.url }}" class="results">{{ author.name }}</a>{% if not loop.last %}, {% endif %}
+            {% endfor %}
+        {% else %}
+            <em>{{ _("Unknown authors") }}</em>
+        {% endif %}
+    {% endmacro %}
+    {% if description_html %}
+        {{ description_html | safe }}
+    {% endif %}
+    <div class="mybooks-list">
+        <ul id="listResults" class="list-books">
+            {% for item in items %}
+                <li id="seed-{{ loop.index }}" class="searchResultItem">
+                    <span class="image">
+                        <a href="{{ item.url }}">
+                            <img src="{{ item.cover_url }}"
+                                 height="70"
+                                 alt="{{ _('Cover of: %(title)s', title=item.title) }}" />
+                        </a>
+                    </span>
+                    <div class="details">
+                        <div class="resultTitle">
+                            {% if item.type in ['edition', 'work'] %}
+                                <span class="actions" style="float: right;">
+                                    {% if 'read_url' in item.ebook %}
+                                        <a href="{{ item.ebook['read_url'] }}"
+                                           title="{{ _('Open in online Book Reader. Downloads available in ePub, DAISY, PDF, TXT formats from main book page') }}">
+                                            <span class="image read"></span>
+                                            <span class="label">{{ _("Read") }}</span>
+                                        </a>
+                                    {% elif 'borrow_url' in item.ebook %}
+                                        <a href="{{ item.ebook['borrow_url'] }}" title="{{ _('Borrow book') }}">
+                                            <span class="image borrow"></span>
+                                            <span class="label">{{ _("Borrow") }}</span>
+                                        </a>
+                                    {% elif 'daisy_url' in item.ebook %}
+                                        <a href="{{ item.ebook['daisy_url'] }}"
+                                           title="{{ _('Protected DAISY') }}">
+                                            <span class="image daisy"></span>
+                                            <span class="label">{{ _("DAISY") }}</span>
+                                        </a>
+                                    {% endif %}
+                                </span>
+                                <h3><a href="{{ item.url }}" class="results">{{ item.title }}</a></h3>
+                                {% set authors_html %}{{ render_authors(item) }}{% endset %}
+                                    <span class="small">{{ _('by %(name)s', name=authors_html) | safe }}</span>
+                                {% else %}
+                                    <h3><a href="{{ item.url }}" class="results">{{ item.title }}</a></h3>
+                                {% endif %}
+                                <span class="meta">
+                                    <span class="type {{ item.type }} small">{{ item.type }}</span>
+                                </span>
+                                </div>
+                                </div>
+                                </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                <div class="clearfix"></div>
+                {{ ol_pagination(page, total_pages) }}
+                </div>

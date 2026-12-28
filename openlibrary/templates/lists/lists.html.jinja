@@ -1,0 +1,80 @@
+{# djlint:off H020 #}
+{# The lists of a patron, inside the My Books layout. Takes `mb` (MyBooksTemplate),
+   `lists` (ListPreview cards), `changes` (recent changes), and the layout values
+   `request_path`, `shelf_ids`, `year`, `pending_action_msg`, and `datestr`. #}
+{% extends "account/mybooks_layout.html.jinja" %}
+{% macro list_preview(preview) %}
+    <span class="imageLg">
+        <a href="{{ preview.key }}">
+            <img src="{{ preview.cover_url }}"
+                 height="58"
+                 alt="{{ _('Cover of: %(title)s', title=preview.name) }}"
+                 title="{{ _('Cover of: %(title)s', title=preview.name) }}" />
+        </a>
+    </span>
+    <div class="details">
+        <div class="resultTitle">
+            <h3>
+                <a href="{{ preview.key }}" class="results"><b>{{ preview.name }}</b></a>
+            </h3>
+            <span class="editions">
+                {{ ngettext('%(count)d item', '%(count)d items', preview.item_count, count=preview.item_count) }}
+                {% if preview.modified %}| {{ _('Last modified %(date)s', date=preview.modified) }}{% endif %}
+            </span>
+            <div class="detail">
+                {% if preview.description_html %}
+                    {{ preview.description_html | safe }}
+                {% else %}
+                    <p>{{ _("No description.") }}</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+{% block mybooks_content %}
+    {% if mb.is_my_page %}
+        <template id="delete-list-control">
+            <span class="listDelete sansserif smaller listDelete--myLists">
+                <a href="#"><span></span>{{ _("Delete this list") }}</a>
+            </span>
+        </template>
+        {# Confirmation message for ListViewBody.js; see confirm-template.js #}
+        <template id="delete-list-dialog">{{ _("This cannot be undone.") }}</template>
+    {% else %}
+        <template id="remove-seed-control">
+            <span class="listDelete sansserif smaller">
+                <a href="#"><span></span>{{ _("Remove this seed?") }}</a>
+            </span>
+        </template>
+        {# Confirmation message for ListViewBody.js; see confirm-template.js #}
+        <template id="remove-seed-dialog">
+            {{ _('<strong>%(title)s</strong> will be removed from this list.', title=mb.user.displayname) | safe }}
+        </template>
+    {% endif %}
+    {% if lists %}
+        <div class="mybooks-list">
+            <ul class="list-results" id="listResults">
+                {% for preview in lists %}
+                    <li class="searchResultItem {{ 'deleteList' if mb.is_my_page else 'deleteSeed' }}"
+                        id="list-{{ loop.index }}"
+                        data-list-key="{{ preview.key }}"
+                        data-seed-key="{{ mb.user.key }}">{{ list_preview(preview) }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% elif not mb.me or not mb.is_my_page %}
+        <p>{{ _("This reader hasn't created any lists yet.") }}</p>
+    {% else %}
+        <p>{{ _("You haven't created any lists yet.") }}</p>
+        <p>
+            <a href="/help/faq/reading-log#lists"
+               target="_blank"
+               rel="noopener noreferrer">{{ _("Learn how to create your first list.") }}</a>
+        </p>
+    {% endif %}
+    <div class="clearfix"></div>
+    <h2>{{ _("Recent Activity") }}</h2>
+    {% with changes=changes, hash="", page_number=1, page_size=None, url_with=None, datestr=datestr, is_admin=False, blocked_ips=[], ip=None %}
+        {% include "recentchanges/render.html.jinja" %}
+    {% endwith %}
+{% endblock %}
