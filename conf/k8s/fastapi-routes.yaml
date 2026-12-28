@@ -155,9 +155,6 @@ fastapiRoutes:
     - POST /works/OL{work_id}W/ratings.json
     - GET POST /works/{olid}/covers.json
   nonblocking:
-    # Pages (SitePageRoute)
-    - GET HEAD /data/ol_cdump_{version}.txt.gz
-    - GET HEAD /data/ol_dump_{version}.txt.gz
     # JSON / API
     - POST /account/logout
     - GET /awards/count.json
@@ -165,6 +162,8 @@ fastapiRoutes:
     - GET /cdn/graphite/{name}
     - GET /cdn/snippets/{annotation_id}
     - DELETE /check-ins/{check_in_id}
+    - GET HEAD /data/ol_cdump_{version}.txt.gz
+    - GET HEAD /data/ol_dump_{version}.txt.gz
     - GET /download_options/ia/{ocaid}.json
     - GET /languages.json
     - GET /observations.json
