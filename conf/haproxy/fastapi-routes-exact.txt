@@ -88,6 +88,7 @@ GET /tasks/feed.json
 GET /tasks/rows.json
 GET /trending
 GET /verify_human
+GET /works/merge
 HEAD /
 HEAD /about/team
 HEAD /account/create
@@ -126,6 +127,7 @@ HEAD /tasks/admin/new
 HEAD /tasks/faq
 HEAD /trending
 HEAD /verify_human
+HEAD /works/merge
 POST /account/anonymize.json
 POST /account/audit
 POST /account/create
