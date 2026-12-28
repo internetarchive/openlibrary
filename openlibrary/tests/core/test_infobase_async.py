@@ -69,6 +69,25 @@ async def test_get_revisions_reads_them_all_in_one_query(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_versions_clamps_the_page(monkeypatch):
+    calls = []
+
+    async def fetch_all(query, params):
+        calls.append(params)
+        return []
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+
+    await infobase_async.get_versions("/works/OL1W", "/people/x", offset=-5, limit=5000)
+    await infobase_async.get_versions("/works/OL1W")
+
+    assert calls == [
+        {"key": "/works/OL1W", "author": "/people/x", "offset": 0, "limit": 1000},
+        {"key": "/works/OL1W", "author": None, "offset": 0, "limit": 20},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_latest_data_of_type_decodes_each_row(monkeypatch):
     calls = []
 
