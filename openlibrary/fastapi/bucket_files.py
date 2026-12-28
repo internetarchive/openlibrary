@@ -9,10 +9,12 @@ from functools import cache
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from obstore.exceptions import GenericError
 from obstore.store import ObjectStore, from_url
 from pydantic import SecretStr  # noqa: TC002
+from starlette.types import ASGIApp, Receive, Scope, Send  # noqa: TC002
 
 from openlibrary.fastapi.auth import require_librarian
 from openlibrary.settings import get_settings
@@ -85,6 +87,27 @@ async def serve_file(request: Request, url: str | None, key: str, media_type: st
 @router.api_route("/static/sitemaps/{filename}", methods=FILE_METHODS, include_in_schema=False)
 async def sitemap(request: Request, filename: Annotated[str, Path(pattern=r"^(siteindex|sitemap_(authors|works)_\d+)\.xml\.gz$")]) -> Response:
     return await serve_file(request, get_settings().files_url, f"sitemaps/current/{filename}", "application/gzip", "public, max-age=3600")
+
+
+class TrendingCORSMiddleware(CORSMiddleware):
+    """Lets pages on testing.openlibrary.org read the trending data with the librarian's openlibrary.org login cookie.
+
+    Only these paths, because testing runs unmerged code.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        super().__init__(
+            app,
+            allow_origins=["https://testing.openlibrary.org"],
+            allow_credentials=True,
+            allow_methods=["GET", "HEAD"],
+            allow_headers=["Range"],
+            expose_headers=["Accept-Ranges", "Content-Range", "ETag"],
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        handle = super().__call__ if scope.get("path", "").startswith("/files/pageviews/") else self.app
+        await handle(scope, receive, send)
 
 
 # Written by scripts/drain_pageviews.py

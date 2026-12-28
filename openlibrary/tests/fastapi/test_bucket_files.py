@@ -72,6 +72,19 @@ def test_only_librarians_read_page_views(fastapi_client, published, monkeypatch)
     assert fastapi_client.get("/files/pageviews/weekly/2026-12-01.parquet").status_code == 422
 
 
+def test_testing_can_read_trending_data_with_the_login_cookie(fastapi_client, published, monkeypatch):
+    monkeypatch.setitem(fastapi_client.app.dependency_overrides, require_librarian, lambda: None)
+    testing = {"Origin": "https://testing.openlibrary.org"}
+
+    preflight = fastapi_client.options(PAGE_VIEWS, headers=testing | {"Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "range"})
+    response = fastapi_client.get(PAGE_VIEWS, headers=testing)
+
+    for headers in (preflight.headers, response.headers):
+        assert (headers["access-control-allow-origin"], headers["access-control-allow-credentials"]) == (testing["Origin"], "true")
+    for path, origin in ((PAGE_VIEWS, "https://example.org"), (SITEINDEX, testing["Origin"])):
+        assert fastapi_client.get(path, headers={"Origin": origin}).headers["access-control-allow-origin"] == "*"
+
+
 def test_anyone_reads_the_search_test_files(fastapi_client, published):
     assert fastapi_client.get("/files/search-test/authors/keys.parquet").content == b"PAR1"
     assert fastapi_client.get("/files/search-test/daily/2026-12-01.parquet").status_code == 422
