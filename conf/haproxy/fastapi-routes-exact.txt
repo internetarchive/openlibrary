@@ -7,10 +7,12 @@ GET /account/create
 GET /account/email/forgot-ia
 GET /account/loan-history.json
 GET /account/loans.json
+GET /account/privacy
 GET /account/validate
 GET /account/validate.json
 GET /account/verify
 GET /account/waitlist
+GET /admin
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
@@ -50,6 +52,7 @@ GET /prices.json
 GET /publishers
 GET /qrcode
 GET /query.json
+GET /random
 GET /reading-goal.json
 GET /recentchanges
 GET /redoc
@@ -92,7 +95,9 @@ HEAD /
 HEAD /about/team
 HEAD /account/create
 HEAD /account/email/forgot-ia
+HEAD /account/privacy
 HEAD /account/waitlist
+HEAD /admin
 HEAD /advancedsearch
 HEAD /authors
 HEAD /barcodescanner
@@ -104,6 +109,7 @@ HEAD /lists
 HEAD /openapi.json
 HEAD /publishers
 HEAD /query.json
+HEAD /random
 HEAD /recentchanges
 HEAD /redoc
 HEAD /search
@@ -137,6 +143,7 @@ POST /account/login/otp/redeem
 POST /account/logout
 POST /account/otp/issue
 POST /account/otp/redeem
+POST /account/privacy
 POST /api/link
 POST /api/unlink
 POST /api/unlink.json
