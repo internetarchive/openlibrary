@@ -946,6 +946,7 @@ def get_read_button_state(
         action, label, title, analytics_action = "borrow", label or _("Borrow"), _("Borrow ebook from Internet Archive"), "Borrow"
     else:
         action, label, title, analytics_action = "read", _("Read"), _("Read ebook from Internet Archive"), "Read"
+        stream_url += "&action=read"
 
     intent_attrs = login_intent_attrs(label, book_title, edition_key and f"/books/{edition_key}") if action == "borrow" else {}
 

@@ -33,7 +33,7 @@ from openlibrary.fastapi.models import JS_CALLBACK_RE
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_member
 from openlibrary.plugins.upstream.utils import is_safe_redirect
-from openlibrary.utils import dateutil
+from openlibrary.utils import dateutil, extract_numeric_id_from_olid
 from openlibrary.utils.request_context import req_context, site
 
 if TYPE_CHECKING:
@@ -114,7 +114,50 @@ class BorrowNotFound:
 BorrowOutcome = BorrowRedirect | BorrowNotFound | str  # str = rendered interstitial HTML
 
 
-async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: PLR0911, PLR0912, PLR0915
+async def _record_read_history(user, edition):
+    if not user or not edition:
+        return
+    from openlibrary.core.models import User
+    from openlibrary.core.read_history import ReadHistory
+
+    # If user preferences disable read history tracking, do not record
+    if isinstance(user, User):
+        track = user.preferences().get("track_read_history", "yes")
+        if track != "yes":
+            return
+
+    username = None
+    if hasattr(user, "key") and user.key:
+        username = user.key.split("/")[-1]
+    elif isinstance(user, dict) and "key" in user:
+        username = user["key"].split("/")[-1]
+
+    if not username:
+        return
+
+    work_key = None
+    if getattr(edition, "works", None):
+        first_work = edition.works[0]
+        work_key = getattr(first_work, "key", None) or (first_work.get("key") if isinstance(first_work, dict) else None)
+    elif getattr(edition, "get", None) and (works := edition.get("works")):
+        first_work = works[0]
+        work_key = getattr(first_work, "key", None) or (first_work.get("key") if isinstance(first_work, dict) else None)
+
+    work_id = extract_numeric_id_from_olid(work_key) if work_key else None
+    edition_id = extract_numeric_id_from_olid(getattr(edition, "key", None))
+
+    if work_id:
+        try:
+            await ReadHistory.add(
+                username=username,
+                work_id=int(work_id),
+                edition_id=int(edition_id) if edition_id else None,
+            )
+        except Exception:
+            logger.exception("Failed to record read history for user %s", username)
+
+
+async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | None, is_post: bool = False) -> BorrowOutcome:  # noqa: C901, PLR0911, PLR0912, PLR0915
     """Shared /borrow logic for the FastAPI routes.
 
     Returns an outcome object rather than performing the redirect/flash/
@@ -165,6 +208,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
         and acquisitions[0].access in ("open-access", "borrow", "sample")
     ):
         app_metrics.reader_handoff(provider.short_name, acquisitions[0].access)
+        if action == "read":
+            await _record_read_history(accounts.get_current_user(), edition)
         url = acquisitions[0].url
         raw_name = acquisitions[0].provider_name or ""
         display_name = raw_name.replace("_", " ").title()
@@ -201,6 +246,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
     availability = response.get(edition.ocaid)
     if availability and availability["status"] == "open":
         app_metrics.reader_handoff("ia", "open_access")
+        if action == "read":
+            await _record_read_history(accounts.get_current_user(), edition)
         return BorrowRedirect(archive_url)
 
     error_redirect = archive_url
@@ -281,6 +328,8 @@ async def handle_borrow_async(key: str, i: BorrowParams, *, s3_cookie: str | Non
                 loans = await lending.get_loans_of_user_async(user.key)
             # By ocaid, as the held-loan check above does: when several editions share an ocaid, loan["book"] names only one of them.
             if new_loan or any(loan["ocaid"] == edition.ocaid for loan in loans):
+                if action == "read":
+                    await _record_read_history(user, edition)
                 return BorrowRedirect(
                     make_bookreader_auth_link(
                         lending.get_loan_key(edition.ocaid),

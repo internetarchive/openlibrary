@@ -359,6 +359,21 @@ class TestArchiveOrgFailures:
         s3_loan_api.assert_not_awaited()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("action", "recorded"), [("read", True), ("borrow", False)])
+    async def test_only_reading_a_held_loan_is_recorded_in_the_read_history(self, action, recorded):
+        loans = [{"book": "/books/OL1M", "ocaid": "ocaid123", "_key": "loan-ocaid123"}]
+        with (
+            patch("openlibrary.plugins.upstream.borrow.extract_numeric_id_from_olid", side_effect=["2", "1"]),
+            patch("openlibrary.core.read_history.ReadHistory.add", AsyncMock()) as add,
+        ):
+            result = await self._handle(action, get_loans=AsyncMock(return_value=loans))
+        assert result == borrow.BorrowRedirect("https://archive.org/reader")
+        if recorded:
+            add.assert_awaited_once_with(username="reader", work_id=2, edition_id=1)
+        else:
+            add.assert_not_awaited()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("action", MUTATING_ACTIONS)
     async def test_a_failed_change_returns_to_the_page_with_a_message(self, action):
         result = await self._handle(action, s3_loan_api=AsyncMock(side_effect=httpx2.ReadTimeout("timed out")))
@@ -450,6 +465,7 @@ class TestProviderBorrow:
         with (
             patch("openlibrary.plugins.upstream.borrow.site") as mock_site,
             patch("openlibrary.book_providers.get_book_provider", return_value=provider),
+            patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=None),
             patch("openlibrary.plugins.upstream.borrow.render_jinja_template") as mock_render,
         ):
             mock_site.get.return_value.get.return_value = edition
@@ -509,6 +525,7 @@ class TestMediatedProviderBorrow:
         with (
             patch("openlibrary.plugins.upstream.borrow.site") as mock_site,
             patch("openlibrary.book_providers.get_book_provider", return_value=provider),
+            patch("openlibrary.plugins.upstream.borrow.accounts.get_current_user", return_value=None),
             patch("openlibrary.plugins.upstream.borrow.render_jinja_template") as mock_render,
             patch("openlibrary.plugins.upstream.lenny.mediated_borrow", return_value=mediated) as mock_mediated,
         ):

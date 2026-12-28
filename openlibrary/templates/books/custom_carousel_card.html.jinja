@@ -35,7 +35,7 @@
                 {% endif %}
             </div>
         {% endif %}
-    {% elif key == "loans" %}
+    {% elif key in ("loans", "continuereading") and not is_read_history %}
         <div class="loan-overlay-badge loan-overlay-badge--expired"
              {% if slot %} slot="{{ slot }}"{% endif %}>
             <span class="loan-overlay-badge__expired-label">{{ _("Loan Expired") }}</span>

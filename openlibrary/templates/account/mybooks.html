@@ -34,7 +34,7 @@ $code:
 
   shelves = []
   if owners_page:
-    shelves.append(shelf_data("loans", _("Loans & History"), "/account/loans", show_count=False))
+    shelves.append(shelf_data("continuereading", _("Continue Reading"), "/account/loans", show_count=False))
   if owners_page or public:
     shelves += [shelf_data(key, title, readlog_url + key) for key, title in readlog_shelves]
 

@@ -451,7 +451,7 @@ class TestGetReadButtonState:
 
     def test_listen_adds_the_read_aloud_link_and_menu(self):
         button = lending.get_read_button_state("foo", listen=True)
-        assert button.listen_url == "/borrow/ia/foo?ref=ol&_autoReadAloud=show"
+        assert button.listen_url == "/borrow/ia/foo?ref=ol&action=read&_autoReadAloud=show"
         assert button.listen_analytics_action == "ReadListen"
         assert button.show_menu
 
@@ -496,6 +496,17 @@ class TestReadButtonMacro:
         link = render(loan={"userid": "@u1"}, edition_key="OL1M").select_one("a.cta-btn")
         assert link.get_text() == "Read"
         assert link["data-userid"] == "@u1"
+
+    def test_a_normal_read_includes_action_read(self, render):
+        link = render().select_one("a.cta-btn")
+        assert link.get_text() == "Read"
+        assert "action=read" in link["href"]
+
+    def test_special_access_omits_action_read(self, render):
+        """Special Access must keep the default borrow action, which creates the loan."""
+        link = render(printdisabled=True).select_one("a.cta-btn")
+        assert link.get_text() == "Special Access"
+        assert "action=read" not in link["href"]
 
     def test_listen_and_an_edition_add_the_menu(self, render):
         html = render(listen=True, edition_key="OL1M")
