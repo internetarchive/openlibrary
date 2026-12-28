@@ -296,11 +296,11 @@ msgstr ""
 msgid "Not changed"
 msgstr ""
 
-#: diff.html
+#: diff.html feed_diff.html.jinja
 msgid "Differences"
 msgstr ""
 
-#: diff.html
+#: diff.html feed_diff.html.jinja
 msgid "Both the revisions are identical."
 msgstr ""
 
