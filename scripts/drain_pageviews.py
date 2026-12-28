@@ -4,7 +4,7 @@
 Each run writes the files that are missing from the store:
 
 * ``hourly/YYYY-MM-DD/HH.parquet``: each finished hour still in Valkey, one row per 5-minute window and field.
-* ``daily/YYYY-MM-DD.parquet``: each finished day, summed from its hourly files.
+* ``daily/YYYY-MM-DD.parquet``: each finished day of the last week, summed from its hourly files.
 * ``monthly/YYYY-MM.parquet``: every day of a month, sorted by page, so a lookup of one page reads little of it.
   Written again each time a day of the month is.
 
@@ -32,21 +32,24 @@ HOUR = timedelta(hours=1)
 SETTLE = timedelta(minutes=2)
 # Hours that started longer ago than this may have lost windows to the TTL
 MAX_AGE = timedelta(seconds=pageviews.TTL_SECS) - HOUR
+# The drain sums only days this recent into day and month files; older days are scripts/backfill_pageviews.py's, which writes its own
+RECENT = timedelta(days=7)
 
-# pageviews.py percent-encodes keys, so "|" only separates a field's parts
+# pageviews.py percent-encodes keys, so "|" only separates a field's parts. source is where the counts came from: valkey (this script)
+# or logs (scripts/backfill_pageviews.py, which leaves logged_in empty, for unknown); files written before it had the column lack it.
 _HOUR_ROWS = """
     SELECT
         window_start, f[1] AS page_type, nullif(f[2], '') AS page_key, nullif(f[3], '') AS work_key, nullif(f[4], '') AS edition_key,
         CASE f[5] WHEN 'u' THEN 'user' WHEN 'a' THEN 'automated' ELSE 'spider' END AS agent_type,
-        f[6] = '1' AS logged_in,
+        CASE f[6] WHEN '1' THEN true WHEN '0' THEN false END AS logged_in,
         CASE f[7] WHEN 'n' THEN 'none' WHEN 'i' THEN 'internal' WHEN 's' THEN 'search' WHEN 'e' THEN 'external' ELSE 'unknown' END AS referer,
-        views
-    FROM (SELECT unnest(?)::TIMESTAMP AS window_start, string_split(unnest(?), '|') AS f, unnest(?)::BIGINT AS views)
+        $source::VARCHAR AS source, views
+    FROM (SELECT unnest($windows)::TIMESTAMP AS window_start, string_split(unnest($fields), '|') AS f, unnest($views)::BIGINT AS views)
     ORDER BY page_type, page_key, window_start
 """
 _DAY_ROWS = """
     SELECT window_start::DATE AS date, * EXCLUDE (window_start, views), sum(views)::BIGINT AS views
-    FROM read_parquet(?) GROUP BY ALL ORDER BY page_type, page_key
+    FROM hours GROUP BY ALL ORDER BY page_type, page_key
 """
 
 
@@ -66,7 +69,7 @@ def drain_hour(con: duckdb.DuckDBPyConnection, client: redis.Redis, hour: dateti
             fields.append(cast(bytes, field).decode())
             views.append(int(n))
     if views:
-        write(con.sql(_HOUR_ROWS, params=[windows, fields, views]), target)
+        write(con.sql(_HOUR_ROWS, params={"windows": windows, "fields": fields, "views": views, "source": "valkey"}), target)
     return sum(views)
 
 
@@ -94,16 +97,29 @@ def drain(store: str, client: redis.Redis, now: datetime, metrics: JobMetrics) -
             metrics.inc("views", views)
         hour += HOUR
 
-    last_day = f"{now - SETTLE - timedelta(days=1):%Y-%m-%d}"
-    daily = {Path(path).stem for path in files if path.startswith("daily/")}
-    days = sorted(day for day in {Path(path).parent.name for path in files if path.startswith("hourly/")} - daily if day <= last_day)
+    first_day, last_day = f"{now - SETTLE - RECENT:%Y-%m-%d}", f"{now - SETTLE - timedelta(days=1):%Y-%m-%d}"
+    daily = {Path(path).stem for path in files if path.startswith("daily/") and Path(path).stem >= first_day}
+    hourly = {Path(path).parent.name for path in files if path.startswith("hourly/")}
+    days = sorted(day for day in hourly - daily if first_day <= day <= last_day)
     for day in days:
-        write(con.sql(_DAY_ROWS, params=[f"{store}/hourly/{day}/*.parquet"]), f"{store}/daily/{day}.parquet")
-        metrics.inc("files", kind="daily")
+        write_daily(con, store, day, metrics)
     monthly = {Path(path).stem for path in files if path.startswith("monthly/")}
     for month in {day[:7] for day in days} | ({day[:7] for day in daily} - monthly):
-        write(con.sql("FROM read_parquet(?) ORDER BY page_type, page_key, date", params=[f"{store}/daily/{month}-*.parquet"]), f"{store}/monthly/{month}.parquet")
-        metrics.inc("files", kind="monthly")
+        write_monthly(con, store, month, metrics)
+
+
+def write_daily(con: duckdb.DuckDBPyConnection, store: str, day: str, metrics: JobMetrics, hours: duckdb.DuckDBPyRelation | None = None) -> None:
+    """Writes the day's file, summed from ``hours``, its hourly rows, or else from its hourly files."""
+    if hours is None:
+        hours = con.read_parquet(f"{store}/hourly/{day}/*.parquet", union_by_name=True)
+    write(cast(duckdb.DuckDBPyRelation, hours.query("hours", _DAY_ROWS)), f"{store}/daily/{day}.parquet")
+    metrics.inc("files", kind="daily")
+
+
+def write_monthly(con: duckdb.DuckDBPyConnection, store: str, month: str, metrics: JobMetrics) -> None:
+    rows = con.sql("FROM read_parquet(?, union_by_name = true) ORDER BY page_type, page_key, date", params=[f"{store}/daily/{month}-*.parquet"])
+    write(rows, f"{store}/monthly/{month}.parquet")
+    metrics.inc("files", kind="monthly")
 
 
 if __name__ == "__main__":
