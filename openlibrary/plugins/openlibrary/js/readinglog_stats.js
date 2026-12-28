@@ -8,6 +8,8 @@ import ChartDataLabels from 'chartjs-plugin-datalabels';
 Chart.register(BarController, BarElement, CategoryScale, LinearScale);
 
 const ROW_HEIGHT = 28;
+// Chart.js reserves this much above the first and below the last y-axis label
+const AXIS_PADDING = 20;
 // Room past the longest bar for its count
 const COUNT_GUTTER = 32;
 
@@ -175,7 +177,7 @@ export function init(config) {
             .sort((a, b) => b[1].length - a[1].length)
             .slice(0, 20);
         // Let Chart.js size the canvas to the wrapper so its click hit-testing matches what is drawn
-        /** @type {HTMLElement} */ (canvas.parentElement).style.height = `${bars.length * ROW_HEIGHT + 8}px`;
+        /** @type {HTMLElement} */ (canvas.parentElement).style.height = `${bars.length * ROW_HEIGHT + AXIS_PADDING}px`;
         canvas.setAttribute('role', 'img');
         const title = container.closest('section')?.querySelector('h3')?.textContent.trim() ?? '';
         canvas.setAttribute('aria-label', `${title}: ${bars.map(([label, works]) => `${label} (${works.length})`).join(', ')}`);
