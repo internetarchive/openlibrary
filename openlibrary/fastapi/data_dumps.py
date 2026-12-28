@@ -10,7 +10,7 @@ from openlibrary.core import async_cache
 from openlibrary.core.ia import IA_BASE_URL, get_async_session
 from openlibrary.fastapi.shared.nonblocking import nonblocking
 
-router = APIRouter()
+router = APIRouter(include_in_schema=False)
 
 # Should include openlibrary/data/dump.py split_dump's types at least
 type DumpType = Literal[
@@ -54,18 +54,18 @@ async def _redirect_to_dump(kind: Literal["ol_dump", "ol_cdump"], date: DumpDate
 
 # Must come before ol_dump, whose path matches these URLs too.
 @nonblocking
-@router.api_route("/data/ol_dump_{dump_type}_{date}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/data/ol_dump_{dump_type}_{date}.txt.gz", methods=["GET", "HEAD"])
 async def ol_dump_of_type(dump_type: DumpType, date: DumpDate) -> RedirectResponse:
     return await _redirect_to_dump("ol_dump", date, dump_type)
 
 
 @nonblocking
-@router.api_route("/data/ol_dump_{date}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/data/ol_dump_{date}.txt.gz", methods=["GET", "HEAD"])
 async def ol_dump(date: DumpDate) -> RedirectResponse:
     return await _redirect_to_dump("ol_dump", date)
 
 
 @nonblocking
-@router.api_route("/data/ol_cdump_{date}.txt.gz", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/data/ol_cdump_{date}.txt.gz", methods=["GET", "HEAD"])
 async def ol_cdump(date: DumpDate) -> RedirectResponse:
     return await _redirect_to_dump("ol_cdump", date)
