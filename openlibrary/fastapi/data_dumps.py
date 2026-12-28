@@ -1,7 +1,5 @@
 """The ``/data/*.txt.gz`` links, which redirect to the data dumps on archive.org."""
 
-import re
-
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import RedirectResponse
 
@@ -27,8 +25,6 @@ DUMP_TYPES = (
     "wikidata",
 )
 
-DUMP_VERSION = re.compile(rf"(?:(?P<dump_type>{'|'.join(DUMP_TYPES)})_)?(?P<edition>latest|\d{{4}}-\d{{2}}-\d{{2}})", re.ASCII)
-
 
 @async_cache.cache.early(ttl="30d", early_ttl="30m")
 async def get_ol_dumps() -> list[str]:
@@ -42,19 +38,19 @@ async def get_ol_dumps() -> list[str]:
 
 async def _redirect_to_dump(kind: str, version: str) -> RedirectResponse:
     """``kind`` is "ol_dump" or "ol_cdump", and ``version`` is like "latest", "2026-11-30" or "works_latest"."""
-    match = DUMP_VERSION.fullmatch(version)
+    dump_type, _, edition = version.rpartition("_")
     # Only ol_dump is split by type.
-    if not match or (match["dump_type"] and kind == "ol_cdump"):
+    if dump_type and (kind == "ol_cdump" or dump_type not in DUMP_TYPES):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     items = [item for item in await get_ol_dumps() if item.startswith(kind)]
-    if match["edition"] != "latest":
-        items = [item for item in items if item == f"{kind}_{match['edition']}"]
+    if edition != "latest":
+        items = [item for item in items if item == f"{kind}_{edition}"]
     if not items:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     item = items[-1]
-    filename = f"{kind}_{match['dump_type']}{item.removeprefix(kind)}" if match["dump_type"] else item
+    filename = f"{kind}_{dump_type}{item.removeprefix(kind)}" if dump_type else item
     return RedirectResponse(f"{IA_BASE_URL}/download/{item}/{filename}.txt.gz", status_code=status.HTTP_302_FOUND)
 
 
