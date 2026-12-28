@@ -55,7 +55,7 @@ async def work_json(request: Request, work_id: str, query: Annotated[WorkJsonQue
         return Response(json.dumps(versions, default=str), media_type="application/json")
     if query.m in _MODES_WITHOUT_JSON:
         return Response(status_code=status.HTTP_406_NOT_ACCEPTABLE)
-    if query.m not in (None, "", "view"):
+    if query.m:
         url = request.url.remove_query_params("m")
         return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_303_SEE_OTHER)
     if query.v is not None:

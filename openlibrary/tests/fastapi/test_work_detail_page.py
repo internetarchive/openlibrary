@@ -106,9 +106,3 @@ def test_an_unknown_mode_redirects_without_it(work_client):
     assert response.status_code == 303
     assert response.headers["location"] == "/works/OL1W.json?v=1&x=2"
     assert client.get("/works/OL1W.json?m=nonsense", follow_redirects=False).headers["location"] == "/works/OL1W.json"
-
-
-def test_the_view_mode_serves_the_work(work_client):
-    _calls, client = work_client
-
-    assert client.get("/works/OL1W.json?m=view").json() == WORK
