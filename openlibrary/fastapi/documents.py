@@ -1,8 +1,9 @@
-"""The work JSON API."""
+"""The .json of a document: what infogami serves for any key, with ``?v=`` for a revision and ``?m=`` for a mode."""
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response, status
@@ -17,8 +18,8 @@ router = APIRouter()
 _MODES_WITHOUT_JSON = frozenset({"diff", "edit", "permission", "backlinks", "revert"})
 
 
-class WorkJsonQuery(BaseModel):
-    """What the work's .json takes. A number that isn't one falls back to its default rather than being a 422, as it did in web.py."""
+class DocumentJsonQuery(BaseModel):
+    """What a document's .json takes. A number that isn't one falls back to its default rather than being a 422, as it did in web.py."""
 
     v: int | None = None
     m: str | None = None
@@ -40,14 +41,16 @@ class WorkJsonQuery(BaseModel):
         return value or None
 
 
+# Keys like /works/OL1W: the number must be ASCII digits.
+_OLID_KEY = re.compile(r"/[a-z]+/OL\d+[A-Z]", re.ASCII)
+
+
 def _not_found(key: str) -> Response:
     return JSONResponse({"error": "notfound", "key": key}, status_code=404)
 
 
-@router.get("/works/OL{work_id}W.json")
-async def work_json(request: Request, work_id: str, query: Annotated[WorkJsonQuery, Query()]) -> Response:
-    key = f"/works/OL{work_id}W"
-    if not (work_id.isascii() and work_id.isdigit()):
+async def document_json(request: Request, key: str, query: DocumentJsonQuery) -> Response:
+    if not _OLID_KEY.fullmatch(key):
         return _not_found(key)
     if query.m == "history":
         versions = await infobase_async.get_versions(key, query.author, query.offset, query.limit)
@@ -63,3 +66,13 @@ async def work_json(request: Request, work_id: str, query: Annotated[WorkJsonQue
     else:
         doc = await infobase_async.get(key)
     return JSONResponse(doc) if doc is not None else _not_found(key)
+
+
+@router.get("/works/OL{work_id}W.json")
+async def work_json(request: Request, work_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
+    return await document_json(request, f"/works/OL{work_id}W", query)
+
+
+@router.get("/books/OL{edition_id}M.json")
+async def edition_json(request: Request, edition_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
+    return await document_json(request, f"/books/OL{edition_id}M", query)

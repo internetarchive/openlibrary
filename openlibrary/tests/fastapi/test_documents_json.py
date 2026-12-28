@@ -1,4 +1,4 @@
-"""GET /works/OL{work_id}W.json on FastAPI."""
+"""GET .json of a work and of an edition on FastAPI."""
 
 from __future__ import annotations
 
@@ -8,10 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.core import infobase_async
-from openlibrary.fastapi import works as fastapi_works
+from openlibrary.fastapi import documents
 
 WORK = {"key": "/works/OL1W", "type": {"key": "/type/work"}, "title": "The Work", "revision": 3}
 OLD_WORK = {**WORK, "title": "Le Travail", "revision": 1}
+EDITION = {"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "The Edition", "revision": 2}
 REDIRECT = {"key": "/works/OL2W", "type": {"key": "/type/redirect"}, "location": "/works/OL1W"}
 
 
@@ -20,7 +21,7 @@ def work_client(site_page_app, monkeypatch):
     calls = []
 
     async def get(key):
-        return {"/works/OL1W": WORK, "/works/OL2W": REDIRECT}.get(key)
+        return {"/works/OL1W": WORK, "/works/OL2W": REDIRECT, "/books/OL1M": EDITION}.get(key)
 
     async def get_revisions(pairs):
         return {("/works/OL1W", 1): OLD_WORK} if list(pairs) == [("/works/OL1W", 1)] else {}
@@ -32,7 +33,7 @@ def work_client(site_page_app, monkeypatch):
     monkeypatch.setattr(infobase_async, "get", get)
     monkeypatch.setattr(infobase_async, "get_revisions", get_revisions)
     monkeypatch.setattr(infobase_async, "get_versions", get_versions)
-    return calls, TestClient(site_page_app(fastapi_works.router))
+    return calls, TestClient(site_page_app(documents.router))
 
 
 def test_the_bare_url_serves_the_work_without_redirecting(work_client):
@@ -106,3 +107,13 @@ def test_an_unknown_mode_redirects_without_it(work_client):
     assert response.status_code == 303
     assert response.headers["location"] == "/works/OL1W.json?v=1&x=2"
     assert client.get("/works/OL1W.json?m=nonsense", follow_redirects=False).headers["location"] == "/works/OL1W.json"
+
+
+def test_an_edition_is_served_the_same_way(work_client):
+    calls, client = work_client
+
+    assert client.get("/books/OL1M.json", follow_redirects=False).json() == EDITION
+    assert client.get("/books/OL9M.json").json() == {"error": "notfound", "key": "/books/OL9M"}
+    assert client.get("/books/OLxM.json").status_code == 404
+    client.get("/books/OL1M.json?m=history")
+    assert calls == [("/books/OL1M", None, 0, 20)]

@@ -85,6 +85,7 @@ fastapiRoutes:
     - POST /authors/merge.json
     - GET POST /authors/{olid}/photos.json
     - GET POST /availability/v2
+    - GET /books/OL{edition_id}M.json
     - GET /books/OL{edition_id}M/lists.json
     - GET POST /books/{olid}/covers.json
     - GET /borrow/ia/{ocaid}

@@ -11,6 +11,7 @@
 ^GET /authors/OL[^/]+A/works\.json$
 ^GET /authors/[^/]+/photos\.json$
 ^GET /books/OL[^/]+M/lists\.json$
+^GET /books/OL[^/]+M\.json$
 ^GET /books/[^/]+/[^/]+/borrow$
 ^GET /books/[^/]+/covers\.json$
 ^GET /borrow/ia/[^/]+$
