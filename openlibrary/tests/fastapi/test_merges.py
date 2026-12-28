@@ -98,6 +98,15 @@ def test_the_queue_renders(client, merge_queries):
     assert "<ol-pagination" in response.text
 
 
+def test_unassigned_request_renders_an_empty_reviewer(client):
+    response = client.get("/merges")
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    reviewer = soup.select_one(".mr-review-actions__assignee-name")
+    assert reviewer is not None
+    assert reviewer.get_text(strip=True) == ""
+
+
 def test_a_super_librarian_gets_merge_controls(client: RoleTestClient):
     client.as_role("super_librarian")
 

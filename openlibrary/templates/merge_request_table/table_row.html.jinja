@@ -52,9 +52,9 @@
             </div>
         </td>
         <td class="mr-review-actions">
-            {% set show_review_button = is_open and can_merge and not request.get('reviewer', '') %}
+            {% set request_reviewer = request.get('reviewer') or '' %}
+            {% set show_review_button = is_open and can_merge and not request_reviewer %}
             <div class="mr-review-actions__assignee {{ 'hidden' if show_review_button else '' }}">
-                {% set request_reviewer = request.get('reviewer', '') %}
                 {% if request_reviewer %}
                     {% set request_reviewer = '@' ~ request_reviewer %}
                 {% endif %}
