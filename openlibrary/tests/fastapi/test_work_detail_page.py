@@ -1,8 +1,9 @@
-"""/works/OL{work_id}W on FastAPI: the JSON/YAML and RDF formats."""
+"""GET /works/OL{work_id}W.json on FastAPI."""
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -11,109 +12,88 @@ from fastapi.testclient import TestClient
 from openlibrary.fastapi import works as fastapi_works
 
 
-class FakeWork(dict):
-    def __init__(self):
-        self.key = "/works/OL1W"
-        self.last_modified = dt.datetime(2026, 1, 1)
-        self.created = dt.datetime(2025, 1, 1)
-        self.revision = 3
-        self.type = SimpleNamespace(key="/type/work")
-        super().__init__(
-            key=self.key,
-            title="The Work",
-            subjects=["Fiction"],
-            authors=[],
-            editions=[],
-            links=[],
-            type={"key": self.type.key},
-            last_modified=self.last_modified,
-            created=self.created,
-            revision=self.revision,
-        )
-
+class FakeThing(dict):
     def dict(self):
         return dict(self)
 
-    def url(self):
-        return "/works/OL1W/The_Work"
+
+def _work(revision: int, title: str) -> FakeThing:
+    return FakeThing(key="/works/OL1W", type={"key": "/type/work"}, title=title, revision=revision, last_modified=dt.datetime(2026, 1, 1))
+
+
+class StubSite:
+    versions_queries: list[dict]
+
+    def __init__(self):
+        self.versions_queries = []
+        self.docs = {
+            ("/works/OL1W", None): _work(3, "The Work"),
+            ("/works/OL1W", 1): _work(1, "Le Travail"),
+            ("/works/OL2W", None): FakeThing(key="/works/OL2W", type={"key": "/type/redirect"}, location="/works/OL1W"),
+        }
+
+    def get(self, key, revision=None):
+        return self.docs.get((key, revision))
+
+    def _request(self, path, method="GET", data=None):
+        assert path == "/versions"
+        assert data
+        self.versions_queries.append(json.loads(data["query"]))
+        return [{"key": "/works/OL1W", "revision": 3, "ip": "10.0.0.1"}]
 
 
 @pytest.fixture
 def work_page(site_page_app, monkeypatch):
-    page = FakeWork()
-
-    class StubSite:
-        def get(self, key):
-            return page if key == page.key else None
-
-    monkeypatch.setattr(fastapi_works, "site", SimpleNamespace(get=StubSite))
-    client = TestClient(site_page_app(fastapi_works.router))
-    return page, client
+    stub = StubSite()
+    monkeypatch.setattr(fastapi_works, "site", SimpleNamespace(get=lambda: stub))
+    return stub, TestClient(site_page_app(fastapi_works.router))
 
 
-def test_the_bare_json_url_redirects_to_the_title(work_page):
-    _page, client = work_page
+def test_the_bare_url_serves_the_work_without_redirecting(work_page):
+    _stub, client = work_page
 
     response = client.get("/works/OL1W.json", follow_redirects=False)
 
-    assert response.status_code == 301
-    assert response.headers["location"] == "/works/OL1W/The_Work.json"
-
-
-def test_json_returns_the_work(work_page):
-    _page, client = work_page
-
-    response = client.get("/works/OL1W/The_Work.json")
-
     assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
     assert response.json()["title"] == "The Work"
+    assert response.json()["last_modified"] == "2026-01-01T00:00:00"
 
 
-def test_json_encodes_non_json_safe_values(work_page):
-    _page, client = work_page
+def test_v_serves_that_revision(work_page):
+    _stub, client = work_page
 
-    response = client.get("/works/OL1W/The_Work.json")
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["last_modified"] == "2026-01-01T00:00:00"
-    assert data["created"] == "2025-01-01T00:00:00"
-    assert data["revision"] == 3
+    assert client.get("/works/OL1W.json?v=1").json()["title"] == "Le Travail"
 
 
-def test_a_deleted_work_returns_404(work_page):
-    page, client = work_page
-    page.type = SimpleNamespace(key="/type/delete")
+def test_a_merged_work_serves_its_redirect_record(work_page):
+    _stub, client = work_page
 
-    for path in ("/works/OL1W/The_Work.json", "/works/OL1W/The_Work.yml", "/works/OL1W/The_Work.rdf"):
-        assert client.get(path).status_code == 404
-
-
-def test_yaml_returns_the_work(work_page):
-    _page, client = work_page
-
-    response = client.get("/works/OL1W/The_Work.yml")
+    response = client.get("/works/OL2W.json")
 
     assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/yaml")
-    assert "title: The Work" in response.text
+    assert response.json()["location"] == "/works/OL1W"
 
 
-def test_the_bare_rdf_url_redirects_to_the_title(work_page):
-    _page, client = work_page
+def test_an_unknown_work_is_a_404_with_the_key(work_page):
+    _stub, client = work_page
 
-    response = client.get("/works/OL1W.rdf", follow_redirects=False)
+    response = client.get("/works/OL9W.json")
 
-    assert response.status_code == 301
-    assert response.headers["location"] == "/works/OL1W/The_Work.rdf"
+    assert response.status_code == 404
+    assert response.json() == {"error": "notfound", "key": "/works/OL9W"}
 
 
-def test_the_rdf_format_returns_rdf(work_page):
-    _page, client = work_page
+def test_history_lists_versions_without_ips(work_page):
+    stub, client = work_page
 
-    response = client.get("/works/OL1W/The_Work.rdf")
+    response = client.get("/works/OL1W.json?m=history&limit=5&offset=10&_ignored=1")
 
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("application/rdf+xml")
-    assert "frbr:Work" in response.text
-    assert "<dcterms:title>The Work</dcterms:title>" in response.text
+    assert response.json() == [{"key": "/works/OL1W", "revision": 3}]
+    assert stub.versions_queries == [{"key": "/works/OL1W", "sort": "-created", "limit": "5", "offset": "10"}]
+
+
+def test_other_modes_are_not_served(work_page):
+    _stub, client = work_page
+
+    assert client.get("/works/OL1W.json?m=diff").status_code == 404
