@@ -40,14 +40,57 @@ class FakeWork(dict):
 @pytest.fixture
 def work_page(site_page_app, monkeypatch):
     page = FakeWork()
+    older = FakeWork()
+    older.update(title="Old Work")
+    older.revision = 2
 
     class StubSite:
-        def get(self, key):
-            return page if key == page.key else None
+        def get(self, key, revision=None):
+            if key != page.key:
+                return None
+            if revision is None:
+                return page
+            return older if revision == 2 else None
 
     monkeypatch.setattr(fastapi_works, "site", SimpleNamespace(get=StubSite))
     client = TestClient(site_page_app(fastapi_works.router))
     return page, client
+
+
+@pytest.mark.parametrize("suffix", [".json", ".yml", ".rdf"])
+def test_revision_query_parameter_returns_that_revision(work_page, suffix):
+    _page, client = work_page
+
+    response = client.get(f"/works/OL1W/The_Work{suffix}?v=2")
+
+    assert response.status_code == 200
+    assert "Old Work" in response.text
+
+
+def test_invalid_revision_query_parameter_returns_latest_revision(work_page):
+    _page, client = work_page
+
+    response = client.get("/works/OL1W/The_Work.json?v=not-a-number")
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "The Work"
+
+
+def test_missing_revision_returns_404(work_page):
+    _page, client = work_page
+
+    response = client.get("/works/OL1W/The_Work.json?v=99")
+
+    assert response.status_code == 404
+
+
+def test_the_bare_json_redirect_keeps_revision_query_parameter(work_page):
+    _page, client = work_page
+
+    response = client.get("/works/OL1W.json?v=2", follow_redirects=False)
+
+    assert response.status_code == 301
+    assert response.headers["location"] == "/works/OL1W/The_Work.json?v=2"
 
 
 def test_the_bare_json_url_redirects_to_the_title(work_page):

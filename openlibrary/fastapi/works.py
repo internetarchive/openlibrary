@@ -19,14 +19,21 @@ from openlibrary.utils.request_context import site, web_ctx_ip
 router = APIRouter()
 
 
-def _work_or_404(work_id: str) -> Any:
-    if not (page := site.get().get(f"/works/OL{work_id}W")):
+def _work_or_404(work_id: str, revision: int | None = None) -> Any:
+    if not (page := site.get().get(f"/works/OL{work_id}W", revision=revision)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     return page
 
 
+def _revision(request: Request) -> int | None:
+    try:
+        return int(request.query_params.get("v", ""))
+    except ValueError:
+        return None
+
+
 def _work_data(request: Request, work_id: str, suffix: str) -> Response:
-    page = _work_or_404(work_id)
+    page = _work_or_404(work_id, _revision(request))
     canonical = page.url() + suffix
     if request.url.path != canonical:
         url = request.url.replace(path=canonical)
@@ -38,7 +45,7 @@ def _work_data(request: Request, work_id: str, suffix: str) -> Response:
 
 
 def _work_rdf_data(request: Request, work_id: str, suffix: str = "") -> Response:
-    page = _work_or_404(work_id)
+    page = _work_or_404(work_id, _revision(request))
     canonical = page.url() + suffix
     if request.url.path != canonical:
         url = request.url.replace(path=canonical)
