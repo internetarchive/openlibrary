@@ -403,6 +403,10 @@ class mybooks_readinglog(delegate.page):
             sort_order = "desc"
         # The work's, not the shelved edition's: a shelved edition with no lendable scan still offers the work's best one.
         docs = add_shelf_availability(logged_book_data.docs)
+        for doc in docs:
+            # Lets load-availability.js offer another scan of the work when this one's copies are all out.
+            if availability := doc.get("availability"):
+                availability["openlibrary_work"] = doc["key"].removeprefix("/works/")
         doc_count = logged_book_data.total_results
 
         # Add ratings to "already-read" items.

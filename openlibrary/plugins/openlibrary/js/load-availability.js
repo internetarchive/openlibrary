@@ -6,6 +6,8 @@
  * data-ol-availability="specialaccess|waitlist|checkedout">`s (LoanStatus.html.jinja). If the lookup
  * fails, the Borrow buttons stay; the borrow flow checks again when one is clicked.
  *
+ * On a template with `data-ol-work="<OLID>"`, another free scan of that work is offered before any alternative.
+ *
  * @module load-availability
  */
 import { debounce } from './nonjquery_utils.js';
@@ -34,10 +36,17 @@ export async function loadAvailability(templates) {
     const chunks = [];
     for (let i = 0; i < ocaids.length; i += BATCH_SIZE) chunks.push(ocaids.slice(i, i + BATCH_SIZE));
     const states = new Map((await Promise.all(chunks.map(fetchAllCopiesOut))).flat());
+    const works = templates.filter(template => states.has(template.dataset.olLoadAvailability)).map(template => template.dataset.olWork);
+    const freeScans = await fetchFreeScans([...new Set(works.filter(Boolean))]);
     for (const template of templates) {
         // my-loan.js may have replaced the button already, with the reader's own loan or place in line.
         if (!template.parentNode) continue;
         const state = states.get(template.dataset.olLoadAvailability);
+        const freeScan = state && freeScans.get(template.dataset.olWork);
+        if (freeScan) {
+            offerScan(template, freeScan);
+            continue;
+        }
         // A print-disabled patron's card has only the specialaccess template, which fits either state.
         if (state && [state, 'specialaccess'].includes(template.dataset.olAvailability)) swapIn(template);
     }
@@ -67,12 +76,51 @@ async function fetchAllCopiesOut(ocaids) {
     }
 }
 
-/** @param {HTMLTemplateElement} template */
-function swapIn(template) {
+/**
+ * @param {string[]} works OLIDs
+ * @returns {Promise<Map<string, string>>} a scan with a copy free to borrow or browse, for the works archive.org finds one for
+ */
+async function fetchFreeScans(works) {
+    if (!works.length) return new Map();
+    try {
+        const response = await fetch(`/availability/v2?${new URLSearchParams({ type: 'openlibrary_work', ids: works.join(',') })}`);
+        if (!response.ok) return new Map();
+        const free = Object.entries(await response.json()).filter(([, a]) => a.identifier && a.is_lendable && (a.available_to_borrow || a.available_to_browse));
+        return new Map(free.map(([work, a]) => [work, a.identifier]));
+    } catch {
+        return new Map();
+    }
+}
+
+/**
+ * @param {HTMLTemplateElement} template
+ * @returns {{borrowButton: Element, alternatives: Element[]}} the button before the template, and every template for it
+ */
+function findButton(template) {
     let borrowButton = template.previousElementSibling;
     while (borrowButton.matches(SELECTOR)) borrowButton = borrowButton.previousElementSibling;
     const alternatives = [];
     for (let el = borrowButton.nextElementSibling; el?.matches(SELECTOR); el = el.nextElementSibling) alternatives.push(el);
+    return { borrowButton, alternatives };
+}
+
+/**
+ * Point the Borrow button, and the Listen link in its menu, at another scan.
+ *
+ * @param {HTMLTemplateElement} template
+ * @param {string} ocaid
+ */
+function offerScan(template, ocaid) {
+    const { borrowButton, alternatives } = findButton(template);
+    for (const link of borrowButton.querySelectorAll('a[href^="/borrow/ia/"]')) {
+        link.setAttribute('href', link.getAttribute('href').replace(/^\/borrow\/ia\/[^?]+/, `/borrow/ia/${ocaid}`));
+    }
+    alternatives.forEach(el => el.remove());
+}
+
+/** @param {HTMLTemplateElement} template */
+function swapIn(template) {
+    const { borrowButton, alternatives } = findButton(template);
     const hadFocus = borrowButton.contains(document.activeElement);
     // The editions table sorts by this: a borrowable row ("cccc") with every copy out sorts as checked out.
     const cell = template.dataset.olAvailability !== 'specialaccess' && template.closest('td[data-sort="cccc"]');

@@ -598,6 +598,7 @@ class TestAvailabilityComesFromSolr:
         assert work.availability["identifier"] == "bestscan"
         assert work.availability["status"] == "borrow_available"
         assert work.availability["from_ebook_access"]
+        assert work.availability["openlibrary_work"] == "OL1W"
         assert "availability" not in shelved
 
     def test_the_overview_carousels_take_availability_from_ebook_access(self):

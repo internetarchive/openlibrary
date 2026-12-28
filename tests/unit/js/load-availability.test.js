@@ -116,6 +116,55 @@ describe('loadAvailability', () => {
     });
 });
 
+describe("another scan of a shelf row's work", () => {
+    // A shelf's row names its work, and its menu has a Listen link.
+    function mountShelf() {
+        const templates = mount('a00');
+        templates.forEach(template => (template.dataset.olWork = 'OL1W'));
+        cta('a00').insertAdjacentHTML('afterend', '<a class="listen" href="/borrow/ia/a00?ref=ol&_autoReadAloud=show">Listen</a>');
+        return templates;
+    }
+    function respondWith(editionDocs, work, ok = true) {
+        global.fetch = vi.fn(url =>
+            Promise.resolve(
+                url.startsWith('/availability/v2')
+                    ? { ok, json: () => Promise.resolve({ OL1W: work }) }
+                    : { ok: true, json: () => Promise.resolve({ docs: editionDocs }) }
+            )
+        );
+    }
+
+    test('is borrowed instead when it has a copy free', async () => {
+        respondWith([out('a00')], free('z99').availability);
+        await loadAvailability(mountShelf());
+
+        expect(global.fetch.mock.calls[1][0]).toBe('/availability/v2?type=openlibrary_work&ids=OL1W');
+        expect(cta('a00').textContent).toBe('Borrow');
+        expect(cta('a00').getAttribute('href')).toBe('/borrow/ia/z99?ref=ol');
+        expect(document.querySelector('.listen').getAttribute('href')).toBe('/borrow/ia/z99?ref=ol&_autoReadAloud=show');
+        expect(document.querySelector('#a00 template')).toBeNull();
+    });
+
+    test.each([
+        ['is out too', out('z99').availability, true],
+        ["can't be borrowed", { identifier: 'z99', is_lendable: false }, true],
+        ["can't be looked up", null, false]
+    ])('leaves the waitlist when it %s', async (_, work, ok) => {
+        respondWith([out('a00')], work, ok);
+        await loadAvailability(mountShelf());
+
+        expect(cta('a00').textContent).toBe('Join Waitlist');
+    });
+
+    test("isn't looked up while the row's own scan has a copy free", async () => {
+        respondWith([free('a00')], free('z99').availability);
+        await loadAvailability(mountShelf());
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(cta('a00').getAttribute('href')).toBe('/borrow/ia/a00?ref=ol');
+    });
+});
+
 describe('initLoadAvailability', () => {
     let observer;
     afterEach(() => observer?.disconnect());

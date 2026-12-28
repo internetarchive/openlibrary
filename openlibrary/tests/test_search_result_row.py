@@ -402,11 +402,12 @@ def test_a_shelf_row_offers_the_works_best_scan_for_an_unlendable_shelved_editio
     shelved = web.storage(key="/books/OL2M", title="A Book", ia=["printdisabledscan"], ebook_access="printdisabled")
     doc = web.storage(key="/works/OL1W", title="A Book", ia=["bestscan", "printdisabledscan"], ebook_access="borrowable", editions=[shelved])
     lending.add_ebook_access_availability([doc])
+    doc.availability["openlibrary_work"] = "OL1W"
 
     item = BeautifulSoup(render_row(doc, cta=True), "lxml").select_one("li.searchResultItem")
 
     assert item.select_one('a[href^="/borrow/ia/bestscan"]')
-    assert item.select('template[data-ol-load-availability="bestscan"]')
+    assert len(item.select('template[data-ol-load-availability="bestscan"][data-ol-work="OL1W"]')) == 2
 
 
 def test_a_list_rows_edition_lets_the_browser_check_its_solr_availability(render_row):
