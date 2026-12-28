@@ -40,14 +40,14 @@ export async function loadAvailability(templates) {
     const works = templates
         .filter(template => states.has(template.dataset.olLoadAvailability) && template.dataset.olAvailability !== 'specialaccess')
         .map(template => template.dataset.olWork);
-    const freeScans = await fetchFreeScans([...new Set(works.filter(Boolean))]);
+    const availableScans = await fetchAvailableScans([...new Set(works.filter(Boolean))]);
     for (const template of templates) {
         // my-loan.js may have replaced the button already, with the reader's own loan or place in line.
         if (!template.parentNode) continue;
         const state = states.get(template.dataset.olLoadAvailability);
-        const freeScan = state && freeScans.get(template.dataset.olWork);
-        if (freeScan) {
-            offerScan(template, freeScan);
+        const availableScan = state && availableScans.get(template.dataset.olWork);
+        if (availableScan) {
+            offerScan(template, availableScan);
             continue;
         }
         // A print-disabled patron's card has only the specialaccess template, which fits either state.
@@ -83,7 +83,7 @@ async function fetchAllCopiesOut(ocaids) {
  * @param {string[]} works OLIDs
  * @returns {Promise<Map<string, string>>} a scan with a copy free to borrow or browse, for the works archive.org finds one for
  */
-async function fetchFreeScans(works) {
+async function fetchAvailableScans(works) {
     if (!works.length) return new Map();
     try {
         const response = await fetch(`/availability/v2?${new URLSearchParams({ type: 'openlibrary_work', ids: works.join(',') })}`);
