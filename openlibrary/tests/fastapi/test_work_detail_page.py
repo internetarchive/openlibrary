@@ -91,7 +91,24 @@ def test_history_lists_the_versions(work_client):
     assert calls[-1] == ("/works/OL1W", None, 0, 20)
 
 
-def test_other_modes_are_not_served(work_client):
+@pytest.mark.parametrize("mode", ["diff", "edit", "permission", "backlinks", "revert"])
+def test_a_mode_with_no_json_is_a_406(work_client, mode):
     _calls, client = work_client
 
-    assert client.get("/works/OL1W.json?m=diff").status_code == 404
+    assert client.get(f"/works/OL1W.json?m={mode}").status_code == 406
+
+
+def test_an_unknown_mode_redirects_without_it(work_client):
+    _calls, client = work_client
+
+    response = client.get("/works/OL1W.json?v=1&m=nonsense&x=2", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/works/OL1W.json?v=1&x=2"
+    assert client.get("/works/OL1W.json?m=nonsense", follow_redirects=False).headers["location"] == "/works/OL1W.json"
+
+
+def test_the_view_mode_serves_the_work(work_client):
+    _calls, client = work_client
+
+    assert client.get("/works/OL1W.json?m=view").json() == WORK

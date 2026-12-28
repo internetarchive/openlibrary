@@ -150,7 +150,7 @@ async def get_versions(key: str, author: str | None = None, offset: int = 0, lim
     params: dict[str, Any] = {"key": key, "author": author, "offset": max(offset, 0), "limit": max(min(limit, 1000), 0)}
     return await fetch_all(
         "SELECT thing.key, version.revision, transaction.id, transaction.action, transaction.author_id, transaction.comment, "
-        "transaction.bot, transaction.created, transaction.changes, transaction.data, author.key AS author "
+        "transaction.created, transaction.changes, transaction.data, version.machine_comment, author.key AS author "
         "FROM version JOIN thing ON thing.id = version.thing_id JOIN transaction ON transaction.id = version.transaction_id "
         "LEFT JOIN thing author ON author.id = transaction.author_id "
         "WHERE thing.key = %(key)s AND (%(author)s::text IS NULL OR author.key = %(author)s) "

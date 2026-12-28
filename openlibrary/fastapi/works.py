@@ -5,13 +5,16 @@ from __future__ import annotations
 import json
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Response
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Query, Request, Response, status
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, field_validator
 
 from openlibrary.core import infobase_async
 
 router = APIRouter()
+
+# Infogami views that have no JSON form. Any other ?m= is dropped by a redirect.
+_MODES_WITHOUT_JSON = frozenset({"diff", "edit", "permission", "backlinks", "revert"})
 
 
 class WorkJsonQuery(BaseModel):
@@ -42,7 +45,7 @@ def _not_found(key: str) -> Response:
 
 
 @router.get("/works/OL{work_id}W.json")
-async def work_json(work_id: str, query: Annotated[WorkJsonQuery, Query()]) -> Response:
+async def work_json(request: Request, work_id: str, query: Annotated[WorkJsonQuery, Query()]) -> Response:
     key = f"/works/OL{work_id}W"
     if not (work_id.isascii() and work_id.isdigit()):
         return _not_found(key)
@@ -50,8 +53,11 @@ async def work_json(work_id: str, query: Annotated[WorkJsonQuery, Query()]) -> R
         versions = await infobase_async.get_versions(key, query.author, query.offset, query.limit)
         # web.py serializes datetimes with str(), not isoformat()
         return Response(json.dumps(versions, default=str), media_type="application/json")
-    if query.m:
-        return _not_found(key)
+    if query.m in _MODES_WITHOUT_JSON:
+        return Response(status_code=status.HTTP_406_NOT_ACCEPTABLE)
+    if query.m not in (None, "", "view"):
+        url = request.url.remove_query_params("m")
+        return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_303_SEE_OTHER)
     if query.v is not None:
         doc = (await infobase_async.get_revisions([(key, query.v)])).get((key, query.v))
     else:
