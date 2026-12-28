@@ -1,5 +1,7 @@
 """The ``/data/*.txt.gz`` links, which redirect to the data dumps on archive.org."""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import RedirectResponse
 
@@ -36,8 +38,8 @@ async def get_ol_dumps() -> list[str]:
     return sorted(doc["identifier"] for doc in docs)
 
 
-async def _redirect_to_dump(kind: str, version: str) -> RedirectResponse:
-    """``kind`` is "ol_dump" or "ol_cdump", and ``version`` is like "latest", "2026-11-30" or "works_latest"."""
+async def _redirect_to_dump(kind: Literal["ol_dump", "ol_cdump"], version: str) -> RedirectResponse:
+    """``version`` is like "latest", "2026-11-30" or "works_latest"."""
     dump_type, _, edition = version.rpartition("_")
     # Only ol_dump is split by type.
     if dump_type and (kind == "ol_cdump" or dump_type not in DUMP_TYPES):
