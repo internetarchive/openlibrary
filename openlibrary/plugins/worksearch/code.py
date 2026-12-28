@@ -1290,9 +1290,8 @@ def get_solr_edition_access(edition_keys: list[ThingKey]) -> dict[ThingKey, str 
 
 def get_solr_scan_access(ocaids: list[str]) -> dict[str, str]:
     """The ``ebook_access`` of the edition with each of these scans, for those Solr has."""
-    scans = " OR ".join(f'"{ocaid}"' for ocaid in ocaids)
     # Editions can share a scan, so there may be more of them than scans.
-    editions = _query_editions([f"ia:({scans})"], fields=["key", "ia", "ebook_access"], rows=10 * len(ocaids))
+    editions = _query_editions(["{!terms f=ia}" + ",".join(ocaids)], fields=["key", "ia", "ebook_access"], rows=10 * len(ocaids))
     return {ocaid: doc["ebook_access"] for doc in editions if doc.get("ebook_access") for ocaid in doc.get("ia", [])}
 
 
