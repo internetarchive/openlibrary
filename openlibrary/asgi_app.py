@@ -18,6 +18,7 @@ import infogami
 from openlibrary.core import async_cache
 from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.fastapi import proxy, webpy_in_process
+from openlibrary.fastapi.bucket_files import TrendingCORSMiddleware
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
@@ -325,11 +326,15 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=["*"],  # Allows all origins
         allow_credentials=False,  # We don't want to allow cookies because then we have to limit origins.
-        allow_methods=["GET", "OPTIONS"],
+        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_headers=["Range"],
+        expose_headers=["Accept-Ranges", "Content-Range", "ETag"],
         max_age=3600 * 24,  # Cache preflight response for 24 hours
         # Keep in sync with
         # https://github.com/internetarchive/openlibrary/blob/1606a0d27d16f1fe64991884002a86d3597d9ecb/openlibrary/plugins/openlibrary/processors.py#L70-L89
     )
+    # Added after CORSMiddleware so that it wraps it, and its headers win.
+    app.add_middleware(TrendingCORSMiddleware)
 
     # Needed for the staging nginx proxy
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
@@ -373,6 +378,11 @@ def create_app() -> FastAPI:
     if infogami.config.get("server_timing", True):
         server_timing.install_legacy_bridge()
         add_server_timing(app)
+
+    # Before the /static mount, which would otherwise answer /static/sitemaps/.
+    from openlibrary.fastapi.bucket_files import router as bucket_files_router
+
+    app.include_router(bucket_files_router)
 
     # Serve static assets directly from the project static directory.
     # This mirrors legacy /static/* behavior while we migrate endpoints to FastAPI.

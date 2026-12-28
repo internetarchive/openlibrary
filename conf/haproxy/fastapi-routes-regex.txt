@@ -21,6 +21,8 @@
 ^GET /data/ol_dump_[^/]+\.txt\.gz$
 ^GET /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
 ^GET /download_options/ia/[^/]+\.json$
+^GET /files/pageviews/.+\.parquet$
+^GET /files/search-test/[^/]+/[^/]+\.parquet$
 ^GET /lists/[^/]+/editions\.json$
 ^GET /lists/[^/]+/seeds\.json$
 ^GET /lists/[^/]+/subjects\.json$
@@ -48,6 +50,7 @@
 ^GET /show-records/google_books:[^/]+$
 ^GET /show-records/ia:[^/]+$
 ^GET /static/.+$
+^GET /static/sitemaps/[^/]+$
 ^GET /subjects/.+/lists\.json$
 ^GET /subjects/.+\.json$
 ^GET /tasks/admin/[^/]+$
@@ -63,6 +66,8 @@
 ^HEAD /data/ol_cdump_[^/]+\.txt\.gz$
 ^HEAD /data/ol_dump_[^/]+\.txt\.gz$
 ^HEAD /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
+^HEAD /files/pageviews/.+\.parquet$
+^HEAD /files/search-test/[^/]+/[^/]+\.parquet$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
 ^HEAD /publishers/[^/]+$
@@ -73,8 +78,12 @@
 ^HEAD /show-records/google_books:[^/]+$
 ^HEAD /show-records/ia:[^/]+$
 ^HEAD /static/.+$
+^HEAD /static/sitemaps/[^/]+$
 ^HEAD /tasks/admin/[^/]+$
 ^HEAD /trending/[^/]+$
+^OPTIONS /files/pageviews/.+\.parquet$
+^OPTIONS /files/search-test/[^/]+/[^/]+\.parquet$
+^OPTIONS /static/sitemaps/[^/]+$
 ^POST /admin/people/[^/]+$
 ^POST /authors/[^/]+/photos\.json$
 ^POST /books/[^/]+/[^/]+/borrow$
