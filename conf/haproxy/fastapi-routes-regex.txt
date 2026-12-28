@@ -37,6 +37,7 @@
 ^GET /people/[^/]+/lists/[^/]+\.json$
 ^GET /people/[^/]+/lists\.json$
 ^GET /people/[^/]+/series/[^/]+/seeds\.json$
+^GET /people/[^/]+\.json$
 ^GET /publishers/.+\.json$
 ^GET /publishers/[^/]+$
 ^GET /series/[^/]+/editions\.json$

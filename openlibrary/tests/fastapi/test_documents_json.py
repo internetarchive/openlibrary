@@ -1,4 +1,4 @@
-"""GET .json of a work, an edition and an author on FastAPI."""
+"""GET .json of a work, an edition, an author and a person on FastAPI."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ WORK = {"key": "/works/OL1W", "type": {"key": "/type/work"}, "title": "The Work"
 OLD_WORK = {**WORK, "title": "Le Travail", "revision": 1}
 EDITION = {"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "The Edition", "revision": 2}
 AUTHOR = {"key": "/authors/OL1A", "type": {"key": "/type/author"}, "name": "An Author", "revision": 4}
+PERSON = {"key": "/people/ann", "type": {"key": "/type/user"}, "displayname": "Ann", "revision": 5}
 REDIRECT = {"key": "/works/OL2W", "type": {"key": "/type/redirect"}, "location": "/works/OL1W"}
 
 
@@ -22,7 +23,7 @@ def work_client(site_page_app, monkeypatch):
     calls = []
 
     async def get(key):
-        return {"/works/OL1W": WORK, "/works/OL2W": REDIRECT, "/books/OL1M": EDITION, "/authors/OL1A": AUTHOR}.get(key)
+        return {"/works/OL1W": WORK, "/works/OL2W": REDIRECT, "/books/OL1M": EDITION, "/authors/OL1A": AUTHOR, "/people/ann": PERSON}.get(key)
 
     async def get_revisions(pairs):
         return {("/works/OL1W", 1): OLD_WORK} if list(pairs) == [("/works/OL1W", 1)] else {}
@@ -124,3 +125,12 @@ def test_editions_and_authors_are_served_the_same_way(work_client, kind, doc):
     assert client.get(f"/{junk}.json").status_code == 404
     client.get(f"/{kind}.json?m=history")
     assert calls == [(f"/{kind}", None, 0, 20)]
+
+
+def test_a_person_is_served_by_username(work_client):
+    calls, client = work_client
+
+    assert client.get("/people/ann.json", follow_redirects=False).json() == PERSON
+    assert client.get("/people/bob.json").json() == {"error": "notfound", "key": "/people/bob"}
+    client.get("/people/ann.json?m=history")
+    assert calls == [("/people/ann", None, 0, 20)]

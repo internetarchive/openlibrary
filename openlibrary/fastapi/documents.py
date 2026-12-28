@@ -41,8 +41,8 @@ class DocumentJsonQuery(BaseModel):
         return value or None
 
 
-# Keys like /works/OL1W: the number must be ASCII digits.
-_OLID_KEY = re.compile(r"/[a-z]+/OL\d+[A-Z]", re.ASCII)
+# Keys like /works/OL1W, whose number must be ASCII digits, and /people/<username>.
+_VALID_KEY = re.compile(r"/[a-z]+/OL\d+[A-Z]|/people/[^/]+", re.ASCII)
 
 
 def _not_found(key: str) -> Response:
@@ -50,7 +50,7 @@ def _not_found(key: str) -> Response:
 
 
 async def document_json(request: Request, key: str, query: DocumentJsonQuery) -> Response:
-    if not _OLID_KEY.fullmatch(key):
+    if not _VALID_KEY.fullmatch(key):
         return _not_found(key)
     if query.m == "history":
         versions = await infobase_async.get_versions(key, query.author, query.offset, query.limit)
@@ -81,3 +81,8 @@ async def edition_json(request: Request, edition_id: str, query: Annotated[Docum
 @router.get("/authors/OL{author_id}A.json")
 async def author_json(request: Request, author_id: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
     return await document_json(request, f"/authors/OL{author_id}A", query)
+
+
+@router.get("/people/{username}.json")
+async def person_json(request: Request, username: str, query: Annotated[DocumentJsonQuery, Query()]) -> Response:
+    return await document_json(request, f"/people/{username}", query)
