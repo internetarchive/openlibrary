@@ -104,7 +104,7 @@ def _route(path: str) -> str:
         return key + ("/{title}" if title else "") + (rest or "")
     if path.startswith(("/people/", "/account/")):
         return _KEY_TEMPLATES[0][0].sub(_KEY_TEMPLATES[0][1], path)
-    return prometheus._key_template(path)
+    return prometheus.key_template(path)
 
 
 def page(target: str) -> tuple[str, str, str, str] | None:
