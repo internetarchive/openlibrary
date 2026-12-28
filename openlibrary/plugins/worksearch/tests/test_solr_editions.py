@@ -10,7 +10,7 @@ from infogami.utils import delegate, macro
 from openlibrary.core import db, lending
 from openlibrary.plugins.upstream import code as upstream_code
 from openlibrary.plugins.upstream import utils as upstream_utils
-from openlibrary.plugins.worksearch.code import get_solr_edition_access_for_work
+from openlibrary.plugins.worksearch.code import get_solr_edition_access_for_work, get_solr_scan_access
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.utils.request_context import site as req_site
 
@@ -285,3 +285,15 @@ class TestWorkGetSortedEditionsRewire:
 
         assert asked == []
         assert {e.key: e.availability["status"] for e in editions} == {"/books/OL1M": "borrow_available", "/books/OL2M": "open"}
+
+
+def test_get_solr_scan_access_maps_each_scan_to_its_editions_access():
+    docs = [
+        {"key": "/books/OL1M", "ia": ["lentscan"], "ebook_access": "borrowable"},
+        {"key": "/books/OL2M", "ia": ["openscan"], "ebook_access": "public"},
+        {"key": "/books/OL3M", "ia": ["openscan"], "ebook_access": "public"},
+    ]
+    with patch("openlibrary.plugins.worksearch.code.run_solr_query", return_value=MagicMock(docs=docs, num_found=3, error=None)) as query:
+        assert get_solr_scan_access(["lentscan", "openscan"]) == {"lentscan": "borrowable", "openscan": "public"}
+
+    assert query.call_args.kwargs["extra_params"] == [("fq", "{!terms f=ia}lentscan,openscan")]
