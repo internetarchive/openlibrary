@@ -134,3 +134,22 @@ def test_a_person_is_served_by_username(work_client):
     assert client.get("/people/bob.json").json() == {"error": "notfound", "key": "/people/bob"}
     client.get("/people/ann.json?m=history")
     assert calls == [("/people/ann", None, 0, 20)]
+
+
+def test_a_callback_wraps_the_document_and_the_history(work_client):
+    _calls, client = work_client
+
+    response = client.get("/works/OL1W.json?callback=handle.it")
+
+    assert response.headers["content-type"] == "application/json"
+    assert response.text.startswith('handle.it({"key": "/works/OL1W"')
+    assert response.text.endswith("});")
+    assert client.get("/works/OL1W.json?m=history&callback=cb").text.startswith('cb([{"key": "/works/OL1W"')
+
+
+def test_a_callback_that_is_not_a_name_is_ignored(work_client):
+    _calls, client = work_client
+
+    for callback in ("1bad(", "a-b", "cb%0A"):
+        assert client.get("/works/OL1W.json", params={"callback": callback}).json() == WORK
+    assert client.get("/works/OL9W.json?callback=cb").json() == {"error": "notfound", "key": "/works/OL9W"}

@@ -26,6 +26,7 @@ class DocumentJsonQuery(BaseModel):
     author: str | None = None
     offset: int = 0
     limit: int = 20
+    callback: str | None = None
 
     @field_validator("v", "offset", "limit", mode="before")
     @classmethod
@@ -45,6 +46,18 @@ class DocumentJsonQuery(BaseModel):
 _VALID_KEY = re.compile(r"/[a-z]+/OL\d+[A-Z]|/people/[^/]+", re.ASCII)
 
 
+# A callback name the page can call; anything else is ignored, as in web.py.
+_JSONP_CALLBACK = re.compile(r"[a-zA-Z_$][a-zA-Z0-9_$.]*")
+
+
+def _json(data: object, query: DocumentJsonQuery) -> Response:
+    # web.py serializes datetimes with str(), not isoformat()
+    body = json.dumps(data, default=str)
+    if query.callback and _JSONP_CALLBACK.fullmatch(query.callback):
+        body = f"{query.callback}({body});"
+    return Response(body, media_type="application/json")
+
+
 def _not_found(key: str) -> Response:
     return JSONResponse({"error": "notfound", "key": key}, status_code=404)
 
@@ -54,8 +67,7 @@ async def document_json(request: Request, key: str, query: DocumentJsonQuery) ->
         return _not_found(key)
     if query.m == "history":
         versions = await infobase_async.get_versions(key, query.author, query.offset, query.limit)
-        # web.py serializes datetimes with str(), not isoformat()
-        return Response(json.dumps(versions, default=str), media_type="application/json")
+        return _json(versions, query)
     if query.m in _MODES_WITHOUT_JSON:
         return Response(status_code=status.HTTP_406_NOT_ACCEPTABLE)
     if query.m:
@@ -65,7 +77,7 @@ async def document_json(request: Request, key: str, query: DocumentJsonQuery) ->
         doc = (await infobase_async.get_revisions([(key, query.v)])).get((key, query.v))
     else:
         doc = await infobase_async.get(key)
-    return JSONResponse(doc) if doc is not None else _not_found(key)
+    return _json(doc, query) if doc is not None else _not_found(key)
 
 
 @router.get("/works/OL{work_id}W.json")
