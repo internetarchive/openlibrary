@@ -13,8 +13,7 @@ def ssh(monkeypatch, tmp_path):
     fake.write_text(f"""#!/bin/bash
 server=$1
 cd() {{ :; }}
-host() {{ echo "$1"; }}
-docker() {{ echo "$server: docker $*" >> {log}; [ -z "$DOCKER_FAILS_ON" ] || [[ "$*" != *"$DOCKER_FAILS_ON"* ]]; }}
+docker() {{ [ "$HOSTNAME" = "$server" ] || return 1; echo "$server: docker $*" >> {log}; [ -z "$DOCKER_FAILS_ON" ] || [[ "$*" != *"$DOCKER_FAILS_ON"* ]]; }}
 eval "$2"
 """)
     fake.chmod(0o755)
@@ -24,7 +23,9 @@ eval "$2"
     return lambda: log.read_text().splitlines()
 
 
-def test_pinned_services_are_checked_then_recreated(ssh, monkeypatch):
+@pytest.mark.parametrize("command", [restart_servers.SSH, ("ssh",)], ids=["through bash", "directly, as on Windows"])
+def test_pinned_services_are_checked_then_recreated(ssh, monkeypatch, command):
+    monkeypatch.setattr(restart_servers, "SSH", command)
     monkeypatch.setenv("SERVERS", "ol-home0 ol-covers1")
     asyncio.run(restart_servers.main())
     assert sorted(ssh(), key=lambda line: line.startswith("ol-covers1")) == [
