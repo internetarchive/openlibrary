@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet type="text/css" href="{{ site }}/static/css/diff.css"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>Infogami - Recent changes</title>
+<link>{{ site }}</link>
+<atom:link href="{{ site }}/feed" rel="self" type="application/rss+xml" />
+<description>Track the most recent changes to {{ site }} in this feed.</description>
+<lastBuildDate>{{ changes[0].created if changes else "" }}</lastBuildDate>
+<generator>infogami</generator>
+{% for change in changes %}
+    <item>
+    <title>{{ change.key }}</title>
+    <link>{{ site }}{{ change.key }}?m=diff&amp;b={{ change.revision }}</link>
+    <guid>{{ site }}{{ change.key }}?m=diff&amp;b={{ change.revision }}</guid>
+    <description>
+    Path: {{ change.key }} &lt;br/&gt;
+    Comment: {{ change.comment }} &lt;br/&gt;
+    {% if change.author %}
+        Author: {{ change.author.displayname }}
+    {% else %}
+        Author: {{ change.ip }}
+    {% endif %}
+    &lt;br/&gt;
+    {{ change.diff }}
+    </description>
+    <pubDate>{{ change.created }}</pubDate>
+    </item>
+{% endfor %}
+</channel>
+</rss>

@@ -1,0 +1,22 @@
+<table class="revisions no-table-collapse" summary="{{ _('Differences') }}">
+    <thead>
+        <tr>
+            <th></th>
+            <th>{{ a_revision }}</th>
+            <th>{{ b_revision }}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+            <tr class="{{ row.kind }}">
+                <td class="diff-header-side">{{ row.field }}</td>
+                <td class="diff-body l">{{ row.left }}</td>
+                <td class="diff-body r">{{ row.right }}</td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="3">{{ _("Both the revisions are identical.") }}</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>

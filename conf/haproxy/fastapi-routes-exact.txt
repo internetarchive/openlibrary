@@ -23,6 +23,7 @@ GET /browse.json
 GET /docs
 GET /docs/oauth2-redirect
 GET /explore
+GET /feed
 GET /health
 GET /import/preview.json
 GET /internal/account/migration
@@ -99,6 +100,7 @@ HEAD /barcodescanner
 HEAD /docs
 HEAD /docs/oauth2-redirect
 HEAD /explore
+HEAD /feed
 HEAD /languages
 HEAD /lists
 HEAD /openapi.json

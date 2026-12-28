@@ -91,6 +91,7 @@ fastapiRoutes:
     - GET /browse.json
     - GET HEAD /docs
     - GET HEAD /docs/oauth2-redirect
+    - GET HEAD /feed
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
