@@ -4,6 +4,7 @@ from typing import Annotated, Any
 import pytest
 import yaml
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi.routing import iter_route_contexts
 
 from openlibrary.fastapi.shared.nonblocking import nonblocking
 from scripts import generate_fastapi_routes
@@ -158,6 +159,21 @@ def test_static_files_go_to_fastapi():
     app = build_app()
     assert "GET HEAD /static/{path:path}" in yaml.safe_load(render_routes_yaml(app))["fastapiRoutes"]["default"]
     assert "^GET /static/.+$" in render_haproxy_patterns(app)[HAPROXY_REGEX].splitlines()
+
+
+def test_literal_work_routes_are_registered_before_named_format_catch_alls():
+    routes = [route for route in iter_route_contexts(build_app().routes) if route.path]
+    named_formats = {"/works/OL{work_id}W/{name}.json", "/works/OL{work_id}W/{name}.yml", "/works/OL{work_id}W/{name}.rdf"}
+    catch_alls = {route.path: (index, route.original_route.path_regex) for index, route in enumerate(routes) if route.path in named_formats}
+    assert catch_alls
+
+    for index, route in enumerate(routes):
+        if route.path in catch_alls or "GET" not in (route.methods or set()):
+            continue
+        sample = re.sub(r"\{([^}]+)\}", lambda m: "OL1W" if m.group(1) == "olid" else "1", route.path)
+        for catch_all_path, (catch_all_index, path_regex) in catch_alls.items():
+            if path_regex.match(sample):
+                assert index < catch_all_index, f"{route.path} ({sample}) is shadowed by {catch_all_path}; include its router before works_router"
 
 
 def test_haproxy_patterns_skip_excluded_routes():

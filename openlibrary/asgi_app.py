@@ -232,6 +232,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(status_router)
     app.include_router(subjects_router)
     app.include_router(tasks_router)
+    # Works has /works/OL{work_id}W/{name}.json|yml|rdf catch-alls, so include it
+    # after routers with literal work subroutes (covers, internal, lists).
     app.include_router(works_router)
     app.include_router(yearly_reading_goals_router)
 
