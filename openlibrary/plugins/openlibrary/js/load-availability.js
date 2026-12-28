@@ -36,7 +36,10 @@ export async function loadAvailability(templates) {
     const chunks = [];
     for (let i = 0; i < ocaids.length; i += BATCH_SIZE) chunks.push(ocaids.slice(i, i + BATCH_SIZE));
     const states = new Map((await Promise.all(chunks.map(fetchAllCopiesOut))).flat());
-    const works = templates.filter(template => states.has(template.dataset.olLoadAvailability)).map(template => template.dataset.olWork);
+    // Special Access opens this scan whether or not a copy is free, so those cards need no other.
+    const works = templates
+        .filter(template => states.has(template.dataset.olLoadAvailability) && template.dataset.olAvailability !== 'specialaccess')
+        .map(template => template.dataset.olWork);
     const freeScans = await fetchFreeScans([...new Set(works.filter(Boolean))]);
     for (const template of templates) {
         // my-loan.js may have replaced the button already, with the reader's own loan or place in line.

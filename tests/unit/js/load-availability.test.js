@@ -156,6 +156,18 @@ describe("another scan of a shelf row's work", () => {
         expect(cta('a00').textContent).toBe('Join Waitlist');
     });
 
+    test("isn't looked up for a print-disabled patron, who gets Special Access to the row's own scan", async () => {
+        respondWith([out('a00')], free('z99').availability);
+        const [template, other] = mountShelf();
+        other.remove();
+        template.dataset.olAvailability = 'specialaccess';
+        template.innerHTML = '<a class="cta-btn" href="/borrow/ia/a00?ref=ol">Special Access</a>';
+        await loadAvailability([template]);
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(cta('a00').textContent).toBe('Special Access');
+    });
+
     test("isn't looked up while the row's own scan has a copy free", async () => {
         respondWith([free('a00')], free('z99').availability);
         await loadAvailability(mountShelf());
