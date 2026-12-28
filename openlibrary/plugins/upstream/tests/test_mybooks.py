@@ -433,7 +433,7 @@ def _render_reading_log(
 ) -> MagicMock:
     """Renders a shelf where `requested` is the sort asked for and `used` the one the shelf came back in."""
     monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults | params, sort=requested))
-    monkeypatch.setattr(mybooks, "add_ebook_access_availability", lambda docs: docs)
+    monkeypatch.setattr(mybooks, "add_shelf_availability", lambda docs: docs)
     monkeypatch.setattr(mybooks, "get_internet_archive_id", lambda key: "")
     monkeypatch.setattr(mybooks, "render", MagicMock())
     mb = MagicMock(key="want-to-read", is_my_page=owners_page, counts={"want-to-read": shelf_count})
@@ -574,6 +574,16 @@ class TestAvailabilityComesFromSolr:
         for name in ("get_availability", "get_availability_async"):
             monkeypatch.setattr(f"openlibrary.core.lending.{name}", MagicMock(side_effect=AssertionError("asked archive.org")))
         monkeypatch.setattr(mybooks, "render", MagicMock())
+        monkeypatch.setattr("openlibrary.plugins.worksearch.code.get_solr_scan_access", lambda ocaids: {"openscan": "public", "lentscan": "borrowable"})
+
+    def test_a_work_public_through_another_edition_offers_its_scan_as_what_it_is(self):
+        """The Bell Jar: public through an edition with no scan, but its scans can only be borrowed."""
+        work = web.storage(key="/works/OL1W", ia=["lentscan"], ebook_access="public")
+
+        mybooks.add_shelf_availability([work])
+
+        assert work.availability["status"] == "borrow_available"
+        assert work.availability["from_ebook_access"]
 
     def test_a_shelf_offers_the_works_best_scan(self, monkeypatch):
         monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults))

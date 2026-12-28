@@ -17,12 +17,13 @@ from openlibrary import accounts
 from openlibrary.accounts.model import (
     get_internet_archive_id,
 )
+from openlibrary.book_providers import EbookAccess
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.core.lending import add_ebook_access_availability, edition_or_work, get_loan_history_data, get_loans_of_user
+from openlibrary.core.lending import add_ebook_access_availability, edition_or_work, get_ebook_access_availability, get_loan_history_data, get_loans_of_user
 from openlibrary.core.models import LoggedBooksData, User
 from openlibrary.core.observations import Observations, convert_observation_ids
 from openlibrary.core.reading_state import ReadingState, get_reading_state, get_reading_state_sync
@@ -65,6 +66,26 @@ class avatar(delegate.page):
     def GET(self, username: str):
         url = User.get_avatar_url(username)
         raise web.seeother(url)
+
+
+def add_shelf_availability(docs: list) -> list:
+    """Adds availability from Solr's ebook_access to shelved works and editions.
+
+    A work can be public through an edition with no scan, such as a Project Gutenberg one, while its
+    scans can only be borrowed. So a readable doc takes the access of the scan its button opens.
+    """
+    # Circular import otherwise
+    from openlibrary.plugins.worksearch.code import get_solr_scan_access
+
+    add_ebook_access_availability(docs)
+    readable = [doc for doc in docs if (doc.get("availability") or {}).get("is_readable")]
+    if readable:
+        access = get_solr_scan_access([doc["availability"]["identifier"] for doc in readable])
+        for doc in readable:
+            ocaid = doc["availability"]["identifier"]
+            if ocaid in access:
+                doc["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(access[ocaid]))
+    return docs
 
 
 class mybooks_home(delegate.page):
@@ -184,7 +205,7 @@ class mybooks_home(delegate.page):
             already_read = mb.readlog.get_works("already-read", limit=6)
             stopped_reading = mb.readlog.get_works("stopped-reading", limit=6)
             works = want_to_read.docs + currently_reading.docs + already_read.docs + stopped_reading.docs
-            add_ebook_access_availability([edition_or_work(doc) for doc in works if doc.get("title")])
+            add_shelf_availability([edition_or_work(doc) for doc in works if doc.get("title")])
 
             docs |= {"want-to-read": want_to_read, "currently-reading": currently_reading, "already-read": already_read, "stopped-reading": stopped_reading}
 
@@ -381,7 +402,7 @@ class mybooks_readinglog(delegate.page):
         elif logged_book_data.sort != READING_LOG_SORTS.get(sort_order):
             sort_order = "desc"
         # The work's, not the shelved edition's: a shelved edition with no lendable scan still offers the work's best one.
-        docs = add_ebook_access_availability(logged_book_data.docs)
+        docs = add_shelf_availability(logged_book_data.docs)
         doc_count = logged_book_data.total_results
 
         # Add ratings to "already-read" items.

@@ -1288,13 +1288,25 @@ def get_solr_edition_access(edition_keys: list[ThingKey]) -> dict[ThingKey, str 
     return _query_edition_access([f"key:({keys})"], rows=len(edition_keys))
 
 
+def get_solr_scan_access(ocaids: list[str]) -> dict[str, str]:
+    """The ``ebook_access`` of the edition with each of these scans, for those Solr has."""
+    scans = " OR ".join(f'"{ocaid}"' for ocaid in ocaids)
+    # Editions can share a scan, so there may be more of them than scans.
+    editions = _query_editions([f"ia:({scans})"], fields=["key", "ia", "ebook_access"], rows=10 * len(ocaids))
+    return {ocaid: doc["ebook_access"] for doc in editions if doc.get("ebook_access") for ocaid in doc.get("ia", [])}
+
+
 def _query_edition_access(filters: list[str], rows: int, sort: str | None = None) -> dict[ThingKey, str | None]:
+    return {str(doc["key"]): doc.get("ebook_access") for doc in _query_editions(filters, ["key", "ebook_access"], rows, sort) if doc.get("key")}
+
+
+def _query_editions(filters: list[str], fields: list[str], rows: int, sort: str | None = None) -> list[dict]:
     response = run_solr_query(
         EditionSearchScheme(),
         {"q": "*:*"},
         offset=0,
         rows=rows,
-        fields=["key", "ebook_access"],
+        fields=fields,
         sort=sort,
         facet=False,
         extra_params=[("fq", fq) for fq in filters],
@@ -1302,7 +1314,7 @@ def _query_edition_access(filters: list[str], rows: int, sort: str | None = None
     )
     if response.error or response.num_found is None:
         raise RuntimeError(response.error or "Solr edition query failed")
-    return {str(doc["key"]): doc.get("ebook_access") for doc in (response.docs or []) if doc.get("key")}
+    return response.docs or []
 
 
 def setup():
