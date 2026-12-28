@@ -1,0 +1,57 @@
+{# djlint:off H020,H029 #}
+{# The star-rating form. Takes `work`, `edition`, `id`, `rating`, `user` and `h` (helpers.get_preserve_intent_attrs). #}
+{% macro star_ratings(work, edition=none, id='', rating=none, user=none, h=none) %}
+    {% set username = user and user.key.split('/')[-1] %}
+    {% if rating is none and work and username %}
+        {% set rating = work.get_users_rating(username) %}
+    {% endif %}
+    {% set edition_key = edition.key if edition else "" %}
+    {% set form_id = "ratingsForm" ~ id %}
+    <form class="star-rating-form {{ 'mobile' if id == '--mobile' else 'desktop' }}"
+          id="{{ form_id }}"
+          method="POST"
+          action="{{ work.key }}/ratings.json"
+          property="reviewRating"
+          typeof="Rating"
+          vocab="http://schema.org/"
+          data-work-key="{{ work.key }}">
+        <meta property="worstRating" content="1" />
+        <meta property="bestRating" content="5" />
+        <input type="hidden" value="{{ edition_key }}" name="edition_id" />
+        <div class="review" id="starRatingSection{{ id }}">
+            <div class="stars" data-ol-link-track="StarRating|BookRated">
+                {% set NUM_STARS = 5 %}
+                {% set title = work.title if work else (edition.get('title', '') if edition else '') %}
+                {% set star_actions = [none, _("leaving a 1 star review for"), _("leaving a 2 star review for"), _("leaving a 3 star review for"), _("leaving a 4 star review for"), _("leaving a 5 star review for")] %}
+                {% for star in range(1, NUM_STARS + 1) %}
+                    {% set data_attr = h.get_preserve_intent_attrs(star_actions[star], title, "book") %}
+                    <input type="submit"
+                           value="{{ star }}"
+                           name="rating"
+                           class="star-{{ star }}{{ ' star-selected' if rating == star else '' }}"
+                           id="star-{{ star }}{{ id }}" />
+                    {% set properties = [] %}
+                    {% if star == rating %}
+                        {% set _ = properties.append("ratingValue") %}
+                    {% endif %}
+                    {% if star == 1 %}
+                        {% set _ = properties.append("worstRating") %}
+                    {% endif %}
+                    {% if star == NUM_STARS %}
+                        {% set _ = properties.append("bestRating") %}
+                    {% endif %}
+                    <label class="star star-{{ star }} {{ 'star-selected' if rating == star else '' }} {{ 'js-login-intent' if not user else '' }}"
+                           {% if properties %}property="{{ properties | join(' ') }}"{% endif %}
+                           {{ data_attr | safe }}
+                           for="star-{{ star }}{{ id }}">{{ star }}</label>
+                {% endfor %}
+                <span></span>
+            </div>
+        </div>
+        {% set class_list = "star-messaging" %}
+        {% if not rating %}
+            {% set class_list = class_list ~ " hidden" %}
+        {% endif %}
+        <button type="submit" class="{{ class_list }}">{{ _("Clear my rating") }}</button>
+    </form>
+{% endmacro %}

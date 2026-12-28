@@ -352,10 +352,6 @@ class Batch(web.storage):
         With ``status``, only batches holding at least one item of that status
         are listed. ``status_counts`` always cover all of a batch's items.
 
-        With ``name``, only batches whose name matches it, ignoring case: ``*``
-        matches any run of characters, and a name with no ``*`` matches
-        anywhere in the batch name.
-
         Batches are driven from ``import_batch`` rather than by grouping
         ``import_item``, which has far too many rows to aggregate in full on
         every page view; items are only counted for the batches on the page.

@@ -1,0 +1,35 @@
+{# A book's rating and shelf counts. Takes `work`, `mobile`, `ratings` and `microdata`. #}
+{% from "StarRatingsComponent.html.jinja" import star_ratings %}
+{% macro star_ratings_stats(work, mobile=false, ratings=true, microdata=true) %}
+    {% set rating_stats = (work and work.get_rating_stats()) or {} %}
+    {% set stats_by_bookshelf = (work and work.get_num_users_by_bookshelf()) or {} %}
+    {% set ratings_average = rating_stats.get('avg_rating') %}
+    {% set ratings_count = rating_stats.get('num_ratings') or 0 %}
+    {% set want_to_read_count = stats_by_bookshelf.get('want-to-read') and stats_by_bookshelf['want-to-read'] | commify %}
+    {% set currently_reading_count = stats_by_bookshelf.get('currently-reading') and stats_by_bookshelf['currently-reading'] | commify %}
+    {% set already_read_count = stats_by_bookshelf.get('already-read') and stats_by_bookshelf['already-read'] | commify %}
+    {% set stopped_reading_count = stats_by_bookshelf.get('stopped-reading') and stats_by_bookshelf['stopped-reading'] | commify %}
+    {% set review_count_class = 'readers-stats__review-count--none' if ratings_count == 0 else '' %}
+    <ul class="readers-stats {{ review_count_class }}">
+        {% if ratings and ratings_average %}
+            <li class="avg-ratings">
+                <a href="#starRatingSection"
+                   data-ol-link-track="StarRating|StatsComponentClick">
+                    {{ star_ratings(ratings_count=ratings_count, ratings_average=ratings_average, microdata=microdata) }}
+                </a>
+            </li>
+        {% endif %}
+        {% if want_to_read_count %}
+            <li class="reading-log-stat"><span class="readers-stats__stat">{{ want_to_read_count }}</span> <span class="readers-stats__label">{{ _("Want to read") }}</span></li>
+        {% endif %}
+        {% if currently_reading_count %}
+            <li class="reading-log-stat"><span class="readers-stats__stat">{{ currently_reading_count }}</span> <span class="readers-stats__label">{{ _("Currently reading") }}</span></li>
+        {% endif %}
+        {% if already_read_count %}
+            <li class="reading-log-stat"><span class="readers-stats__stat">{{ already_read_count }}</span> <span class="readers-stats__label">{{ _("Have read") }}</span></li>
+        {% endif %}
+        {% if stopped_reading_count %}
+            <li class="reading-log-stat"><span class="readers-stats__stat">{{ stopped_reading_count }}</span> <span class="readers-stats__label">{{ _("Stopped reading") }}</span></li>
+        {% endif %}
+    </ul>
+{% endmacro %}

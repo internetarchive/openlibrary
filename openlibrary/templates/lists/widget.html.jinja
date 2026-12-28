@@ -1,0 +1,28 @@
+{# The lists/shelf widget. Takes `page`, `include_rating`, `read_status`, `exclude_own_lists`, `async_load`, `shelf_button_html`, `user` and `star_ratings_html`. #}
+{% macro lists_widget(page, include_rating=true, read_status=none, exclude_own_lists=false, async_load=false, shelf_button_html='', user=none, star_ratings_html='') %}
+    <div class="lists-widget-container">
+        {% if page.key.startswith("/books/") %}
+            {% set work = page.works and page.works[0] %}
+            {% set edition = page %}
+        {% elif page.key.startswith("/works/") %}
+            {% set work = page %}
+            {% set edition = none %}
+        {% else %}
+            {% set work = none %}
+            {% set edition = none %}
+        {% endif %}
+        {{ shelf_button_html | safe }}
+        {% if user %}
+            {% set seed_keys = [] %}
+            {% if work and work.key %}
+                {% set _ = seed_keys.append(work.key) %}
+            {% endif %}
+            {% if edition and edition.key %}
+                {% set _ = seed_keys.append(edition.key) %}
+            {% endif %}
+            <ol-book-lists seed-keys="{{ (seed_keys or [page.key]) | tojson }}">
+            </ol-book-lists>
+        {% endif %}
+        {% if work and include_rating %}{{ star_ratings_html | safe }}{% endif %}
+    </div>
+{% endmacro %}

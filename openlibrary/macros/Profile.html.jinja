@@ -1,0 +1,25 @@
+{# The ?debug=1 component timing table. Takes `component_times` and `path`. #}
+{% macro profile(component_times, path='') %}
+    <table>
+        <thead>
+            <tr>
+                <th>{{ _("Component") }}</th>
+                <th>{{ _("Time") }}</th>
+                <th>%</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for name, seconds in component_times.items() | sort(attribute='1') %}
+                <tr>
+                    <td>{{ name }}</td>
+                    <td>{{ "%.2f" % seconds }}</td>
+                    <td>{{ "%.2f" % (seconds / component_times['TotalTime'] * 100) }}</td>
+                </tr>
+            {% endfor %}
+            <tr>
+                <td>Path:</td>
+                <td colspan="2">{{ path }}</td>
+            </tr>
+        </tbody>
+    </table>
+{% endmacro %}

@@ -1,0 +1,43 @@
+{# The review, notes and share icon links. Takes `work`, `edition`, `page_url`, `mobile`, `user`, `share_links`, `user_note`, `path`, `observation_form_html` and `h`. #}
+{% from "ObservationsModal.html.jinja" import observations_modal %}
+{% from "NotesModal.html.jinja" import notes_modal %}
+{% from "NotesModalDialog.html.jinja" import notes_modal_dialog %}
+{% from "ShareModal.html.jinja" import share_modal %}
+{% from "StarRatings.html.jinja" import star_ratings %}
+{% macro modal_links(work, edition, page_url, mobile=false, user=none, share_links=none, user_note=none, path='', observation_form_html='', h=none) %}
+    {% macro icon_link(link_class, icon_name, link_text, login_redirect=true, ga_data=none, action_name=none, popover_trigger=false) %}
+        {% set title = work.title if work else edition.get('title', '') %}
+        {% set action = action_name if action_name else link_text %}
+        {% set data_attr = h.get_preserve_intent_attrs(action, title, "book") %}
+        {% set href = "javascript:;" %}
+        {% if not user and login_redirect %}
+            {% set link_class = link_class ~ '--redirect js-login-intent' %}
+            {% set href = '/account/login?redirect=' ~ path %}
+        {% endif %}
+        <a href="{{ href }}"
+           class="{{ link_class }} icon-link"
+           {% if popover_trigger %}slot="trigger"{% endif %}
+           {% if ga_data %}data-ol-link-track="{{ ga_data }}"{% endif %}
+           {{ data_attr | safe }}>
+            {{ icon(icon_name, size="lg", extra_class="icon-link__image") }}
+            <div class="icon-link__text">{{ link_text }}</div>
+        </a>
+    {% endmacro %}
+    <div class="modal-links {{ 'mobile' if mobile else 'desktop' }}">
+        {% if work and work.get('key', '') %}
+            {% set review_content = icon_link("observations-modal-link", "message-square-text", _("Review"), ga_data="ModalLinkClick|ReviewIcon", action_name=_("reviewing")) %}
+            {{ observations_modal(work, review_content, 'sidebar-review', user=user, observation_form_html=observation_form_html) }}
+            {% if mobile %}{{ star_ratings(work, edition, id="--mobile", user=user, h=h) }}{% endif %}
+            {% set has_note = user_note and user_note.notes %}
+            {% set notes_class = "notes-modal-link icon-link--has-note" if has_note else "notes-modal-link" %}
+            {% set notes_icon = "sticky-note-text" if has_note else "sticky-note" %}
+            {% set notes_content = icon_link(notes_class, notes_icon, _("Notes"), ga_data="ModalLinkClick|NoteIcon", action_name=_("adding notes to")) %}
+            {{ notes_modal(notes_content) }}
+        {% endif %}
+        {% if share_links %}
+            {% set share_content = icon_link("share-modal-link", "share-2", _("Share"), login_redirect=false, ga_data="ModalLinkClick|ShareIcon", popover_trigger=true) %}
+            {{ share_modal(share_links, page_url, share_content, "share-modal-wrapper", true, '', path) }}
+        {% endif %}
+    </div>
+    {% if work and work.get('key', '') %}{{ notes_modal_dialog(work, edition, 'sidebar-notes', notes=user_note) }}{% endif %}
+{% endmacro %}

@@ -1,0 +1,28 @@
+{# Related books carousels. Takes `work`, `is_bot` and `h` (helpers.query_carousel). #}
+{% macro related_works_carousel(work, is_bot=false, h=none) %}
+    {% if work and not is_bot %}
+        <div class="related-books">
+            {% set subjects = work.get_related_books_subjects() %}
+            {% set author_keys = [] %}
+            {% for a in work.get_authors() %}
+                {% set _ = author_keys.append(a.key.split('/')[-1]) %}
+            {% endfor %}
+            {% if subjects %}
+                {% set subject_terms = [] %}
+                {% for s in subjects %}
+                    {% set _ = subject_terms.append('"' ~ s ~ '"') %}
+                {% endfor %}
+                {% set query = 'ebook_access:[borrowable TO *] -key:"' ~ work.key ~ '" subject:(' ~ subject_terms | join(' OR ') ~ ')' %}
+                {% if author_keys %}
+                    {% set query = query ~ ' -author_key:(' ~ author_keys | join(' OR ') ~ ')' %}
+                {% endif %}
+                {{ h.query_carousel(query=query, title=_("Available books like this one"), key="related-subjects-carousel", limit=12, user_lang_only=true, sort='') | safe }}
+            {% endif %}
+            {% if author_keys %}
+                {% set query = 'ebook_access:[borrowable TO *] -key:"' ~ work.key ~ '" author_key:(' ~ author_keys | join(' OR ') ~ ')' %}
+                {% set title = ngettext("More by this author", "More by these authors", author_keys | length) %}
+                {{ h.query_carousel(query=query, title=title, key="related-authors-carousel", limit=12, user_lang_only=true, sort='trending,trending_score_hourly_sum') | safe }}
+            {% endif %}
+        </div>
+    {% endif %}
+{% endmacro %}

@@ -1,0 +1,58 @@
+{# RDF for an edition. Takes `edition`. #}
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:ol="http://openlibrary.org/type/edition#" xmlns:owl="http://www.w3.org/2002/07/owl#" xmlns:bibo="http://purl.org/ontology/bibo/" xmlns:rdvocab="http://RDVocab.info/elements/" xmlns:rdrel="http://RDVocab.info/RDARelationshipsWEMI/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcam="http://purl.org/dc/dcam/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:ov="http://open.vocab.org/terms/">
+{% set book = edition %}
+{% set title = book.get('title') ~ ': ' ~ book.get('subtitle') if book.get('subtitle') else book.get('title') %}
+{% set pages = book.get('pagination') if book.get('pagination') else book.get('number_of_pages') %}
+{% set work = book.works and book.works[0] %}
+{% set authors = work.get_authors() if work else book.get_authors() %}
+{% set contributors = book.get('contributors', []) %}
+{% macro display(tag, value) %}
+    {% if value is iterable and value is not string %}
+        {% for x in value %}<{{ tag }}>{{ x }}</{{ tag }}>{% endfor %}
+    {% elif value %}
+        <{{ tag }}>{{ value }}</{{ tag }}>
+    {% endif %}
+{% endmacro %}
+<rdf:Description rdf:about="http://openlibrary.org{{ book.key }}">
+{% if work %}<rdrel:workManifested rdf:resource="http://openlibrary.org{{ work.key }}" />{% endif %}
+<bibo:authorList rdf:parseType="Collection">
+{% for a in authors %}
+    <rdf:Description rdf:about="http://openlibrary.org{{ a.key }}"><foaf:name>{{ a.name }}</foaf:name></rdf:Description>
+{% endfor %}
+</bibo:authorList>
+{% if contributors %}
+    <bibo:contributorList rdf:parseType="Collection">
+    {% for c in contributors %}<foaf:Agent><foaf:name>{{ c.name }}</foaf:name></foaf:Agent>{% endfor %}
+    </bibo:contributorList>
+{% endif %}
+{{ display("dcterms:contributor", book.get('contributions')) }}
+{{ display("dcterms:title", title) }}
+{{ display("dcterms:publisher", book.get('publishers')) }}
+{{ display("rdvocab:placeOfPublication", book.get('publish_places')) }}
+{{ display("dcterms:issued", book.get('publish_date')) }}
+{{ display("dcterms:extent", pages) }}
+{{ display("rdvocab:dimensions", book.get('physical_dimensions')) }}
+{{ display("bibo:edition", book.get('edition_name')) }}
+{{ display("dc:subject", book.get('subjects')) }}
+{% for DDC in book.get('dewey_decimal_class') or [] %}
+    <dcterms:subject><rdf:Description><dcam:memberOf rdf:resource="http://purl.org/dc/terms/DDC" /><rdf:value>{{ DDC }}</rdf:value></rdf:Description></dcterms:subject>
+{% endfor %}
+{% for LCC in book.get('lc_classifications') or [] %}
+    <dcterms:subject><rdf:Description><dcam:memberOf rdf:resource="http://purl.org/dc/terms/LCC" /><rdf:value>{{ LCC }}</rdf:value></rdf:Description></dcterms:subject>
+{% endfor %}
+{{ display("dcterms:description", book.get('description')) }}
+{{ display("rdvocab:note", book.get('notes')) }}
+{% for lang in book.get('languages') or [] %}<dcterms:language>{{ lang.code }}</dcterms:language>{% endfor %}
+{{ display("dcterms:identifier", book.key) }}
+{{ display("bibo:oclcnum", book.get('oclc_numbers')) }}
+{{ display("bibo:lccn", book.get('lccn')) }}
+{{ display("bibo:isbn10", book.get('isbn_10')) }}
+{{ display("bibo:isbn13", book.get('isbn_13')) }}
+</rdf:Description>
+<rdf:Description rdf:about="">
+<dcterms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#dateTime">{{ book.last_modified.isoformat() }}</dcterms:modified>
+<dcterms:created rdf:datatype="http://www.w3.org/2001/XMLSchema#dateTime">{{ book.created.isoformat() }}</dcterms:created>
+<ov:versionnumber>{{ book.revision }}</ov:versionnumber>
+</rdf:Description>
+</rdf:RDF>
