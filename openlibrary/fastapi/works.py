@@ -101,8 +101,7 @@ def _format_work_data(work) -> dict:
         coverstore_url = get_coverstore_public_url()
         d["cover_url"] = f"{coverstore_url}/b/olid/{work['cover_edition_key']}-M.jpg"
 
-    if work.get("ia"):
-        d["read_url"] = "//archive.org/stream/" + work["ia"][0]
+    d["read_url"] = "//archive.org/stream/" + work["ia"][0]
     return d
 
 

@@ -20,6 +20,7 @@ class FakeWork(dict):
             authors=[],
             editions=[],
             links=[],
+            ia=["abook00"],
         )
         self.key = "/works/OL1W"
         self.last_modified = dt.datetime(2026, 1, 1)
