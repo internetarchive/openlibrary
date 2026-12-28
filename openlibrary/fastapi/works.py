@@ -6,9 +6,10 @@ import json
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 
-from openlibrary.core import formats, infobase_async
+from openlibrary.core import infobase_async
 
 router = APIRouter()
 
@@ -37,11 +38,7 @@ class WorkJsonQuery(BaseModel):
 
 
 def _not_found(key: str) -> Response:
-    return _json({"error": "notfound", "key": key}, status_code=404)
-
-
-def _json(data: object, status_code: int = 200) -> Response:
-    return Response(formats.dump(data, "json"), status_code=status_code, media_type="application/json")
+    return JSONResponse({"error": "notfound", "key": key}, status_code=404)
 
 
 @router.get("/works/OL{work_id}W.json")
@@ -59,4 +56,4 @@ async def work_json(work_id: str, query: Annotated[WorkJsonQuery, Query()]) -> R
         doc = (await infobase_async.get_revisions([(key, query.v)])).get((key, query.v))
     else:
         doc = await infobase_async.get(key)
-    return _json(doc) if doc is not None else _not_found(key)
+    return JSONResponse(doc) if doc is not None else _not_found(key)
