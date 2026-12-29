@@ -763,15 +763,8 @@ class bookpage(delegate.page):
         if result:
             return web.found(result[0] + ext)
         elif key == "ocaid":
-            # Try a range of ocaid alternatives:
-            ocaid_alternatives = [
-                {"type": "/type/edition", "source_records": "ia:" + value},
-                {"type": "/type/volume", "ia_id": value},
-            ]
-            for q in ocaid_alternatives:
-                result = site.get().things(q)
-                if result:
-                    return web.found(result[0] + ext)
+            if result := site.get().things({"type": "/type/edition", "source_records": "ia:" + value}):
+                return web.found(result[0] + ext)
 
             # Perform import, if possible
             from openlibrary import accounts
