@@ -17,7 +17,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: LibraryExplorer/components/LibraryToolbar.vue account.html account/notifications.html account/privacy.html shell/header.html.jinja type/user/view.html
+#: LibraryExplorer/components/LibraryToolbar.vue account.html account/notifications.html account/privacy.html.jinja shell/header.html.jinja type/user/view.html
 msgid "Settings"
 msgstr ""
 
@@ -512,7 +512,7 @@ msgstr ""
 msgid "In %(time)s seconds, you will be automatically redirected to: %(url)s"
 msgstr ""
 
-#: EditButtons.html.jinja PreviewSearchInside.html.jinja account/import.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
+#: EditButtons.html.jinja PreviewSearchInside.html.jinja account/import.html account/notifications.html account/privacy.html.jinja admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
 msgid "Cancel"
 msgstr ""
 
@@ -1423,7 +1423,7 @@ msgstr ""
 msgid "Yes! Please!"
 msgstr ""
 
-#: EditButtons.html.jinja account/notifications.html account/privacy.html admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/fill.html.jinja contribute/parts.html.jinja lit/OlCoverManager.js lit/OlShelfActions.js
+#: EditButtons.html.jinja account/notifications.html account/privacy.html.jinja admin/block.html admin/spamwords.html contribute/admin/project.html.jinja contribute/fill.html.jinja contribute/parts.html.jinja lit/OlCoverManager.js lit/OlShelfActions.js
 msgid "Save"
 msgstr ""
 
@@ -1443,35 +1443,31 @@ msgstr ""
 msgid "No observations found."
 msgstr ""
 
-#: account/privacy.html
-msgid "Your Privacy on Open Library"
-msgstr ""
-
-#: account/privacy.html
+#: account/privacy.html.jinja
 msgid "Privacy & Content Moderation Settings"
 msgstr ""
 
-#: account/privacy.html
+#: account/privacy.html.jinja
 msgid "Would you like to make your <a href=\"/account/books\">Reading Log</a> public?"
 msgstr ""
 
-#: account/privacy.html
+#: account/privacy.html.jinja
 msgid "This will enable others to see what books you want to read, are reading, stopped reading, or have already read. Patrons with reading logs set to public may be followed."
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue account/privacy.html admin/people/view.html
+#: LibraryExplorer/components/LibraryToolbar.vue account/privacy.html.jinja admin/people/view.html
 msgid "Yes"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue account/privacy.html admin/people/view.html books/edit/edition.html
+#: LibraryExplorer/components/LibraryToolbar.vue account/privacy.html.jinja admin/people/view.html books/edit/edition.html
 msgid "No"
 msgstr ""
 
-#: account/privacy.html
+#: account/privacy.html.jinja
 msgid "Enable Safe Mode?"
 msgstr ""
 
-#: account/privacy.html
+#: account/privacy.html.jinja
 msgid "Safe Mode blurs book covers that have been flagged as having sensitive imagery."
 msgstr ""
 
@@ -16692,6 +16688,14 @@ msgstr ""
 msgid "How well can a patron determine if this edition is relevant to their needs before accessing it?"
 msgstr ""
 
+#: openlibrary/fastapi/account.py
+msgid "Your Privacy on Open Library"
+msgstr ""
+
+#: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
+msgid "Notification preferences have been updated successfully."
+msgstr ""
+
 #: openlibrary/fastapi/account.py openlibrary/plugins/upstream/account.py
 msgid "Thank you for registering an Open Library account and requesting special print disability access. You should receive an email detailing next steps in the process."
 msgstr ""
@@ -17802,10 +17806,6 @@ msgstr ""
 #: openlibrary/plugins/upstream/account.py
 #, python-format
 msgid "Request failed with error code: %(error_code)s"
-msgstr ""
-
-#: openlibrary/plugins/upstream/account.py
-msgid "Notification preferences have been updated successfully."
 msgstr ""
 
 #: openlibrary/plugins/upstream/account.py

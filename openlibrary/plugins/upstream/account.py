@@ -317,29 +317,6 @@ class account_logout(delegate.page):
         return infogami_logout().POST()
 
 
-class account_privacy(delegate.page):
-    path = "/account/privacy"
-
-    @require_login
-    def GET(self):
-        user = accounts.get_current_user()
-        return render["account/privacy"](user.preferences())
-
-    @require_login
-    def POST(self):
-        i = web.input(public_readlog="", safe_mode="")
-        user = accounts.get_current_user()
-        if (user.get_safe_mode() == "yes") != (i.safe_mode == "yes"):
-            app_metrics.safe_mode_change("on" if i.safe_mode == "yes" else "off")
-
-        user.save_preferences(i)
-        username = user.key.split("/")[-1]
-        PubSub.toggle_privacy_sync(username, private=i.public_readlog == "no")
-        web.setcookie("sfw", i.safe_mode, expires="" if i.safe_mode.lower() == "yes" else -1)
-        add_flash_message("note", _("Notification preferences have been updated successfully."))
-        web.seeother("/account")
-
-
 class account_notifications(delegate.page):
     path = "/account/notifications"
 

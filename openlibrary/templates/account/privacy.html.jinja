@@ -1,0 +1,86 @@
+{# Takes `user` (the logged-in User) and `prefs` (their preference mapping). #}
+<div id="contentHead">
+    <div class="small sansserif grey account-settings-menu">
+        <a href="{{ user.key }}">{{ user.displayname }}</a>
+        »
+        <a href="/account">{{ _("Settings") }}</a>
+        » Privacy
+    </div>
+    <h1>{{ _("Privacy & Content Moderation Settings") }}</h1>
+</div>
+{% set public_readlog = prefs.get("public_readlog", "no") %}
+{% set safe_mode = prefs.get("safe_mode", "no") %}
+<div id="contentBody">
+    <form method="post" class="olform" action="" id="privacy">
+        <div class="formElement">
+            <h3 class="collapse">{{ _("Would you like to make your <a href=\"/account/books\">Reading Log</a> public?") | safe }}</h3>
+            <p>{{ _("This will enable others to see what books you want to read, are reading, stopped reading, or have already read. Patrons with reading logs set to public may be followed.") }}</p>
+        </div>
+        <br />
+        <div class="formElement">
+            <div class="input radio">
+                <div class="sansserif larger">
+                    <input type="radio"
+                           name="public_readlog"
+                           id="r0"
+                           value="yes"
+                           {% if public_readlog == "yes" %}checked{% endif %} />
+                    <label for="r0">{{ _("Yes") }}</label>
+                    <br />
+                    <br />
+                </div>
+            </div>
+            <div class="input radio">
+                <div class="sansserif larger">
+                    <input type="radio"
+                           name="public_readlog"
+                           id="r1"
+                           value="no"
+                           {% if public_readlog == "no" %}checked{% endif %} />
+                    <label for="r1">{{ _("No") }}</label>
+                    <br />
+                    <br />
+                </div>
+            </div>
+        </div>
+        <div class="formElement">
+            <h3 class="collapse">{{ _("Enable Safe Mode?") }}</h3>
+            <p>{{ _("Safe Mode blurs book covers that have been flagged as having sensitive imagery.") }}</p>
+        </div>
+        <br />
+        <div class="formElement">
+            <div class="input radio">
+                <div class="sansserif larger">
+                    <input type="radio"
+                           name="safe_mode"
+                           id="r2"
+                           value="yes"
+                           {% if safe_mode == "yes" %}checked{% endif %} />
+                    <label for="r2">{{ _("Yes") }}</label>
+                    <br />
+                    <br />
+                </div>
+            </div>
+            <div class="input radio">
+                <div class="sansserif larger">
+                    <input type="radio"
+                           name="safe_mode"
+                           id="r3"
+                           value="no"
+                           {% if safe_mode == "no" %}checked{% endif %} />
+                    <label for="r3">{{ _("No") }}</label>
+                    <br />
+                    <br />
+                </div>
+            </div>
+        </div>
+        <div class="formElement bottom">
+            <div class="input">
+                <br />
+                <button type="submit" class="larger" name="save" title="{{ _('Save') }}">{{ _("Save") }}</button>
+                &nbsp;
+                <a href="javascript:;" class="smaller attn go-back-link">{{ _("Cancel") }}</a>
+            </div>
+        </div>
+    </form>
+</div>
