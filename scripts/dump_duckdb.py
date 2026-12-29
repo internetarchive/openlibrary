@@ -35,7 +35,7 @@ from openlibrary.utils.job_metrics import JobMetrics
 from scripts.cdump_duckdb import cdump_query, is_parquet, parquet_files, wanted
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date, rclone_command, remote
-from scripts.dump_tables_duckdb import compare, finished_chunks, judge, limit_resources, publish, publish_saved, save_chunk, show, write_empty_gzip
+from scripts.dump_tables_duckdb import compare, finished_chunks, judge, publish, publish_saved, save_chunk, show, write_empty_gzip
 
 # The dump's per-type files; documents of every other type go in "other"
 TYPES = ("edition", "author", "work", "redirect", "delete", "list")
@@ -150,7 +150,6 @@ def main(upto: str, cdump: str, store: str, reference: str | None, compare_only:
     if not store.startswith("s3://"):
         Path(store).mkdir(parents=True, exist_ok=True)
     con = connect(next((path for path in (cdump, store, reference or "") if path.startswith("s3://")), cdump))
-    limit_resources(con)
     columns = "{'type': 'VARCHAR', 'key': 'VARCHAR', 'revision': 'BIGINT', 'timestamp': 'VARCHAR', 'doc': 'VARCHAR'}"
     source = f"read_csv('{cdump}', delim='\\t', quote='', escape='', header=false, auto_detect=false, max_line_size=33554432, columns={columns})"
     failed = []

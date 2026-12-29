@@ -28,7 +28,7 @@ from openlibrary.settings import load_settings
 from openlibrary.utils.job_metrics import JobMetrics
 from scripts.cdump_duckdb import normalized_key
 from scripts.drain_pageviews import connect
-from scripts.dump_tables_duckdb import attach, limit_resources
+from scripts.dump_tables_duckdb import attach
 
 if TYPE_CHECKING:
     import duckdb
@@ -78,7 +78,6 @@ def main(prefix: str, pages_limit: int, columns: bool = False) -> None:
     load_settings(None)
     con = connect(prefix)
     con.execute("LOAD postgres")
-    limit_resources(con)
     db = attach(con, "openlibrary")
     readers = int(os.environ.get("OL_DUCKDB_READERS", "6"))
     con.execute(f"SET pg_connection_limit = {readers}")

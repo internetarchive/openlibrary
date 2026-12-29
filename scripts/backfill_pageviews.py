@@ -230,7 +230,8 @@ def backfill_day(con: duckdb.DuckDBPyConnection, store: str, day: date, logs: li
     if end > now - RECENT:
         raise ValueError(f"{day} is in the last week, which the drain writes")
     existing = {file for (file,) in con.execute("SELECT file FROM glob(?)", [f"{store}/hourly/{day}/*.parquet"]).fetchall()}
-    has_day_file = bool(con.execute("SELECT file FROM glob(?)", [f"{store}/daily/{day}.parquet"]).fetchall())
+    # A pattern, since DuckDB's glob() returns an S3 path without one as it is, whether the file exists or not
+    has_day_file = bool(con.execute("SELECT file FROM glob(?)", [f"{store}/daily/{day}*.parquet"]).fetchall())
     missing = [start + HOUR * i for i in range(24) if f"{store}/hourly/{start + HOUR * i:%Y-%m-%d/%H}.parquet" not in existing]
     if has_day_file and (not existing or not missing):
         logger.info("%s is done", day)
