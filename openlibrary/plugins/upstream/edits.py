@@ -1,5 +1,7 @@
 """Helpers for community edit (merge) requests."""
 
+from typing import Literal
+
 from openlibrary.core.edits import CommunityEditsQueue, get_status_for_view
 from openlibrary.utils.request_context import site
 
@@ -30,94 +32,52 @@ async def perform_merge_update(username: str, mrid: int | None, olids: str, comm
 
 
 def create_request(
-    username,
-    action="",
-    mr_type=None,
-    olids="",
+    username: str,
+    action: Literal["create-pending", "create-merged"],
+    mr_type: int,
+    olids: str,
     comment: str | None = None,
     primary: str | None = None,
-):
-    def is_valid_action(action):
-        return action in ("create-pending", "create-merged")
+) -> dict:
+    olid_list = olids.split(",")
+    title = create_title(mr_type, olid_list)
+    url = create_url(mr_type, olid_list, primary=primary)
 
-    def needs_unique_url(mr_type):
-        return mr_type in (
-            CommunityEditsQueue.TYPE["WORK_MERGE"],
-            CommunityEditsQueue.TYPE["AUTHOR_MERGE"],
+    if mr_type in CommunityEditsQueue.TYPE.values() and CommunityEditsQueue.exists_sync(url):
+        return response(status="error", error="A merge request for these items already exists.")
+
+    if action == "create-merged":
+        result = CommunityEditsQueue.submit_request_sync(
+            url, username, title=title, comment=comment, reviewer=username, status=CommunityEditsQueue.STATUS["MERGED"], mr_type=mr_type
         )
-
-    if is_valid_action(action):
-        olid_list = olids.split(",")
-
-        title = create_title(mr_type, olid_list)
-        url = create_url(mr_type, olid_list, primary=primary)
-
-        # Validate URL
-        is_valid_url = True
-        if needs_unique_url(mr_type) and CommunityEditsQueue.exists_sync(url):
-            is_valid_url = False
-
-        if is_valid_url:
-            if action == "create-pending":
-                result = CommunityEditsQueue.submit_request_sync(url, username, title=title, comment=comment, mr_type=mr_type)
-            elif action == "create-merged":
-                result = CommunityEditsQueue.submit_request_sync(
-                    url,
-                    username,
-                    title=title,
-                    comment=comment,
-                    reviewer=username,
-                    status=CommunityEditsQueue.STATUS["MERGED"],
-                    mr_type=mr_type,
-                )
-            resp = response(id=result) if result else response(status="error", error="Request creation failed.")
-        else:
-            resp = response(
-                status="error",
-                error="A merge request for these items already exists.",
-            )
     else:
-        resp = response(
-            status="error",
-            error=f'Action "{action}" is invalid for this request type.',
-        )
-
-    return resp
+        result = CommunityEditsQueue.submit_request_sync(url, username, title=title, comment=comment, mr_type=mr_type)
+    return response(id=result) if result else response(status="error", error="Request creation failed.")
 
 
-def update_request(username, action="", mrid=None, comment=None):
-    # Comment on existing request:
-    if action == "comment":
-        if comment:
+def update_request(
+    username: str,
+    action: Literal["comment", "claim", "unassign", "approve", "decline"],
+    mrid: int,
+    comment: str | None = None,
+) -> dict:
+    match action:
+        case "comment":
+            if not comment:
+                return response(status="error", error="No comment sent in request.")
             CommunityEditsQueue.comment_request(mrid, username, comment)
-            resp = response()
-        else:
-            resp = response(status="error", error="No comment sent in request.")
-    # Assign to existing request:
-    elif action == "claim":
-        result = CommunityEditsQueue.assign_request(mrid, username)
-        resp = response(**result)
-    # Unassign from existing request:
-    elif action == "unassign":
-        CommunityEditsQueue.unassign_request(mrid)
-        status = get_status_for_view(CommunityEditsQueue.STATUS["PENDING"])
-        resp = response(newStatus=status)
-    # Close request by approving:
-    elif action == "approve":
-        CommunityEditsQueue.update_request_status_sync(mrid, CommunityEditsQueue.STATUS["MERGED"], username, comment=comment)
-        resp = response()
-    # Close request by declining:
-    elif action == "decline":
-        CommunityEditsQueue.update_request_status_sync(mrid, CommunityEditsQueue.STATUS["DECLINED"], username, comment=comment)
-        resp = response()
-    # Unknown request:
-    else:
-        resp = response(
-            status="error",
-            error=f'Action "{action}" is invalid for this request type.',
-        )
-
-    return resp
+            return response()
+        case "claim":
+            return response(**CommunityEditsQueue.assign_request(mrid, username))
+        case "unassign":
+            CommunityEditsQueue.unassign_request(mrid)
+            return response(newStatus=get_status_for_view(CommunityEditsQueue.STATUS["PENDING"]))
+        case "approve":
+            CommunityEditsQueue.update_request_status_sync(mrid, CommunityEditsQueue.STATUS["MERGED"], username, comment=comment)
+            return response()
+        case "decline":
+            CommunityEditsQueue.update_request_status_sync(mrid, CommunityEditsQueue.STATUS["DECLINED"], username, comment=comment)
+            return response()
 
 
 def create_url(mr_type: int, olids: list[str], primary: str | None = None) -> str:

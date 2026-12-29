@@ -16,7 +16,7 @@ fastapiRoutes:
     - GET HEAD /explore
     - GET HEAD /languages
     - GET HEAD /lists
-    - GET HEAD POST /merges
+    - GET HEAD /merges
     - GET HEAD /people/{username}/followers
     - GET HEAD /people/{username}/following
     - GET HEAD /publishers
@@ -101,6 +101,7 @@ fastapiRoutes:
     - GET /lists/{olid}/editions.json
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
+    - POST /merges
     - GET HEAD /openapi.json
     - GET /partials/AffiliateLinks.json
     - GET /partials/BPListsSection.json

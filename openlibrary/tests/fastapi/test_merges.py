@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,6 +16,9 @@ from openlibrary.core.edits import CommunityEditsQueue
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import merges as fastapi_merges
 from openlibrary.fastapi.auth import AuthenticatedUser, require_librarian
+
+if TYPE_CHECKING:
+    import httpx2
 
 
 class RoleTestClient(TestClient):
@@ -73,7 +76,7 @@ def client(site_page_app, merge_queries, monkeypatch) -> RoleTestClient:
     }
     role = {"now": "librarian"}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
-    test_client = RoleTestClient(site_page_app(fastapi_merges.pages), headers={"x-user": "reader"}, follow_redirects=False)
+    test_client = RoleTestClient(site_page_app(fastapi_merges.pages, fastapi_merges.router), headers={"x-user": "reader"}, follow_redirects=False)
     test_client.as_role = lambda name: role.update(now=name)
     return test_client
 
@@ -222,3 +225,20 @@ def test_post_without_a_session_is_401(client: RoleTestClient):
     response = client.post("/merges", json={"rtype": "create-request"})
 
     assert response.status_code == 401
+
+
+def test_concurrent_requests_do_not_read_webpy_leftovers(
+    site_page_app: Callable[..., FastAPI],
+    merge_queries,
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: shell_user(True))
+    requests = [(f"/merges?mode={'closed' if i % 2 else 'open'}&extra=request-{i}", {"x-user": "reader"}) for i in range(12)]
+    responses = fetch_concurrently(site_page_app(fastapi_merges.pages), requests)
+    for i, response in enumerate(responses):
+        assert response.status_code == 200
+        assert webpy_leftovers not in response.text
+        assert f"extra=request-{i}" in response.text
+        assert not any(f"extra=request-{j}&" in response.text for j in range(12) if i != j)
