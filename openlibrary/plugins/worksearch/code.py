@@ -990,7 +990,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
     """Render /search's page body from its results.
 
     Every request-derived value is in `data`: the template reads none itself, and the
-    facet partials get the path and query they build their links from.
+    selected facets get the path and query they build their links from.
     """
     # Local import: openlibrary.plugins.worksearch.facets imports this module.
     from openlibrary.plugins.worksearch.facets import (
@@ -1000,7 +1000,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
 
     has_results = bool(data.param and not data.search_response.error and data.search_response.docs)
     selected_facets = render_selected_search_facets(data.param, data.search_response, data.q_param, path="/search", query=data.param)
-    facets = render_search_facets(data.param, facet_counts=data.search_response.facet_counts, path="/search", query=data.param) if has_results else ""
+    facets = render_search_facets(data.param) if has_results else ""
     return render_jinja_template(
         "work_search.html.jinja",
         q=data.q,

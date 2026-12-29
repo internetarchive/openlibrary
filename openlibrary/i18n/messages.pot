@@ -4891,7 +4891,7 @@ msgstr ""
 msgid "Open Library is an open, editable library catalog, building towards a web page for every book ever published."
 msgstr ""
 
-#: home/about.html.jinja lit/OLMarkdownEditor.js search/work_search_facets.html.jinja
+#: home/about.html.jinja lit/OLMarkdownEditor.js search/work_search_facet.html.jinja
 msgid "More"
 msgstr ""
 
@@ -6152,6 +6152,18 @@ msgstr ""
 msgid "No <strong>subjects</strong> directly matched your search"
 msgstr ""
 
+#: search/work_search_facet.html.jinja
+msgid "Merge duplicate authors from this search"
+msgstr ""
+
+#: search/work_search_facet.html.jinja type/work/editions.html
+msgid "Merge duplicates"
+msgstr ""
+
+#: search/work_search_facet.html.jinja
+msgid "Less"
+msgstr ""
+
 #: search/work_search_facets.html.jinja
 msgid "Zoom In"
 msgstr ""
@@ -6160,20 +6172,12 @@ msgstr ""
 msgid "Focus your results using these <a href=\"/search/howto\">filters</a>"
 msgstr ""
 
-#: search/work_search_facets.html.jinja
-msgid "Search filters are temporarily unavailable. Please try again later."
+#: PublishingHistory.html PublishingHistory.html.jinja RelatedSubjects.html.jinja search/work_search_facets.html.jinja
+msgid "Something went wrong."
 msgstr ""
 
-#: search/work_search_facets.html.jinja
-msgid "Merge duplicate authors from this search"
-msgstr ""
-
-#: search/work_search_facets.html.jinja type/work/editions.html
-msgid "Merge duplicates"
-msgstr ""
-
-#: search/work_search_facets.html.jinja
-msgid "Less"
+#: LibraryExplorer/components/OLCarousel.vue PublishingHistory.html PublishingHistory.html.jinja RelatedSubjects.html.jinja search/work_search_facets.html.jinja
+msgid "Retry"
 msgstr ""
 
 #: shell/alert.html.jinja
@@ -7894,14 +7898,6 @@ msgstr ""
 
 #: PublishingHistory.html PublishingHistory.html.jinja
 msgid "This graph charts editions published on this subject."
-msgstr ""
-
-#: PublishingHistory.html PublishingHistory.html.jinja RelatedSubjects.html.jinja
-msgid "Something went wrong."
-msgstr ""
-
-#: LibraryExplorer/components/OLCarousel.vue PublishingHistory.html PublishingHistory.html.jinja RelatedSubjects.html.jinja
-msgid "Retry"
 msgstr ""
 
 #: RawQueryCarousel.html.jinja

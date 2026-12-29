@@ -13,6 +13,23 @@
   .resultsContainer {
     display: flex;
   }
+
+  /* Stays put, with its own scrolling, while the results scroll past. */
+  .search-facets {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    max-height: 100vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* Roughly a loaded facet's height. If placeholders were shorter, they would all
+   be visible at once, and so all be requested at once. */
+.facet--placeholder {
+  min-height: 190px;
+  align-content: flex-start;
 }
 
 /* More / Less under a search facet. */

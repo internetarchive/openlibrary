@@ -592,18 +592,18 @@ def render_affiliate_links(title: str, isbn: str | None, asin: str | None, price
 
 
 class SearchFacetsPartial:
-    """Handler for search facets sidebar and "selected facets" affordances."""
+    """Handler for one facet of the search sidebar, and the "selected facets" affordances."""
 
     @classmethod
-    async def generate_async(cls, data: dict, sfw: bool = False, show_merge_authors: bool = False) -> dict:
+    async def generate_async(cls, facet: str, data: dict, sfw: bool = False, show_merge_authors: bool = False) -> dict:
         # Local import: facets imports openlibrary.plugins.openlibrary.code, whose setup
         # imports this module, so a module-level import here closes that cycle.
         from openlibrary.plugins.worksearch.facets import (
-            render_search_facets,
+            render_search_facet,
             render_selected_search_facets,
         )
 
-        path = data.get("path")
+        path = data["path"]
         query = data.get("query", "")
         parsed_qs = parse_qs(query.replace("?", ""))
         param = data.get("param", {})
@@ -617,31 +617,37 @@ class SearchFacetsPartial:
             sort=sort,
             spellcheck_count=3,
             fields=compute_work_search_html_fields(sort, sfw),
-            facet=True,
+            # Solr's author facet has a different name than the param that filters by it.
+            facet=["author_facet" if facet == "author_key" else facet],
             highlight=False,
             request_label="BOOK_SEARCH_FACETS",
         )
 
         if search_response.num_found is None:
             raise SolrUnavailableError(search_response.error or "Solr query failed", solr_select=search_response.solr_select)
-        # A query that Solr cuts off at timeAllowed comes back with a hit count but some or all facets missing.
+        # A query that Solr cuts off at timeAllowed comes back with a hit count but no facet counts.
         partial = (search_response.raw_resp or {}).get("responseHeader", {}).get("partialResults")
-        if partial or search_response.facet_counts is None:
+        facet_counts = search_response.facet_counts or {}
+        if partial or facet not in facet_counts:
             raise SolrUnavailableError("Solr returned incomplete facet counts", solr_select=search_response.solr_select)
 
-        sidebar = render_search_facets(
+        html = render_search_facet(
+            facet,
             param,
-            facet_counts=search_response.facet_counts,
-            async_load=False,
+            facet_counts=facet_counts[facet],
             path=path,
             query=parsed_qs,
             show_merge_authors=show_merge_authors,
         )
 
-        active_facets = render_selected_search_facets(param, search_response, param.get("q", ""), path=path, query=parsed_qs)
+        # A selected author is only an ID in the params; its name comes from the author facet's
+        # counts, so no other facet can render the chips or the title.
+        if param.get("author_key") and facet != "author_key":
+            return {"facet": html}
 
+        active_facets = render_selected_search_facets(param, search_response, param.get("q", ""), path=path, query=parsed_qs)
         return {
-            "sidebar": sidebar,
+            "facet": html,
             "title": active_facets.title,
             "activeFacets": active_facets.html.strip(),
         }
