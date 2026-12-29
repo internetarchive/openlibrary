@@ -213,13 +213,13 @@ def test_post_dispatches_a_create_request(client, monkeypatch):
         username="librarian", user_key="/people/librarian", timestamp=""
     )
     seen = []
-    monkeypatch.setattr(fastapi_merges, "create_request", lambda username, **fields: seen.append((username, fields)) or {"status": "ok"})
+    monkeypatch.setattr(fastapi_merges, "create_request", lambda *args: seen.append(args) or 12)
 
     response = client.post("/merges", json={"rtype": "create-request", "action": "create-pending", "mr_type": 1, "olids": "OL1W,OL2W"})
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
-    assert seen == [("librarian", {"action": "create-pending", "mr_type": 1, "olids": "OL1W,OL2W", "comment": None, "primary": None})]
+    assert response.json() == {"status": "ok", "id": 12, "reviewer": None, "newStatus": None}
+    assert seen == [("librarian", "create-pending", 1, "OL1W,OL2W", None, None)]
 
 
 def test_post_without_a_session_is_401(client: RoleTestClient):

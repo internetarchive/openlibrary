@@ -170,7 +170,7 @@ def is_librarian(
     return _is_librarian_from_authenticated_user(user)
 
 
-async def require_librarian(
+def require_librarian(
     _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
 ) -> AuthenticatedUser:
     """FastAPI dependency that requires librarian-level access.

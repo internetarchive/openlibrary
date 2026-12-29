@@ -6,15 +6,15 @@ from dataclasses import dataclass
 from math import ceil
 from typing import Annotated, ClassVar, Literal, Self
 
-from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import BaseModel, Field, model_validator
 
-from openlibrary.core.edits import ApiMode, CommunityEditsQueue
+from openlibrary.core.edits import ApiMode, CommunityEditsQueue, get_status_for_view
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.auth import LibrarianDep, LoginOrRedirectDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import PageQuery
-from openlibrary.plugins.upstream.edits import create_request, update_request
+from openlibrary.plugins.upstream.edits import MergeRequestConflict, create_request, update_request
 
 PAGE_SIZE = 25
 
@@ -133,20 +133,28 @@ MergeRequestBody = Annotated[CreateMergeRequest | UpdateMergeRequest, Field(disc
 
 
 class MergeRequestResponse(BaseModel):
-    """``status`` is ``error`` with an ``error`` message when the queue refuses the change."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    status: Literal["ok", "error"]
-    error: str | None = None
+    status: Literal["ok"] = "ok"
     id: int | None = Field(default=None, description="The new request's id, after a create")
     reviewer: str | None = Field(default=None, description="The new reviewer, after a claim")
-    new_status: str | None = Field(default=None, alias="newStatus", description="The request's status label, after a claim or unassign")
+    new_status: str | None = Field(default=None, serialization_alias="newStatus", description="The request's status label, after a claim or unassign")
 
 
-@router.post("/merges", response_model_exclude_none=True)
+@router.post("/merges", responses={409: {"description": "The queue refused the change, e.g. the request already exists or is closed"}})
 def merges_post(user: LibrarianDep, body: MergeRequestBody) -> MergeRequestResponse:
-    fields = body.model_dump(exclude={"rtype"})
-    if isinstance(body, CreateMergeRequest):
-        return MergeRequestResponse.model_validate(create_request(user.username, **fields))
-    return MergeRequestResponse.model_validate(update_request(user.username, **fields))
+    try:
+        match body:
+            case CreateMergeRequest():
+                return MergeRequestResponse(id=create_request(user.username, body.action, body.mr_type, body.olids, body.comment, body.primary))
+            case UpdateMergeRequest():
+                update_request(user.username, body.action, body.mrid, body.comment)
+    except MergeRequestConflict as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(e)) from e
+
+    pending = get_status_for_view(CommunityEditsQueue.STATUS["PENDING"])
+    match body.action:
+        case "claim":
+            return MergeRequestResponse(reviewer=user.username, new_status=pending)
+        case "unassign":
+            return MergeRequestResponse(new_status=pending)
+        case _:
+            return MergeRequestResponse()

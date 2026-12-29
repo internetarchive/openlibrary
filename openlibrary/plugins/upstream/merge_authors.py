@@ -8,7 +8,7 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import render_template, safeint
 from openlibrary.accounts import get_current_user
-from openlibrary.plugins.upstream.edits import create_request
+from openlibrary.plugins.upstream.edits import MergeRequestConflict, create_request
 from openlibrary.plugins.worksearch.code import top_books_from_author
 from openlibrary.utils import dicthash, uniq
 from openlibrary.utils.request_context import site
@@ -289,8 +289,10 @@ class merge_authors(delegate.page):
                 data["comment"] = i.comment
 
             username = user.get("key").split("/")[-1]
-            result = create_request(username, **data)
-            mrid = result.get("id", None)
+            try:
+                mrid = create_request(username, **data)
+            except MergeRequestConflict:
+                mrid = None
 
             redir_url = f"/merges?submitter={username}"
             if mrid:
