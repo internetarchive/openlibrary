@@ -13,13 +13,11 @@ from pydantic import BaseModel, Field, model_validator
 
 from infogami.infobase.client import ClientException
 from openlibrary.fastapi.auth import SuperLibrarianOrHigherDep  # noqa: TC001
-from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.plugins.upstream.edits import perform_merge_update
 from openlibrary.plugins.upstream.merge_authors import (
     AuthorMergeEngine,
     AuthorRedirectEngine,
 )
-from openlibrary.utils.request_context import web_ctx_ip
 
 router = APIRouter(tags=["merge-authors"])
 
@@ -42,20 +40,19 @@ class MergeAuthorsBody(BaseModel):
         return self
 
 
-def _merge(master: str, duplicates: list[str], client_ip: str) -> Any:
-    with web_ctx_ip(client_ip):
-        return AuthorMergeEngine(AuthorRedirectEngine()).merge(master, duplicates)
+def _merge(master: str, duplicates: list[str]) -> Any:
+    return AuthorMergeEngine(AuthorRedirectEngine()).merge(master, duplicates)
 
 
 @router.post("/authors/merge.json")
-async def merge_authors_json(user: SuperLibrarianOrHigherDep, client_ip: ClientIpDep, data: MergeAuthorsBody) -> Any:
+async def merge_authors_json(user: SuperLibrarianOrHigherDep, data: MergeAuthorsBody) -> Any:
     # Author merge *execution* is restricted to super-librarians/admins
     # (``SuperLibrarianOrHigherDep``), mirroring the edition merge path. Plain
     # librarians may only request merges for review, not execute them.
     # GHSA-76ph-mjgc-3wrf / CWE-862 (missing authorization).
     try:
         # The Infobase merge is sync I/O, so keep it off the event loop.
-        merge_result = await run_in_threadpool(_merge, data.master, data.duplicates, client_ip)
+        merge_result = await run_in_threadpool(_merge, data.master, data.duplicates)
     except ClientException as e:
         raise HTTPException(
             status_code=400,

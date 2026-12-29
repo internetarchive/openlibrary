@@ -2,9 +2,9 @@
 
 **To add or fix a translation, edit [internetarchive/openlibrary-i18n](https://github.com/internetarchive/openlibrary-i18n), not this directory.**
 
-That repository holds the translations for Open Library, one `locale/<lang>/messages.po` per language. Starting with [#13070](https://github.com/internetarchive/openlibrary/pull/13070), the production image copies each of those files over the matching `<lang>/messages.po` here, so a `messages.po` change merged in this directory for a language openlibrary-i18n has is overwritten and never reaches openlibrary.org. The one exception: a language whose openlibrary-i18n file fails the build's safety check keeps this repository's file for that build.
+That repository holds the translations for Open Library, one `locale/<lang>/messages.po` per language. No `messages.po` files are committed here: the production image pulls them in when it is built. A language whose file fails the build's safety check shows in English until the file is fixed.
 
-Until [#13070](https://github.com/internetarchive/openlibrary/pull/13070) ships, production still reads this directory, so a change made in openlibrary-i18n reaches openlibrary.org when #13070 ships, not before. That delay is expected, and the change is not lost.
+A local copy therefore shows English. To see the translations, run `docker compose exec web ./scripts/i18n-messages pull` and restart `web` and `fast_web`.
 
 A new language needs changes in both repositories, so start by opening an issue on [openlibrary-i18n](https://github.com/internetarchive/openlibrary-i18n/issues).
 

@@ -76,7 +76,7 @@ export function initCatalogCombobox(input, { query, select, searchOnFocus = fals
             option.dataset.option = index;
             option.setAttribute('role', 'option');
             option.setAttribute('aria-selected', 'false');
-            // Labels come from the catalog's escaped $jsdef renderers.
+            // Labels come from the escaped renderers in autocomplete-items.js.
             option.innerHTML = item.label;
             list.append(option);
         });

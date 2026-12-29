@@ -10,6 +10,22 @@ from typing import Literal
 _SUBJECT_CHARS_TO_DROP = frozenset(""";/?:@&=+$,<>#%"{}|\\^[]`\n\r""")
 
 
+_DEV_HOST_RE = re.compile(r"^[a-zA-Z0-9-.]+$")
+
+
+def ia_host_for_dev(dev_host: str) -> str:
+    """The Internet Archive host for a ``?dev_host=`` value, or archive.org if it is not valid.
+
+    >>> ia_host_for_dev("www-user")
+    'www-user.archive.org'
+    >>> ia_host_for_dev("x/y")
+    'archive.org'
+    >>> ia_host_for_dev("")
+    'archive.org'
+    """
+    return f"{dev_host}.archive.org" if dev_host and _DEV_HOST_RE.match(dev_host) else "archive.org"
+
+
 def normalize_subject_name(name: str) -> str:
     """Normalize a subject/tag name to a URL-safe lowercase slug.
 

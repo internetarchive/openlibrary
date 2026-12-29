@@ -1,4 +1,10 @@
-import { BATCH_DELAY, BATCH_SIZE, initLoadAvailability, loadAvailability } from '../../../openlibrary/plugins/openlibrary/js/load-availability';
+import {
+    BATCH_DELAY,
+    BATCH_SIZE,
+    initLoadAvailability,
+    loadAvailability,
+    loadNewAvailability
+} from '../../../openlibrary/plugins/openlibrary/js/load-availability';
 
 // What LoanStatus.html.jinja renders for a Borrow built from Solr's ebook_access.
 function cards(...ocaids) {
@@ -110,6 +116,67 @@ describe('loadAvailability', () => {
     });
 });
 
+describe("another scan of a shelf row's work", () => {
+    // A shelf's row names its work, and its menu has a Listen link.
+    function mountShelf() {
+        const templates = mount('a00');
+        templates.forEach(template => (template.dataset.olWork = 'OL1W'));
+        cta('a00').insertAdjacentHTML('afterend', '<a class="listen" href="/borrow/ia/a00?ref=ol&_autoReadAloud=show">Listen</a>');
+        return templates;
+    }
+    function respondWith(editionDocs, work, ok = true) {
+        global.fetch = vi.fn(url =>
+            Promise.resolve(
+                url.startsWith('/availability/v2')
+                    ? { ok, json: () => Promise.resolve({ OL1W: work }) }
+                    : { ok: true, json: () => Promise.resolve({ docs: editionDocs }) }
+            )
+        );
+    }
+
+    test('is borrowed instead when it has a copy free', async () => {
+        respondWith([out('a00')], free('z99').availability);
+        await loadAvailability(mountShelf());
+
+        expect(global.fetch.mock.calls[1][0]).toBe('/availability/v2?type=openlibrary_work&ids=OL1W');
+        expect(cta('a00').textContent).toBe('Borrow');
+        expect(cta('a00').getAttribute('href')).toBe('/borrow/ia/z99?ref=ol');
+        expect(document.querySelector('.listen').getAttribute('href')).toBe('/borrow/ia/z99?ref=ol&_autoReadAloud=show');
+        expect(document.querySelector('#a00 template')).toBeNull();
+    });
+
+    test.each([
+        ['is out too', out('z99').availability, true],
+        ["can't be borrowed", { identifier: 'z99', is_lendable: false }, true],
+        ["can't be looked up", null, false]
+    ])('leaves the waitlist when it %s', async (_, work, ok) => {
+        respondWith([out('a00')], work, ok);
+        await loadAvailability(mountShelf());
+
+        expect(cta('a00').textContent).toBe('Join Waitlist');
+    });
+
+    test("isn't looked up for a print-disabled patron, who gets Special Access to the row's own scan", async () => {
+        respondWith([out('a00')], free('z99').availability);
+        const [template, other] = mountShelf();
+        other.remove();
+        template.dataset.olAvailability = 'specialaccess';
+        template.innerHTML = '<a class="cta-btn" href="/borrow/ia/a00?ref=ol">Special Access</a>';
+        await loadAvailability([template]);
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(cta('a00').textContent).toBe('Special Access');
+    });
+
+    test("isn't looked up while the row's own scan has a copy free", async () => {
+        respondWith([free('a00')], free('z99').availability);
+        await loadAvailability(mountShelf());
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(cta('a00').getAttribute('href')).toBe('/borrow/ia/a00?ref=ol');
+    });
+});
+
 describe('initLoadAvailability', () => {
     let observer;
     afterEach(() => observer?.disconnect());
@@ -157,4 +224,20 @@ test('splits a long list of books into requests of BATCH_SIZE', async () => {
     await loadAvailability(mount(...ocaids));
     expect(global.fetch).toHaveBeenCalledTimes(2);
     expect(askedFor(global.fetch.mock.calls[1])).toBe(`ia:("id${BATCH_SIZE}")`);
+});
+
+describe('editions table rows', () => {
+    test('a borrowable row with every copy out sorts as checked out, in the document or not', async () => {
+        respond([out('a00'), free('b00')]);
+        const rows = ['a00', 'b00'].map(ocaid => {
+            const row = document.createElement('tr');
+            row.innerHTML = `<td data-sort="cccc">${cards(ocaid)}</td>`;
+            return row;
+        });
+        const table = document.createElement('table');
+        table.append(...rows);
+        await loadNewAvailability(table);
+
+        expect(rows.map(row => row.cells[0].dataset.sort)).toEqual(['dddd', 'cccc']);
+    });
 });

@@ -115,12 +115,10 @@ schema.register_schema()
 
 from openlibrary.core import models
 
-models.register_models()
 models.register_types()
 
 import openlibrary.core.lists.model as list_models
 
-list_models.register_models()
 list_models.register_types()
 
 # Remove movefiles install hook. openlibrary manages its own files.
@@ -765,15 +763,8 @@ class bookpage(delegate.page):
         if result:
             return web.found(result[0] + ext)
         elif key == "ocaid":
-            # Try a range of ocaid alternatives:
-            ocaid_alternatives = [
-                {"type": "/type/edition", "source_records": "ia:" + value},
-                {"type": "/type/volume", "ia_id": value},
-            ]
-            for q in ocaid_alternatives:
-                result = site.get().things(q)
-                if result:
-                    return web.found(result[0] + ext)
+            if result := site.get().things({"type": "/type/edition", "source_records": "ia:" + value}):
+                return web.found(result[0] + ext)
 
             # Perform import, if possible
             from openlibrary import accounts
@@ -1225,6 +1216,7 @@ def setup_template_globals():
     from openlibrary.core.source_records import get_source_html, get_source_record
     from openlibrary.plugins.upstream.loan_status import LoanStatus
     from openlibrary.plugins.worksearch.results import build_search_result_row
+    from openlibrary.plugins.worksearch.series import get_series_totals, get_work_series
 
     web.template.Template.globals.update(
         {
@@ -1244,6 +1236,8 @@ def setup_template_globals():
             "get_book_provider_by_name": get_book_provider_by_name,
             "LoanStatus": LoanStatus,
             "build_search_result_row": build_search_result_row,
+            "get_work_series": get_work_series,
+            "get_series_totals": get_series_totals,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
             "render_jinja_macro": render_jinja_macro,

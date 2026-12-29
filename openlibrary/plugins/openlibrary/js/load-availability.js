@@ -6,6 +6,8 @@
  * data-ol-availability="specialaccess|waitlist|checkedout">`s (LoanStatus.html.jinja). If the lookup
  * fails, the Borrow buttons stay; the borrow flow checks again when one is clicked.
  *
+ * On a template with `data-ol-work="<OLID>"`, another free scan of that work is offered before any alternative.
+ *
  * @module load-availability
  */
 import { debounce } from './nonjquery_utils.js';
@@ -19,8 +21,8 @@ export const BATCH_DELAY = 100;
 
 const SELECTOR = 'template[data-ol-load-availability]';
 
-/** Templates already looked up, or being looked up. */
-const requested = new WeakSet();
+/** Each template's lookup, finished or not. */
+const lookups = new WeakMap();
 
 /**
  * Look up these templates' books and swap in the matching template for the ones with every copy out.
@@ -34,8 +36,20 @@ export async function loadAvailability(templates) {
     const chunks = [];
     for (let i = 0; i < ocaids.length; i += BATCH_SIZE) chunks.push(ocaids.slice(i, i + BATCH_SIZE));
     const states = new Map((await Promise.all(chunks.map(fetchAllCopiesOut))).flat());
+    // Special Access opens this scan whether or not a copy is free, so those cards need no other.
+    const works = templates
+        .filter(template => states.has(template.dataset.olLoadAvailability) && template.dataset.olAvailability !== 'specialaccess')
+        .map(template => template.dataset.olWork);
+    const availableScans = await fetchAvailableScans([...new Set(works.filter(Boolean))]);
     for (const template of templates) {
+        // my-loan.js may have replaced the button already, with the reader's own loan or place in line.
+        if (!template.parentNode) continue;
         const state = states.get(template.dataset.olLoadAvailability);
+        const availableScan = state && availableScans.get(template.dataset.olWork);
+        if (availableScan) {
+            offerScan(template, availableScan);
+            continue;
+        }
         // A print-disabled patron's card has only the specialaccess template, which fits either state.
         if (state && [state, 'specialaccess'].includes(template.dataset.olAvailability)) swapIn(template);
     }
@@ -65,13 +79,55 @@ async function fetchAllCopiesOut(ocaids) {
     }
 }
 
-/** @param {HTMLTemplateElement} template */
-function swapIn(template) {
+/**
+ * @param {string[]} works OLIDs
+ * @returns {Promise<Map<string, string>>} a scan with a copy free to borrow or browse, for the works archive.org finds one for
+ */
+async function fetchAvailableScans(works) {
+    if (!works.length) return new Map();
+    try {
+        const response = await fetch(`/availability/v2?${new URLSearchParams({ type: 'openlibrary_work', ids: works.join(',') })}`);
+        if (!response.ok) return new Map();
+        const free = Object.entries(await response.json()).filter(([, a]) => a.identifier && a.is_lendable && (a.available_to_borrow || a.available_to_browse));
+        return new Map(free.map(([work, a]) => [work, a.identifier]));
+    } catch {
+        return new Map();
+    }
+}
+
+/**
+ * @param {HTMLTemplateElement} template
+ * @returns {{borrowButton: Element, alternatives: Element[]}} the button before the template, and every template for it
+ */
+function findButton(template) {
     let borrowButton = template.previousElementSibling;
     while (borrowButton.matches(SELECTOR)) borrowButton = borrowButton.previousElementSibling;
     const alternatives = [];
     for (let el = borrowButton.nextElementSibling; el?.matches(SELECTOR); el = el.nextElementSibling) alternatives.push(el);
+    return { borrowButton, alternatives };
+}
+
+/**
+ * Point the Borrow button, and the Listen link in its menu, at another scan.
+ *
+ * @param {HTMLTemplateElement} template
+ * @param {string} ocaid
+ */
+function offerScan(template, ocaid) {
+    const { borrowButton, alternatives } = findButton(template);
+    for (const link of borrowButton.querySelectorAll('a[href^="/borrow/ia/"]')) {
+        link.setAttribute('href', link.getAttribute('href').replace(/^\/borrow\/ia\/[^?]+/, `/borrow/ia/${ocaid}`));
+    }
+    alternatives.forEach(el => el.remove());
+}
+
+/** @param {HTMLTemplateElement} template */
+function swapIn(template) {
+    const { borrowButton, alternatives } = findButton(template);
     const hadFocus = borrowButton.contains(document.activeElement);
+    // The editions table sorts by this: a borrowable row ("cccc") with every copy out sorts as checked out.
+    const cell = template.dataset.olAvailability !== 'specialaccess' && template.closest('td[data-sort="cccc"]');
+    if (cell) cell.dataset.sort = 'dddd';
     const replacement = template.content.cloneNode(true);
     const firstControl = replacement.querySelector('button, a, ol-button');
     borrowButton.replaceWith(replacement);
@@ -79,11 +135,20 @@ function swapIn(template) {
     if (hadFocus) firstControl?.focus();
 }
 
-/** Look up every template on the page not looked up yet. */
-function loadNewAvailability() {
-    const fresh = [...document.querySelectorAll(SELECTOR)].filter(template => !requested.has(template));
-    fresh.forEach(template => requested.add(template));
-    loadAvailability(fresh);
+/**
+ * Look up the templates under `root` that haven't been.
+ *
+ * @param {ParentNode} [root]
+ * @returns {Promise<unknown>} settles once every template under `root` has been looked up
+ */
+export function loadNewAvailability(root = document) {
+    const templates = [...root.querySelectorAll(SELECTOR)];
+    const fresh = templates.filter(template => !lookups.has(template));
+    if (fresh.length) {
+        const lookup = loadAvailability(fresh);
+        fresh.forEach(template => lookups.set(template, lookup));
+    }
+    return Promise.all(templates.map(template => lookups.get(template)));
 }
 
 /**
@@ -94,7 +159,7 @@ function loadNewAvailability() {
  */
 export function initLoadAvailability() {
     loadNewAvailability();
-    const observer = new MutationObserver(debounce(loadNewAvailability, BATCH_DELAY));
+    const observer = new MutationObserver(debounce(() => loadNewAvailability(), BATCH_DELAY));
     observer.observe(document.body, { childList: true, subtree: true });
     return observer;
 }

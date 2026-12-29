@@ -1,5 +1,8 @@
 """Tests for the fastapi models module."""
 
+from __future__ import annotations
+
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -109,7 +112,7 @@ class TestParseCommaSeparatedList:
             ([], []),
         ],
     )
-    def test_falsy_inputs_return_empty_list(self, input_val, expected):
+    def test_falsy_inputs_return_empty_list(self, input_val: str | list[Any] | None, expected: list[Any]):
         assert parse_comma_separated_list(input_val) == expected
 
     @pytest.mark.parametrize(
@@ -119,7 +122,7 @@ class TestParseCommaSeparatedList:
             (["key"], ["key"]),
         ],
     )
-    def test_single_item(self, input_val, expected):
+    def test_single_item(self, input_val: str | list[Any], expected: list[Any]):
         assert parse_comma_separated_list(input_val) == expected
 
     def test_multiple_comma_separated_items(self):

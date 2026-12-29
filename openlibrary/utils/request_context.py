@@ -364,19 +364,19 @@ def create_context_for_script() -> RequestContextVars:
 
 
 @contextmanager
-def web_ctx_ip(ip: str = "127.0.0.1"):
+def web_ctx_ip(ip: str):
     """
     Context manager that temporarily sets web.ctx.ip for legacy code that needs it.
 
-    This is a workaround for threadpool threads where web.ctx.ip may not be set
-    by the web server. The legacy database audit fields require an IP address.
+    FastAPI never sets it. Saving to Infobase doesn't need it; only wrap code that reads
+    web.ctx.ip itself.
 
     Usage:
         with web_ctx_ip('192.168.1.1'):
-            legacy_save_operation(doc)
+            legacy_code_that_reads_the_ip()
 
     Args:
-        ip: The IP address to use during the context. Defaults to '127.0.0.1'.
+        ip: The IP address to use during the context.
     """
     original_ip = getattr(web.ctx, "ip", None)
     web.ctx.ip = ip

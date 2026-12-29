@@ -5,7 +5,7 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict, Unpack, cast
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
 import web
@@ -218,7 +218,7 @@ def _resolve_carousel_card_author_names(book) -> list[str]:
 
 def _carousel_card_loan_status(book, *, work_key: str, user: User | None) -> LoanStatus:
     """A carousel card's read/borrow call to action."""
-    return LoanStatus.build(book, user=user, work_key=work_key, listen=False, in_carousel=True)
+    return LoanStatus.build(book, user=user, learn_more_url=work_key, listen=False, in_carousel=True)
 
 
 class CarouselCardData(TypedDict):
@@ -904,10 +904,9 @@ class CarouselData(TypedDict):
     """Return type of gather_lazy_carousel_data."""
 
     docs: list[dict]
-    error: NotRequired[bool]
 
 
-@async_cache.cache(ttl=300, condition=lambda value, *_, **__: "error" not in value)
+@async_cache.cache(ttl=300)
 async def gather_lazy_carousel_data_async(
     query: str,
     sort: str,
@@ -933,13 +932,7 @@ async def gather_lazy_carousel_data_async(
         facet=False,
         request_label="BOOK_CAROUSEL",
     )
-    return_dict: CarouselData = {
-        "docs": add_carousel_availability(results.get("docs", [])),
-    }
-    # Add error to make sure we don't cache
-    if "error" in results:
-        return_dict["error"] = results["error"]
-    return return_dict
+    return {"docs": add_carousel_availability(results.get("docs", []))}
 
 
 # Query carousels. Was macros/RawQueryCarousel.html + books/custom_carousel.html;
@@ -1040,7 +1033,7 @@ def get_book_carousel_data(
 
     ``show`` is False when there are too few books and ``test`` is not set; the
     template then renders nothing, as the old Templetor ``$if`` did. @public so
-    home/index.html, account/loans.html and account/mybooks.html can call it.
+    home/index.html.jinja, account/loans.html and account/mybooks.html can call it.
     """
     title = common.get("title", "")
     url = common.get("url", "")

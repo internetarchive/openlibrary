@@ -1,10 +1,15 @@
 """`/status` HTML page."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infogami import config
@@ -13,6 +18,9 @@ from openlibrary.fastapi.status import pages
 from openlibrary.plugins.openlibrary import status as status_module
 from openlibrary.solr.utils import SOLR_UPDATER_STATUS_KEY
 from openlibrary.utils.request_context import site
+
+if TYPE_CHECKING:
+    import httpx2
 
 DEV_MERGED_OUTPUT = """\
 Updating to master
@@ -30,7 +38,7 @@ Done"""
 
 
 @pytest.fixture
-def client(site_page_app, monkeypatch) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI], monkeypatch: pytest.MonkeyPatch) -> TestClient:
     """A testing server, where only the user named `maintainer` is a maintainer."""
     monkeypatch.setattr(status_module, "status_info", {"Host": "ol-dev1"})
     monkeypatch.setattr(status_module, "get_dev_merged_status", lambda: status_module.DevMergedStatus.from_output(DEV_MERGED_OUTPUT))
@@ -45,7 +53,7 @@ def client(site_page_app, monkeypatch) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def test_maintainers_see_build_result_and_panel(client):
+def test_maintainers_see_build_result_and_panel(client: TestClient):
     html = client.get("/status", headers={"x-user": "maintainer"}).text
 
     assert "<title>Open Library server status | Open Library</title>" in html
@@ -57,14 +65,14 @@ def test_maintainers_see_build_result_and_panel(client):
 
 
 @pytest.mark.parametrize("headers", [{}, {"x-user": "visitor"}])
-def test_others_see_a_notice_instead_of_the_panel(client, headers):
+def test_others_see_a_notice_instead_of_the_panel(client: TestClient, headers: dict[str, Any]):
     html = client.get("/status", headers=headers).text
 
     assert "only visible to maintainers" in html
     assert "<ol-testing-environment" not in html
 
 
-def test_production_shows_only_system_info(client, monkeypatch):
+def test_production_shows_only_system_info(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(status_module, "get_dev_merged_status", lambda: None)
     monkeypatch.setattr(status_module, "_load_testing_state", lambda: None)
     html = client.get("/status", headers={"x-user": "maintainer"}).text
@@ -74,7 +82,7 @@ def test_production_shows_only_system_info(client, monkeypatch):
     assert "<dt>Host</dt>" in html
 
 
-def test_status_page_says_how_far_behind_search_is(client, monkeypatch):
+def test_status_page_says_how_far_behind_search_is(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     _saved_progress(monkeypatch, behind=timedelta(hours=3), last_seen=timedelta(seconds=30))
 
     html = client.get("/status").text
@@ -85,7 +93,7 @@ def test_status_page_says_how_far_behind_search_is(client, monkeypatch):
 
 
 @pytest.mark.parametrize("local_dev", [True, False])
-def test_only_local_dev_shows_search_when_nothing_saved_progress(client, monkeypatch, local_dev):
+def test_only_local_dev_shows_search_when_nothing_saved_progress(client: TestClient, monkeypatch: pytest.MonkeyPatch, local_dev: bool):
     monkeypatch.setattr("openlibrary.fastapi.status.get_ol_env", lambda: SimpleNamespace(LOCAL_DEV=local_dev))
 
     html = client.get("/status").text
@@ -93,16 +101,19 @@ def test_only_local_dev_shows_search_when_nothing_saved_progress(client, monkeyp
     assert ('<ol-search-status variant="section" state="unknown"' in html) == local_dev
 
 
-def test_status_page_does_not_read_webpy_ctx(client, webpy_leftovers, fetch_concurrently):
+def test_status_page_does_not_read_webpy_ctx(
+    client: TestClient, webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     users = ["maintainer", "visitor"] * 4
-    responses = fetch_concurrently(client.app, [("/status", {"x-user": user}) for user in users])
+    # TestClient.app is typed as a bare ASGI app.
+    responses = fetch_concurrently(cast(FastAPI, client.app), [("/status", {"x-user": user}) for user in users])
     for user, response in zip(users, responses):
         assert webpy_leftovers not in response.text
         # The component's script is on every maintainer's page, not only the first one a thread renders.
         assert ("ol-TestingEnvironment.js" in response.text) == (user == "maintainer")
 
 
-def test_status_json_matches_the_status_page_table(fastapi_client, monkeypatch):
+def test_status_json_matches_the_status_page_table(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     sha = "abc1234def5678abc1234def5678abc1234def56"
     started = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(status_module, "status_info", {"Software version": sha, "Python version": "3.14.0", "Host": "ol-web-7d9f", "Start time": started})
@@ -113,13 +124,13 @@ def test_status_json_matches_the_status_page_table(fastapi_client, monkeypatch):
     assert resp.json() == {"software_version": sha, "python_version": "3.14.0", "host": "ol-web-7d9f", "start_time": "2026-11-30T12:00:00Z"}
 
 
-def test_status_json_before_setup_has_null_fields(fastapi_client, monkeypatch):
+def test_status_json_before_setup_has_null_fields(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(status_module, "status_info", {})
 
     assert fastapi_client.get("/status.json").json() == {"software_version": None, "python_version": None, "host": None, "start_time": None}
 
 
-def _saved_progress(monkeypatch, behind: timedelta, last_seen: timedelta, backlog_shrink_rate: float | None = None) -> None:
+def _saved_progress(monkeypatch: pytest.MonkeyPatch, behind: timedelta, last_seen: timedelta, backlog_shrink_rate: float | None = None) -> None:
     now = datetime.now(UTC)
     progress = {
         "transaction": 1000,
@@ -140,7 +151,7 @@ def _saved_progress(monkeypatch, behind: timedelta, last_seen: timedelta, backlo
         (timedelta(minutes=5), timedelta(minutes=30), "stalled"),
     ],
 )
-def test_search_status(fastapi_client, monkeypatch, behind, last_seen, state):
+def test_search_status(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, behind, last_seen, state: str):
     _saved_progress(monkeypatch, behind, last_seen)
 
     body = fastapi_client.get("/search/status.json").json()
@@ -151,7 +162,7 @@ def test_search_status(fastapi_client, monkeypatch, behind, last_seen, state):
 
 
 @pytest.mark.parametrize(("backlog_shrink_rate", "catch_up_in"), [(0.5, timedelta(seconds=500)), (-0.5, None), (None, None)])
-def test_search_status_estimates_when_search_catches_up(fastapi_client, monkeypatch, backlog_shrink_rate, catch_up_in):
+def test_search_status_estimates_when_search_catches_up(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, backlog_shrink_rate, catch_up_in):
     _saved_progress(monkeypatch, timedelta(hours=3), timedelta(0), backlog_shrink_rate)
 
     catch_up_at = fastapi_client.get("/search/status.json").json()["catch_up_at"]
@@ -162,7 +173,7 @@ def test_search_status_estimates_when_search_catches_up(fastapi_client, monkeypa
         assert abs(datetime.fromisoformat(catch_up_at) - datetime.now(UTC) - catch_up_in) < timedelta(seconds=5)
 
 
-def test_search_status_before_the_updater_saves_anything(fastapi_client, monkeypatch):
+def test_search_status_before_the_updater_saves_anything(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(async_cache.cache, "get", AsyncMock(return_value=None))
 
     assert fastapi_client.get("/search/status.json").json() == {
@@ -187,7 +198,7 @@ def _progress_payload() -> dict:
     }
 
 
-def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client, monkeypatch):
+def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(config, "solr_updater_status_secret", "s3cret", raising=False)
     set_mock = AsyncMock()
     monkeypatch.setattr(async_cache.cache, "set", set_mock)
@@ -195,14 +206,16 @@ def test_saving_search_status_writes_the_progress_to_the_cache(fastapi_client, m
     response = fastapi_client.post("/search/status.json", headers={"Authorization": "Bearer s3cret"}, json=_progress_payload())
 
     assert response.status_code == 204
-    key, saved = set_mock.await_args.args
+    await_args = set_mock.await_args
+    assert await_args is not None
+    key, saved = await_args.args
     assert key == SOLR_UPDATER_STATUS_KEY
     assert saved["transaction"] == 1000
     assert saved["latest_transaction"] == 1250
 
 
 @pytest.mark.parametrize("authorization", [None, "Bearer wrong", "s3cret"])
-def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client, monkeypatch, authorization):
+def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch, authorization: str | None):
     monkeypatch.setattr(config, "solr_updater_status_secret", "s3cret", raising=False)
     set_mock = AsyncMock()
     monkeypatch.setattr(async_cache.cache, "set", set_mock)
@@ -214,7 +227,7 @@ def test_saving_search_status_rejects_a_missing_or_wrong_key(fastapi_client, mon
     set_mock.assert_not_awaited()
 
 
-def test_saving_search_status_is_closed_without_a_configured_secret(fastapi_client, monkeypatch):
+def test_saving_search_status_is_closed_without_a_configured_secret(fastapi_client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(config, "solr_updater_status_secret", None, raising=False)
     set_mock = AsyncMock()
     monkeypatch.setattr(async_cache.cache, "set", set_mock)

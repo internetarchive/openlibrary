@@ -288,8 +288,6 @@ class TestHomeGenreShelf:
             patch("openlibrary.plugins.openlibrary.home_genres.language_marc", return_value=marc),
             patch("openlibrary.plugins.openlibrary.home_genres.user_language_clause", return_value=""),
             patch.object(CarouselPartial, "generate_async", render),
-            # Stub the macro, not the Jinja global: imported macros snapshot globals on first import.
-            patch.dict(web.template.Template.globals, {"macros": {"icon": lambda *a, **kw: ""}}),
         ):
             html = (await HomeGenrePartial.generate_async(HomeGenreParams(genre=genre["slug"])))["partials"]
         return html, render.call_args.args[0]
@@ -616,19 +614,6 @@ class TestGatherNearbyBooksAsync:
 
 
 class TestLazyCarouselData:
-    @pytest.mark.asyncio
-    async def test_error_is_not_cached(self):
-        await async_cache.cache.clear()
-        search = AsyncMock(side_effect=[{"docs": [], "error": "solr down"}, {"docs": [{"key": "/works/OL1W"}]}])
-
-        with patch("openlibrary.plugins.openlibrary.partials.work_search_async", search):
-            args = ("subject:x", "new", 20, True, True)
-            assert "error" in await gather_lazy_carousel_data_async(*args)
-            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
-            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
-
-        assert search.await_count == 2
-
     @pytest.mark.asyncio
     async def test_availability_comes_from_ebook_access(self):
         """The row never waits on archive.org: Solr's ebook_access stands in, on the edition the card shows."""

@@ -1,4 +1,5 @@
 import asyncio
+import gc
 from unittest.mock import MagicMock
 
 import pytest
@@ -56,3 +57,16 @@ async def test_sampling_records_event_loop_lag():
     async with saturation_metrics.sampling():
         await asyncio.sleep(saturation_metrics.SAMPLE_INTERVAL * 3)
     assert sample("ol_event_loop_lag_seconds_count") > before
+
+
+@pytest.mark.asyncio
+async def test_sampling_records_gc_pauses():
+    full = {"generation": "2"}
+    before = sample("ol_gc_pause_seconds_count", full)
+    async with saturation_metrics.sampling():
+        gc.collect()
+        # Queued, not observed from inside the collection.
+        assert sample("ol_gc_pause_seconds_count", full) == before
+        await asyncio.sleep(saturation_metrics.SAMPLE_INTERVAL * 3)
+    assert sample("ol_gc_pause_seconds_count", full) > before
+    assert saturation_metrics._time_gc not in gc.callbacks

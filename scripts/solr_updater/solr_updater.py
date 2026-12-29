@@ -93,6 +93,7 @@ async def main(
     ol_url="http://openlibrary.org/",  # Has side effects, is read globally
     socket_timeout: int = 10,
     initial_state: str | None = None,
+    once: bool = False,
 ):
     """
     Useful environment variables:
@@ -105,6 +106,7 @@ async def main(
     :param state_file: The file the offset is saved in, as JSON. To set where to start, write a UTC date or datetime,
         or an old Infobase log offset (``2026-11-03:1234``) for its day, to it instead.
     :param initial_state: Where to start if there's no state file, in the same formats. Defaults to the beginning of today.
+    :param once: Exit once every waiting edit is indexed, instead of waiting for more
     """
     FORMAT = "%(asctime)-15s %(levelname)s %(message)s"
     logging.basicConfig(level=logging.INFO, format=FORMAT)
@@ -132,7 +134,7 @@ async def main(
     status_secret = config.get("solr_updater_status_secret")
     if not status_secret:
         logger.warning("solr_updater_status_secret is not set; the Solr updater will not publish its progress")
-    await run_from_transactions(Path(state_file), initial_state, exclude_edits_containing, ol_url, status_secret)
+    await run_from_transactions(Path(state_file), initial_state, exclude_edits_containing, ol_url, status_secret, once=once)
 
 
 async def write_state(path: str | Path, value: str) -> None:
@@ -199,9 +201,18 @@ async def post_status(ol_url: str, secret: str, progress: dict) -> None:
 
 
 async def run_from_transactions(
-    transactions_offset_file: Path, initial_state: str | None, exclude_edits_containing: str | None, ol_url: str, status_secret: str | None
+    transactions_offset_file: Path,
+    initial_state: str | None,
+    exclude_edits_containing: str | None,
+    ol_url: str,
+    status_secret: str | None,
+    *,
+    once: bool = False,
 ) -> None:
-    """Index keys from the ``transaction`` table, forever, saving the offset in ``transactions_offset_file``."""
+    """Index keys from the ``transaction`` table, saving the offset in ``transactions_offset_file``.
+
+    Runs forever, or with ``once`` until it has caught up.
+    """
     start = find_transactions_start(transactions_offset_file, initial_state)
     if isinstance(start, dt.datetime):
         start = TransactionsOffset(transaction=await find_transaction_id_at(start), force_update=await find_force_update_seq_at(start))
@@ -236,6 +247,8 @@ async def run_from_transactions(
             logger.info("Indexed %d transactions, %s behind; offset %s, waiting on %s", count, lag, log.offset, sorted(log.missing_ids))
         # Keep going while there's a backlog; otherwise wait for more edits.
         if count < log.batch_size and not forced:
+            if once:
+                return
             await asyncio.sleep(5)
 
 

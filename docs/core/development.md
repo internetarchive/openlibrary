@@ -31,6 +31,24 @@ Password: admin123
 
 **Admin interface:** `http://localhost:8080/admin`
 
+**Be a brand-new patron:** sign up at `http://localhost:8080/account/create` with any made-up address
+(`me@example.com` is fine), open the test inbox at `http://localhost:8025`, and follow the link in
+the verification email. You are then logged in as that new patron, and can log back in later with the
+same email and password or with the emailed login code (always `123456` locally).
+
+- No email leaves your machine. [Mailpit](https://mailpit.axllent.org/) in the `mockservices`
+  container captures everything the app sends, and `docker/mockservices/accounts.go` adds stand-ins for
+  the emails IA sends itself (verify your account, welcome, login code). Their wording is ours, not IA's.
+- To see the print-disability email, tick that option on the signup form. It arrives after you verify.
+- Logging in with an email nobody signed up with still makes you the `openlibrary` admin.
+- You can borrow, return and join waitlists. Each scan is always the same kind of book (open, borrowable,
+  checked out...; see `docker/mockservices/availability.go`). Loans use up its copies until they're returned or
+  the mock restarts, but a waitlist never moves. The site caches availability for 5 minutes.
+- Borrowing opens a stand-in for archive.org's book reader.
+- reCAPTCHA is fake too. Its menu chooses whether the check passes, is rejected, or fails because Google is down.
+- Accounts and captured email live in the `ol-mockservices` volume, so they survive restarts.
+- After editing the mock, run `docker compose up -d mockservices`, which rebuilds it. You don't need Go installed.
+
 **Test as a non-admin user:** In admin → People → select `AccountBot` → "Login as this user." To make AccountBot a librarian: edit `http://localhost:8080/usergroup/librarians?m=edit` and add `/people/AccountBot`.
 
 ### `fast_web` is the host-facing port, not `web` (changed 2026-08-26)
@@ -45,11 +63,18 @@ and reverse-proxies everything it doesn't serve itself back to web.py.** That co
 - **`WEB_PORT` is dead in dev.** It survives only in `compose.production.yaml` /
   `compose.staging.yaml`. Setting it locally silently does nothing. Use `FAST_WEB_PORT` to move the
   dev port (`WEB_DEBUG_PORT`/`FAST_WEB_DEBUG_PORT` still control the two debugger ports).
+- **`fast_web`'s debugger is off by default.** Start it with `OL_DEBUGPY=1 docker compose up -d
+  fast_web`, then attach with "OL: Attach to FastAPI Container" in VS Code.
 - **`fast_web` must be in your `up` list.** `docker compose up -d web db home
   covers` — the recipe most docs and older agent skills still carry — brings up a fully healthy stack
   that is unreachable from the host. `docker compose logs web` cheerfully shows gunicorn `Listening
   at: http://0.0.0.0:8080` while `curl` returns `000`, because nothing is mapped. Check `docker ps`
   for a `->8080/tcp` row before debugging the app itself.
+- **There is no `web` container by default.** `fast_web` also runs web.py
+  (`openlibrary/fastapi/webpy_in_process.py`), which saves about 170 MB per stack. Where the docs say
+  `docker compose exec web` or `logs web`, use `fast_web`. In this mode, FastAPI code that depends on
+  web.py's templates or setup works locally but fails in production. To run the two separately:
+  `OL_WEBPY_IN_PROCESS=false docker compose --profile webpy up`. The next point describes that setup.
 - **One port now serves both route families.** FastAPI routes are handled by `fast_web` directly;
   anything else is forwarded by `openlibrary/fastapi/proxy.py`'s `proxy_to_webpy()` to
   `http://web:8080`. So there is no longer a reason to publish two ports. A dev traceback for a
@@ -153,10 +178,9 @@ genuinely adds or removes translatable strings (e.g. a rebase where both sides r
 
 **Integration tests** (not run in CI — require Chrome, non-headless):
 ```bash
-cd /tmp && virtualenv venv && source venv/bin/activate
+cd /tmp
 git clone git@github.com:internetarchive/openlibrary.git
-cd openlibrary && pip install -r requirements.txt
-cd tests/integration && pytest
+cd openlibrary/tests/integration && uv run pytest
 ```
 
 **Bundle size errors** (`FAIL static/build/css/page-plain.css: 28.01KB > maxSize 28KB`): Move styles to a JS-loaded stylesheet (`<name>--js.css`, imported from the JS module that needs it, or add them to `static/css/js-all.css`) — these are off the critical path and have a higher threshold. Or adjust the thresholds in `bundlesize.config.json` if justified.

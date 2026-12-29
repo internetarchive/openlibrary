@@ -1,4 +1,4 @@
-$def with (page, work, edition, ocaid, work_title, star_ratings_stats, for_desktop=False)
+$def with (page, work, edition, ocaid, work_title, star_ratings_stats, for_desktop=False, work_series=None)
 
 $def icon_link(link_class, icon_name, link_text, login_redirect=True, ga_data=None, popover_trigger=False):
   $ href = 'javascript:;'
@@ -25,12 +25,10 @@ $ view_type = 'desktop' if for_desktop else 'mobile'
               ($work.first_publish_year)
             </span>
     </div>
-    $ primary_series = work.get_primary_series() if work else None
-    $if primary_series:
+    $if work_series:
       <div class="series-line">
-        <a href="$primary_series.series.url()">$primary_series.series.name</a>$cond(primary_series.position, ':')
-        $if primary_series.position:
-          $_("Book %s", primary_series.position)
+        $for series in work_series:
+          $:render_jinja_macro("SeriesChip.html.jinja", "series_chip", series=series)
       </div>
     $ book_title = edition.get('title', '') or (work.title if work else '')
     <h1 class="work-title" itemprop="name">$book_title</h1>

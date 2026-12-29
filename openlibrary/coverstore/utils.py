@@ -49,6 +49,14 @@ ALLOWED_COVER_URLS: Final = (
     # Standard Ebooks feed covers, e.g.
     # https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg
     r"^https?://standardebooks\.org/ebooks/[^?#]+/downloads/cover(-thumbnail)?\.jpg$",
+    # DOAB (Directory of Open Access Books; feed-harvested) cover bitstreams, in the
+    # direct form openlibrary/bookworm/adapters/doab.py builds and checks against this entry, e.g.
+    # https://directory.doabooks.org/bitstream/handle/20.500.12854/62823/Pieruccini_cover_rotomail.jpg?sequence=1
+    # Images only; no encoded "/" or "\" in the filename; \Z so a trailing newline can't slip past "$".
+    (
+        r"^https://directory\.doabooks\.org/bitstream/handle/20\.500\.12854/[0-9]+(?:\.[0-9]+)?/"
+        r"(?:[^?#/\\%\s]|%(?!2[fF]|5[cC])[0-9A-Fa-f]{2})+\.(?i:jpe?g|png|gif|webp)(?:(?i:%3f)[0-9A-Za-z._-]*)?\?sequence=[0-9]+\Z"
+    ),
 )
 
 

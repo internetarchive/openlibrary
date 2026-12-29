@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 import pytest
@@ -9,7 +11,7 @@ from openlibrary.utils import request_context
 
 
 @pytest.mark.usefixtures("render_template")
-def test_preview_dialog_renders_once_in_each_fastapi_request(mock_site, monkeypatch):
+def test_preview_dialog_renders_once_in_each_fastapi_request(mock_site, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(request_context, "create_site", lambda: mock_site)
     path = Path("openlibrary/macros/BookPreviewFloater.html")
     render = web.template.Template(path.read_text(), filename=str(path))
