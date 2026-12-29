@@ -49,7 +49,7 @@ export default {
             required: true
         },
         /**
-         * URI encoded JSON object from each name in the schema to its translation.
+         * URI encoded JSON object from the names in the schema to their translations. A name it lacks is shown as is.
          *
          * The names themselves are what the server stores, so only what is shown is translated.
          */

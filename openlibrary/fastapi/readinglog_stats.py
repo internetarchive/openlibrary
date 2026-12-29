@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from fastapi import APIRouter
 
 from openlibrary.admin.numbers import READING_LOG_TOP, READING_LOG_TOP_DAYS, SHELVES, STARS
-from openlibrary.core.helpers import format_decimal
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.list_stats import (
@@ -124,7 +123,7 @@ def build_readinglog_page(docs: list[dict], today: dt.date) -> ReadingLogPage:
         readers=format_count(totals.get("readers")),
         raters=format_count(totals.get("raters")),
         ratings=format_count(ratings if totals else None),
-        average="—" if average is None else format_decimal(average, 2),
+        average="—" if average is None else f"{average:.2f}",
         top={name: top_rows(top.get(name) or [], "/type/work", READING_LOG_TOP) for name in ("want_to_read", "already_read", "rated")},
     )
 

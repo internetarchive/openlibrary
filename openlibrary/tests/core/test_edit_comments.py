@@ -43,6 +43,19 @@ def test_field_names_are_translated(translated):
     assert edit_comment_label("Filled in Page count from Open Library Tasks") == "[Filled in [Page count] from Open Library Tasks]"
 
 
+@pytest.mark.parametrize(
+    ("comment", "label"),
+    [
+        ("undo Update covers", "[undo [Update covers]]"),
+        ("undo undo Update covers", "[undo undo Update covers]"),
+        ("undo " * 2000 + "Update covers", "[" + "undo " * 2000 + "Update covers]"),
+    ],
+    ids=["one", "two", "two thousand"],
+)
+def test_only_the_first_undo_is_translated(comment, label, translated):
+    assert edit_comment_label(comment) == label
+
+
 def test_no_comment():
     assert edit_comment_label(None) == ""
 

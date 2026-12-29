@@ -6129,8 +6129,8 @@ msgstr ""
 
 #: recentchanges/default/path.html recentchanges/default/path.html.jinja
 #, python-format
-msgid "%(count)s record"
-msgid_plural "%(count)s records"
+msgid "%(count)d record"
+msgid_plural "%(count)d records"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -16800,6 +16800,11 @@ msgstr ""
 
 #: openlibrary/core/edit_comments.py
 #, python-format
+msgid "undo %(comment)s"
+msgstr ""
+
+#: openlibrary/core/edit_comments.py
+#, python-format
 msgid "Undid filling in %(field)s"
 msgstr ""
 
@@ -16821,11 +16826,6 @@ msgstr ""
 #: openlibrary/core/edit_comments.py
 #, python-format
 msgid "Added an %(name)s identifier."
-msgstr ""
-
-#: openlibrary/core/edit_comments.py
-#, python-format
-msgid "undo %(comment)s"
 msgstr ""
 
 #: openlibrary/core/fulltext.py

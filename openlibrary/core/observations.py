@@ -543,12 +543,13 @@ def get_observations():
 @public
 def observation_labels() -> dict[str, str]:
     """
-    Maps every label, description and value of the book tags to its translation.
+    Maps the labels, descriptions and values of the book tags to their translations.
+    Names that read the same in the reader's language are left out: a book page repeats this map in every review form.
 
     The English names are what forms submit, URLs and JSON carry, and lookups compare,
     so translate a name only where it is shown.
     """
-    return {
+    labels = {
         # Pace
         "Pace": _("Pace"),
         "How would you rate the pacing of this book?": _("How would you rate the pacing of this book?"),
@@ -741,6 +742,7 @@ def observation_labels() -> dict[str, str]:
         "Fact checking": _("Fact checking"),
         "Problem solving": _("Problem solving"),
     }
+    return {name: label for name, label in labels.items() if label != name}
 
 
 def _sort_values(order_list, values_list):

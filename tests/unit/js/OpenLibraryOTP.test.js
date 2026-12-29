@@ -51,7 +51,7 @@ test('shows the page language in the button, the dialog and its errors', async (
 });
 
 test('shows the typed email as text, wherever the translation puts it', async () => {
-    window.OL_I18N = { 'We sent a 6-digit code to %(email)s.': '%(email)s: código enviado.' };
+    window.OL_I18N = { 'We sent a code to %(email)s.': '%(email)s: código enviado.' };
     fetchMock.mockResolvedValue(new Response('{"success": true}'));
     const { el, dialog } = await openDialog();
 

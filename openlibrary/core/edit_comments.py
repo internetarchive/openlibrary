@@ -73,6 +73,13 @@ def edit_comment_label(comment: str | None) -> str:
     """``comment`` in the reader's language if Open Library wrote it; what a person wrote comes back unchanged."""
     if not comment:
         return ""
+    # Only the first "undo " is translated: people can type any number of them.
+    if comment.startswith("undo "):
+        return _("undo %(comment)s", comment=_label(comment.removeprefix("undo ")))
+    return _label(comment)
+
+
+def _label(comment: str) -> str:
     if label := _fixed_comments().get(comment):
         return label
     if m := re.fullmatch(r"(?:Filled in|Undid filling in) (.+?)( from the book page| from Open Library Tasks|)", comment):
@@ -87,6 +94,4 @@ def edit_comment_label(comment: str | None) -> str:
         return _("reverted to revision %(revision)s", revision=m[1])
     if m := re.fullmatch(r"Added an (ISBN 1[03]) identifier\.", comment):
         return _("Added an %(name)s identifier.", name=m[1])
-    if comment.startswith("undo "):
-        return _("undo %(comment)s", comment=edit_comment_label(comment.removeprefix("undo ")))
     return comment

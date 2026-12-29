@@ -12,7 +12,7 @@ from cashews import NOT_NONE
 from infogami import config  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from openlibrary.core import admin, async_cache, cache, env
-from openlibrary.core.helpers import commify, format_compact
+from openlibrary.core.helpers import commify
 from openlibrary.core.infobase_async import latest_data_of_type
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_genres
@@ -81,8 +81,15 @@ SPARKLINE_HEIGHT = 28
 
 
 def compact_number(n: int) -> str:
-    """1234 -> "1.2K", 96400 -> "96K", 1200000 -> "1.2M", in the reader's language; under a thousand, the number itself."""
-    return format_compact(n) if n >= 1000 else commify(n)
+    """1234 -> "1.2K", 96400 -> "96K", 1200000 -> "1.2M"; under a thousand, the number itself."""
+    for threshold, suffix in ((1_000_000, "M"), (1_000, "K")):
+        if n >= threshold:
+            value = n / threshold
+            text = f"{value:.1f}" if value < 10 else f"{value:.0f}"
+            if "." in text:
+                text = text.rstrip("0").rstrip(".")
+            return text + suffix
+    return commify(n)
 
 
 def rolling_average(values: list[int], window: int = 7) -> list[float]:
