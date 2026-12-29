@@ -54,8 +54,6 @@ GRACE = timedelta(minutes=5)
 # that ended it. A missed rotation makes a log of several days, named for its last.
 _ARCHIVE_LOG = re.compile(r"openlibrary/(\d{8})-ol-www\d+-access\.log\.gz")
 LOOKAHEAD = 7
-# A longer stretch without a line means part of the logs is missing, such as a log archive.org never got
-MAX_GAP = timedelta(minutes=30)
 
 # $ip_hashed $http_host $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" ...
 _LINE = re.compile(r'(\S+) (\S+) \S+ \[([^\]]+)\] "(\S+) (\S+) ([^"]*)" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
@@ -174,8 +172,8 @@ def views(lines: Iterable[str], start: datetime, end: datetime) -> Iterator[tupl
         yield time, "|".join((page_type, *keys, agent_type, "", pageviews.referer(referer, host.split(":")[0].lower())))
     if first > start or last < end:
         raise RuntimeError(f"The logs run from {first} to {last}, not all of {start:%Y-%m-%d}")
-    if gap > MAX_GAP:
-        raise RuntimeError(f"The logs of {start:%Y-%m-%d} have no lines for {gap}: part of them is missing")
+    # Not an error, since outages leave real gaps; a long one can also mean a log is missing
+    logger.info("The longest stretch of %s with no lines: %s", f"{start:%Y-%m-%d}", gap)
 
 
 def archive_logs(day: date) -> list[str]:
