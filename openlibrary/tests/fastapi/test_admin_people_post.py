@@ -12,14 +12,17 @@ from unittest.mock import MagicMock
 from urllib.parse import unquote
 
 import pytest
+import web
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import admin as fastapi_admin
 from openlibrary.fastapi.admin import router
 from openlibrary.fastapi.auth import require_admin
+from openlibrary.fastapi.shared.dependencies import get_client_ip
 
 URL = "/admin/people/alice"
+CLIENT_IP = "203.0.113.7"
 
 
 @pytest.fixture
@@ -39,6 +42,7 @@ def _email_is_available(monkeypatch: pytest.MonkeyPatch):
 def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     app = site_page_app(router)
     app.dependency_overrides[require_admin] = lambda: None
+    app.dependency_overrides[get_client_ip] = lambda: CLIENT_IP
     return TestClient(app)
 
 
@@ -115,6 +119,50 @@ def test_block_account_and_revert(client: TestClient, account, monkeypatch: pyte
     assert response.status_code == 303
     account.block.assert_called_once()
     assert _flash(response) == [{"type": "info", "message": "Blocked the account and reverted all 3 edits. 2 records deleted."}]
+
+
+@pytest.mark.parametrize(
+    ("form", "method"),
+    [
+        ({"action": "update_email", "email": "new@example.org"}, "update_email"),
+        ({"action": "update_password", "password": "new-password"}, "update_password"),
+        ({"action": "activate_account"}, "activate"),
+        ({"action": "block_account"}, "block"),
+        ({"action": "unblock_account"}, "unblock"),
+        ({"action": "add_tag", "tag": "spammer"}, "add_tag"),
+        ({"action": "remove_tag", "tag": "spammer"}, "remove_tag"),
+        ({"action": "set_bot_flag", "bot": "true"}, "set_bot_flag"),
+        ({"action": "anonymize_account"}, "anonymize_sync"),
+    ],
+)
+def test_account_writes_run_with_the_client_ip(client: TestClient, account, form: dict[str, str], method: str):
+    """Infobase reads web.ctx.ip when it logs a write, and raises if it is missing."""
+    seen = []
+
+    def record_ip(*args, **kwargs):
+        seen.append(web.ctx.get("ip"))
+        return MagicMock()
+
+    getattr(account, method).side_effect = record_ip
+
+    client.post(URL, follow_redirects=False, data=form)
+
+    assert seen == [CLIENT_IP]
+
+
+def test_block_and_revert_runs_with_the_client_ip(client: TestClient, account, monkeypatch: pytest.MonkeyPatch):
+    seen = []
+    account.block.side_effect = lambda: seen.append(web.ctx.get("ip"))
+
+    def revert(account):
+        seen.append(web.ctx.get("ip"))
+        return 3, 2
+
+    monkeypatch.setattr(fastapi_admin, "revert_all_user_edits", revert)
+
+    client.post(URL, follow_redirects=False, data={"action": "block_account_and_revert"})
+
+    assert seen == [CLIENT_IP, CLIENT_IP]
 
 
 def test_unblock_account(client: TestClient, account):
