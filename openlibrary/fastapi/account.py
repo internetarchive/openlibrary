@@ -105,7 +105,7 @@ def _cookie_secure() -> bool:
 def _follows_page(username: str, key: str, page: str, request: Request) -> SitePage:
     if not site.get().get(f"/people/{username}"):
         return SitePage(
-            render_jinja_template("account/follows_notfound.html.jinja", path=request.url.path),
+            render_jinja_template("notfound.html.jinja", path=request.url.path),
             page=PageMeta(title=_("%(path)s is not found", path=request.url.path)),
             status_code=status.HTTP_404_NOT_FOUND,
         )

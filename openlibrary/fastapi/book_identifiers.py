@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
 
 from openlibrary.core.jinja import render_jinja_template
@@ -42,14 +41,8 @@ def _resolve(provider: str, raw_key: str, query: str) -> str | None:
     if field != "ocaid":
         return None
 
-    alternatives = [
-        {"type": "/type/edition", "source_records": f"ia:{value}"},
-        {"type": "/type/volume", "ia_id": value},
-    ]
-    for candidate in alternatives:
-        result = site.get().things(candidate)
-        if result:
-            return result[0] + ext
+    if result := site.get().things({"type": "/type/edition", "source_records": f"ia:{value}"}):
+        return result[0] + ext
 
     from openlibrary import accounts  # noqa: PLC0415
     from openlibrary.plugins.importapi.code import BookImportError, ia_importapi  # noqa: PLC0415
@@ -62,7 +55,7 @@ def _resolve(provider: str, raw_key: str, query: str) -> str | None:
     return f"/books/ia:{value}{ext}"
 
 
-def _handle(provider: str, key: str, request: Request) -> Any:
+def _handle(provider: str, key: str, request: Request) -> Response:
     if target := _resolve(provider, key, request.url.query):
         return RedirectResponse(target, status_code=302)
     path = request.url.path
@@ -71,20 +64,20 @@ def _handle(provider: str, key: str, request: Request) -> Any:
 
 
 @pages.get("/oclc/{key}")
-def oclc_book(key: str, request: Request) -> Any:
+def oclc_book(key: str, request: Request) -> Response:
     return _handle("oclc", key, request)
 
 
 @pages.get("/ia/{key}")
-def ia_book(key: str, request: Request) -> Any:
+def ia_book(key: str, request: Request) -> Response:
     return _handle("ia", key, request)
 
 
 @pages.get("/OCLC/{key}")
-def oclc_book_upper(key: str, request: Request) -> Any:
+def oclc_book_upper(key: str, request: Request) -> Response:
     return _handle("oclc", key, request)
 
 
 @pages.get("/IA/{key}")
-def ia_book_upper(key: str, request: Request) -> Any:
+def ia_book_upper(key: str, request: Request) -> Response:
     return _handle("ia", key, request)

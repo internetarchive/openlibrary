@@ -79,17 +79,14 @@ def test_ia_redirects_to_the_edition_with_that_ocaid(client: TestClient, fake_si
     assert fake_site.queries == [{"type": "/type/edition", "ocaid": "abc_123"}]
 
 
-def test_ia_tries_source_records_and_volumes_before_importing(client: TestClient, fake_site: FakeSite):
-    fake_site.results = [
-        ({"type": "/type/edition", "source_records": "ia:abc123"}, ["/books/OL2M"]),
-        ({"type": "/type/volume", "ia_id": "abc123"}, ["/books/OL3M"]),
-    ]
+def test_ia_tries_source_records_before_importing(client: TestClient, fake_site: FakeSite):
+    fake_site.results = [({"type": "/type/edition", "source_records": "ia:abc123"}, ["/books/OL2M"])]
 
     response = client.get("/ia/abc123")
 
     assert response.status_code == 302
     assert response.headers["location"] == "/books/OL2M"
-    assert fake_site.queries[:2] == [
+    assert fake_site.queries == [
         {"type": "/type/edition", "ocaid": "abc123"},
         {"type": "/type/edition", "source_records": "ia:abc123"},
     ]
@@ -105,7 +102,7 @@ def test_ia_imports_a_missing_record_and_redirects_to_its_wrapper(client: TestCl
     assert response.status_code == 302
     assert response.headers["location"] == "/books/ia:abc123"
     assert imported == [("abc123", True)]
-    assert len(fake_site.queries) == 3
+    assert len(fake_site.queries) == 2
 
 
 def test_unknown_oclc_shows_the_not_found_page(client: TestClient):
