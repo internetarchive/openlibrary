@@ -67,11 +67,11 @@ def link_ia_ol(
 
     try:
         _link(edition, ocaid)
-    except ClientException as e:
+    except ClientException:
         logger.error(f"Failed to associate {ocaid} with {olid}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
+            detail="Save failed",
         )
 
     return {"status": "ok"}
@@ -104,11 +104,11 @@ def unlink_ia_ol(
     for edition in editions:
         try:
             _make_dark(edition, ocaid, comment)
-        except ClientException as e:
+        except ClientException:
             logger.error(f"Failed to disassociate record with key {edition.key}", exc_info=True)
             return JSONResponse(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                content={"error": str(e)},
+                content={"error": "Save failed"},
             )
 
     return JSONResponse(content={"status": "ok"})
