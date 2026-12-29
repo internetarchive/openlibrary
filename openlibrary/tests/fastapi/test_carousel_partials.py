@@ -1,4 +1,4 @@
-"""The carousel partials when Solr is unavailable, with only Solr's HTTP transport faked."""
+"""The carousel partials and /search.json when Solr is unavailable, with only Solr's HTTP transport faked."""
 
 from __future__ import annotations
 
@@ -44,15 +44,22 @@ def error_response(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(500, json={"error": {"msg": "no servers hosting shard", "code": 500}})
 
 
+def proxy_error(request: httpx2.Request) -> httpx2.Response:
+    """What HAProxy answers when it can't reach any Solr server."""
+    return httpx2.Response(503, html="<html><body><h1>503 Service Unavailable</h1></body></html>")
+
+
 def healthy(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(200, json={"response": {"numFound": 1, "docs": [{"key": "/works/OL1W", "title": "Recovered Book"}]}})
+    return httpx2.Response(
+        200, json={"response": {"numFound": 1, "start": 0, "numFoundExact": True, "docs": [{"key": "/works/OL1W", "title": "Recovered Book"}]}}
+    )
 
 
-@pytest.mark.parametrize("outage", [unreachable, error_response])
+@pytest.mark.parametrize("outage", [unreachable, error_response, proxy_error])
 @pytest.mark.parametrize(
     "url",
-    ["/partials/LazyCarousel.json?query=subject%3Alove", "/partials/HomeGenre.json?genre=featured"],
-    ids=["LazyCarousel", "HomeGenre"],
+    ["/partials/LazyCarousel.json?query=subject%3Alove", "/partials/HomeGenre.json?genre=featured", "/search.json?q=love&fields=key,title"],
+    ids=["LazyCarousel", "HomeGenre", "search.json"],
 )
 def test_solr_outage_is_a_503_that_is_not_cached(fastapi_client: TestClient, caplog, url: str, outage):
     handler = outage
@@ -80,4 +87,4 @@ def test_solr_outage_is_a_503_that_is_not_cached(fastapi_client: TestClient, cap
         response = fastapi_client.get(url)
 
     assert response.status_code == 200
-    assert "Recovered Book" in response.json()["partials"]
+    assert "Recovered Book" in response.text
