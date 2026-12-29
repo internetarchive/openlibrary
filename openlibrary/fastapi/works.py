@@ -34,11 +34,12 @@ def _render_work_rdf(work_id: str) -> str:
 
 
 @router.get("/works/OL{work_id}W.yml")
-async def work_yml(request: Request, work_id: str, v: str | None = None) -> Response:
+async def work_yml(request: Request, work_id: str, v: str | None = None, text: str | None = None) -> Response:
     if "m" in request.query_params:
         return await serve_webpy(request)
     body = await run_in_threadpool(_render_work_yml, work_id, safeint(v, None))
-    return Response(body, media_type="text/x-yaml")
+    media_type = "text/plain" if (text or "").lower() == "true" else "text/x-yaml"
+    return Response(body, media_type=media_type)
 
 
 @router.get("/works/OL{work_id}W.rdf")
