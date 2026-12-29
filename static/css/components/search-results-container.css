@@ -27,7 +27,7 @@
 
 /* Roughly a loaded facet's height. If placeholders were shorter, they would all
    be visible at once, and so all be requested at once. */
-.facet--placeholder {
+.ol-search-facet--placeholder {
   min-height: 190px;
   align-content: flex-start;
 }

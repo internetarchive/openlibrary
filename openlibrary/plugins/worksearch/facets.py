@@ -17,7 +17,7 @@ from openlibrary.plugins.worksearch.code import (
 from openlibrary.utils.request_context import get_request_lang
 
 # Search sidebar facets: how many entries each facet shows before "More", and
-# how many more each click reveals. Read by hydrateFacets() in search.js from
+# how many more each click reveals. Read by hydrateFacet() in search.js from
 # the sidebar's data-config attribute.
 SEARCH_FACETS_CONFIG = {"start_facet_count": 5, "facet_inc": 10}
 

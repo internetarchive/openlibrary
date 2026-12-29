@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
 
-from openlibrary.fastapi.partials import SidebarFacet
 from openlibrary.plugins.worksearch.code import SearchResponse
 from openlibrary.plugins.worksearch.facets import SEARCH_FACET_TRACK_NAMES
 from openlibrary.utils.request_context import RequestContextVars, req_context
@@ -45,8 +44,10 @@ def get_facets(client: TestClient, data, facet: str = "language"):
     return client.get(URL, params={"facet": facet, "data": json.dumps(data)})
 
 
-def test_every_sidebar_facet_can_be_requested():
-    assert set(get_args(SidebarFacet)) == set(SEARCH_FACET_TRACK_NAMES)
+@pytest.mark.parametrize("facet", SEARCH_FACET_TRACK_NAMES)
+def test_every_sidebar_facet_can_be_requested(fastapi_client: TestClient, mock_solr, facet: str):
+    mock_solr.return_value.facet_counts = {facet: []}
+    assert get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search"}, facet=facet).status_code == 200
 
 
 class TestSearchFacetsPartial:

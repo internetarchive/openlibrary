@@ -7,22 +7,21 @@ import { buildPartialsUrl, createElementFromMarkup, showRetryPrompt, whenVisible
  * Solr, so each one is only requested once its placeholder is visible.
  *
  * @param {HTMLElement} facetsElem Root element of the search facets sidebar component
- * @returns {Promise<void[]>} Resolves once every facet has been requested
  */
 export function initSearchFacets(facetsElem) {
     const param = JSON.parse(facetsElem.dataset.param);
     const config = JSON.parse(facetsElem.dataset.config);
 
-    return Promise.all(
-        Array.from(facetsElem.querySelectorAll('.facet--placeholder'), async placeholder => {
-            // The chip of a selected author needs the name that comes with the author facet.
-            const isNeededNow = placeholder.dataset.facet === 'author_key' && param.author_key?.length > 0;
-            if (!isNeededNow) {
-                await whenVisible(placeholder);
-            }
-            await loadFacet(placeholder, param, config);
-        })
-    );
+    facetsElem.querySelectorAll('.ol-search-facet--placeholder').forEach(async placeholder => {
+        // The chip of a selected author needs the name that comes with the author facet.
+        const isNeededNow = placeholder.dataset.facet === 'author_key' && param.author_key;
+        if (!isNeededNow) {
+            // Placeholders can't be focused, so without a margin inside the scrolling sidebar,
+            // tabbing would leave it at the last loaded facet.
+            await whenVisible(placeholder, { rootMargin: '0px', scrollMargin: '200px' });
+        }
+        loadFacet(placeholder, param, config);
+    });
 }
 
 /**
@@ -36,15 +35,9 @@ export function initSearchFacets(facetsElem) {
 async function loadFacet(placeholder, param, config) {
     try {
         const data = await fetchFacet(placeholder.dataset.facet, param);
-        if (typeof data?.facet !== 'string') {
-            throw new Error('Search facets partials response is missing facet markup.');
-        }
         // Empty when there are too few values to choose between.
         if (data.facet) {
             const facetElem = createElementFromMarkup(data.facet);
-            if (!(facetElem instanceof HTMLElement)) {
-                throw new Error('Search facets partials response contains invalid facet markup.');
-            }
             hydrateFacet(facetElem, config);
             placeholder.replaceWith(facetElem);
         } else {

@@ -1,7 +1,7 @@
 {# One facet of the search sidebar.
    `f` is a pre-computed FacetGroup object from render_search_facet() in
    openlibrary/plugins/worksearch/facets.py. #}
-<div class="facet {{ f.header }}">
+<div class="ol-search-facet" data-facet="{{ f.header }}">
     <h4 class="facetHead">
         {{ f.label }}
         {% if f.merge_url %}

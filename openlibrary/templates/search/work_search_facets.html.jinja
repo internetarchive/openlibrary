@@ -12,7 +12,7 @@
     </div>
     {# djlint:on #}
     {% for header, label in facets %}
-        <div class="facet facet--placeholder {{ header }}"
+        <div class="ol-search-facet ol-search-facet--placeholder"
              data-facet="{{ header }}">
             <h4 class="facetHead">{{ label }}</h4>
             <span class="small loadingIndicator">{{ _("Loading...") }}</span>

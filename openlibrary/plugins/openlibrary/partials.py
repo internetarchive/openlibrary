@@ -615,7 +615,7 @@ class SearchFacetsPartial:
             rows=0,
             page=1,
             sort=sort,
-            spellcheck_count=3,
+            spellcheck_count=0,
             fields=compute_work_search_html_fields(sort, sfw),
             # Solr's author facet has a different name than the param that filters by it.
             facet=["author_facet" if facet == "author_key" else facet],
