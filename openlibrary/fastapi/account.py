@@ -418,25 +418,24 @@ def _web_ctx_cookies(cookie_header: str) -> Generator[None]:
         web.ctx.pop("_parsed_cookies", None)
 
 
-def _audit_accounts_sync(client_ip: str, cookie_header: str, **kwargs) -> Any:
-    # audit_accounts can create or activate the OL account, which writes an
-    # Infobase transaction stamped with web.ctx.ip; FastAPI never sets it.
-    # It reads the print-disability request ("pda" cookie) with web.cookies().
-    with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
+def _audit_accounts_sync(cookie_header: str, **kwargs) -> Any:
+    # audit_accounts reads the print-disability request ("pda" cookie) with web.cookies().
+    with _web_ctx_cookies(cookie_header):
         return audit_accounts(**kwargs)
 
 
 def _login_sync(client_ip: str, cookie_header: str, username: str, password: str) -> None:
+    # Infobase reads web.ctx.ip to only accept the admin login from config.trusted_machines.
     with web_ctx_ip(client_ip), _web_ctx_cookies(cookie_header):
         site.get().login(username, password)
 
 
-async def _audit_accounts(request: Request, client_ip: str, **kwargs) -> Any:
+async def _audit_accounts(request: Request, **kwargs) -> Any:
     # Two logins of a new patron at once would both try to create its OL account; Infobase fails one of them.
     login = (kwargs["email"] or kwargs["s3_access_key"] or "").lower()
     async with async_cache.cache.lock(f"login:{hashlib.sha256(login.encode()).hexdigest()}", expire=30, check_interval=0.1):
         # audit_accounts blocks on calls to IA and Infobase, so keep it off the event loop.
-        return await run_in_threadpool(_audit_accounts_sync, client_ip, request.headers.get("cookie", ""), **kwargs)
+        return await run_in_threadpool(_audit_accounts_sync, request.headers.get("cookie", ""), **kwargs)
 
 
 async def _login_json(request: Request, client_ip: str) -> Response:
@@ -454,7 +453,6 @@ async def _login_json(request: Request, client_ip: str) -> Response:
     if access and secret:
         audit = await _audit_accounts(
             request,
-            client_ip,
             email=None,
             password=None,
             require_link=True,
@@ -571,7 +569,6 @@ async def login(
     # Call the EXACT same audit function that web.py uses
     audit = await _audit_accounts(
         request,
-        client_ip,
         email="" if (access and secret) else username,
         password=password,
         require_link=True,
@@ -645,7 +642,6 @@ async def login_json(request: Request, client_ip: ClientIpDep) -> Response:
 @router.post("/account/audit", include_in_schema=False)
 async def account_audit(
     request: Request,
-    client_ip: ClientIpDep,
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
     test: Annotated[str, Form()] = "",
@@ -658,7 +654,6 @@ async def account_audit(
     q = request.query_params
     result = await _audit_accounts(
         request,
-        client_ip,
         email=email or q.get("email", ""),
         password=password or q.get("password", ""),
         s3_access_key=None,
@@ -689,7 +684,6 @@ def login_otp_issue(
 @router.get("/account/verify")
 async def account_verify(
     request: Request,
-    client_ip: ClientIpDep,
     t: Annotated[str, Query()] = "",
     redirect: Annotated[str, Query()] = "",
 ) -> Response:
@@ -715,7 +709,6 @@ async def account_verify(
 
     audit = await _audit_accounts(
         request,
-        client_ip,
         email=None,
         password=None,
         require_link=True,
@@ -768,7 +761,6 @@ async def account_verify(
 @router.post("/account/login/otp/redeem")
 async def login_otp_redeem(
     request: Request,
-    client_ip: ClientIpDep,
     email: Annotated[str, Form(min_length=1)],
     otp: Annotated[str, Form(min_length=1)],
     redirect: Annotated[str, Form()] = "",
@@ -793,7 +785,6 @@ async def login_otp_redeem(
 
     audit = await _audit_accounts(
         request,
-        client_ip,
         email=None,
         password=None,
         require_link=True,
@@ -1108,7 +1099,6 @@ def _parse_anonymize_msg(msg: str) -> str | None:
 )
 async def anonymize_account(
     request: Request,
-    client_ip: ClientIpDep,
     test: Annotated[str, Form()] = "false",
     digest: Annotated[str, Form()] = "",
     msg: Annotated[str, Form()] = "",
@@ -1185,7 +1175,7 @@ async def anonymize_account(
         # This endpoint authenticates via HMAC+S3, not a user session, so
         # there is no auth token on the connection without RunAs.
         with RunAs(ol_account.username):
-            result = await ol_account.anonymize(client_ip, test=test_mode)
+            result = await ol_account.anonymize(test=test_mode)
     except Exception as e:  # noqa: BLE001
         logger.error(e)
         app_metrics.anonymize_request("anonymize_failed")
@@ -1202,7 +1192,6 @@ async def anonymize_account(
     include_in_schema=SHOW_INTERNAL_IN_SCHEMA,
 )
 def account_migration(
-    client_ip: ClientIpDep,
     username: Annotated[str, Query()] = "",
     email: Annotated[str, Query()] = "",
     key: Annotated[str, Query()] = "",
@@ -1217,60 +1206,59 @@ def account_migration(
     if not username and not email:
         return JSONResponse({"error": "missing_fields"}, status_code=status.HTTP_400_BAD_REQUEST)
 
-    with web_ctx_ip(client_ip):
-        try:
-            if username:
-                ol_account = OpenLibraryAccount.get_by_username(username)
-            else:
-                ol_account = OpenLibraryAccount.get_by_email(email)
-        except Exception:  # noqa: BLE001 - any lookup failure answers bad-account
-            return JSONResponse({"error": "bad-account"})
+    try:
+        if username:
+            ol_account = OpenLibraryAccount.get_by_username(username)
+        else:
+            ol_account = OpenLibraryAccount.get_by_email(email)
+    except Exception:  # noqa: BLE001 - any lookup failure answers bad-account
+        return JSONResponse({"error": "bad-account"})
 
-        if not ol_account:
-            return Response()
+    if not ol_account:
+        return Response()
 
-        ol_account.enc_password = "REDACTED"
-        if ol_account.itemname:
-            return JSONResponse(
-                {
-                    "status": "link-exists",
-                    "username": ol_account.username,
-                    "itemname": ol_account.itemname,
-                    "email": ol_account.email.lower(),
-                }
-            )
-
-        if ia_account := InternetArchiveAccount.get(email=ol_account.email.lower()):
-            ol_account.link(ia_account.itemname)
-            app_metrics.ia_account_link_change("link", "migration")
-            return JSONResponse(
-                {
-                    "username": ol_account.username,
-                    "status": "link-found",
-                    "itemname": ia_account.itemname,
-                    "ol-itemname": ol_account.itemname,
-                    "email": ol_account.email.lower(),
-                    "ia": ia_account,
-                }
-            )
-
-        password = OpenLibraryAccount.generate_random_password(16)
-        ia_account = InternetArchiveAccount.create(
-            ol_account.username or ol_account.displayname,
-            ol_account.email,
-            password,
-            verified=True,
-            retries=legacy_account.USERNAME_RETRIES,
+    ol_account.enc_password = "REDACTED"
+    if ol_account.itemname:
+        return JSONResponse(
+            {
+                "status": "link-exists",
+                "username": ol_account.username,
+                "itemname": ol_account.itemname,
+                "email": ol_account.email.lower(),
+            }
         )
+
+    if ia_account := InternetArchiveAccount.get(email=ol_account.email.lower()):
+        ol_account.link(ia_account.itemname)
+        app_metrics.ia_account_link_change("link", "migration")
         return JSONResponse(
             {
                 "username": ol_account.username,
-                "email": ol_account.email,
+                "status": "link-found",
                 "itemname": ia_account.itemname,
-                "password": password,
-                "status": "link-created",
+                "ol-itemname": ol_account.itemname,
+                "email": ol_account.email.lower(),
+                "ia": ia_account,
             }
         )
+
+    password = OpenLibraryAccount.generate_random_password(16)
+    ia_account = InternetArchiveAccount.create(
+        ol_account.username or ol_account.displayname,
+        ol_account.email,
+        password,
+        verified=True,
+        retries=legacy_account.USERNAME_RETRIES,
+    )
+    return JSONResponse(
+        {
+            "username": ol_account.username,
+            "email": ol_account.email,
+            "itemname": ia_account.itemname,
+            "password": password,
+            "status": "link-created",
+        }
+    )
 
 
 # Not @nonblocking, only because it renders Jinja templates (the body and the site shell) on the event loop: the

@@ -15,8 +15,7 @@ from fastapi.responses import JSONResponse
 from infogami.infobase.client import ClientException
 from openlibrary import accounts
 from openlibrary.core.auth import ExpiredTokenError, HMACToken, MissingKeyError
-from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.fastapi.link")
 
@@ -53,7 +52,6 @@ DEFAULT_UNLINK_COMMENT = "Unlinked OCAID"
 @router.post("/api/link")
 def link_ia_ol(
     msg: IaSyncMsgDep,
-    client_ip: ClientIpDep,
 ) -> dict[str, Any]:
     parts = msg.split("|", maxsplit=2)
     if len(parts) != 3 or not all(parts):
@@ -68,8 +66,7 @@ def link_ia_ol(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     try:
-        with web_ctx_ip(client_ip):
-            _link(edition, ocaid)
+        _link(edition, ocaid)
     except ClientException as e:
         logger.error(f"Failed to associate {ocaid} with {olid}", exc_info=True)
         raise HTTPException(
@@ -84,7 +81,6 @@ def link_ia_ol(
 @router.post("/api/unlink.json")
 def unlink_ia_ol(
     msg: IaSyncMsgDep,
-    client_ip: ClientIpDep,
     comment: Annotated[str, Form()] = "",
 ) -> Response:
     parts = msg.split("|", maxsplit=1)
@@ -105,16 +101,15 @@ def unlink_ia_ol(
     editions = s.get_many(edition_keys)
     logger.info(f"Disassociating {ocaid} from the following editions: {', '.join(edition_keys)}")
 
-    with web_ctx_ip(client_ip):
-        for edition in editions:
-            try:
-                _make_dark(edition, ocaid, comment)
-            except ClientException as e:
-                logger.error(f"Failed to disassociate record with key {edition.key}", exc_info=True)
-                return JSONResponse(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    content={"error": str(e)},
-                )
+    for edition in editions:
+        try:
+            _make_dark(edition, ocaid, comment)
+        except ClientException as e:
+            logger.error(f"Failed to disassociate record with key {edition.key}", exc_info=True)
+            return JSONResponse(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content={"error": str(e)},
+            )
 
     return JSONResponse(content={"status": "ok"})
 

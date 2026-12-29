@@ -380,7 +380,7 @@ def test_login_json_falls_back_to_infogami_login(fastapi_client: TestClient, mon
         )
     assert response.status_code == 200
     mock_site_instance.login.assert_called_once_with("openlibrary", "secret")
-    # Infobase stamps the login transaction with web.ctx.ip and reads its auth cookie from web.cookies().
+    # Infobase checks web.ctx.ip when the admin logs in, and reads its auth cookie from web.cookies().
     assert seen == {"ip": _CLIENT_IP, "pda": "session"}
     set_cookies = [val for key, val in response.headers.multi_items() if key.lower() == "set-cookie"]
     assert any(header.startswith(f"{LOGIN_COOKIE_NAME}=auth_token") for header in set_cookies)
@@ -635,13 +635,11 @@ def test_login_forwards_s3_headers_to_audit(fastapi_client: TestClient):
         assert kwargs["s3_secret_key"] == "sk"
 
 
-def _record_ctx_ip(result):
-    """An audit_accounts stand-in that records web.ctx.ip, which Infobase stamps on the transactions it writes,
-    and whether it ran on the event loop, which its blocking calls would stall."""
+def _record_event_loop(result):
+    """An audit_accounts stand-in that records whether it ran on the event loop, which its blocking calls would stall."""
     seen = {}
 
     def fake_audit(**kwargs):
-        seen["ip"] = web.ctx.get("ip")
         try:
             asyncio.get_running_loop()
             seen["on_event_loop"] = True
@@ -652,9 +650,8 @@ def _record_ctx_ip(result):
     return fake_audit, seen
 
 
-def test_login_sets_client_ip_for_infobase_writes(fastapi_client: TestClient):
-    """audit_accounts can create or activate the OL account; an empty ip made Postgres reject the transaction row."""
-    fake_audit, seen = _record_ctx_ip({"ol_username": "testuser"})
+def test_login_audits_off_the_event_loop(fastapi_client: TestClient):
+    fake_audit, seen = _record_event_loop({"ol_username": "testuser"})
     with (
         patch("openlibrary.fastapi.account.audit_accounts", side_effect=fake_audit),
         patch("openlibrary.fastapi.account.generate_login_code_for_user", return_value="token"),
@@ -666,12 +663,11 @@ def test_login_sets_client_ip_for_infobase_writes(fastapi_client: TestClient):
             follow_redirects=False,
         )
     assert response.status_code == 303
-    assert seen["ip"] == _CLIENT_IP
     assert seen["on_event_loop"] is False
 
 
-def test_login_json_sets_client_ip_for_infobase_writes(fastapi_client: TestClient):
-    fake_audit, seen = _record_ctx_ip({"ol_username": "testuser"})
+def test_login_json_audits_off_the_event_loop(fastapi_client: TestClient):
+    fake_audit, seen = _record_event_loop({"ol_username": "testuser"})
     with (
         patch("openlibrary.fastapi.account.audit_accounts", side_effect=fake_audit),
         patch("openlibrary.fastapi.account.generate_login_code_for_user", return_value="token"),
@@ -679,7 +675,6 @@ def test_login_json_sets_client_ip_for_infobase_writes(fastapi_client: TestClien
     ):
         response = fastapi_client.post("/account/login", json={"access": "ak", "secret": "sk"})
     assert response.status_code == 200
-    assert seen["ip"] == _CLIENT_IP
     assert seen["on_event_loop"] is False
 
 
@@ -713,8 +708,8 @@ def test_audit_accounts_does_not_see_a_previous_requests_cookies_on_the_same_thr
     """Threadpool threads are reused, and web.cookies() caches per thread."""
     seen = []
     with patch("openlibrary.fastapi.account.audit_accounts", side_effect=_record_pda_cookie(seen)):
-        _audit_accounts_sync(_CLIENT_IP, "pda=bard")
-        _audit_accounts_sync(_CLIENT_IP, "")
+        _audit_accounts_sync("pda=bard")
+        _audit_accounts_sync("")
     assert seen == ["bard", None]
 
 
@@ -731,7 +726,7 @@ def test_logins_of_one_patron_run_one_at_a_time():
 
     async def two_logins():
         request = MagicMock(headers={})
-        await asyncio.gather(*(_audit_accounts(request, _CLIENT_IP, email=email, s3_access_key=None) for email in ("Racer@example.com", "racer@example.com")))
+        await asyncio.gather(*(_audit_accounts(request, email=email, s3_access_key=None) for email in ("Racer@example.com", "racer@example.com")))
 
     with patch("openlibrary.fastapi.account.audit_accounts", side_effect=fake_audit):
         asyncio.run(two_logins())
@@ -744,7 +739,7 @@ class TestAnonymizeAccount:
         assert resp.status_code == 200
         data = resp.json()
         assert data["new_username"] == "anonymous-abc123"
-        mock_account.anonymize.assert_awaited_once_with(_CLIENT_IP, test=False)
+        mock_account.anonymize.assert_awaited_once_with(test=False)
 
     def test_success_with_test_mode(self, fastapi_client: TestClient):
         resp, mock_account, _ = _anonymize_post(
@@ -753,7 +748,7 @@ class TestAnonymizeAccount:
         )
 
         assert resp.status_code == 200
-        mock_account.anonymize.assert_awaited_once_with(_CLIENT_IP, test=True)
+        mock_account.anonymize.assert_awaited_once_with(test=True)
 
     def test_hmac_failure(self, fastapi_client: TestClient):
         resp, _, _get_by_link = _anonymize_post(fastapi_client, hmac_return_value=False)
@@ -857,7 +852,7 @@ class TestAnonymizeAccount:
         resp, mock_account, _ = _anonymize_post(fastapi_client, data={"digest": "d", "msg": _anon_msg(None)})
 
         assert resp.status_code == 200
-        mock_account.anonymize.assert_awaited_once_with(_CLIENT_IP, test=False)
+        mock_account.anonymize.assert_awaited_once_with(test=False)
 
     @pytest.mark.parametrize(
         "msg",
