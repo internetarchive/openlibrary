@@ -73,8 +73,33 @@ def drain_hour(con: duckdb.DuckDBPyConnection, client: redis.Redis, hour: dateti
     return sum(views)
 
 
+def pod_memory_limit(path: str = "/sys/fs/cgroup/memory.max") -> int | None:
+    """Returns the memory limit of the pod in bytes, or None if there is none."""
+    try:
+        text = Path(path).read_text().strip()
+    except OSError:
+        return None
+    return int(text) if text.isdigit() else None
+
+
+def limit_resources(con: duckdb.DuckDBPyConnection) -> None:
+    """DuckDB sizes itself to the machine, not to the pod, and does not count everything the process allocates."""
+    if not os.environ.get("OL_DUCKDB_MEMORY_LIMIT") and (limit := pod_memory_limit()):
+        # The rest is for what DuckDB's limit does not cover: the rest of the process, and any gzip or rclone it runs
+        con.execute("SET memory_limit = ?", [f"{int(limit * 0.7)}B"])
+    for setting, var in (
+        ("memory_limit", "OL_DUCKDB_MEMORY_LIMIT"),
+        ("temp_directory", "OL_DUCKDB_TEMP_DIRECTORY"),
+        ("max_temp_directory_size", "OL_DUCKDB_MAX_TEMP_SIZE"),
+        ("threads", "OL_DUCKDB_THREADS"),
+    ):
+        if value := os.environ.get(var):
+            con.execute(f"SET {setting} = ?", [value])
+    con.execute("SET preserve_insertion_order = false")
+
+
 def connect(store: str) -> duckdb.DuckDBPyConnection:
-    """A DuckDB connection that can read and write the store."""
+    """A DuckDB connection that can read and write the store, within the pod's memory."""
     con = duckdb.connect()
     if store.startswith("s3://"):
         endpoint = urlsplit(os.environ["AWS_ENDPOINT_URL"])
@@ -82,6 +107,7 @@ def connect(store: str) -> duckdb.DuckDBPyConnection:
             "CREATE SECRET (TYPE s3, KEY_ID ?, SECRET ?, ENDPOINT ?, USE_SSL ?, URL_STYLE 'path')",
             [os.environ["AWS_ACCESS_KEY_ID"], os.environ["AWS_SECRET_ACCESS_KEY"], endpoint.netloc, endpoint.scheme == "https"],
         )
+    limit_resources(con)
     return con
 
 

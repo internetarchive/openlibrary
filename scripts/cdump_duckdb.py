@@ -34,7 +34,6 @@ from scripts.dump_tables_duckdb import (
     compare,
     finished_chunks,
     judge,
-    limit_resources,
     publish,
     publish_saved,
     read_chunks,
@@ -132,7 +131,6 @@ def cdump_query(path: str, upto: str, max_lines: int = 0, only: str | None = Non
 
 def main(upto: str, data: str, target: str, reference: str | None, max_lines: int, compare_only: bool) -> int:
     con = connect(next((path for path in (data, target, reference or "") if path.startswith("s3://")), data))
-    limit_resources(con)
     fails = False
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:
         metrics.summary(date=upto)
