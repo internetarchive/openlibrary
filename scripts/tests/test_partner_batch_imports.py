@@ -8,6 +8,7 @@ from openlibrary.utils.job_metrics import JobMetrics
 from ..partner_batch_imports import (
     Biblio,
     batch_import,
+    csv_to_ol_json_item,
     get_batch_name,
     is_low_quality_book,
     is_published_in_future_year,
@@ -30,7 +31,7 @@ class TestBiblio:
     def test_sample_csv_row(self):
         b = Biblio(csv_row.strip().split("|"))
         data = {
-            "title": "Sutra on Upasaka Precepts",
+            "title": "The Sutra on Upasaka Precepts",
             "isbn_13": ["9780962561856"],
             "publish_date": "2006",
             "publishers": ["BDK America"],
@@ -49,9 +50,9 @@ class TestBiblio:
 
     def test_sample_csv_row_with_full_date(self):
         """Only import the year. The date in the input here is in YYYYMMDD format, but should come out YYYY."""
-        b = Biblio(csv_row.strip().split("|"))
+        b = Biblio(csv_row_with_full_date.strip().split("|"))
         data = {
-            "title": "Sutra on Upasaka Precepts",
+            "title": "The Sutra on Upasaka Precepts",
             "isbn_13": ["9780962561856"],
             "publish_date": "2006",
             "publishers": ["BDK America"],
@@ -67,6 +68,23 @@ class TestBiblio:
             "lccn": ["91-060120"],
         }
         assert b.json() == data
+
+    @pytest.mark.parametrize(
+        ("title", "prefix", "expected"),
+        [
+            ("The Hobbit", "", "The Hobbit"),
+            ("Other Half", " ", "Other Half"),
+            (" Misérables", " Les ", "Les Misérables"),
+            ("", "The", None),
+        ],
+    )
+    def test_csv_title_prefix(self, title: str, prefix: str, expected: str | None):
+        fields = csv_row.split("|")
+        fields[10:12] = [title, prefix]
+
+        item = csv_to_ol_json_item("|".join(fields).encode())
+
+        assert item["data"].get("title") == expected
 
     @pytest.mark.parametrize("input_", non_books)
     def test_non_books_rejected(self, input_):

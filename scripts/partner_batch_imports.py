@@ -238,6 +238,8 @@ class Biblio:
         self.source_id = f"bwb:{self.isbn}"
         self.isbn_13 = [self.isbn]
         self.title = data[10]
+        if self.title.strip() and (prefix := data[11].strip()):
+            self.title = f"{prefix} {self.title.lstrip()}"
         self.publish_date = data[20][:4]  # YYYY
         self.publishers = [data[135]]
         self.weight = data[39]
