@@ -22,6 +22,14 @@
     max-height: 100vh;
     overflow-y: auto;
     scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+
+  /* Transparent rather than removed, so its space stays reserved. */
+  @media (hover: hover) {
+    .search-facets:not(:hover, :focus-within) {
+      scrollbar-color: transparent transparent;
+    }
   }
 }
 
