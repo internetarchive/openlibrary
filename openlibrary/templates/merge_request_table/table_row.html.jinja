@@ -42,7 +42,7 @@
                     {% endif %}
                 </div>
                 <span class="mr-details__opened-by">
-                    {{ _('MR #%(id)s opened %(date)s by <a href="/people/%(submitter)s" class="commenter">@%(submitter)s</a>', id=request['id'], date=request['created'] | datestr, submitter=request['submitter']) | safe }}
+                    {{ _('MR #%(id)s opened %(date)s by <a href="/people/%(submitter)s" class="commenter">@%(submitter)s</a>', id=request['id'], date=request['created'] | datestr, submitter=request['submitter']) }}
                     {% if is_open and is_submitter %}
                         <a class="mr-close-link"
                            title="{{ _('Click to close this Merge Request') }}"

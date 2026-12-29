@@ -107,6 +107,18 @@ def test_unassigned_request_renders_an_empty_reviewer(client):
     assert reviewer.get_text(strip=True) == ""
 
 
+def test_the_submitter_is_escaped_in_the_opened_by_link(client, merge_queries):
+    merge_queries[0].return_value.list.return_value = [{**ROWS[0], "submitter": 'x"><script>alert(1)</script>'}]
+
+    response = client.get("/merges")
+
+    assert "<script>alert(1)" not in response.text
+    link = BeautifulSoup(response.text, "html.parser").select_one(".mr-details__opened-by a.commenter")
+    assert link is not None
+    assert link["href"] == '/people/x"><script>alert(1)</script>'
+    assert link.get_text() == '@x"><script>alert(1)</script>'
+
+
 def test_a_super_librarian_gets_merge_controls(client: RoleTestClient):
     client.as_role("super_librarian")
 
