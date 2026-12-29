@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from openlibrary.core.edits import CommunityEditsQueue
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import merges as fastapi_merges
-from openlibrary.fastapi.auth import require_librarian
+from openlibrary.fastapi.auth import AuthenticatedUser, require_librarian
 
 
 class RoleTestClient(TestClient):
@@ -205,15 +205,17 @@ def test_assigned_to_nobody_link(client, query, expected_href, checked):
 
 
 def test_post_dispatches_a_create_request(client, monkeypatch):
-    cast(FastAPI, client.app).dependency_overrides[require_librarian] = lambda: None
+    cast(FastAPI, client.app).dependency_overrides[require_librarian] = lambda: AuthenticatedUser(
+        username="librarian", user_key="/people/librarian", timestamp=""
+    )
     seen = []
-    monkeypatch.setattr(fastapi_merges, "process_merge_request", lambda rtype, data: seen.append((rtype, data)) or {"status": "ok"})
+    monkeypatch.setattr(fastapi_merges, "create_request", lambda username, **fields: seen.append((username, fields)) or {"status": "ok"})
 
-    response = client.post("/merges", json={"rtype": "create-request", "action": "create-pending", "olids": "OL1W,OL2W"})
+    response = client.post("/merges", json={"rtype": "create-request", "action": "create-pending", "mr_type": 1, "olids": "OL1W,OL2W"})
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
-    assert seen == [("create-request", {"action": "create-pending", "olids": "OL1W,OL2W"})]
+    assert seen == [("librarian", {"action": "create-pending", "mr_type": 1, "olids": "OL1W,OL2W", "comment": None, "primary": None})]
 
 
 def test_post_without_a_session_is_401(client: RoleTestClient):

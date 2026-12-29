@@ -14,7 +14,7 @@ from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.auth import LibrarianDep, LoggedInUserDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import changequery
-from openlibrary.plugins.upstream.edits import process_merge_request
+from openlibrary.plugins.upstream.edits import create_request, update_request
 
 PAGE_SIZE = 25
 
@@ -64,7 +64,28 @@ def merges(request: Request, user: LoggedInUserDep, form: Annotated[MergeRequest
     return SitePage(body)
 
 
+class CreateMergeRequest(BaseModel):
+    rtype: Literal["create-request"]
+    action: Literal["create-pending", "create-merged"]
+    mr_type: int
+    olids: str
+    comment: str | None = None
+    primary: str | None = None
+
+
+class UpdateMergeRequest(BaseModel):
+    rtype: Literal["update-request"]
+    action: Literal["comment", "claim", "unassign", "approve", "decline"]
+    mrid: int
+    comment: str | None = None
+
+
+MergeRequestBody = Annotated[CreateMergeRequest | UpdateMergeRequest, Field(discriminator="rtype")]
+
+
 @pages.post("/merges")
-def merges_post(_: LibrarianDep, body: dict) -> dict:
-    rtype = body.pop("rtype", "")
-    return process_merge_request(rtype, body)
+def merges_post(user: LibrarianDep, body: MergeRequestBody) -> dict:
+    fields = body.model_dump(exclude={"rtype"})
+    if isinstance(body, CreateMergeRequest):
+        return create_request(user.username, **fields)
+    return update_request(user.username, **fields)

@@ -1,25 +1,11 @@
 """Helpers for community edit (merge) requests."""
 
-from openlibrary import accounts
 from openlibrary.core.edits import CommunityEditsQueue, get_status_for_view
 from openlibrary.utils.request_context import site
 
 
 def response(status="ok", **kwargs):
     return {"status": status, **kwargs}
-
-
-def process_merge_request(rtype, data):
-    user = accounts.get_current_user()
-    username = user["key"].split("/")[-1]
-    # Request types can be: create-request, update-request
-    if rtype == "create-request":
-        resp = create_request(username, **data)
-    elif rtype == "update-request":
-        resp = update_request(username, **data)
-    else:
-        resp = response(status="error", error="Unknown request type")
-    return resp
 
 
 async def perform_merge_update(username: str, mrid: int | None, olids: str, comment: str | None) -> None:
