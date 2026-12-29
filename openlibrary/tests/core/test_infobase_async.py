@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -77,6 +78,7 @@ async def test_get_versions_clamps_the_page(monkeypatch):
         return []
 
     monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+    monkeypatch.setattr(infobase_async, "get_settings", lambda: SimpleNamespace(infobase__use_bot_column=None, infobase__use_machine_comment=None))
 
     await infobase_async.get_versions("/works/OL1W", "/people/x", offset=-5, limit=5000)
     await infobase_async.get_versions("/works/OL1W")
@@ -150,3 +152,26 @@ async def test_another_loop_reads_the_database(queried):
     assert await infobase_async.get(WORK["key"]) == {**WORK, "subjects": [{"key": "/authors/OL1A"}]}
     assert await infobase_async.get("/works/OL2W") is None
     assert queried == [[WORK["key"]], ["/works/OL2W"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("use_bot_column", "use_machine_comment", "bot", "machine_comment"),
+    [(None, None, True, False), (False, True, False, True)],
+)
+async def test_get_versions_columns_follow_the_settings(monkeypatch, use_bot_column, use_machine_comment, bot, machine_comment):
+    queries = []
+
+    async def fetch_all(query, params):
+        queries.append(query)
+        return []
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+    settings = SimpleNamespace(infobase__use_bot_column=use_bot_column, infobase__use_machine_comment=use_machine_comment)
+    monkeypatch.setattr(infobase_async, "get_settings", lambda: settings)
+
+    await infobase_async.get_versions("/works/OL1W")
+
+    assert ("transaction.bot" in queries[0]) is bot
+    assert ("version.machine_comment" in queries[0]) is machine_comment
+    assert "ip" not in queries[0].split("FROM")[0].replace("transaction.", " ").split()

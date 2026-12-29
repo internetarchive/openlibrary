@@ -44,7 +44,7 @@ class DocumentJsonQuery(BaseModel):
 
 
 # Keys like /works/OL1W, whose number must be ASCII digits, and /people/<username>.
-_VALID_KEY = re.compile(r"/[a-z]+/OL\d+[A-Z]|/people/[^/]+", re.ASCII)
+_VALID_KEY = re.compile(r"/[a-z]+/OL\d+[A-Z]|/people/[^/\x00-\x1f]+", re.ASCII)
 
 
 # A callback name the page can call; anything else is ignored, as in web.py.

@@ -25,6 +25,7 @@ from typing import Any
 from openlibrary.core import infobase_cache, legacy_docs
 from openlibrary.core.async_db import fetch_all, fetch_val
 from openlibrary.core.schema import get_schema
+from openlibrary.settings import get_settings
 
 
 class UnsupportedQuery(ValueError):
@@ -148,9 +149,17 @@ async def get_versions(key: str, author: str | None = None, offset: int = 0, lim
     ``ip``: one row per save with its transaction's columns. ``author`` is an author's key, ``limit`` is capped at
     1000, and a key that doesn't exist gives no versions."""
     params: dict[str, Any] = {"key": key, "author": author, "offset": max(offset, 0), "limit": max(min(limit, 1000), 0)}
+    # Production's transaction and version tables differ from Infobase's schema, so these follow its settings.
+    settings = get_settings()
+    columns = ["thing.key", "version.revision", "transaction.id", "transaction.action", "transaction.author_id", "transaction.comment"]
+    columns += ["transaction.created", "transaction.changes", "transaction.data"]
+    if settings.infobase__use_bot_column is not False:
+        columns.append("transaction.bot")
+    if settings.infobase__use_machine_comment:
+        columns.append("version.machine_comment")
+    columns.append("author.key AS author")
     return await fetch_all(
-        "SELECT thing.key, version.revision, transaction.id, transaction.action, transaction.author_id, transaction.comment, "
-        "transaction.created, transaction.changes, transaction.data, version.machine_comment, author.key AS author "
+        f"SELECT {', '.join(columns)} "
         "FROM version JOIN thing ON thing.id = version.thing_id JOIN transaction ON transaction.id = version.transaction_id "
         "LEFT JOIN thing author ON author.id = transaction.author_id "
         "WHERE thing.key = %(key)s AND (%(author)s::text IS NULL OR author.key = %(author)s) "

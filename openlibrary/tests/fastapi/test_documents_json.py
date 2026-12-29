@@ -153,3 +153,11 @@ def test_a_callback_that_is_not_a_name_is_ignored(work_client):
     for callback in ("1bad(", "a-b", "cb%0A"):
         assert client.get("/works/OL1W.json", params={"callback": callback}).json() == WORK
     assert client.get("/works/OL9W.json?callback=cb").json() == {"error": "notfound", "key": "/works/OL9W"}
+
+
+def test_people_keys_with_control_characters_are_not_looked_up(work_client):
+    calls, client = work_client
+
+    assert client.get("/people/a%00b.json").status_code == 404
+    assert client.get("/people/a%0Ab.json?m=history").status_code == 404
+    assert calls == []
