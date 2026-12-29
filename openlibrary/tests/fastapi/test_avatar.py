@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.core.models import User
-from openlibrary.fastapi.account import pages
+from openlibrary.fastapi.account import router
 
 AVATARS = {"testuser": "https://archive.org/services/img/@testuser-archive"}
 
@@ -12,11 +12,12 @@ AVATARS = {"testuser": "https://archive.org/services/img/@testuser-archive"}
 @pytest.fixture
 def client(site_page_app, monkeypatch) -> TestClient:
     monkeypatch.setattr(User, "get_avatar_url", AVATARS.get)
-    return TestClient(site_page_app(pages), follow_redirects=False)
+    return TestClient(site_page_app(router), follow_redirects=False)
 
 
-def test_avatar_redirects_to_the_archive_org_picture(client):
-    response = client.get("/people/testuser/avatar")
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_avatar_redirects_to_the_archive_org_picture(client, method):
+    response = client.request(method, "/people/testuser/avatar")
     assert response.status_code == 303
     assert response.headers["location"] == AVATARS["testuser"]
 
@@ -31,7 +32,7 @@ def test_concurrent_requests_each_get_their_own_avatar(site_page_app, fetch_conc
     monkeypatch.setattr(User, "get_avatar_url", lambda username: f"https://archive.org/services/img/@{username}-archive")
     names = [f"member-{i:02d}" for i in range(12)]
 
-    responses = fetch_concurrently(site_page_app(pages), [(f"/people/{name}/avatar", {}) for name in names])
+    responses = fetch_concurrently(site_page_app(router), [(f"/people/{name}/avatar", {}) for name in names])
 
     for name, response in zip(names, responses, strict=True):
         assert response.status_code == 303

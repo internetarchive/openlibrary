@@ -153,7 +153,7 @@ async def account_waitlist() -> RedirectResponse:
     return RedirectResponse("/account/loans", status_code=status.HTTP_303_SEE_OTHER)
 
 
-@pages.get("/people/{username}/avatar")
+@router.api_route("/people/{username}/avatar", methods=["GET", "HEAD"], include_in_schema=False)
 def avatar(username: str) -> RedirectResponse:
     if not (url := User.get_avatar_url(username)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
