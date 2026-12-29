@@ -18,7 +18,7 @@ export function initSearchFacets(facetsElem) {
         if (!isNeededNow) {
             // Placeholders can't be focused, so without a margin inside the scrolling sidebar,
             // tabbing would leave it at the last loaded facet.
-            await whenVisible(placeholder, { rootMargin: '0px', scrollMargin: '200px' });
+            await whenVisible(placeholder, { rootMargin: '0px', scrollMargin: '50px' });
         }
         loadFacet(placeholder, param, config);
     });
