@@ -58,18 +58,14 @@
                 {% if request_reviewer %}
                     {% set request_reviewer = '@' ~ request_reviewer %}
                 {% endif %}
-                {% if is_open %}
-                    {% set icon_classes = "mr-review-actions__unassign" %}
-                    {% if not can_merge %}
-                        {% set icon_classes = icon_classes ~ ' hidden' %}
-                    {% endif %}
-                    {% set icon_content = "×" %}
-                {% else %}
-                    {% set icon_classes = "mr-review-actions__checkmark" %}
-                    {% set icon_content = "✓" %}
-                {% endif %}
                 <span class="mr-review-actions__assignee-name">{{ request_reviewer }}</span>
-                <span class="{{ icon_classes }}">{{ icon_content }}</span>
+                {% if is_open %}
+                    <button type="button"
+                            class="mr-review-actions__unassign {{ '' if can_merge else 'hidden' }}"
+                            aria-label="{{ _('Unassign reviewer') }}">×</button>
+                {% else %}
+                    <span class="mr-review-actions__checkmark">✓</span>
+                {% endif %}
             </div>
             <a href="{{ review_url }}"
                target="_blank"

@@ -5704,6 +5704,10 @@ msgid "Click to close this Merge Request"
 msgstr ""
 
 #: merge_request_table/table_row.html.jinja
+msgid "Unassign reviewer"
+msgstr ""
+
+#: merge_request_table/table_row.html.jinja
 msgid "Review <!-- (merge request) -->"
 msgstr ""
 

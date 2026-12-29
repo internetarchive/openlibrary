@@ -126,6 +126,10 @@ def test_a_super_librarian_gets_merge_controls(client: RoleTestClient):
     assert 'class="comment-panel__input"' in response.text
     assert "mr-review-actions__review-btn " in response.text
     assert "mr-review-actions__review-btn hidden" not in response.text
+    unassign = BeautifulSoup(response.text, "html.parser").select_one(".mr-review-actions__unassign")
+    assert unassign is not None
+    assert unassign.name == "button"
+    assert unassign["aria-label"] == "Unassign reviewer"
 
 
 def test_an_admin_without_super_librarian_gets_no_merge_controls(client: RoleTestClient):
