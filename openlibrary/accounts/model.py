@@ -22,20 +22,22 @@ from validate_email import validate_email
 
 from infogami import config
 from infogami.infobase.client import ClientException
-from infogami.utils.view import public, render_template
+from infogami.utils.view import public
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.core import app_metrics, helpers
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.edits import CommunityEditsQueue
+from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.observations import Observations
 from openlibrary.core.ratings import Ratings
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.pd import get_pd_org
 from openlibrary.settings import get_settings
 from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import site
 
 try:
     from simplejson.errors import JSONDecodeError
@@ -470,11 +472,6 @@ class Account(web.storage):
         key = "/people/" + self.username
         return site.get().get(key)
 
-    def get_creation_info(self) -> dict:
-        key = "/people/" + self.username
-        doc = site.get().get(key)
-        return doc.get_creation_info()
-
     def get_activation_link(self) -> Link | bool:
         key = f"account/{self.username}/verify"
         if doc := site.get().store.get(key):
@@ -519,33 +516,25 @@ class Account(web.storage):
         self.bot = flag
         self._save()
 
-    async def anonymize(self, ip: str, test: bool = False) -> AccountAnonymizationResult:
+    async def anonymize(self, test: bool = False) -> AccountAnonymizationResult:
         """Anonymize the account from a FastAPI route.
 
-        ``ip`` is the client IP. Infobase stamps it on the transaction that
-        clears the profile page, read from the thread-local ``web.ctx.ip``,
-        which FastAPI never sets. That synchronous step runs on a worker
-        thread with ``web.ctx.ip`` set only there, so it doesn't block the
-        event loop or leak into other requests.
+        The Infobase cleanup is synchronous, so it runs on a worker thread
+        to keep it off the event loop.
         """
         # The tables go first and the Infobase account record last: that record holds the IA
         # link, and IA treats "no linked account" as safe to delete. If any step fails, the
         # link is still there, so a retry finds the account and finishes the job.
         result = await self._anonymize_tables(test)
         if not test:
-            await anyio.to_thread.run_sync(self._delete_infobase_data_with_ip, ip)
+            await anyio.to_thread.run_sync(self._delete_infobase_data)
         return result
-
-    def _delete_infobase_data_with_ip(self, ip: str) -> None:
-        """Run the Infobase cleanup with ``web.ctx.ip`` set to the client IP."""
-        with web_ctx_ip(ip):
-            self._delete_infobase_data()
 
     def anonymize_sync(self, test: bool = False) -> AccountAnonymizationResult:
         """Synchronous bridge for the legacy web.py account and admin routes.
 
         The Infobase cleanup runs on the calling thread, outside the bridge:
-        Infobase saves read the request's ``web.ctx.ip``, which is thread-local.
+        it is synchronous and would block the bridge's event loop.
         """
         # Tables first, link last; see anonymize()
         result = async_bridge.run(self._anonymize_tables(test))
@@ -839,13 +828,12 @@ class OpenLibraryAccount(Account):
         if org_id := self.pd_authority:
             if org_id == "unqualified":
                 org_id = "vtmas_disabilityresources"
-            displayname = web.safestr(self.displayname)
-            msg = render_template("email/account/pd_request", displayname=displayname, org=get_pd_org(org_id))
+            message = render_jinja_template("email/account/pd_request.html.jinja", displayname=self.displayname, org=get_pd_org(org_id))
             web.sendmail(
                 config.from_address,
                 self.email,
-                subject=msg.subject.strip(),
-                message=msg,
+                subject=_("Qualifying for Print Disability Special Access"),
+                message=message,
             )
             self.update_pd(rpd=PDRequestStatus.EMAILED.value)
 

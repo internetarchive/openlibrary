@@ -10,6 +10,11 @@ class OLEnv:
     def LOCAL_DEV(self) -> bool:
         return os.environ.get("LOCAL_DEV") == "true"
 
+    @cached_property
+    def WEBPY_IN_PROCESS(self) -> bool:
+        """Whether FastAPI's fallback runs web.py itself instead of proxying to the web container."""
+        return os.environ.get("OL_WEBPY_IN_PROCESS") == "true"
+
 
 DeploymentName = Literal["development", "testing", "production"]
 

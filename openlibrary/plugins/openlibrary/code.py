@@ -115,12 +115,10 @@ schema.register_schema()
 
 from openlibrary.core import models
 
-models.register_models()
 models.register_types()
 
 import openlibrary.core.lists.model as list_models
 
-list_models.register_models()
 list_models.register_types()
 
 # Remove movefiles install hook. openlibrary manages its own files.
@@ -765,15 +763,8 @@ class bookpage(delegate.page):
         if result:
             return web.found(result[0] + ext)
         elif key == "ocaid":
-            # Try a range of ocaid alternatives:
-            ocaid_alternatives = [
-                {"type": "/type/edition", "source_records": "ia:" + value},
-                {"type": "/type/volume", "ia_id": value},
-            ]
-            for q in ocaid_alternatives:
-                result = site.get().things(q)
-                if result:
-                    return web.found(result[0] + ext)
+            if result := site.get().things({"type": "/type/edition", "source_records": "ia:" + value}):
+                return web.found(result[0] + ext)
 
             # Perform import, if possible
             from openlibrary import accounts
@@ -1165,6 +1156,7 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "id": {"code": "id", "localized": _("Indonesian"), "native": "Bahasa Indonesia"},
         "ca": {"code": "ca", "localized": _("Catalan"), "native": "Català"},
         "cs": {"code": "cs", "localized": _("Czech"), "native": "Čeština"},
+        "da": {"code": "da", "localized": _("Danish"), "native": "Dansk"},
         "de": {"code": "de", "localized": _("German"), "native": "Deutsch"},
         "en": {"code": "en", "localized": _("English"), "native": "English"},
         "es": {"code": "es", "localized": _("Spanish"), "native": "Español"},
@@ -1180,16 +1172,19 @@ def get_supported_languages() -> dict[str, dict[str, str]]:
         "sq": {"code": "sq", "localized": _("Albanian"), "native": "Shqip"},
         "sl": {"code": "sl", "localized": _("Slovenian"), "native": "Slovenščina"},
         "sv": {"code": "sv", "localized": _("Swedish"), "native": "Svenska"},
+        "vi": {"code": "vi", "localized": _("Vietnamese"), "native": "Tiếng Việt"},
         "tr": {"code": "tr", "localized": _("Turkish"), "native": "Türkçe"},
         "ru": {"code": "ru", "localized": _("Russian"), "native": "Русский"},
         "uk": {"code": "uk", "localized": _("Ukrainian"), "native": "Українська"},
         "ar": {"code": "ar", "localized": _("Arabic"), "native": "العربية"},
         "hi": {"code": "hi", "localized": _("Hindi"), "native": "हिंदी"},
         "mr": {"code": "mr", "localized": _("Marathi"), "native": "मराठी"},
+        "ne": {"code": "ne", "localized": _("Nepali"), "native": "नेपाली"},
         "bn": {"code": "bn", "localized": _("Bengali"), "native": "বাংলা"},
         "as": {"code": "as", "localized": _("Assamese"), "native": "অসমীয়া"},
         "te": {"code": "te", "localized": _("Telugu"), "native": "తెలుగు"},
         "kn": {"code": "kn", "localized": _("Kannada"), "native": "ಕನ್ನಡ"},
+        "my": {"code": "my", "localized": _("Burmese"), "native": "မြန်မာ"},
         "zh": {"code": "zh", "localized": _("Chinese"), "native": "中文"},
         "ja": {"code": "ja", "localized": _("Japanese"), "native": "日本語"},
         "ko": {"code": "ko", "localized": _("Korean"), "native": "한국어"},
@@ -1221,6 +1216,7 @@ def setup_template_globals():
     from openlibrary.core.source_records import get_source_html, get_source_record
     from openlibrary.plugins.upstream.loan_status import LoanStatus
     from openlibrary.plugins.worksearch.results import build_search_result_row
+    from openlibrary.plugins.worksearch.series import get_series_totals, get_work_series
 
     web.template.Template.globals.update(
         {
@@ -1240,6 +1236,8 @@ def setup_template_globals():
             "get_book_provider_by_name": get_book_provider_by_name,
             "LoanStatus": LoanStatus,
             "build_search_result_row": build_search_result_row,
+            "get_work_series": get_work_series,
+            "get_series_totals": get_series_totals,
             "get_cover_url": get_cover_url,
             "render_jinja_template": render_jinja_template,
             "render_jinja_macro": render_jinja_macro,
@@ -1293,7 +1291,6 @@ def setup():
     home.setup()
     design.setup()
     contribute.setup()
-    stats.setup()
     events.setup()
     status.setup()
     partials.setup()

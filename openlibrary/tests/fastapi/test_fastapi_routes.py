@@ -1,5 +1,5 @@
 import re
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
 import yaml
@@ -25,9 +25,15 @@ def test_route_files_are_current():
         pytest.fail(f"Stale route files: {', '.join(stale)}. To update them, run:\n\n    {REGENERATE}\n", pytrace=False)
 
 
-def test_fails_when_an_excluded_route_is_gone(monkeypatch):
+def test_fails_when_an_excluded_route_is_gone(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PATHS", {"/no-such-route"})
     with pytest.raises(SystemExit, match="/no-such-route"):
+        render_routes_yaml(build_app())
+
+
+def test_fails_when_a_listed_mount_is_gone(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(generate_fastapi_routes, "MOUNTS", {"/no-such-mount": ("/no-such-mount/{path:path}", {"GET"})})
+    with pytest.raises(SystemExit, match="/no-such-mount"):
         render_routes_yaml(build_app())
 
 
@@ -38,9 +44,10 @@ def _app_with(router: APIRouter) -> FastAPI:
 
 
 @pytest.fixture
-def no_exclusions(monkeypatch):
+def no_exclusions(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PATHS", set())
     monkeypatch.setattr(generate_fastapi_routes, "EXCLUDED_PREFIXES", ())
+    monkeypatch.setattr(generate_fastapi_routes, "MOUNTS", {})
 
 
 def test_routes_are_listed_under_their_group(no_exclusions):
@@ -82,6 +89,8 @@ def test_nonblocking_rejects_a_sync_endpoint():
         nonblocking(sync_endpoint)
 
 
+# No `from __future__ import annotations` in this file: FastAPI resolves Depends() from
+# annotations, and these must evaluate in local scope (the deps below are local functions).
 def test_nonblocking_rejects_sync_dependencies(no_exclusions):
     def blocking_dep():
         return 1
@@ -113,7 +122,7 @@ def test_webpy_health_check_stays_on_webpy():
         ("/cdn/archive.org/{filename}", ["/cdn/archive.org/a.js"], ["/cdn/archiveXorg/a.js", "/cdn/archive.org/a/b.js"]),
     ],
 )
-def test_haproxy_path_regex(path, matches, misses):
+def test_haproxy_path_regex(path: str, matches: list[Any], misses: list[Any]):
     regex = haproxy_path_regex(path)
     assert all(re.fullmatch(regex, p) for p in matches)
     assert not any(re.fullmatch(regex, p) for p in misses)
@@ -143,6 +152,12 @@ def test_head_is_listed_where_the_route_answers_it():
     groups = yaml.safe_load(render_routes_yaml(build_app()))["fastapiRoutes"]
     assert "GET HEAD /search" in groups["default"]
     assert "GET /search.json" in groups["default"]
+
+
+def test_static_files_go_to_fastapi():
+    app = build_app()
+    assert "GET HEAD /static/{path:path}" in yaml.safe_load(render_routes_yaml(app))["fastapiRoutes"]["default"]
+    assert "^GET /static/.+$" in render_haproxy_patterns(app)[HAPROXY_REGEX].splitlines()
 
 
 def test_haproxy_patterns_skip_excluded_routes():

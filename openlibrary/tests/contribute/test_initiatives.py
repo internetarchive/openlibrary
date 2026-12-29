@@ -638,6 +638,22 @@ def test_creating_freezes_the_list_and_writes_the_definition_with_its_first_log_
     assert initiatives.load_or_freeze(made, site) == [["/books/OL1M", None]]
 
 
+class RevisionedStore(FakeStore):
+    """Like the real store, it won't write over a doc unless the write names the doc's revision."""
+
+    def __setitem__(self, key, doc):
+        if key in self and "_rev" not in doc:
+            raise initiatives.ClientException("409 Conflict", "Document update conflict")
+        super().__setitem__(key, doc)
+
+
+def test_creating_replaces_a_list_left_behind_by_a_create_that_failed(forgotten):
+    site = FakeSite()
+    site.store = RevisionedStore({"contribute-initiative-" + initiatives.make_slug("Winter Covers", set()): {"editions": [["/books/OL9M", None]]}})
+    made = initiatives.create(site, {"title": "Winter Covers", "fields": ["covers"]}, [["/books/OL1M", None]], "/people/mek")
+    assert site.store[made.store_key]["editions"] == [["/books/OL1M", None]]
+
+
 def test_a_definition_that_names_a_picker_gets_its_list_from_it():
     missing = initiatives.every([definition(picker="most-shelved-missing", fields=["genres"])])[-1]
     assert missing.pick.func is initiatives.pick_most_shelved

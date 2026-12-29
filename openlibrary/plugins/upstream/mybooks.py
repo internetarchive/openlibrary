@@ -5,7 +5,7 @@ import re
 import urllib.parse
 from datetime import datetime
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal, cast
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import web
 from web.template import TemplateResult
@@ -17,12 +17,13 @@ from openlibrary import accounts
 from openlibrary.accounts.model import (
     get_internet_archive_id,
 )
+from openlibrary.book_providers import EbookAccess
 from openlibrary.core.booknotes import Booknotes
 from openlibrary.core.bookshelves import Bookshelves, ReadingLogSort
 from openlibrary.core.bookshelves_events import BookshelvesEvents
 from openlibrary.core.follows import PubSub
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.core.lending import add_availability, get_loan_history_data, get_loans_of_user
+from openlibrary.core.lending import add_ebook_access_availability, edition_or_work, get_ebook_access_availability, get_loan_history_data, get_loans_of_user
 from openlibrary.core.observations import Observations, convert_observation_ids
 from openlibrary.core.reading_state import ReadingState, get_reading_state, get_reading_state_sync
 from openlibrary.i18n import gettext as _
@@ -59,6 +60,26 @@ READING_LOG_SORTS: MappingProxyType[str, ReadingLogSort] = MappingProxyType(
 )
 
 
+def add_shelf_availability(docs: list) -> list:
+    """Adds availability from Solr's ebook_access to shelved works and editions.
+
+    A work can be public through an edition with no scan, such as a Project Gutenberg one, while its
+    scans can only be borrowed. So a readable doc takes the access of the scan its button opens.
+    """
+    # Circular import otherwise
+    from openlibrary.plugins.worksearch.code import get_solr_scan_access
+
+    add_ebook_access_availability(docs)
+    readable = [doc for doc in docs if (doc.get("availability") or {}).get("is_readable")]
+    if readable:
+        access = get_solr_scan_access([doc["availability"]["identifier"] for doc in readable])
+        for doc in readable:
+            ocaid = doc["availability"]["identifier"]
+            if ocaid in access:
+                doc["availability"] = get_ebook_access_availability(ocaid, EbookAccess.from_solr_str(access[ocaid]))
+    return docs
+
+
 class mybooks_home(delegate.page):
     path = "/people/([^/]+)/books"
 
@@ -80,7 +101,12 @@ class mybooks_home(delegate.page):
         docs: dict[str, Any] = {"loans": [], "want-to-read": [], "currently-reading": [], "already-read": [], "stopped-reading": []}
 
         if mb.me:
-            myloans = get_loans_of_user(mb.me.key)
+            try:
+                myloans = get_loans_of_user(mb.me.key)
+            except Exception:
+                # Like the loan history below: My Books still renders if archive.org is unreachable.
+                logger.exception("Failed to fetch loans for %s; rendering without them", mb.me.key)
+                myloans = []
 
             # Dictionary mapping dedup_key -> (book, timestamp, is_active)
             merged_books: dict[str, tuple[Any, float, bool]] = {}
@@ -171,17 +197,7 @@ class mybooks_home(delegate.page):
             already_read = mb.readlog.get_works("already-read", limit=6)
             stopped_reading = mb.readlog.get_works("stopped-reading", limit=6)
             works = want_to_read.docs + currently_reading.docs + already_read.docs + stopped_reading.docs
-
-            def get_edition(solr_doc: web.Storage | dict) -> dict | None:
-                editions_raw = cast(dict | list[dict], solr_doc.get("editions"))
-                if isinstance(editions_raw, dict):
-                    editions = editions_raw.get("docs", [])
-                else:
-                    editions = editions_raw or []
-
-                return editions[0] if editions else None
-
-            add_availability([get_edition(doc) or doc for doc in works if doc.get("title")])
+            add_shelf_availability([edition_or_work(doc) for doc in works if doc.get("title")])
 
             docs |= {"want-to-read": want_to_read, "currently-reading": currently_reading, "already-read": already_read, "stopped-reading": stopped_reading}
 
@@ -377,7 +393,12 @@ class mybooks_readinglog(delegate.page):
             sort_order = None
         elif logged_book_data.sort != READING_LOG_SORTS.get(sort_order):
             sort_order = "desc"
-        docs = add_availability(logged_book_data.docs, mode="openlibrary_work")
+        # The work's, not the shelved edition's: a shelved edition with no lendable scan still offers the work's best one.
+        docs = add_shelf_availability(logged_book_data.docs)
+        for doc in docs:
+            # Lets load-availability.js offer another scan of the work when this one's copies are all out.
+            if availability := doc.get("availability"):
+                availability["openlibrary_work"] = doc["key"].removeprefix("/works/")
         doc_count = logged_book_data.total_results
 
         # Add ratings to "already-read" items.
@@ -694,7 +715,8 @@ def shelf_button_for(
     async_load: bool = False,
     size: str | None = None,
     slot: str | None = None,
-    user_key: str | None = None,
+    user: User | None = None,
+    user_known: bool = False,
 ) -> str:
     """The `<ol-shelf-button>` for a doc, Solr or Infogami: a work or an edition to shelve, or an
     author or orphaned edition that can only join a list (`lists-only`). Empty for anything else.
@@ -704,20 +726,17 @@ def shelf_button_for(
     per-reader (carousel cards, which are cached or fetched lazily); book-state.js fills both in.
     `size="large"` is the `icon` badge for a book page's big cover.
     `slot` places the button in a host's named slot, e.g. `<ol-book-cover>`'s "overlay".
-    `user_key` is the reader's key ("" for a visitor), for a caller that already has the
-    reader; left out, the button looks the reader up. A visitor has no reading states to look up.
+    `user` is the reader, when the caller has them; `user_known` says a None `user` is a
+    visitor rather than a reason to look the reader up. A visitor has no reading states to look up.
     """
     work_key = work_key_of(doc)
     seed_key = work_key or list_seed_of(doc)
     if not seed_key:
         return ""
-    user = None
     if async_load:
-        user_key = ""
-    elif user_key is None or (reading_states is None and user_key):
+        user = None
+    elif user is None and not user_known:
         user = accounts.get_current_user()
-        if user_key is None:
-            user_key = user.key if user else ""
     state: ReadingState | dict[str, Any] = {}
     if work_key and not async_load:
         states = reading_states if reading_states is not None else get_reading_states(user, [doc])
@@ -729,7 +748,7 @@ def shelf_button_for(
         work_key=seed_key,
         title=_shelf_title_of(doc),
         edition_key=edition_key_of(doc) if work_key else None,
-        user_key=user_key,
+        user_key=user.key if user else "",
         state=state,
         hydrated=not async_load,
         lists_only=not work_key,

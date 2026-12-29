@@ -28,6 +28,7 @@ beforeEach(() => {
       <span id="userUrl"></span>
       <div id="pd_programMessage"></div>
       <button type="submit" name="signup">Sign Up</button>
+      <div class="g-recaptcha"></div>
     </form>
   `;
 });
@@ -319,4 +320,18 @@ test('allows signup to retry after reCAPTCHA reports a failure', () => {
     expect(document.querySelector('ol-toast[type="error"]').getAttribute('message')).toBe('Something went wrong. Please try again.');
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(execute).toHaveBeenCalledTimes(2);
+});
+
+test('submits directly when the page has no reCAPTCHA widget', () => {
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    try {
+        document.querySelector('.g-recaptcha').remove();
+        initSignupForm();
+        const form = document.forms.signup;
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(submit).toHaveBeenCalledTimes(1);
+    } finally {
+        submit.mockRestore();
+    }
 });

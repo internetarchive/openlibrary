@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+import httpx2
 import pytest
 import web
 
@@ -79,6 +80,28 @@ def test_get_wikidata_entity(
             mock_get_from_cache.assert_called_once()
         else:
             mock_get_from_cache.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [httpx2.ConnectError("no DNS"), httpx2.ReadTimeout("too slow")])
+def test_get_from_web_returns_none_when_wikidata_is_unreachable(httpx_mock, error: Exception) -> None:
+    httpx_mock.add_exception(error)
+    assert wikidata._get_from_web("Q42") is None
+
+
+@pytest.mark.parametrize("response", [{"status_code": 404}, {"status_code": 503}, {"text": "<html>not json</html>"}])
+def test_get_from_web_returns_none_on_bad_response(httpx_mock, response: dict) -> None:
+    httpx_mock.add_response(**response)
+    assert wikidata._get_from_web("Q42") is None
+
+
+def test_get_from_web_follows_redirects_of_merged_items(httpx_mock) -> None:
+    httpx_mock.add_response(url=f"{wikidata.WIKIDATA_API_URL}Q1", status_code=308, headers={"Location": f"{wikidata.WIKIDATA_API_URL}Q42"})
+    httpx_mock.add_response(url=f"{wikidata.WIKIDATA_API_URL}Q42", json=EXAMPLE_WIKIDATA_DICT)
+    with patch.object(wikidata, "_add_to_cache") as mock_add_to_cache:
+        entity = wikidata._get_from_web("Q1")
+    assert entity is not None
+    assert entity.id == "Q42"
+    mock_add_to_cache.assert_called_once_with(entity)
 
 
 def test_get_wikipedia_link() -> None:

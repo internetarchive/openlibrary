@@ -126,7 +126,7 @@ def import_ocaids(*ocaids, **kwargs):
     except Exception as e:
         logger.info(repr(e))
     try:
-        batch.add_items(ocaids)
+        batch.add_items(list(ocaids))
     except Exception:
         logger.info("skipping batch adding, already present")
 

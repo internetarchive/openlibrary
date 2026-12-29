@@ -59,16 +59,19 @@ async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResp
     return JSONResponse({"detail": "Search is temporarily unavailable. Please try again shortly."}, status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
 
 
-def get_shell_user(request: Request) -> ShellUser | None:
+async def get_shell_user(request: Request) -> ShellUser | None:
     """The logged-in user, or None for a visitor. Looked up once per request.
 
     Not ``openlibrary.accounts.get_current_user``, which returns the full ``User``.
-    Sync def, so FastAPI runs it in a worker thread: ``load_shell_user()`` blocks
-    (see its TODO). ``SitePageRoute`` reuses the result for the shell, so a page
-    that takes ``CurrentUserDep`` costs no second lookup.
+    ``load_shell_user()`` blocks (see its TODO), so it runs in a worker thread. A request
+    without a session has no user to find and skips it, so visitors' pages,
+    /verify_human above all, don't queue for a thread when the pool is busy.
+    ``SitePageRoute`` reuses the result for the shell, so a page that takes
+    ``CurrentUserDep`` costs no second lookup.
     """
     if not hasattr(request.state, "current_user"):
-        request.state.current_user = load_shell_user()
+        has_session = site.get()._conn.get_auth_token() is not None
+        request.state.current_user = await run_in_threadpool(load_shell_user) if has_session else None
     return request.state.current_user
 
 
@@ -188,7 +191,8 @@ class SitePageRoute(APIRoute):
         # FastAPI, unlike Starlette and web.py, doesn't answer HEAD for a GET route; crawlers and uptime checks send it.
         if (methods := kwargs.get("methods")) and "GET" in methods:
             kwargs["methods"] = {*methods, "HEAD"}
-        super().__init__(path, endpoint, dependencies=dependencies, **kwargs | {"include_in_schema": False})
+        kwargs["include_in_schema"] = False
+        super().__init__(path, endpoint, dependencies=dependencies, **kwargs)
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()
@@ -202,14 +206,7 @@ class SitePageRoute(APIRoute):
                 log_solr_unavailable(exc)
                 response = SitePage(render_jinja_template("solr_unavailable.html.jinja"), status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
             if isinstance(response, SitePage):
-                if hasattr(request.state, "current_user"):
-                    user = request.state.current_user
-                elif site.get()._conn.get_auth_token() is None:
-                    # No session, so load_shell_user() would return None without I/O: skip the worker thread.
-                    # Keeps visitors' pages, /verify_human above all, from queueing for a thread when the pool is busy.
-                    user = None
-                else:
-                    user = await run_in_threadpool(get_shell_user, request)
+                user = await get_shell_user(request)
                 # The shell is built from values loaded already, so it does no I/O on the event loop.
                 response.wrap_in_shell(ShellRequest.from_starlette(request), user)
             if (sub_response := getattr(request.state, "sub_response", None)) is not None:

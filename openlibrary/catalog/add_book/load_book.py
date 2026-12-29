@@ -10,7 +10,7 @@ from openlibrary.catalog.utils import (
     key_int,
 )
 from openlibrary.core.helpers import extract_year
-from openlibrary.utils import extract_numeric_id_from_olid, uniq
+from openlibrary.utils import uniq
 from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
@@ -139,7 +139,7 @@ def find_author(author: AuthorImportDict) -> list[Author]:
                     # First sort by number of matches desc
                     -1 * a.merge_remote_ids(remote_ids)[1],
                     # If there's a tie, prioritize lower OL ID
-                    extract_numeric_id_from_olid(a.key),
+                    key_int(a),
                 ),
             )
             return [selected_match]

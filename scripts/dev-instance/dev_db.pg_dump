@@ -1863,6 +1863,10 @@ COPY public.author_str (thing_id, key_id, value, ordering) FROM stdin;
 570	43	Mark (Samuel L. Clemens) Twain	\N
 570	137	Mark Twain, was an American author and humorist. Twain is noted for his novels Adventures of Huckleberry Finn  (1884), which has been called "the Great American Novel", and The Adventures of Tom Sawyer  (1876). He is extensively quoted. Twain was a friend to presidents, artists, industrialists, and European royalty. ([Source][1].)\r\n\r\n[1]:http://en.wikipedia.org/wiki/Mark_Twain	\N
 570	138	Q7245	\N
+682	45	Luca Messarra	\N
+683	138	Q111976097	\N
+683	45	Chris Freeland	\N
+684	45	Juliya Ziskina	\N
 \.
 
 
@@ -2617,6 +2621,25 @@ COPY public.data (thing_id, revision, data) FROM stdin;
 674	1	{"permission": {"key": "/permission/restricted"}, "title": "Books", "key": "/books", "child_permission": {"key": "/permission/loggedinusers"}, "type": {"key": "/type/page"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}, "last_modified": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}}
 675	1	{"body": {"type": "/type/text", "value": "<form action=\\"/search/authors\\" class=\\"olform\\"> \\r\\n    <h2 class=\\"collapse\\"><label for=\\"searchAuthor\\">Search for an Author</label></h2> \\r\\n    <p>\\r\\n        <input type=\\"text\\" name=\\"q\\" id=\\"searchAuthor\\" size=\\"100\\" class=\\"larger\\" value=\\"\\"/> \\r\\n        <input type=\\"submit\\" value=\\"Search\\" class=\\"large\\"/> \\r\\n    </p>\\r\\n\\r\\n</form>\\r\\n\\r\\n<h2>Tips for Reconciling Author Records</h2>\\r\\n\\r\\n<h3>Merging Authors</h3>\\r\\n\\r\\nOpen Library holds catalog records from several different libraries around the world, each of which seems to have similar, yet different, cataloging practices. Some libraries will enter an author name like *Lastname, Firstname* whereas others will enter them *Firstname Lastname*. There are also titles (such as Sir, Queen etc.) that clog up Open Library's ability to spot two variations of an author's name as the same author.\\r\\n\\r\\nKeep an eye out for the Magic Merge Wand to help join these duplicates together. There's [more info on the Open Library blog][1] about merging authors, and you can explore [recent author merges][2] too.  For step-by-step instructions, take a look at the [screencast][3].\\r\\n\\r\\n<h3>Splitting Authors</h3>\\r\\n\\r\\nSometimes, Open Library thinks that a certain author has written a book or two that was actually written by another author with a similar or identical name. In this case, the books in question need to be split apart. It's a bit fiddly to do this, but it's really useful.\\r\\n\\r\\nHere's how to split an author:\\r\\n\\r\\n 1. [Find][4] the author that needs to be split. Click the EDIT button. \\r\\n 2. Add some more information to that author record that will help you identify it later, like a middle initial or a birth/death date. Leave a note about what you've changed and hit SAVE.\\r\\n 3. Then, from the author's page, pick the book(s) that need to be split off.\\r\\n 4. Now comes the tricky part. On the book page(s) you've just opened, you'll need to edit the works to point to the other author. Hit EDIT on those work pages.\\r\\n 5. Find the Author field. Clear the name in it, and re-enter the author you'd like to connect this book to. There's a chance there'll only be one entry for the author (hence the join you're trying to split), so you may need to choose \\"Create a New Author Record for...\\" That will create a new author stub, and you can attach the books to that stub.\\r\\n\\r\\nWe know this is a bit complicated, but once you've done it a few times, it's not too bad. The key is to make sure there's some distinct metadata between the two author records so you can tell them apart. Good luck!\\r\\n\\r\\n\\r\\n  [1]: http://blog.openlibrary.org/2010/08/16/duplicate-authors-wave-your-magic-wand/\\r\\n  [2]: http://openlibrary.org/recentchanges/merge-authors\\r\\n  [3]: http://blog.openlibrary.org/2010/09/21/merge-authors-the-screencast/\\r\\n  [4]: http://openlibrary.org/search/authors"}, "permission": {"key": "/permission/restricted"}, "key": "/authors", "title": "Authors", "m": "edit", "child_permission": {"key": "/permission/loggedinusers"}, "type": {"key": "/type/page"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}, "last_modified": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}}
 676	1	{"permission": {"key": "/permission/restricted"}, "title": "Works", "key": "/works", "child_permission": {"key": "/permission/loggedinusers"}, "type": {"key": "/type/page"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}, "last_modified": {"type": "/type/datetime", "value": "2026-10-31T21:06:38.621882"}}
+598	2	{"description": {"type": "/type/text", "value": "The Odyssey (Greek: \\u1f48\\u03b4\\u03cd\\u03c3\\u03c3\\u03b5\\u03b9\\u03b1, Od\\u00fdsseia) is one of two major ancient Greek epic poems attributed to Homer. It is, in part, a sequel to the Iliad, the other work traditionally ascribed to Homer. The poem is fundamental to the modern Western canon. Indeed it is the second\\u2014the Iliad being the first\\u2014extant work of Western literature. It was probably composed near the end of the eighth century BC, somewhere in Ionia, the Greek-speaking coastal region of what is now Turkey.  - [Wikipedia][1]\\r\\n\\r\\n\\r\\n  [1]: http://en.wikipedia.org/wiki/Odyssey"}, "links": [{"url": "<bound method Thing.url of <Thing: {'url': \\"<bound method Thing.url of <Thing: {'url': 'http://en.wikipedia.org/wiki/Odyssey', 'type': <Thing: u'/type/link'>, 'title': 'Wikipedia entry'}>>\\", 'type': <Thing: u'/type/link'>, 'title': 'Wikipedia entry'}>>", "type": {"key": "/type/link"}, "title": "Wikipedia entry"}], "title": "Odyssey", "subject_places": ["Belluno", "Italy", "Troy (Extinct city)", "Turkey"], "subjects": ["Accessible book", "Achilles (Greek mythology)", "Calypso (Greek mythology)", "Classic Literature", "Classical literature", "Criticism and interpretation", "Dialects", "Early works to 1800", "Epic poetry", "Fiction", "Greek Epic poetry", "Greek Gods", "Greek Mythology", "Greek language", "Greek poetry", "Greeks", "History and criticism", "Homer", "Hymns, Greek (Classical)", "Italian language", "Juvenile literature", "Literature in Spanish", "Mythology, Greek, in literature", "Odiseo (Mitolog\\u00eda griega)", "Odysseus (Greek mythology)", "Odysseus (Greek mythology) in literature", "Odysseus (Greekmythology)", "OverDrive", "Penelope (Greek mythology)", "Poes\\u00eda", "Poes\\u00eda \\u00e9pica griega", "Poetry", "Readers", "Traducciones al espa\\u00f1ol", "Translations in to English", "Translations into Arabic", "Translations into Armenian", "Translations into Catalan", "Translations into English", "Translations into French", "Translations into German", "Translations into Irish", "Translations into Italian", "Translations into Latin", "Translations into Polish", "Translations into Russian", "Translations into Spanish", "Translations into Ukrainian", "Trojan War", "Literatura grega cl\\u00e1ssica", "Poesia \\u00e9pica", "Protected DAISY", "Greek Epic poety", "In library", "Open Library Staff Picks"], "subject_people": ["Homer", "Odysseus (Greek mythology)", "Oskar Kokoschka (1886-)"], "key": "/works/OL61982W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL6848355A"}}], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+531	2	{"first_publish_date": "1930", "key": "/works/OL313321W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL2250A"}}, {"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL6860521A"}}], "subjects": ["Catholic Church", "Spiritual life", "Early works to 1800", "Mysticism", "Doctrines", "Prayer books", "Conduct of life", "Visions", "Christian life", "Catholic authors", "Obras anteriores a 1800", "Sisterhoods", "Iglesia Cat\\u00f3lica", "Vida espiritual", "Protected DAISY", "In library", "Open Library Staff Picks"], "title": "El castillo interior", "subject_places": ["Spain"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-20T10:39:35.017753"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+560	2	{"key": "/works/OL16086453W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL81837A"}}], "title": "Pioneers", "subject_places": ["United States"], "subjects": ["Irish Americans", "Family", "Frontier and pioneer life", "Genealogy", "Presidents", "History", "Protected DAISY", "Lending library", "Open Library Staff Picks"], "subject_people": ["Dunham family", "Carney family", "Barack Obama"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-21T12:09:37.023979"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+596	2	{"title": "Flight Plan", "subjects": ["Lending library", "Protected DAISY", "Accessible book", "Berrett Koehler", "business", "Open Library Staff Picks"], "key": "/works/OL16075717W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL327356A"}}], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+591	2	{"description": {"type": "/type/text", "value": "From the publisher's [website][1]:\\r\\n\\"From mobile browsers to netbooks and tablets, users are visiting your sites from an increasing array of devices and browsers. Are your designs ready? Learn how to think beyond the desktop and craft beautiful designs that anticipate and respond to your users\\u2019 needs. Ethan Marcotte will explore CSS techniques and design principles, including fluid grids, flexible images, and media queries, demonstrating how you can deliver a quality experience to your users no matter how large (or small) their display.\\"\\r\\n\\r\\n\\r\\n  [1]: http://www.abookapart.com/products/responsive-web-design"}, "links": [{"url": "http://www.abookapart.com/products/responsive-web-design", "type": {"key": "/type/link"}, "title": "A Book Apart"}], "key": "/works/OL15692545W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3116644A"}}], "title": "Responsive Web Design", "subjects": ["CSS", "web design", "user-centered design", "Lending library", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+592	2	{"description": {"type": "/type/text", "value": "The HTML5 spec is 900 pages and hard to read. HTML5 for Web Designers is 85 pages and fun to read. Easy choice.\\r\\n\\r\\nHTML5 is the longest HTML specification ever written. It is also the most powerful, and in some ways, the most confusing. What do accessible, content-focused standards-based web designers and front-end developers need to know? And how can we harness the power of HTML5 in today\\u2019s browsers?\\r\\n\\r\\nIn this brilliant and entertaining user\\u2019s guide, Jeremy Keith cuts to the chase, with crisp, clear, practical examples, and his patented twinkle and charm."}, "links": [{"url": "http://books.alistapart.com/products/html5-for-web-designers", "type": {"key": "/type/link"}, "title": "Publisher's page"}, {"url": "http://www.alistapart.com/articles/a-brief-history-of-markup/", "type": {"key": "/type/link"}, "title": "Read Chapter 1 on A List Apart"}, {"url": "http://html5forwebdesigners.com/", "type": {"key": "/type/link"}, "title": "Read the whole book online in HTML"}], "key": "/works/OL15437498W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3116481A"}}], "title": "HTML5 For Web Designers", "subjects": ["Lending library", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+585	2	{"description": {"type": "/type/text", "value": "From advanced selectors to generated content to the triumphant return of web fonts, and from gradients, shadows, and rounded corners to full-blown animations, CSS3 is a universe of creative possibilities. No one can better guide you through these galaxies than world-renowned designer, author, and CSS superstar Dan Cederholm. Learn what works, how it works, and how to work around browsers where it doesn\\u2019t work."}, "links": [{"url": "http://books.alistapart.com/", "type": {"key": "/type/link"}, "title": "Publisher"}], "key": "/works/OL15547698W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3116423A"}}], "title": "CSS3 for Web Designers", "subjects": ["Lending library", "CSS", "HTML", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+584	2	{"description": {"type": "/type/text", "value": "*\\"Make your users fall in love with your site via the precepts packed into this brief, charming book by MailChimp user experience design lead Aarron Walter. From classic psychology to case studies, highbrow concepts to common sense, Designing for Emotion demonstrates accessible strategies and memorable methods to help you make a human connection through design.\\"*"}, "links": [{"url": "http://www.abookapart.com/products/designing-for-emotion", "type": {"key": "/type/link"}, "title": "Publisher page"}], "key": "/works/OL16226033W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL3437837A"}}], "title": "Designing For Emotion", "subjects": ["design", "web design", "psychology", "Lending library", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+603	2	{"description": {"type": "/type/text", "value": "\\"The debate over whether the Net is good or bad for us fills the airwaves and the blogosphere. But for all the heat of claim and counter-claim, the argument is essentially beside the point: it\\u2019s here; it\\u2019s everywhere. The real question is, do we direct technology, or do we let ourselves be directed by it and those who have mastered it? \\u201cChoose the former,\\u201d writes Rushkoff, \\u201cand you gain access to the control panel of civilization. Choose the latter, and it could be the last real choice you get to make.\\u201d In ten chapters, composed of ten \\u201ccommands\\u201d accompanied by original illustrations from comic artist Leland Purvis, Rushkoff provides cyberenthusiasts and technophobes alike with the guidelines to navigate this new universe.\\r\\n\\r\\nIn this spirited, accessible poetics of new media, Rushkoff picks up where Marshall McLuhan left off, helping readers come to recognize programming as the new literacy of the digital age\\u2013\\u2013and as a template through which to see beyond social conventions and power structures that have vexed us for centuries. This is a friendly little book with a big and actionable message.\\" - http://www.orbooks.com/our-books/program/"}, "links": [{"url": "http://www.orbooks.com/our-books/program/", "type": {"key": "/type/link"}, "title": "OR Books page (Book or ePub available)"}], "key": "/works/OL15400392W", "authors": [{"type": {"key": "/type/author_role"}, "author": {"key": "/authors/OL21774A"}}], "title": "Program or be Programmed", "subjects": ["Lending library", "society", "Internet", "web", "media", "communication", "civilization", "new media", "Open Library Staff Picks"], "type": {"key": "/type/work"}, "latest_revision": 2, "revision": 2, "created": {"type": "/type/datetime", "value": "2013-03-28T07:50:48.835814"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+677	1	{"key": "/books/OL37044658M", "type": {"key": "/type/edition"}, "title": "Gulliver\\u2019s Travels", "publish_date": "2019", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12621938], "identifiers": {"standard_ebooks": ["jonathan-swift/gullivers-travels"]}, "works": [{"key": "/works/OL20600W"}], "dewey_decimal_class": ["823.5"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+678	1	{"key": "/books/OL37044775M", "type": {"key": "/type/edition"}, "title": "Flatland", "publish_date": "2018", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12622094], "identifiers": {"standard_ebooks": ["edwin-a-abbott/flatland"]}, "works": [{"key": "/works/OL118420W"}], "dewey_decimal_class": ["823.8"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+679	1	{"key": "/books/OL37044623M", "type": {"key": "/type/edition"}, "title": "Alice\\u2019s Adventures in Wonderland", "publish_date": "2014", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12621899], "identifiers": {"standard_ebooks": ["lewis-carroll/alices-adventures-in-wonderland/john-tenniel"]}, "works": [{"key": "/works/OL13101191W"}], "dewey_decimal_class": ["823.8"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+680	1	{"key": "/books/OL37044798M", "type": {"key": "/type/edition"}, "title": "The Life and Adventures of Robinson Crusoe", "publish_date": "2017", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12622131], "identifiers": {"standard_ebooks": ["daniel-defoe/the-life-and-adventures-of-robinson-crusoe"]}, "works": [{"key": "/works/OL45310W"}], "dewey_decimal_class": ["823.5"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+681	1	{"key": "/books/OL37044458M", "type": {"key": "/type/edition"}, "title": "Through the Looking-Glass", "publish_date": "2017", "publishers": ["Standard Ebooks"], "languages": [{"key": "/languages/eng"}], "covers": [12621692], "identifiers": {"standard_ebooks": ["lewis-carroll/through-the-looking-glass/john-tenniel"]}, "works": [{"key": "/works/OL15298516W"}], "dewey_decimal_class": ["823.8"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+682	1	{"name": "Luca Messarra", "key": "/authors/OL16289706A", "type": {"key": "/type/author"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+683	1	{"name": "Chris Freeland", "key": "/authors/OL16289707A", "type": {"key": "/type/author"}, "remote_ids": {"wikidata": "Q111976097"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+684	1	{"name": "Juliya Ziskina", "key": "/authors/OL16289708A", "type": {"key": "/type/author"}, "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+685	1	{"title": "Vanishing Culture", "authors": [{"author": {"key": "/authors/OL16289706A"}, "type": {"key": "/type/author_role"}}, {"author": {"key": "/authors/OL16289707A"}, "type": {"key": "/type/author_role"}}, {"author": {"key": "/authors/OL16289708A"}, "type": {"key": "/type/author_role"}}], "key": "/works/OL45181199W", "type": {"key": "/type/work"}, "subtitle": "A Report on Our Fragile Cultural Record", "description": {"type": "/type/text", "value": "In today's digital landscape, corporate interests, shifting distribution models, and malicious cyber attacks are threatening public access to our shared cultural history.\\r\\n\\r\\n - The rise of streaming platforms and temporary licensing agreements means that sound recordings, books, films, and other cultural artifacts that used to be owned in physical form, are now at risk\\u2014in digital form\\u2014of disappearing from public view without ever being archived.\\r\\n - Web sites like MTV News, Gawker, and others are removed from the live web\\r\\n   by their corporate owners, leaving only web archives like those in the Wayback Machine as the last remaining public record of their reporting and cultural impact.\\r\\n - Cyber attacks, like those against the Internet Archive, British Library, Seattle Public Library, Toronto Public Library and Calgary Public Library, are a new form of digital barrier, impeding access to information at community scale.\\r\\n\\r\\nWhen digital materials are vulnerable to sudden removal\\u2014whether by design or by attack\\u2014our collective memory is compromised, and the public's ability to access its own history is at risk. Vanishing Culture: A Report on Our Fragile Cultural Record aims to raise awareness of these growing issues, featuring essays from:\\r\\n\\r\\n - Digital librarian Brewster Kahle, founder of the Internet Archive;\\r\\n - Humanities scholar Luca Messarra;\\r\\n - Book historian and social media star Allie Alvis;\\r\\n - Game designer Jordan Mechner;\\r\\n - Journalist Philip Bump;\\r\\n - Writer and editor Maria Bustillos;\\r\\n - Film archivist Rick Prelinger;\\r\\n - Digital humanities scholar Nichole Misako Nomura;\\r\\n - Writer and book artist Eve Scarborough;\\r\\n\\r\\nAnd many more\\u2026\\r\\n \\r\\n\\r\\nThe report details recent instances of cultural loss, highlights the underlying causes, and emphasizes the critical role that public-serving libraries and archives must play in preserving these materials for future generations. By empowering libraries and archives legally, culturally, and financially, we can safeguard the public's ability to maintain access to our cultural history and our digital future."}, "covers": [15212970], "links": [{"title": "Read on Internet Archive", "url": "https://archive.org/details/vanishing-culture-2026", "type": {"key": "/type/link"}}], "subjects": ["Open Library Staff Picks"], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
+686	1	{"covers": [15212970], "isbn_13": ["9798995425007"], "key": "/books/OL61605616M", "languages": [{"key": "/languages/eng"}], "ocaid": "vanishing-culture-2026", "physical_format": "eBook", "publish_date": "April 23, 2026", "publishers": ["Internet Archive Press"], "subtitle": "A Report on Our Fragile Cultural Record", "title": "Vanishing Culture", "type": {"key": "/type/edition"}, "works": [{"key": "/works/OL45181199W"}], "latest_revision": 1, "revision": 1, "created": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}, "last_modified": {"type": "/type/datetime", "value": "2026-12-26T05:22:45.179617"}}
 \.
 
 
@@ -3836,6 +3859,12 @@ COPY public.edition_int (thing_id, key_id, value, ordering) FROM stdin;
 663	121	0	\N
 648	58	149	\N
 655	58	348	\N
+677	143	12621938	\N
+678	143	12622094	\N
+679	143	12621899	\N
+680	143	12622131	\N
+681	143	12621692	\N
+686	143	15212970	\N
 \.
 
 
@@ -3980,6 +4009,18 @@ COPY public.edition_ref (thing_id, key_id, value, ordering) FROM stdin;
 658	62	588	\N
 609	62	587	\N
 625	68	172	\N
+677	62	600	\N
+677	68	172	\N
+678	68	172	\N
+678	62	606	\N
+679	62	604	\N
+679	68	172	\N
+680	62	601	\N
+680	68	172	\N
+681	62	599	\N
+681	68	172	\N
+686	68	172	\N
+686	62	685	\N
 \.
 
 
@@ -5326,6 +5367,45 @@ COPY public.edition_str (thing_id, key_id, value, ordering) FROM stdin;
 631	57	24 v.	\N
 613	67	Homer	\N
 613	67	Fiction / Adventure	\N
+677	55	2019	\N
+677	54	Standard Ebooks	\N
+677	60	Gulliver’s Travels	\N
+677	142	jonathan-swift/gullivers-travels	\N
+677	53	gulliver’stravels	\N
+677	72	823.5	\N
+678	72	823.8	\N
+678	54	Standard Ebooks	\N
+678	60	Flatland	\N
+678	53	flatland	\N
+678	55	2018	\N
+678	142	edwin-a-abbott/flatland	\N
+679	72	823.8	\N
+679	54	Standard Ebooks	\N
+679	142	lewis-carroll/alices-adventures-in-wonderland/john-tenniel	\N
+679	55	2014	\N
+679	53	alice’sadventuresinwonder	\N
+679	60	Alice’s Adventures in Wonderland	\N
+680	142	daniel-defoe/the-life-and-adventures-of-robinson-crusoe	\N
+680	53	lifeadventuresofrobinsonc	\N
+680	54	Standard Ebooks	\N
+680	60	The Life and Adventures of Robinson Crusoe	\N
+680	55	2017	\N
+680	72	823.5	\N
+681	72	823.8	\N
+681	54	Standard Ebooks	\N
+681	60	Through the Looking-Glass	\N
+681	53	throughthelooking-glass	\N
+681	142	lewis-carroll/through-the-looking-glass/john-tenniel	\N
+681	55	2017	\N
+686	53	vanishingculture	\N
+686	89	9798995425007	\N
+686	54	Internet Archive Press	\N
+686	88	9798995425007	\N
+686	70	vanishing-culture-2026	\N
+686	112	eBook	\N
+686	63	A Report on Our Fragile Cultural Record	\N
+686	55	April 23, 2026	\N
+686	60	Vanishing Culture	\N
 \.
 
 
@@ -5532,6 +5612,9 @@ COPY public.property (id, type, name) FROM stdin;
 139	14	classifications.notes
 140	50	permission
 141	50	child_permission
+142	31	identifiers.standard_ebooks
+143	31	covers
+144	46	covers
 \.
 
 
@@ -6308,7 +6391,7 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 528	/authors/OL2180017A	57	1	2013-03-20 10:39:33.645521	2013-03-20 10:39:33.645521
 529	/authors/OL6860521A	57	1	2013-03-20 10:39:33.645521	2013-03-20 10:39:33.645521
 530	/authors/OL2250A	57	1	2013-03-20 10:39:33.645521	2013-03-20 10:39:33.645521
-531	/works/OL313321W	46	1	2013-03-20 10:39:35.017753	2013-03-20 10:39:35.017753
+531	/works/OL313321W	46	2	2013-03-20 10:39:35.017753	2026-12-26 05:22:45.179617
 532	/works/OL15150515W	46	1	2013-03-20 10:39:35.017753	2013-03-20 10:39:35.017753
 533	/books/OL24218089M	31	1	2013-03-20 10:39:35.973903	2013-03-20 10:39:35.973903
 534	/books/OL24163794M	31	1	2013-03-20 10:39:35.973903	2013-03-20 10:39:35.973903
@@ -6329,7 +6412,7 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 557	/works/OL286855W	46	1	2013-03-21 10:19:35.5268	2013-03-21 10:19:35.5268
 558	/books/OL9M	31	1	2013-03-21 10:19:35.679322	2013-03-21 10:19:35.679322
 559	/authors/OL81837A	57	1	2013-03-21 12:09:36.062292	2013-03-21 12:09:36.062292
-560	/works/OL16086453W	46	1	2013-03-21 12:09:37.023979	2013-03-21 12:09:37.023979
+560	/works/OL16086453W	46	2	2013-03-21 12:09:37.023979	2026-12-26 05:22:45.179617
 561	/books/OL24982896M	31	1	2013-03-21 12:09:37.223287	2013-03-21 12:09:37.223287
 553	/authors/OL8A	57	2	2013-03-21 10:17:17.077476	2013-03-28 07:17:28.879823
 562	/authors/OL3116644A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
@@ -6353,26 +6436,26 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 581	/authors/OL19864A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
 582	/authors/OL2722241A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
 583	/authors/OL2622837A	57	1	2013-03-28 07:50:47.897206	2013-03-28 07:50:47.897206
-584	/works/OL16226033W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-585	/works/OL15547698W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+584	/works/OL16226033W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
+585	/works/OL15547698W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 586	/works/OL15673999W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 587	/works/OL53924W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 588	/works/OL5702375W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 589	/works/OL192489W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 590	/works/OL6037022W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-591	/works/OL15692545W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-592	/works/OL15437498W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+591	/works/OL15692545W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
+592	/works/OL15437498W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 593	/works/OL8193488W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 594	/works/OL54120W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 595	/works/OL73243W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-596	/works/OL16075717W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+596	/works/OL16075717W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 597	/works/OL1898308W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-598	/works/OL61982W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+598	/works/OL61982W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 599	/works/OL15298516W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 600	/works/OL20600W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 601	/works/OL45310W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 602	/works/OL15706726W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
-603	/works/OL15400392W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
+603	/works/OL15400392W	46	2	2013-03-28 07:50:48.835814	2026-12-26 05:22:45.179617
 604	/works/OL13101191W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 605	/works/OL151880W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
 606	/works/OL118420W	46	1	2013-03-28 07:50:48.835814	2013-03-28 07:50:48.835814
@@ -6448,6 +6531,16 @@ COPY public.thing (id, key, type, latest_revision, created, last_modified) FROM 
 674	/books	50	1	2026-10-31 21:06:38.621882	2026-10-31 21:06:38.621882
 675	/authors	50	1	2026-10-31 21:06:38.621882	2026-10-31 21:06:38.621882
 676	/works	50	1	2026-10-31 21:06:38.621882	2026-10-31 21:06:38.621882
+677	/books/OL37044658M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+678	/books/OL37044775M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+679	/books/OL37044623M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+680	/books/OL37044798M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+681	/books/OL37044458M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+682	/authors/OL16289706A	57	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+683	/authors/OL16289707A	57	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+684	/authors/OL16289708A	57	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+685	/works/OL45181199W	46	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
+686	/books/OL61605616M	31	1	2026-12-26 05:22:45.179617	2026-12-26 05:22:45.179617
 \.
 
 
@@ -6513,6 +6606,7 @@ COPY public.transaction (id, action, author_id, ip, comment, bot, created, chang
 55	update	524	172.18.0.1	Create usergroup	f	2025-09-22 22:30:47.351199	[{"key": "/usergroup/curators", "revision": 1}]	{}
 56	update	524	172.18.0.1	Add classifications from production	f	2025-12-08 18:28:52.075951	[{"key": "/config/edition", "revision": 2}]	{}
 57	default-bulk-update	524	172.18.0.6	\N	f	2026-10-31 21:06:38.621882	[{"key": "/permission/loggedinusers", "revision": 1}, {"key": "/books", "revision": 1}, {"key": "/authors", "revision": 1}, {"key": "/works", "revision": 1}]	{}
+58	default-bulk-update	524	192.168.172.1	Add staff picks, Vanishing Culture and modern editions of classics for the home page	f	2026-12-26 05:22:45.179617	[{"key": "/works/OL61982W", "revision": 2}, {"key": "/works/OL313321W", "revision": 2}, {"key": "/works/OL16086453W", "revision": 2}, {"key": "/works/OL16075717W", "revision": 2}, {"key": "/works/OL15692545W", "revision": 2}, {"key": "/works/OL15437498W", "revision": 2}, {"key": "/works/OL15547698W", "revision": 2}, {"key": "/works/OL16226033W", "revision": 2}, {"key": "/works/OL15400392W", "revision": 2}, {"key": "/books/OL37044658M", "revision": 1}, {"key": "/books/OL37044775M", "revision": 1}, {"key": "/books/OL37044623M", "revision": 1}, {"key": "/books/OL37044798M", "revision": 1}, {"key": "/books/OL37044458M", "revision": 1}, {"key": "/authors/OL16289706A", "revision": 1}, {"key": "/authors/OL16289707A", "revision": 1}, {"key": "/authors/OL16289708A", "revision": 1}, {"key": "/works/OL45181199W", "revision": 1}, {"key": "/books/OL61605616M", "revision": 1}]	{}
 \.
 
 
@@ -7750,6 +7844,25 @@ COPY public.version (id, thing_id, revision, transaction_id) FROM stdin;
 692	674	1	57
 693	675	1	57
 694	676	1	57
+695	598	2	58
+696	531	2	58
+697	560	2	58
+698	596	2	58
+699	591	2	58
+700	592	2	58
+701	585	2	58
+702	584	2	58
+703	603	2	58
+704	677	1	58
+705	678	1	58
+706	679	1	58
+707	680	1	58
+708	681	1	58
+709	682	1	58
+710	683	1	58
+711	684	1	58
+712	685	1	58
+713	686	1	58
 \.
 
 
@@ -7775,6 +7888,7 @@ COPY public.work_boolean (thing_id, key_id, value, ordering) FROM stdin;
 
 COPY public.work_int (thing_id, key_id, value, ordering) FROM stdin;
 605	107	12	\N
+685	144	15212970	\N
 \.
 
 
@@ -7863,6 +7977,11 @@ COPY public.work_ref (thing_id, key_id, value, ordering) FROM stdin;
 584	100	33	\N
 584	50	43	\N
 602	50	43	\N
+685	52	682	\N
+685	52	684	\N
+685	52	683	\N
+685	100	33	\N
+685	50	43	\N
 \.
 
 
@@ -8397,6 +8516,20 @@ COPY public.work_str (thing_id, key_id, value, ordering) FROM stdin;
 592	103	http://html5forwebdesigners.com/	\N
 592	103	http://www.alistapart.com/articles/a-brief-history-of-markup/	\N
 592	103	http://books.alistapart.com/products/html5-for-web-designers	\N
+598	47	Open Library Staff Picks	\N
+531	47	Open Library Staff Picks	\N
+560	47	Open Library Staff Picks	\N
+596	47	Open Library Staff Picks	\N
+591	47	Open Library Staff Picks	\N
+592	47	Open Library Staff Picks	\N
+585	47	Open Library Staff Picks	\N
+584	47	Open Library Staff Picks	\N
+603	47	Open Library Staff Picks	\N
+685	102	Read on Internet Archive	\N
+685	103	https://archive.org/details/vanishing-culture-2026	\N
+685	104	A Report on Our Fragile Cultural Record	\N
+685	47	Open Library Staff Picks	\N
+685	49	Vanishing Culture	\N
 \.
 
 
@@ -8468,7 +8601,7 @@ SELECT pg_catalog.setval('public.import_item_id_seq', 1, false);
 -- Name: property_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
 --
 
-SELECT pg_catalog.setval('public.property_id_seq', 141, true);
+SELECT pg_catalog.setval('public.property_id_seq', 144, true);
 
 
 --
@@ -8503,7 +8636,7 @@ SELECT pg_catalog.setval('public.store_index_id_seq', 233, true);
 -- Name: thing_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
 --
 
-SELECT pg_catalog.setval('public.thing_id_seq', 676, true);
+SELECT pg_catalog.setval('public.thing_id_seq', 686, true);
 
 
 --
@@ -8517,7 +8650,7 @@ SELECT pg_catalog.setval('public.transaction_details_id_seq', 13, true);
 -- Name: transaction_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
 --
 
-SELECT pg_catalog.setval('public.transaction_id_seq', 57, true);
+SELECT pg_catalog.setval('public.transaction_id_seq', 58, true);
 
 
 --
@@ -8559,7 +8692,7 @@ SELECT pg_catalog.setval('public.type_work_seq', 1, false);
 -- Name: version_id_seq; Type: SEQUENCE SET; Schema: public; Owner: openlibrary
 --
 
-SELECT pg_catalog.setval('public.version_id_seq', 694, true);
+SELECT pg_catalog.setval('public.version_id_seq', 713, true);
 
 
 --

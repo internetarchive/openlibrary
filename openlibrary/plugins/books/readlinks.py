@@ -4,6 +4,7 @@ editions of the same work that might be available.
 """
 
 import asyncio
+import itertools
 import re
 import sys
 from collections.abc import Iterable
@@ -13,9 +14,8 @@ import web
 
 from infogami.utils import stats
 from infogami.utils.delegate import register_exception
-from openlibrary.core import helpers, ia, lending
+from openlibrary.core import helpers, ia, infobase_async, lending
 from openlibrary.plugins.books import dynlinks
-from openlibrary.utils.request_context import site
 
 
 def key_to_olid(key):
@@ -46,6 +46,15 @@ async def get_ia_metadata_concurrently(iaids: Iterable[str], max_in_flight: int 
     return dict(zip(unique_iaids, await asyncio.gather(*(fetch(iaid) for iaid in unique_iaids)), strict=True))
 
 
+async def find_editions_by_ocaid(ocaids: Iterable[str]) -> list[str]:
+    """Keys of the editions with any of these ocaids, lowest OLID first."""
+    keys = []
+    # things() returns at most 1000 keys, so leave room for ocaids that several editions share.
+    for batch in itertools.batched(dict.fromkeys(ocaids), 500, strict=False):
+        keys += await infobase_async.things({"type": "/type/edition", "ocaid": list(batch), "limit": 1000})
+    return sorted(keys, key=lambda key: (len(key), key))
+
+
 class ReadProcessor:
     def __init__(self, options, base_url: str | None = None):
         self.options = options
@@ -74,7 +83,7 @@ class ReadProcessor:
         if (status.startswith("restricted") or status == "checked out") and not self.options.get("show_all_items"):
             return None
 
-        edition = self.iaid_to_ed.get(iaid)
+        edition = self.iaid_to_ed[iaid]
         ekey = edition.get("key", "")
 
         if status == "full access":
@@ -231,11 +240,11 @@ class ReadProcessor:
 
         self.docs = await dynlinks.add_availability(await dynlinks.query_docs(bib_keys))
         if not self.options.get("no_details"):
-            self.detailss = dynlinks.process_result_for_details(self.docs, self.base_url)
+            self.detailss = await dynlinks.process_result_for_details(self.docs, self.base_url)
         else:
             self.detailss = {}
         dp = dynlinks.DataProcessor(await dynlinks.get_checked_out_ocaids(self.docs.values()), self.base_url)
-        self.datas = dp.process(self.docs)
+        self.datas = await dp.process(self.docs)
         self.works = dp.works
 
         # XXX control costs below with iaid_limit - note that this may result
@@ -247,25 +256,10 @@ class ReadProcessor:
         lendable_iaids = [iaid for iaid, meta in self.iaid_to_meta.items() if meta and "inlibrary" in meta.get("collection", [])]
         self.checked_out_ocaids = await lending.get_checked_out_async(lendable_iaids)
 
-        def lookup_iaids(iaids):
-            step = 10
-            if len(iaids) > step and not self.options.get("debug_things"):
-                result = []
-                while iaids:
-                    result += lookup_iaids(iaids[:step])
-                    iaids = iaids[step:]
-                return result
-            query = {
-                "type": "/type/edition",
-                "ocaid": iaids,
-            }
-            result = site.get().things(query)
-            return result
+        ekeys = await find_editions_by_ocaid(iaids)
 
-        ekeys = lookup_iaids(iaids)
-
-        # If returned order were reliable, I could skip the below.
-        eds = dynlinks.ol_get_many_as_dict(ekeys)
+        # A scan that several editions share goes to the last one here, the highest OLID.
+        eds = await dynlinks.get_edition_docs(ekeys)
         self.iaid_to_ed = {
             ocaid: ed
             for ed in eds.values()

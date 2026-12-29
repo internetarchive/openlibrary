@@ -41,7 +41,7 @@ def validate(message: Message, catalog: Catalog) -> list[str]:
 def render_errors(message: Message) -> list[str]:
     """
     What would go wrong rendering this translation badly enough that
-    ``install_translations`` keeps the language's committed file instead: Python
+    ``install_translations`` rejects the language's whole file: Python
     raising when it fills the translation in, or JavaScript leaving a placeholder
     empty. ``validate`` runs the same checks with stricter stand-in values, so a
     translation it accepts is never refused at deploy.

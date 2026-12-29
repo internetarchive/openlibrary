@@ -32,6 +32,10 @@ class Recaptcha(web.form.Input):
 
         self.error = None
 
+    @property
+    def script_url(self) -> str:
+        return config.get("recaptcha_script_url")
+
     def validate(self, value=None):
         """web.py form Validator shim. Signup forms call this with the field value."""
         i = web.input()

@@ -5,13 +5,20 @@ archive.org email or an error. The shell around the page is tested in
 `test_site_page.py`; these test the page's own body.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import account as fastapi_account
 from openlibrary.fastapi.account import pages
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 URL = "/account/email/forgot-ia"
 
@@ -59,18 +66,18 @@ class FakeOpenLibraryAccounts:
 
 
 @pytest.fixture
-def accounts(monkeypatch) -> None:
+def accounts(monkeypatch: pytest.MonkeyPatch) -> None:
     """The accounts the lookup finds, in place of the store and the Internet Archive."""
     monkeypatch.setattr(fastapi_account, "OpenLibraryAccount", FakeOpenLibraryAccounts)
     monkeypatch.setattr(fastapi_account, "valid_email", lambda email: "@" in email and "." in email.rsplit("@", 1)[-1])
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def test_the_form_asks_for_an_open_library_email_and_password(client):
+def test_the_form_asks_for_an_open_library_email_and_password(client: TestClient):
     response = client.get(URL)
 
     assert response.status_code == 200
@@ -84,7 +91,7 @@ def test_the_form_asks_for_an_open_library_email_and_password(client):
 
 
 @pytest.mark.parametrize(("form", "shown", "err"), LOOKUPS)
-def test_the_lookup_post_shows_the_email_or_the_error(client, accounts, form, shown, err):
+def test_the_lookup_post_shows_the_email_or_the_error(client: TestClient, accounts, form, shown, err):
     response = client.post(URL, data=form)
 
     assert response.status_code == 200
@@ -98,21 +105,21 @@ def test_the_lookup_post_shows_the_email_or_the_error(client, accounts, form, sh
         assert 'action="/account/email/forgot-ia"' in html
 
 
-def test_the_linked_email_is_escaped(client, accounts):
+def test_the_linked_email_is_escaped(client: TestClient, accounts):
     response = client.post(URL, data={"email": "escaped@example.org", "password": "right"})
 
     assert "<strong>ia&lt;script&gt;@archive.org</strong>" in response.text
     assert "ia<script>@archive.org" not in response.text
 
 
-def test_the_query_string_is_ignored(client, accounts):
+def test_the_query_string_is_ignored(client: TestClient, accounts):
     response = client.post(URL, params={"email": "linked@example.org", "password": "right"})
 
     assert "ia@archive.org" not in response.text
     assert '<div class="note">Please enter a valid Open Library email</div>' in response.text
 
 
-def test_the_lookup_does_not_read_webpy_ctx(client, accounts, webpy_leftovers):
+def test_the_lookup_does_not_read_webpy_ctx(client: TestClient, accounts, webpy_leftovers: str):
     """The page renders without web.py's request state, which a FastAPI request must not touch."""
     response = client.post(URL, data={"email": "linked@example.org", "password": "right"})
 

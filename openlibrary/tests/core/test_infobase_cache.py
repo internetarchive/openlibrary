@@ -29,11 +29,18 @@ def client():
     return infobase_cache.Client()
 
 
-def test_off_by_default_and_without_a_valkey_url(monkeypatch, client):
+def test_on_by_default_only_with_a_valkey_url(monkeypatch):
+    monkeypatch.setattr(get_settings(), "async_cache_url", "mem://")
+    assert infobase_cache.to_valkey() is False
+    monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+    assert infobase_cache.to_valkey() is True
+
+
+def test_off_when_turned_off(monkeypatch, client):
+    monkeypatch.setattr(get_settings(), "async_cache_url", "redis://ol-valkey:6379/")
+    monkeypatch.setattr(get_settings(), "infobase_cache_to_valkey", False)
     client.set("/works/OL1W", WORK)
     assert client.get("/works/OL1W") is None
-    monkeypatch.setattr(get_settings(), "infobase_cache_to_valkey", True)
-    monkeypatch.setattr(get_settings(), "async_cache_url", "mem://")
     assert infobase_cache.to_valkey() is False
 
 
@@ -117,7 +124,7 @@ class TestOn:
         assert not in_valkey(path)
 
     def test_middleware_serves_from_valkey(self, monkeypatch):
-        monkeypatch.setattr(connection, "_update_infobase_config", lambda: None)
+        monkeypatch.setattr(connection, "update_infobase_config", lambda: None)
         monkeypatch.setattr(connection.client, "connect", lambda **kwargs: object())
 
         conn = connection.OLConnection()

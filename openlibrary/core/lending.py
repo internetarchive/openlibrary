@@ -241,6 +241,15 @@ async def s3_loan_api_async(s3_keys, ocaid=None, action="browse", **kwargs):
 s3_loan_api = async_bridge.wrap(s3_loan_api_async)
 
 
+def loan_api_confirmed(response: httpx2.Response) -> bool:
+    """Whether the loan API's answer says it did what was asked, e.g. ``{"success": true}`` for a new loan."""
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("success") is True
+
+
 async def get_available_async(
     limit=None,
     page=1,
@@ -526,15 +535,12 @@ def get_ocaid(item: dict) -> str | None:
     return next((ocaid for ocaid in ocaids if not is_non_ia_ocaid(ocaid)), None)
 
 
-def get_availabilities(items: list) -> dict:
-    result = {}
-    ocaids = [ocaid for ocaid in map(get_ocaid, items) if ocaid]
-    availabilities = get_availability("identifier", ocaids)
-    for item in items:
-        ocaid = get_ocaid(item)
-        if ocaid:
-            result[item["key"]] = availabilities.get(ocaid)
-    return result
+def edition_or_work(doc: dict) -> dict:
+    """A Solr work doc's first edition, the one a result row lends, else the doc itself."""
+    editions = doc.get("editions") or []
+    if isinstance(editions, dict):
+        editions = editions.get("docs") or []
+    return editions[0] if editions else doc
 
 
 def add_ebook_access_availability(items: list) -> list:
@@ -547,37 +553,23 @@ def add_ebook_access_availability(items: list) -> list:
     return items
 
 
-async def add_availability_async(
-    items: list,
-    mode: Literal["identifier", "openlibrary_work"] = "identifier",
-) -> list:
+async def add_availability_async(items: list) -> list:
     """
     Adds API v2 'availability' key to dicts
     :param items: items with fields containing ocaids
     """
-    if mode == "identifier":
-        from openlibrary.plugins.openlibrary.code import is_bot
+    from openlibrary.plugins.openlibrary.code import is_bot
 
-        if is_bot() and items and "ebook_access" in items[0]:
-            add_ebook_access_availability(items)
-        else:
-            ocaids = [ocaid for ocaid in map(get_ocaid, items) if ocaid]
-            availabilities = await get_availability_async("identifier", ocaids)
-            for item in items:
-                ocaid = get_ocaid(item)
-                if ocaid:
-                    item["availability"] = availabilities.get(ocaid)
-    elif mode == "openlibrary_work":
-        _ids = [item["key"].split("/")[-1] for item in items]
-        availabilities = await get_availability_async("openlibrary_work", _ids)
+    if is_bot() and items and "ebook_access" in items[0]:
+        add_ebook_access_availability(items)
+    else:
+        ocaids = [ocaid for ocaid in map(get_ocaid, items) if ocaid]
+        availabilities = await get_availability_async("identifier", ocaids)
         for item in items:
-            olid = item["key"].split("/")[-1]
-            if olid:
-                item["availability"] = availabilities.get(olid)
+            ocaid = get_ocaid(item)
+            if ocaid:
+                item["availability"] = availabilities.get(ocaid)
     return items
-
-
-add_availability = async_bridge.wrap(add_availability_async, "add_availability")
 
 
 def get_items_and_add_availability(ocaids: list[str]) -> dict[str, Edition]:
@@ -721,7 +713,7 @@ class Loan(dict):
         expiry = data.get("until")
 
         d = {
-            "_key": "loan-{}".format(data["identifier"]),
+            "_key": get_loan_key(data["identifier"]),
             "_rev": 1,
             "type": "/type/loan",
             "userid": data["userid"],
@@ -737,6 +729,11 @@ class Loan(dict):
             "loan_link": data["loan_link"],
         }
         return Loan(d)
+
+
+def get_loan_key(ocaid: str) -> str:
+    """The ``_key`` of a loan, which BookReader is given as its ``uuid``."""
+    return f"loan-{ocaid}"
 
 
 def resolve_identifier(identifier: str) -> str | None:

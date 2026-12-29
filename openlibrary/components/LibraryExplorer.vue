@@ -17,8 +17,8 @@
 <script>
 import BookRoom from './LibraryExplorer/components/BookRoom.vue';
 import LibraryToolbar from './LibraryExplorer/components/LibraryToolbar.vue';
-import DDC from './LibraryExplorer/ddc.json';
-import LCC from './LibraryExplorer/lcc.json';
+import DDC from './LibraryExplorer/ddc.js';
+import LCC from './LibraryExplorer/lcc.js';
 import { recurForEach } from './LibraryExplorer/utils.js';
 import { sortable_lcc_to_short_lcc, short_lcc_to_sortable_lcc } from './LibraryExplorer/utils/lcc.js';
 import { maxBy } from '../plugins/openlibrary/js/nonjquery_utils.js';

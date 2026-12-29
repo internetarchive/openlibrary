@@ -59,6 +59,8 @@ services:
       - ./.env.local
     volumes:
       - ../olsystem:/olsystem
+      # Persistent volume mount for installed git submodules
+      - ol-vendor:/openlibrary/vendor
       # Persistent volume mount for generated css and js
       - ol-build:/openlibrary/static/build
       - .:/openlibrary

@@ -167,10 +167,13 @@ def is_librarian(
     return _is_librarian_from_authenticated_user(user)
 
 
-async def require_librarian(
+def require_librarian(
     _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
 ) -> AuthenticatedUser:
     """FastAPI dependency that requires librarian-level access.
+
+    A plain ``def``, so FastAPI runs it in the threadpool: ``get_current_user``
+    blocks on infobase.
 
     Checks that the authenticated user has admin, librarian, or super-librarian role.
     Returns 403 if the user lacks sufficient permissions.
