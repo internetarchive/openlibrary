@@ -5,7 +5,7 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NotRequired, TypedDict, Unpack, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict, Unpack, cast
 from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, urlsplit, urlunsplit
 
 import web
@@ -904,10 +904,9 @@ class CarouselData(TypedDict):
     """Return type of gather_lazy_carousel_data."""
 
     docs: list[dict]
-    error: NotRequired[bool]
 
 
-@async_cache.cache(ttl=300, condition=lambda value, *_, **__: "error" not in value)
+@async_cache.cache(ttl=300)
 async def gather_lazy_carousel_data_async(
     query: str,
     sort: str,
@@ -933,13 +932,7 @@ async def gather_lazy_carousel_data_async(
         facet=False,
         request_label="BOOK_CAROUSEL",
     )
-    return_dict: CarouselData = {
-        "docs": add_carousel_availability(results.get("docs", [])),
-    }
-    # Add error to make sure we don't cache
-    if "error" in results:
-        return_dict["error"] = results["error"]
-    return return_dict
+    return {"docs": add_carousel_availability(results.get("docs", []))}
 
 
 # Query carousels. Was macros/RawQueryCarousel.html + books/custom_carousel.html;

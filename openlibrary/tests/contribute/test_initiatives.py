@@ -1,4 +1,3 @@
-import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -453,18 +452,6 @@ def test_the_pool_s_thread_builds_on_a_fresh_site_that_is_also_its_request_site(
         assert seen["reached"] == (fresh, ["gaps"])
     finally:
         initiatives.request_site.reset(token)
-
-
-def test_the_pool_s_thread_has_an_ip_for_the_store_to_stamp_its_writes_with(monkeypatch):
-    seen = []
-    monkeypatch.setattr(initiatives, "create_site", object)
-    monkeypatch.setattr(initiatives, "build_gaps", lambda initiative, site: seen.append(web.ctx.get("ip")) or ["gaps"])
-    monkeypatch.setattr(initiatives, "record_start", lambda initiative, site, gaps: seen.append(web.ctx.get("ip")))
-    # web.ctx is per thread, and a new thread starts without an ip.
-    thread = threading.Thread(target=initiatives.build_gaps_in_thread, args=(initiatives.TAGS,))
-    thread.start()
-    thread.join()
-    assert seen == ["127.0.0.1", "127.0.0.1"]
 
 
 NOW = datetime(2026, 12, 10, tzinfo=UTC)

@@ -45,7 +45,21 @@ class TestTrendingNowCaching:
         mock_cached = AsyncMock(return_value=fake_result)
         monkeypatch.setattr(loanstats, "get_trending_now", mock_cached)
         monkeypatch.setattr(Bookshelves, "add_solr_works_async", AsyncMock())
+        monkeypatch.setattr(loanstats, "add_availability_async", AsyncMock())
 
         res = await loanstats.get_trending_books(since_days=0, since_hours=0, limit=20, page=1)
         mock_cached.assert_awaited_once_with(limit=20, page=1)
         assert res == [{"key": "/works/OL201W"}]
+
+    @pytest.mark.asyncio
+    async def test_get_trending_books_reads_live_availability_for_its_first_edition(self, monkeypatch):
+        """The trending API and the carousels built after the page loads answer with archive.org's live state."""
+        edition = {"key": "/books/OL1M", "ia": ["borrowme"]}
+        work = {"key": "/works/OL201W", "editions": {"docs": [edition]}}
+        monkeypatch.setattr(loanstats, "get_trending_now", AsyncMock(return_value=[web.storage(work_id=201, work=work)]))
+        monkeypatch.setattr(Bookshelves, "add_solr_works_async", AsyncMock())
+        add_availability = AsyncMock()
+        monkeypatch.setattr(loanstats, "add_availability_async", add_availability)
+
+        assert await loanstats.get_trending_books(since_days=0, since_hours=0) == [work]
+        add_availability.assert_awaited_once_with([edition])

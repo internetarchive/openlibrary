@@ -363,7 +363,7 @@ def route_template(pattern: str, path: str) -> str:
 _OLID_KEY = re.compile(r"/(\w+)/OL\d+([AMWLT])(/[^/]+)?")
 
 
-def _key_template(key: str) -> str:
+def key_template(key: str) -> str:
     """e.g. ``/books/OL1M`` -> ``/books/OL{edition_id}M``, for pages infogami serves by type.
     A title still in the path (``ReadableUrlProcessor`` redirected before taking it out) becomes ``/{title}``."""
     if m := _OLID_KEY.fullmatch(key):
@@ -399,9 +399,9 @@ def infogami_route_name(route: InfogamiRoute, requested_path: str) -> str:
         template = route_template(route.route, path)
     elif (parts := path.rpartition("/"))[0] and parts[2] in infogami_app.views:
         # infogami finds a view's page type by fetching the page, so go by the path instead
-        template = f"{_key_template(parts[0])}/{parts[2]}"
+        template = f"{key_template(parts[0])}/{parts[2]}"
     else:  # a page infogami serves by its type
-        template = _key_template(path)
+        template = key_template(path)
     mode = "" if route.mode == "view" else f"?m={route.mode}"
     return _with_title(template, path, requested_path.removesuffix(suffix)) + suffix + mode
 

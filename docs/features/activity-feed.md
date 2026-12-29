@@ -51,9 +51,7 @@ docker compose run --rm home python scripts/dev-instance/seed_social_feed.py --n
 
 It indexes real cover-bearing works into Solr *and* creates them as Infogami things, makes six patrons with public reading logs, and gives them shelvings, ratings, lists, and a follow graph. Idempotent.
 
-### Two traps it had to work around
-
-**`setup_for_script` does not set `web.ctx.ip`.** Infogami writes the caller's IP into `transaction.ip`, a Postgres `inet` column, and an empty string is rejected — so *every* script that writes to Infogami dies with `invalid input syntax for type inet`. Set `web.ctx.ip = "127.0.0.1"` after `setup_for_script()`.
+### A trap it had to work around
 
 **`User.new_list()` does not save.** It only builds the doc; the caller must call `lst._save(...)`. And list seeds must reference works that exist as **Infogami things** — a list whose seeds point at works only present in Solr fails the save with a bare `KeyError` on the seed key.
 
