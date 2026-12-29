@@ -91,6 +91,8 @@ fastapiRoutes:
     - GET /browse.json
     - GET HEAD /docs
     - GET HEAD /docs/oauth2-redirect
+    - GET HEAD OPTIONS /files/pageviews/{name:path}.parquet
+    - GET HEAD OPTIONS /files/search-test/{folder}/{name}.parquet
     - GET /health
     - POST /hide_banner
     - GET POST /import/preview.json
@@ -140,6 +142,7 @@ fastapiRoutes:
     - GET POST /series/{olid}/seeds.json
     - GET /series/{olid}/subjects.json
     - DELETE /snippets/{snippet_id}
+    - GET HEAD OPTIONS /static/sitemaps/{filename}
     - GET HEAD /static/{path:path}
     - GET /status.json
     - GET /subjects/{key:path}.json
@@ -167,15 +170,21 @@ fastapiRoutes:
   nonblocking:
     # JSON / API
     - POST /account/logout
+    - GET /authors/OL{author_id}A.json
     - GET /awards/count.json
+    - GET /books/OL{edition_id}M.json
     - GET /cdn/archive.org/{filename}
     - GET /cdn/graphite/{name}
     - GET /cdn/snippets/{annotation_id}
     - DELETE /check-ins/{check_in_id}
+    - GET HEAD /data/ol_cdump_{date}.txt.gz
+    - GET HEAD /data/ol_dump_{date}.txt.gz
+    - GET HEAD /data/ol_dump_{dump_type}_{date}.txt.gz
     - GET /download_options/ia/{ocaid}.json
     - GET /languages.json
     - GET /observations.json
     - GET /partials/ReadingState.json
+    - GET /people/{username}.json
     - GET /people/{username}/follows.json
     - GET POST /reading-goal.json
     - GET /search/authors.json
@@ -185,6 +194,7 @@ fastapiRoutes:
     - GET /stats/series.json
     - GET /stats/tasks.json
     - POST /verify_human
+    - GET /works/OL{work_id}W.json
     - POST /works/OL{work_id}W/awards.json
     - GET /works/OL{work_id}W/bookshelves.json
     - POST /works/OL{work_id}W/check-ins

@@ -18,6 +18,7 @@ from ..core.booknotes import Booknotes
 from ..core.bookshelves import Bookshelves
 from ..core.follows import PubSub
 from ..core.helpers import commify
+from ..core.lending import add_availability_async, edition_or_work
 from ..core.observations import Observations
 from ..core.ratings import Ratings
 from ..core.yearly_reading_goals import YearlyReadingGoals
@@ -118,8 +119,9 @@ async def get_trending_books(
         )
     )
     await Bookshelves.add_solr_works_async(logged_books, fields=fields)
-
-    return [book["work"] for book in logged_books if book.get("work")]
+    works = [book["work"] for book in logged_books if book.get("work")]
+    await add_availability_async([edition_or_work(work) for work in works])
+    return works
 
 
 @cache.memoize("stats.trending", expires=dateutil.HOUR_SECS)
