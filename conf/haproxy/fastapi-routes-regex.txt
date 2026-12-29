@@ -65,6 +65,8 @@
 ^GET /works/OL[^/]+W/lists\.json$
 ^GET /works/OL[^/]+W/ratings\.json$
 ^GET /works/OL[^/]+W\.json$
+^GET /works/OL[^/]+W\.rdf$
+^GET /works/OL[^/]+W\.yml$
 ^GET /works/[^/]+/covers\.json$
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /data/ol_cdump_[^/]+\.txt\.gz$
