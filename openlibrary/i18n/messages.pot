@@ -2805,7 +2805,7 @@ msgstr ""
 
 #: admin/people/view.html
 #, python-format
-msgid "Activated on <span class=\"time\">%(date)s</span> from <a href=\"/admin/ip/%(ip)s\">%(ip)s</a>."
+msgid "Activated on <span class=\"time\">%(date)s</span>."
 msgstr ""
 
 #: admin/people/view.html

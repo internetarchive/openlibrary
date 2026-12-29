@@ -30,7 +30,6 @@ from openlibrary.i18n import ungettext
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils.dateutil import DAY_SECS, MINUTE_SECS
 from openlibrary.utils.request_context import site as request_site
-from openlibrary.utils.request_context import web_ctx_ip
 
 logger = logging.getLogger("openlibrary.contribute.initiatives")
 
@@ -565,14 +564,11 @@ def build_gaps_in_thread(initiative: Initiative) -> list[list]:
     site = create_site()
     token = request_site.set(site)
     try:
-        # The store stamps a write with web.ctx.ip, which this thread doesn't have: without one the list is never
-        # frozen and the start is never recorded.
-        with web_ctx_ip():
-            gaps = build_gaps(initiative, site)
-            if gaps and not initiative.start:
-                record_start(initiative, site, gaps)
-            elif gaps:
-                record_reached(initiative, site, gaps)
+        gaps = build_gaps(initiative, site)
+        if gaps and not initiative.start:
+            record_start(initiative, site, gaps)
+        elif gaps:
+            record_reached(initiative, site, gaps)
         return gaps
     finally:
         request_site.reset(token)

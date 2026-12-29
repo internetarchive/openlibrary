@@ -2,30 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
-import web
-from fastapi import FastAPI
 
 from openlibrary.accounts import InternetArchiveAccount
-from openlibrary.fastapi.shared.dependencies import get_client_ip
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
-_CLIENT_IP = "203.0.113.7"
 _KEY = "test-key"
-
-
-@pytest.fixture(autouse=True)
-def _client_ip(fastapi_client: TestClient):
-    """The bare test app has no middleware to set req_context, which get_client_ip reads."""
-    # TestClient.app is typed as a bare ASGI app.
-    cast(FastAPI, fastapi_client.app).dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
-    yield
-    cast(FastAPI, fastapi_client.app).dependency_overrides.pop(get_client_ip, None)
 
 
 @pytest.fixture(autouse=True)
@@ -160,22 +147,3 @@ def test_an_unknown_account_answers_an_empty_body(fastapi_client: TestClient):
 
     assert response.status_code == 200
     assert response.content == b""
-
-
-def test_linking_records_the_client_ip_for_the_infobase_write(fastapi_client: TestClient):
-    seen = {}
-    account = _account()
-
-    def fake_link(itemname):
-        seen["ip"] = web.ctx.get("ip")
-
-    account.link.side_effect = fake_link
-    ia_account = InternetArchiveAccount(itemname="@testuser", email="test@example.com")
-    with (
-        patch("openlibrary.fastapi.account.OpenLibraryAccount.get_by_username", return_value=account),
-        patch("openlibrary.fastapi.account.InternetArchiveAccount.get", return_value=ia_account),
-    ):
-        response = _get(fastapi_client, username="testuser")
-
-    assert response.status_code == 200
-    assert seen["ip"] == _CLIENT_IP
