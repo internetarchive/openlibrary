@@ -25,6 +25,10 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  * @prop {Array} breakpoints - Items per page by component width, as `[maxWidth, columns]`
  *                             pairs in ascending order; `null` for the last width means
  *                             "and wider". Default: [[480, 3], [600, 4], [768, 5], [1024, 7], [null, 8]]
+ * @prop {Boolean} noDrag - When present, mouse pointers don't grab the rail, so text in the items
+ *                         can be selected; arrows, indicators, wheel, touch and trackpad still scroll
+ * @prop {Boolean} noSnap - When present, the rail rests wherever it's scrolled or thrown to instead of
+ *                         snapping to a page; the arrows and indicators still move a page at a time
  * @prop {String} label - Accessible label for the carousel region (default: "Carousel")
  * @prop {String} labelPrevious - Aria-label for previous arrow (default: "Previous page")
  * @prop {String} labelNext - Aria-label for next arrow (default: "Next page")
@@ -35,10 +39,6 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  *                                        page change, use {page} and {total} as placeholders
  *                                        (default: "Page {page} of {total}")
  * @prop {Boolean} showIndicators - When present, shows the page indicator bar (default: false)
- * @prop {Boolean} noDrag - When present, mouse pointers don't grab the rail, so text in the items
- *                         can be selected; arrows, indicators, wheel, touch and trackpad still scroll
- * @prop {Boolean} noSnap - When present, the rail rests wherever it's scrolled or thrown to instead of
- *                         snapping to a page; the arrows and indicators still move a page at a time
  *
  * @fires ol-carousel-page-change - Fired once the scroller settles on a new page. detail:
  *     { page: Number, previousPage: Number, totalPages: Number } — previousPage lets
@@ -97,6 +97,8 @@ export class OlCarousel extends LitElement {
         peek: { type: Number },
         gap: { type: Number },
         breakpoints: { type: Array },
+        noDrag: { type: Boolean, attribute: 'no-drag', reflect: true },
+        noSnap: { type: Boolean, attribute: 'no-snap', reflect: true },
         label: { type: String },
         labelPrevious: { type: String, attribute: 'label-previous' },
         labelNext: { type: String, attribute: 'label-next' },
@@ -104,8 +106,6 @@ export class OlCarousel extends LitElement {
         labelGoToPage: { type: String, attribute: 'label-go-to-page' },
         labelPageAnnouncement: { type: String, attribute: 'label-page-announcement' },
         showIndicators: { type: Boolean, attribute: 'show-indicators' },
-        noDrag: { type: Boolean, attribute: 'no-drag', reflect: true },
-        noSnap: { type: Boolean, attribute: 'no-snap', reflect: true },
         _page: { type: Number, state: true },
         _totalPages: { type: Number, state: true },
         _columns: { type: Number, state: true },
@@ -431,6 +431,8 @@ export class OlCarousel extends LitElement {
         this.peek = 0.03;
         this.gap = 8;
         this.breakpoints = OlCarousel._breakpoints;
+        this.noDrag = false;
+        this.noSnap = false;
         this.label = _('Carousel');
         this.labelPrevious = _('Previous page');
         this.labelNext = _('Next page');
@@ -438,8 +440,6 @@ export class OlCarousel extends LitElement {
         this.labelGoToPage = _('Go to page {page} of {total}');
         this.labelPageAnnouncement = _('Page {page} of {total}');
         this.showIndicators = false;
-        this.noDrag = false;
-        this.noSnap = false;
         this._page = 0;
         this._totalPages = 1;
         this._columns = 6;
