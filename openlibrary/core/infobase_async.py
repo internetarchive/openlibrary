@@ -22,10 +22,10 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+from infogami import config
 from openlibrary.core import infobase_cache, legacy_docs
 from openlibrary.core.async_db import fetch_all, fetch_val
 from openlibrary.core.schema import get_schema
-from openlibrary.settings import get_settings
 
 
 class UnsupportedQuery(ValueError):
@@ -149,13 +149,13 @@ async def get_versions(key: str, author: str | None = None, offset: int = 0, lim
     ``ip``: one row per save with its transaction's columns. ``author`` is an author's key, ``limit`` is capped at
     1000, and a key that doesn't exist gives no versions."""
     params: dict[str, Any] = {"key": key, "author": author, "offset": max(offset, 0), "limit": max(min(limit, 1000), 0)}
-    # Production's transaction and version tables differ from Infobase's schema, so these follow its settings.
-    settings = get_settings()
+    # Production's transaction and version tables differ from Infobase's schema, so these follow the infobase config.
+    flags = config.get("infobase") or {}
     columns = ["thing.key", "version.revision", "transaction.id", "transaction.action", "transaction.author_id", "transaction.comment"]
     columns += ["transaction.created", "transaction.changes", "transaction.data"]
-    if settings.infobase__use_bot_column is not False:
+    if flags.get("use_bot_column") is not False:
         columns.append("transaction.bot")
-    if settings.infobase__use_machine_comment:
+    if flags.get("use_machine_comment"):
         columns.append("version.machine_comment")
     columns.append("author.key AS author")
     return await fetch_all(

@@ -1,6 +1,5 @@
 import asyncio
 import json
-from types import SimpleNamespace
 
 import pytest
 
@@ -78,7 +77,7 @@ async def test_get_versions_clamps_the_page(monkeypatch):
         return []
 
     monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
-    monkeypatch.setattr(infobase_async, "get_settings", lambda: SimpleNamespace(infobase__use_bot_column=None, infobase__use_machine_comment=None))
+    monkeypatch.setattr(infobase_async.config, "infobase", {}, raising=False)
 
     await infobase_async.get_versions("/works/OL1W", "/people/x", offset=-5, limit=5000)
     await infobase_async.get_versions("/works/OL1W")
@@ -167,8 +166,8 @@ async def test_get_versions_columns_follow_the_settings(monkeypatch, use_bot_col
         return []
 
     monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
-    settings = SimpleNamespace(infobase__use_bot_column=use_bot_column, infobase__use_machine_comment=use_machine_comment)
-    monkeypatch.setattr(infobase_async, "get_settings", lambda: settings)
+    flags = {k: v for k, v in {"use_bot_column": use_bot_column, "use_machine_comment": use_machine_comment}.items() if v is not None}
+    monkeypatch.setattr(infobase_async.config, "infobase", flags, raising=False)
 
     await infobase_async.get_versions("/works/OL1W")
 
