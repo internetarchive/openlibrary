@@ -15,6 +15,7 @@ from openlibrary.accounts import get_current_user
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.core.helpers import datestr
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.lending import add_ebook_access_availability, edition_or_work
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
@@ -68,6 +69,8 @@ def render_trending(period: str, page: int, user: User | None) -> str:
             page=page,
         )
     Bookshelves.add_solr_works(logged_books)
+    # From Solr, so the page never waits on archive.org; load-availability.js checks borrowable copies in the browser.
+    add_ebook_access_availability([edition_or_work(entry["work"]) for entry in logged_books if entry.get("work")])
     return render_jinja_template(
         "trending.html.jinja",
         period=period,
