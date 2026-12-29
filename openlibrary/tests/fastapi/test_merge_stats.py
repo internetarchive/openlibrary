@@ -91,18 +91,12 @@ def test_filters_reach_the_queries(client: RoleTestClient, stats_queries, date_r
     get_count.assert_awaited_once_with("submitter", since=since)
 
 
-@pytest.mark.parametrize("query", ["group=other", "range=week", "sort=evil", "order=sideways", "page=abc", "page=1.5"])
-def test_invalid_inputs_are_400_without_reading_database(client: RoleTestClient, stats_queries, query: str):
+@pytest.mark.parametrize("query", ["group=other", "range=week", "sort=evil", "order=sideways", "page=abc", "page=1.5", "page=0", "page=-3"])
+def test_invalid_inputs_are_422_without_reading_database(client: RoleTestClient, stats_queries, query: str):
     response = client.get("/stats/merges?" + query)
-    assert response.status_code == 400
+    assert response.status_code == 422
     for query_mock in stats_queries:
         query_mock.assert_not_awaited()
-
-
-@pytest.mark.parametrize("page", ["0", "-3"])
-def test_nonpositive_page_is_clamped(client: RoleTestClient, stats_queries, page: str):
-    assert client.get(f"/stats/merges?page={page}").status_code == 200
-    assert stats_queries[0].await_args.kwargs["page"] == 1
 
 
 def test_last_repeated_parameter_wins_and_unknown_is_ignored(client: RoleTestClient, stats_queries):
@@ -113,7 +107,7 @@ def test_last_repeated_parameter_wins_and_unknown_is_ignored(client: RoleTestCli
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select_one(".table-header a")
     assert link is not None
-    assert href_query(link) == {"group": ["reviewers"], "extra": ["kept"]}
+    assert link["href"] == "/stats/merges"
 
 
 def test_links_sort_and_reset_page(client: RoleTestClient):
@@ -121,8 +115,8 @@ def test_links_sort_and_reset_page(client: RoleTestClient):
     html = BeautifulSoup(response.text, "html.parser")
     links = {a.get_text(): href_query(a) for a in html.select("th a")}
     assert links["Merged ▾"] == {"sort": ["merged"], "order": ["asc"], "range": ["year"]}
-    assert links["Declined"] == {"sort": ["declined"], "order": ["desc"], "range": ["year"]}
-    assert links["Merge rate"] == {"sort": ["rate"], "order": ["desc"], "range": ["year"]}
+    assert links["Declined"] == {"sort": ["declined"], "range": ["year"]}
+    assert links["Merge rate"] == {"sort": ["rate"], "range": ["year"]}
 
 
 def test_username_is_escaped_and_url_encoded(client: RoleTestClient, stats_queries):
@@ -170,25 +164,19 @@ def test_concurrent_requests_do_not_read_webpy_leftovers(
     monkeypatch: pytest.MonkeyPatch,
 ):
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: shell_user(True))
-    requests = [(f"/stats/merges?group={'submitters' if i % 2 else 'reviewers'}&extra=request-{i}", {"x-user": "reader"}) for i in range(12)]
+    requests = [(f"/stats/merges?group={'submitters' if i % 2 else 'reviewers'}&page={i + 1}", {"x-user": "reader"}) for i in range(12)]
     responses = fetch_concurrently(site_page_app(pages), requests)
     for i, response in enumerate(responses):
         assert response.status_code == 200
         assert webpy_leftovers not in response.text
-        assert f"extra=request-{i}" in response.text
-        assert not any(f"extra=request-{j}&" in response.text for j in range(12) if i != j)
+        assert f'current-page="{i + 1}"' in response.text
 
 
-def test_nav_preserves_repeated_and_blank_parameters(client: RoleTestClient):
+def test_nav_links_carry_only_the_validated_query(client: RoleTestClient):
     response = client.get("/stats/merges?group=reviewers&group=submitters&extra=one&extra=two&empty=")
     html = BeautifulSoup(response.text, "html.parser")
     link = html.select(".table-header a")[2]
-    assert href_query(link, keep_blank_values=True) == {
-        "group": ["reviewers", "submitters"],
-        "extra": ["one", "two"],
-        "empty": [""],
-        "range": ["all"],
-    }
+    assert link["href"] == "/stats/merges?group=submitters"
 
 
 @pytest.mark.parametrize("sort", ["total", "merged", "declined", "rate"])
@@ -205,4 +193,5 @@ def test_table_headers_expose_sort_state(client: RoleTestClient, sort: str, orde
     anchor = sorted_headers[0].a
     assert anchor is not None
     query = href_query(anchor)
-    assert query["sort"] == [sort]
+    assert query.get("sort", ["total"]) == [sort]
+    assert query.get("order", ["desc"]) == ["desc" if order == "asc" else "asc"]

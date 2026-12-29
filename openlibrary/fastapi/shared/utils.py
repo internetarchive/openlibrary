@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Literal
-from urllib.parse import quote
+from typing import TYPE_CHECKING, ClassVar, Literal
+from urllib.parse import quote, urlencode
+
+from pydantic import BaseModel
 
 if TYPE_CHECKING:
     from fastapi import Response
@@ -35,3 +37,14 @@ def set_flash_cookies(response: Response, flashes: Iterable[tuple[FlashType, str
 def set_flash_cookie(response: Response, flash_type: FlashType, message: str) -> None:
     """Set a single web.py-compatible flash banner on the response."""
     set_flash_cookies(response, [(flash_type, message)])
+
+
+class PageQuery(BaseModel):
+    """A page's validated query parameters, which can link to the same page with some of them changed."""
+
+    PATH: ClassVar[str]
+
+    def href(self, **changes: object) -> str:
+        """``PATH`` with this query and ``changes``; ``None`` or a field's default leaves it out of the URL."""
+        query = self.model_copy(update=changes).model_dump(mode="json", exclude_defaults=True, exclude_none=True)
+        return self.PATH + (f"?{urlencode(query)}" if query else "")

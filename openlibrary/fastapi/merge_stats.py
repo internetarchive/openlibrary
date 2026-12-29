@@ -6,47 +6,32 @@ import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
-from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ValidationInfo, field_validator
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import Field
 
 from openlibrary.core.edits import STATS_RANGES, STATS_SORT_COLUMNS, CommunityEditsQueue, MergeStatsRow, StatsRole, StatsSort
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
-from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.auth import LoginOrRedirectDep  # noqa: TC001
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.utils import PageQuery
 from openlibrary.i18n import gettext as _
 
 if TYPE_CHECKING:
     from openlibrary.core.shell.user import ShellUser
 
 
-class MergeStatsForm(BaseModel):
+class MergeStatsForm(PageQuery):
+    PATH: ClassVar[str] = "/stats/merges"
+
     group: Literal["reviewers", "submitters"] = "reviewers"
     range: Literal["all", "year", "month"] = "all"
     sort: StatsSort = "total"
     order: Literal["asc", "desc"] = "desc"
-    page: int = 1
+    page: Annotated[int, Field(ge=1)] = 1
 
     GROUPS: ClassVar[dict[str, StatsRole]] = {"reviewers": "reviewer", "submitters": "submitter"}
-
-    @field_validator("group", "range", "sort", "order", mode="before")
-    @classmethod
-    def valid_choice(cls, value: str, info: ValidationInfo) -> str:
-        assert info.field_name is not None
-        choices = {"group": cls.GROUPS, "range": STATS_RANGES, "sort": STATS_SORT_COLUMNS, "order": ("asc", "desc")}
-        if value not in choices[info.field_name]:
-            suffix = 'Must be "asc" or "desc".' if info.field_name == "order" else f"Must be one of {list(choices[info.field_name])}."
-            raise HTTPException(400, detail=f'Invalid {info.field_name} parameter: "{value}". {suffix}')
-        return value
-
-    @field_validator("page", mode="before")
-    @classmethod
-    def positive_page(cls, value: str | int) -> int:
-        try:
-            return max(int(value), 1)
-        except ValueError, TypeError:
-            raise HTTPException(400, detail=f'Invalid page parameter: "{value}". Must be a number.') from None
 
 
 @dataclass(frozen=True)
@@ -57,52 +42,28 @@ class MergeStatsNav:
     sorts: Mapping[str, str]
 
     @classmethod
-    def from_request(cls, request: Request) -> MergeStatsNav:
-        path = request.url.path
-        query = request.query_params.multi_items()
-        params: dict[str, list[str]] = {}
-        for key, value in query:
-            params.setdefault(key, []).append(value)
-
-        def link(**changes: str | None) -> str:
-            changed = dict(params)
-            for key, value in changes.items():
-                if value is None:
-                    changed.pop(key, None)
-                else:
-                    changed[key] = [value]
-            encoded = urlencode(changed, doseq=True)
-            return path + (f"?{encoded}" if encoded else "")
-
-        selected_query = dict(query)
-        order = "asc" if selected_query.get("order", "desc") == "desc" else "desc"
-        selected = selected_query.get("sort", "total")
+    def from_form(cls, form: MergeStatsForm) -> MergeStatsNav:
+        flipped = "asc" if form.order == "desc" else "desc"
         return cls(
-            reviewers=link(group="reviewers", page=None),
-            submitters=link(group="submitters", page=None),
-            ranges={key: link(range=key, page=None) for key in STATS_RANGES},
-            sorts={key: link(sort=key, order=order if key == selected else "desc", page=None) for key in STATS_SORT_COLUMNS},
+            reviewers=form.href(group="reviewers", page=1),
+            submitters=form.href(group="submitters", page=1),
+            ranges={key: form.href(range=key, page=1) for key in STATS_RANGES},
+            sorts={key: form.href(sort=key, order=flipped if key == form.sort else "desc", page=1) for key in STATS_SORT_COLUMNS},
         )
 
 
-MergeStatsNavDep = Annotated[MergeStatsNav, Depends(MergeStatsNav.from_request)]
-
-
-def require_librarian(request: Request, user: CurrentUserDep) -> ShellUser:
+def require_librarian_or_redirect(user: LoginOrRedirectDep) -> ShellUser:
     """Librarians, super-librarians and admins: everyone who submits or reviews merge requests.
 
     A visitor is sent to log in and back; a member without the role gets a 403.
     """
-    if user is None:
-        path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": "/account/login?" + urlencode({"redirect": path})})
     if not user.is_librarian:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only librarians can see merge request statistics")
     return user
 
 
 # On the router, so a page added here can't be left ungated.
-pages = APIRouter(route_class=SitePageRoute, dependencies=[Depends(require_librarian)])
+pages = APIRouter(route_class=SitePageRoute, dependencies=[Depends(require_librarian_or_redirect)])
 PAGE_SIZE = 25
 
 
@@ -122,6 +83,8 @@ class MergeStatsData:
 
 
 @pages.get("/stats/merges")
-async def merge_stats(form: Annotated[MergeStatsForm, Query()], nav: MergeStatsNavDep) -> SitePage:
-    body = render_jinja_template("merge_request_table/merge_request_stats.html.jinja", form=form, nav=nav, data=await MergeStatsData.read(form))
+async def merge_stats(form: Annotated[MergeStatsForm, Query()]) -> SitePage:
+    body = render_jinja_template(
+        "merge_request_table/merge_request_stats.html.jinja", form=form, nav=MergeStatsNav.from_form(form), data=await MergeStatsData.read(form)
+    )
     return SitePage(body, page=PageMeta(title=_("Community Edit Request Statistics")))
