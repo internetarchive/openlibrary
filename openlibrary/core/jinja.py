@@ -51,18 +51,19 @@ def render_jinja_macro(template_name: str, macro_name: str, /, **kwargs: Any) ->
 def register_jinja_helpers(env: Environment) -> None:
     """Register the shared Jinja filters, and the `render_once` global, on `env`.
 
-    Formatters (`commify`, `format_decimal`, `datestr`, `datetimestr_utc`, `commify_list`,
+    Formatters (`commify`, `format_decimal`, `format_percent`, `datestr`, `datetimestr_utc`, `commify_list`,
     `extract_year`) are filters, so templates write `{{ n | commify }}` and callers don't
     pass helper functions down through every include. `render_once` lets the template
     that draws a page-wide dialog claim it on first use.
     """
-    from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal
+    from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal, format_percent
     from openlibrary.plugins.upstream.utils import commify_list, render_once
 
     env.globals["render_once"] = render_once
 
     env.filters["commify"] = commify
     env.filters["format_decimal"] = format_decimal
+    env.filters["format_percent"] = format_percent
     env.filters["datestr"] = datestr
     env.filters["datetimestr_utc"] = datetimestr_utc
     # Items may be Markup (links); plain strings are escaped, so the list is safe HTML.

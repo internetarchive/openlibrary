@@ -51,7 +51,7 @@
                                 {% if stat.change and stat.change > 0 %}
                                     <span class="library-stat__change"
                                           title="{{ _('Change over the month, by 7-day average') }}"
-                                          aria-hidden="true">↑ {{ stat.change }}%</span>
+                                          aria-hidden="true">↑ {{ (stat.change / 100) | format_percent(0) }}</span>
                                 {% endif %}
                             </span>
                             <span class="library-stat__label">{{ stat.label }}</span>

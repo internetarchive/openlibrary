@@ -17,7 +17,7 @@ from ..core.admin import get_count_docs, initiative_counts, rolling_counts
 from ..core.booknotes import Booknotes
 from ..core.bookshelves import Bookshelves
 from ..core.follows import PubSub
-from ..core.helpers import commify
+from ..core.helpers import commify, format_decimal, format_percent
 from ..core.lending import add_availability_async, edition_or_work
 from ..core.observations import Observations
 from ..core.ratings import Ratings
@@ -188,7 +188,7 @@ def card(metric: str, label: str, note: str, value: str, detail: str = "", split
 
 
 def share(part: float | None, whole: float | None) -> str | None:
-    return f"{part / whole:.1%}" if part is not None and whole else None
+    return format_percent(part / whole) if part is not None and whole else None
 
 
 def window_sum(docs: list[dict], key: str, days: list[str]) -> int | None:
@@ -296,7 +296,7 @@ def build_tasks_stats_cards(counts: dict, docs: list[dict], edits: int | None, t
             "saves_per_editor",
             _("Saves per Tasks editor"),
             _("Tasks saves for each person who saved one."),
-            f"{saves / editors:.1f}" if saves is not None and editors else "—",
+            format_decimal(saves / editors) if saves is not None and editors else "—",
             detail=_("vs ≈ %(count)s edits per editor overall", count=commify(round(edits / all_editors))) if edits and all_editors else "",
         ),
         card(
@@ -315,7 +315,7 @@ GUARDRAIL_MIN_SAMPLE = 20
 
 def build_undone_rate(undone: int | None, total: int | None) -> dict:
     "An undone count over the trailing 28 days, its total and the share: None without `GUARDRAIL_MIN_SAMPLE` behind it."
-    share = f"{undone / total:.1%}" if undone is not None and total is not None and total >= GUARDRAIL_MIN_SAMPLE else None
+    share = format_percent(undone / total) if undone is not None and total is not None and total >= GUARDRAIL_MIN_SAMPLE else None
     return {"undone": format_count(undone), "total": format_count(total), "share": share}
 
 
@@ -398,7 +398,7 @@ def build_saves_by_field(docs: list[dict], door: str = "all") -> list[dict]:
         {
             "label": guides[field].label if field in guides else field,
             "count": commify(count),
-            "share": f"{count / total:.0%}",
+            "share": format_percent(count / total, 0),
             "width": round(count / peak * 100),
         }
         for field, count in sorted(totals.items(), key=lambda item: -item[1])

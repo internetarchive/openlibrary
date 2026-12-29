@@ -104,6 +104,31 @@ def test_commify():
     assert h.commify(1234567, lang="te") == "12,34,567"
 
 
+def test_numbers_and_dates_use_the_language_s_digits():
+    assert h.commify(1234567, lang="bn") == "১২,৩৪,৫৬৭"
+    assert h.commify(1234, lang="mr") == "१,२३४"
+    assert h.commify(1234, lang="my") == "၁,၂၃၄"
+    assert h.format_decimal(4.5, lang="ne") == "४.५"
+    assert h.format_percent(0.125, lang="bn") == "১২.৫%"
+    assert h.format_date(datetime(2026, 12, 21), lang="mr") == "२१ डिसेंबर, २०२६"
+    assert h.datestr(datetime(2026, 12, 21), now=datetime(2026, 12, 21, 0, 5), lang="bn") == "৫ মিনিট আগে"
+
+
+def test_format_percent():
+    assert h.format_percent(0.125, lang="en") == "12.5%"
+    assert h.format_percent(0.5, lang="en") == "50.0%"
+    assert h.format_percent(0.5, 0, lang="en") == "50%"
+    assert h.format_percent(0.125, lang="es") == "12,5\N{NO-BREAK SPACE}%"
+    assert h.format_percent(0.125, lang="tr") == "%12,5"
+
+
+def test_format_compact():
+    assert h.format_compact(1234, lang="en") == "1.2K"
+    assert h.format_compact(96400, lang="es") == "96\N{NO-BREAK SPACE}mil"
+    assert h.format_compact(96400, lang="de") == "96.400"
+    assert h.format_compact(186_000, lang="mr") == "१.९\N{NO-BREAK SPACE}लाख"
+
+
 def test_extract_year():
     assert h.extract_year("1980") == "1980"
     assert h.extract_year("2005-03-14") == "2005"
