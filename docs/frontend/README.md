@@ -4,7 +4,7 @@
 > **Sources:** `raw/openlibrary-docs-ai/css.md`, `raw/openlibrary-docs-ai/design.md`, `raw/openlibrary-docs-ai/web-components.md`
 > **Last ingested:** 2026-06-27
 
-Open Library's frontend is a hybrid: server-rendered Templetor (`.html`) and Jinja (`.jinja`) templates with a Lit web component layer for interactive elements, Vue for a few specialized tools, and vanilla JS for one-off enhancements. CSS is written to BEM conventions and built via webpack into `static/build/css/`. Design tokens are two-tier (primitives → semantic). Accessibility is built into the component standards.
+Open Library's frontend is a hybrid: server-rendered Templetor (`.html`) and Jinja (`.jinja`) templates with a Lit web component layer for interactive elements, Vue for a few specialized tools, and vanilla JS for one-off enhancements. CSS is written to BEM conventions and built with Vite into `static/build/css/`. Design tokens are two-tier (primitives → semantic). Accessibility is built into the component standards.
 
 ---
 
@@ -22,7 +22,7 @@ Open Library's frontend is a hybrid: server-rendered Templetor (`.html`) and Jin
 
 ### CSS pipeline
 
-CSS source lives in `static/css/`, compiled via webpack to `static/build/css/`. Page-specific CSS files are named `page-*.css`. Templates declare which to load via:
+CSS source lives in `static/css/` and is built with Vite into `static/build/css/`. Page-specific CSS files are named `page-*.css`. Templates declare which to load via:
 
 ```python
 $putctx("cssfile", "page-book")
@@ -36,22 +36,19 @@ Components live in `openlibrary/components/lit/`. The entry point `index.js` re-
 
 Build/watch:
 ```bash
-npm run watch:lit-components   # dev mode
-make lit-components            # one-off build
+npm run watch:components   # dev mode
+make components            # one-off build
 ```
 
 ### Vue component pipeline
 
-Every top-level `.vue` file directly in `openlibrary/components/` (not its subdirectories — those are internal sub-components imported by a top-level one) is auto-discovered and built as its own standalone custom element, one per file: `BarcodeScanner.vue` → `<ol-barcode-scanner>`, `LibraryExplorer.vue` → `<ol-library-explorer>`, etc. Config: `openlibrary/components/vite.config.mjs` (Vite, not webpack, for this pipeline — webpack is CSS/Lit's build tool, not Vue's).
+Every top-level `.vue` file directly in `openlibrary/components/` (not its subdirectories — those are internal sub-components imported by a top-level one) is auto-discovered and built as its own standalone custom element, one per file: `BarcodeScanner.vue` → `<ol-barcode-scanner>`, `LibraryExplorer.vue` → `<ol-library-explorer>`, etc. Vue and Lit components share the Vite components build. Its configuration is defined in `scripts/vite/build.mjs`, which supplies the build options directly instead of loading a separate Vite config file.
 
-Two things this config does that aren't obvious from a default Vite+Vue setup:
-- `vue({ customElement: true })` — compiles each component as a genuine custom element (Shadow DOM, no Vue app-mount boilerplate needed in the page), not a normal Vue SPA component.
-- `template: { compilerOptions: { isCustomElement: tag => tag.startsWith('ol-') } }` — lets a Vue template use the site-wide Lit component bundle's tags (`<ol-toggle>`, `<ol-select-popover>`, etc. — already globally registered by the Lit pipeline above) directly, without Vue trying to resolve them as unregistered Vue components.
+The build passes `vue({ customElement: true })`, which compiles each component as a genuine custom element (Shadow DOM, no Vue app-mount boilerplate needed in the page), not a normal Vue SPA component. Vue templates can use the site-wide Lit tags (`<ol-icon>`, etc.) directly.
 
-Build:
-```bash
-make components   # via docker compose run --rm home make components — no dev/watch mode documented for this pipeline
-```
+Build/watch with the same commands as Lit: `make components` and `npm run watch:components`.
+
+The shared build script runs the CSS, JavaScript, and components jobs. Use `make css`, `make js`, or `make components` for an individual job, or `npm run build` for all three.
 
 Unlike Lit components, each Vue component is its own `ol-<Name>.js`, so a page that uses one must load that script too. `vue_component_html(name, attrs)` in `openlibrary/plugins/upstream/utils.py` writes both the script tag and the element. Dict and list attributes are JSON- then URL-encoded, so the component reads them with `JSON.parse(decodeURIComponent(...))`.
 
@@ -96,13 +93,13 @@ CSS custom properties inherit through the Shadow DOM boundary — tokens work in
 1. Create `openlibrary/components/lit/OlMyWidget.js`
 2. Add export to `openlibrary/components/lit/index.js`
 3. Add JSDoc (`@prop`, `@fires`, `@slot`, `@cssprop`, `@csspart`)
-4. Regenerate manifest: `npm run build-assets:lit-manifest` → commit `custom-elements.json`
+4. Regenerate the manifest locally with `npm run build-assets:lit-manifest`. Git ignores the generated `custom-elements.json` file.
 5. Add demo `<section>` to `openlibrary/templates/design.html`
 6. Verify at http://localhost:8080/developers/design
 
 Tag names: `ol-<name>` (kebab-case). Class names: `OlMyWidget` (PascalCase, `Ol` prefix). Register at bottom of file: `customElements.define('ol-my-widget', OlMyWidget)`.
 
-**Critical**: never import a component as a bare side-effect from a page-JS webpack bundle — `ol-components.js` already defines it site-wide; re-running `customElements.define()` throws `NotSupportedError: this name has already been used with this registry`.
+**Critical**: never import a component as a bare side-effect from a page-JS bundle — `ol-components.js` already defines it site-wide; re-running `customElements.define()` throws `NotSupportedError: this name has already been used with this registry`.
 
 ### CSS conventions
 
@@ -165,7 +162,7 @@ No dedicated frontend test suite documented in source. Component API tables are 
 
 ```bash
 npm run build-assets:lit-manifest   # regenerate manifest
-make lit-components                 # build components
+make components                     # build components
 ```
 
 ---
@@ -200,7 +197,7 @@ See [i18n](../i18n/i18n.md) for translation patterns in Lit components.
 ## Common Confusion
 
 - **Vue is not the default**: Vue is reserved for specialized tools (librarian merge, reading stats). New interactive UI → Lit web component. Simple one-off enhancement → vanilla JS.
-- **`customElements.define()` must run exactly once**: `ol-components.js` runs all defines site-wide. Never import a component module as a bare side-effect from a page-level webpack entry — it will re-define and throw.
+- **`customElements.define()` must run exactly once**: `ol-components.js` runs all defines site-wide. Never import a component module as a bare side-effect from a page-level JavaScript entry — it will re-define and throw.
 - **BEM not required in Lit or Vue**: Lit has Shadow DOM encapsulation; Vue has `<style scoped>`. BEM is for global styles and templates.
 - **Hover transitions belong on `:active`, not `:hover`**: hover background/color changes should be instant (no `transition`). A slow fade on `:hover` feels laggy. Transitions are for press feedback (`transform` on `:active`), enter/exit animations, and loading states.
 - **Translating Lit components**: call `_()` / `ngettext()` from `i18n.js`. See [i18n](../i18n/i18n.md).
@@ -210,7 +207,7 @@ See [i18n](../i18n/i18n.md) for translation patterns in Lit components.
 ## Dependencies
 
 **Depends on:**
-- [[core-operations]] — Templetor/Jinja templates are served by the Infogami/web.py layer; webpack build produces assets that core-operations serves
+- [[core-operations]] — Templetor/Jinja templates are served by the Infogami/web.py layer; Vite builds the frontend assets that core-operations serves
 - [i18n-rendering](../i18n/i18n-rendering.md) — how translated strings reach the page, server and browser
 
 **Depended on by:**
@@ -220,7 +217,7 @@ See [i18n](../i18n/i18n.md) for translation patterns in Lit components.
 
 ## Provisioning / Services
 
-Static assets built via webpack, output to `static/build/`. Lit manifest generated separately. Both committed to the repo; no runtime build step.
+Vite builds static assets into `static/build/`. The manifest generator writes `openlibrary/components/lit/custom-elements.json`. Git ignores both outputs. Leave them out of commits.
 
 ---
 

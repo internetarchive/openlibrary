@@ -1,6 +1,7 @@
 """Tests for locale-aware sorting of language names (#11962)."""
 
 import asyncio
+import datetime as dt
 from typing import Literal
 from unittest.mock import AsyncMock, patch
 
@@ -9,6 +10,7 @@ import pytest_asyncio
 
 from openlibrary.core import async_cache
 from openlibrary.plugins.worksearch import languages
+from openlibrary.utils.solr import SolrUnavailableError
 
 
 async def _get_sorted(
@@ -103,12 +105,14 @@ async def summary_sources():
         return [("/languages/fre", 2)] if ebook_access else [("/languages/eng", 10), ("/languages/fre", 5), ("/languages/xyz", 1)]
 
     await async_cache.local_cache.clear()
+    await async_cache.cache.clear()
     with (
         patch.object(languages, "get_all_language_counts", AsyncMock(side_effect=counts)) as fetch_counts,
         patch.object(languages, "latest_data_of_type", AsyncMock(return_value=LANGUAGE_DATA)) as fetch_data,
     ):
         yield fetch_counts, fetch_data
     await async_cache.local_cache.clear()
+    await async_cache.cache.clear()
 
 
 class TestLanguageSummaryCache:
@@ -149,3 +153,41 @@ class TestLanguageSummaryCache:
 
         assert fetch_counts.await_count == 2
         assert fetch_data.await_count == 1
+
+
+async def _finish_refreshes():
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+class TestSolrTrouble:
+    @pytest.mark.asyncio
+    async def test_a_failed_refresh_keeps_the_old_counts_and_is_not_repeated(self, summary_sources):
+        fetch_counts, _ = summary_sources
+        summary = await languages.get_language_summary()
+        # Make a refresh due, and forget the latest attempt
+        await async_cache.cache.delete_match("rate_limit:*get_language_summary*")
+        async for key in async_cache.cache.scan("early:*get_language_summary*"):
+            refresh_at, value = await async_cache.cache.get(key)
+            await async_cache.cache.set(key, [refresh_at - dt.timedelta(days=2), value], expire=60)
+        fetch_counts.reset_mock()
+        # The work counts succeed and the ebook counts fail
+        fetch_counts.side_effect = [[], RuntimeError("solr down")]
+
+        for _ in range(10):
+            await async_cache.local_cache.clear()
+            assert await languages.get_language_summary() == summary
+            await _finish_refreshes()
+
+        assert fetch_counts.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_a_failure_with_nothing_cached_is_not_repeated(self, summary_sources):
+        fetch_counts, _ = summary_sources
+        fetch_counts.side_effect = RuntimeError("solr down")
+
+        for _ in range(3):
+            with pytest.raises(SolrUnavailableError):
+                await languages.get_top_languages(10, user_lang="en")
+
+        assert fetch_counts.await_count == 1

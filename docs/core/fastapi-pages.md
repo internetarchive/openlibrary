@@ -63,18 +63,18 @@ Each argument has one job:
    - Lenient means plain `str` fields and no rejecting validators in the base. The strictness lives in types as well as validators: `PublicQueryOptions` (`fastapi/search.py`) has a `q` validator (at least 3 characters, not just "the") and `Literal["true", "false"]` fields, so it can't be the base as it is. The JSON subclass narrows the types (`int`, `Literal`) and adds the validators.
    - Decide what the page does with input it can't use (`page=abc`): fall back to a default and render, or render an error page. web.py's `/search?page=abc` is a 500 today; don't copy that.
 
-3. **Put any other request-derived value in a dependency.** Write a frozen dataclass with a `from_request(request)` classmethod and expose it as an `XxxDep = Annotated[Xxx, Depends(Xxx.from_request)]` alias (see `SearchNav`). Use this for anything a template needs beyond the query fields, such as the current path or a link carrying the query string. Shared ones go in `openlibrary/fastapi/shared/dependencies.py`.
+3. **Put any other request-derived value in a dependency.** Write a frozen dataclass with a `from_request(request)` classmethod and expose it as an `XxxDep = Annotated[Xxx, Depends(Xxx.from_request)]` alias (see `SearchNav`). Use this for anything a template needs beyond the query fields, such as the current path. Shared ones go in `openlibrary/fastapi/shared/dependencies.py`. A link to the same page with some query fields changed (filters, sorting, a reset page) comes from the query model instead: derive it from `PageQuery` and call `form.href(...)`.
 
 4. **Return `SitePage(body, page=PageMeta(...))`.** `PageMeta` carries what Templetor pages set with `$var`/`$putctx`: title, CSS file, body classes and attributes, links, meta tags. Always pass a title; without one it's the URL path, as on web.py. The shell escapes the title, `bodyattrs`, `links` and `metatags`, so a book title or a URL can go in as it is. Wrap HTML you built yourself (a `<link>`, a `<meta>`) in `markupsafe.Markup`, and build it with `Markup(...).format(...)`, which escapes what goes into it. web.py's values come through as `Markup`, because Templetor escaped them already.
 
 5. **Take `CurrentUserDep` if the page needs the user.** It's the logged-in user (a `ShellUser`: key, join date, librarian flags), or `None` for a visitor, looked up once per request and shared with the shell. Don't call `get_current_user()` from `openlibrary.accounts`, which makes a second lookup and blocks the event loop in an `async` route. `fastapi/auth.py`'s `require_authenticated_user` and `LibrarianDep` are a separate check for now; merging them with `CurrentUserDep` is planned (RAY-89).
 
-6. **Use `async def` unless the body blocks.** The user lookup isn't the route's concern: `SitePageRoute` and `CurrentUserDep` run it in a worker thread, and the shell itself does no I/O. So a route whose body is pure (like `/advancedsearch`) or awaits async calls is `async def`. A route that calls blocking code (`site.get()`, sync `db`, `requests`) is `def`, so FastAPI runs it in a worker thread; the ContextVars that `asgi_app.py`'s middleware sets (`site`, `req_context`) are copied into it.
+6. **Use `async def` unless the body blocks.** The user lookup isn't the route's concern: `SitePageRoute` and `CurrentUserDep` run it in a worker thread, skip it for a visitor with no session, and the shell itself does no I/O. So a route whose body is pure (like `/advancedsearch`) or awaits async calls is `async def`. A route that calls blocking code (`site.get()`, sync `db`, `requests`) is `def`, so FastAPI runs it in a worker thread; the ContextVars that `asgi_app.py`'s middleware sets (`site`, `req_context`) are copied into it.
 
-   The user lookup is sync for now (see the TODO on `load_shell_user` in `openlibrary/core/shell/user.py`). Once it reads infobase through `openlibrary/core/infobase_async.py`, it's awaited and page requests need no worker thread at all.
+   The user lookup is sync for now (see the TODO on `load_shell_user` in `openlibrary/core/shell/user.py`). Once it reads infobase through `openlibrary/core/infobase_async.py`, it's awaited and logged-in users' page requests need no worker thread either.
 
-7. **Port everything a path serves, together.** Production sends a path to FastAPI or web.py by path alone, and FastAPI has no fallback to web.py there (dev and testing do). So before a path moves, FastAPI must serve everything web.py serves on it. Compare against web.py directly (`http://web:8080` in dev) before you route it:
-   - **Every method.** A page with a form needs its POST too.
+7. **Check everything the gateway will send to FastAPI.** Production routes by method and path. FastAPI has no fallback to web.py there (dev and testing do). Compare against web.py directly (`http://web:8080` in dev) before you route it:
+   - **Every method you move.** For a page with a form, check where its POST goes. If only GET and HEAD move, keep the web.py POST and test that the form still works.
    - **Every format, chosen by `Accept` header or suffix.** infogami picks the response format on the same path (`find_encoding` in `vendor/infogami/infogami/utils/app.py`): `Accept: application/json` on `/works/OL1W` returns JSON, not HTML, and so do `.json`, `.rdf`, `.yml`, `.opds` and `.marcxml` suffixes (registered in `openlibrary/plugins/openlibrary/code.py`). API clients depend on these. A FastAPI route that only renders HTML would break every one of them.
    - **Every infogami view, chosen by `?m=`.** These are `delegate.mode` classes: `edit`, `history`, `diff`, `permission`, `backlinks`, `review`, `approve`, `revert`, `change_cover`, and the `rdf`, `opds`, `marcxml` and `yml` formats (`vendor/infogami/infogami/core/code.py`, `vendor/infogami/infogami/plugins/`, `openlibrary/plugins/upstream/code.py`, `openlibrary/plugins/openlibrary/code.py`). Old revisions are `?v=N`. These also combine with `Accept`: `?m=history` with `Accept: application/json` returns JSON.
    - **Every URL shape.** Work, edition and author pages redirect to a slug URL (`/works/OL1W` → `/works/OL1W/Title`), so the route must take `{id}/{slug}` too, and keep the redirects. The same applies to a trailing slash (`/advancedsearch/` redirects today).
@@ -127,6 +127,22 @@ The two tests:
 - Keep it in draft until it's ready for review.
 - After you merge master, regenerate `messages.pot`.
 - If your PR adds, moves or removes a route (any new path or method FastAPI serves), commit the regenerated route lists: `conf/k8s/fastapi-routes.yaml` for Kubernetes and `conf/haproxy/fastapi-routes-*.txt` for the production HAProxy. `openlibrary/tests/fastapi/test_fastapi_routes.py` fails while they are stale and prints the command to run. See #14384.
+
+## Use what exists
+
+Before writing a helper, check this table and search the code for one that does the job. A second copy, or a hand-rolled version of something FastAPI or Pydantic does, is a review finding that blocks merging.
+
+| Need | Use |
+|---|---|
+| The logged-in user, or `None` for a visitor | `CurrentUserDep` (`shared/site_page.py`) |
+| A page only for logged-in users: send visitors to log in and back | `LoginOrRedirectDep` (`fastapi/auth.py`) |
+| Librarian flags | `ShellUser.is_librarian` (librarian or higher) and `ShellUser.is_super_librarian` (super-librarian or admin) |
+| A JSON endpoint for librarians: 401 without a session, 403 for others | `LibrarianDep` (`fastapi/auth.py`) |
+| Query parameters: types, ranges, allowed values | An `Annotated[Model, Query()]` model with `Field(ge=...)` and `Literal[...]`; FastAPI answers bad input with a 422 |
+| A JSON body | A Pydantic model; for one endpoint with several kinds of body, a discriminated union (`Field(discriminator=...)`) |
+| Links to the same page with some query fields changed | The query model's `href()`, from `PageQuery` (`shared/utils.py`) |
+| A request-derived value for the template | A frozen dataclass with `from_request` and an `XxxDep` alias (step 3) |
+| Flash messages | `set_flash_cookie` / `set_flash_cookies` (`shared/utils.py`) |
 
 ## Where code goes
 

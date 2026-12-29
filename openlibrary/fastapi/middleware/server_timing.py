@@ -45,10 +45,6 @@ class ServerTimingMiddleware:
             server_timing.end_request(token)
             if not scope["path"].startswith(_NOT_RECORDED):
                 try:
-                    server_timing.send_to_statsd(timings)
-                except Exception:
-                    logger.exception("Failed to send Server-Timing stats")
-                try:
                     prometheus.record_backend_times("fastapi", ((name, calls, seconds) for name, (calls, seconds, _) in timings.snapshot().items()))
                 except Exception:
                     logger.exception("Failed to record Prometheus backend times")

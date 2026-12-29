@@ -243,7 +243,8 @@ button:focus-visible {
 
 One facet of [the shadow-boundary contract](#the-shadow-boundary-contract). **Default to shadow DOM** (Lit's default). Reach for **light DOM** (`createRenderRoot() { return this }`) deliberately, per component, only when one of these holds:
 
-- **Progressive enhancement / first-paint fidelity where layout is at stake** — server-rendered page chrome whose *size* must be right before hydration (`ol-banner`, currently the only one). Style the tag itself for the pre-hydration phase and flip to component-rendered structure via a `hydrated` attribute. Its CSS lives in `static/css/components/<tag>.css`, imported by `static/css/ol-components.css` (render-blocking, site-wide) — see `ol-banner.css` / `OlBanner.js` for the reference pattern.
+- **Progressive enhancement / first-paint fidelity where layout is at stake** — server-rendered page chrome whose *size* must be right before hydration (`ol-banner`). Style the tag itself for the pre-hydration phase and flip to component-rendered structure via a `hydrated` attribute. Its CSS lives in `static/css/components/<tag>.css`, imported by `static/css/ol-components.css` (render-blocking, site-wide) — see `ol-banner.css` / `OlBanner.js` for the reference pattern.
+- **Page-specific markup that the page's own CSS and JS work on** — a component that belongs to one page and renders content that page already styles and queries (`ol-task-book` and `ol-task-rows` on the Tasks pages: `contribute.css` styles the cards, and `contribute.js` hides skipped tasks by `data-task-key`). Its CSS stays in the page's stylesheet, with the host set to `display: contents`. Link tracking alone isn't a reason: a shadow-DOM component can call `trackEvent()` from `ol.analytics.js`.
 
 Otherwise stay in shadow DOM: you keep style encapsulation, real `<slot>` composition, and private internals, and you can't FOUC. Theme through tokens + `::part`, never by expecting outside CSS to reach in.
 
@@ -252,7 +253,7 @@ A shadow-DOM component that is server-rendered can still look right before upgra
 ## Styling
 
 - Shadow-DOM components: scope all styles via Lit's `static styles`.
-- Light-DOM components: tag-scoped rules in `static/css/components/<tag>.css`, registered in `ol-components.css`.
+- Light-DOM components: tag-scoped rules in `static/css/components/<tag>.css`, registered in `ol-components.css`. Page-specific ones keep theirs in the page's stylesheet.
 - Use OL design tokens where possible. Token files live in `static/css/tokens/`.
 - **The shared control looks are fragments in `openlibrary/components/lit/control-styles.js`** — `raised`, `pressable`, `focusRing`, `focusRingLayered`, `menuRow`. Compose them *ahead of* the component's own `css` in `static styles` (so the component wins every specificity tie) and put the matching class on the element: `static styles = [raised, pressable, focusRing, css\`…\`]` with `<button class="control raised pressable focus-ring">`. Each fragment reads at most one private knob the component sets (`--_press-scale` for the press tier, `--_focus-offset` to pull a ring inside a clipped container); a control that needs more than that isn't the pattern — write the rule locally and say why.
 - Avoid outer margins on reusable components — spacing between elements is the parent's responsibility.
@@ -374,7 +375,7 @@ Two hard problems sit under everything here:
 | Focusable is a **slotted / light-DOM** child (`ol-select-popover`) | plain `LitElement`; the trigger *is* the focusable | No | No |
 | **Composite** that owns its selection (`ol-segmented-control`) | roving tabindex (one `tabindex=0`, rest `-1`, arrows move) | per-item | No |
 | **Navigation** list of links (`ol-pagination`) | every item is its own tab stop; arrows just move focus | natural | No |
-| Renders into **light DOM** (`ol-banner`) | nothing special — naturally discoverable | n/a | n/a |
+| Renders into **light DOM** (`ol-banner`, `ol-task-book`) | nothing special — naturally discoverable | n/a | n/a |
 
 Rule of thumb: **delegate only when there is exactly one place focus can go.** If the component routes focus, or its focusable lives outside its own shadow, don't use `FocusableHostMixin`.
 

@@ -21,7 +21,8 @@ concurrency:
 
 jobs:
   awaiting:
-    if: ${{ !github.event.pull_request.draft }}
+    # A push to a draft can still be reviewed: awaiting.cjs checks for the fast review label.
+    if: ${{ !github.event.pull_request.draft || github.event.action == 'synchronize' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read        # the checkout below; the API calls use bot PATs

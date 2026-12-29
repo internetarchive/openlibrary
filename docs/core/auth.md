@@ -35,7 +35,7 @@ S3 keys are accepted from form params (`access`, `secret`) **or** HTTP headers (
   - If email-matched account has a *different* itemname → itemname mismatch detected → auto-unlink + re-link to current IA account (logged as error)
 - If no OL account found at all → auto-create one:
   - Password: `secrets.token_urlsafe(32)` (IA credentials are primary; OL password not used)
-  - Linked immediately; `stats.increment("ol.account.xauth.ia-auto-created-ol")`
+  - Linked immediately; counted in `ol_accounts_created_on_ia_login_total` and as `ol_ia_account_link_changes_total{action="link", reason="auto_create"}` (`openlibrary/core/app_metrics.py`)
 
 **Step 4 — Get S3 keys:**
 - Current behavior: `authenticate` response includes `{"values": {"access": ..., "secret": ...}}` directly

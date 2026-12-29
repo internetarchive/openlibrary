@@ -16,7 +16,6 @@ import web
 from starlette.concurrency import run_in_threadpool
 
 from infogami import config  # noqa: F401 side effects may be needed
-from infogami.infobase.client import ClientException
 from infogami.utils import delegate
 from infogami.utils.view import (
     render_template,  # noqa: F401 used for its side effects
@@ -26,7 +25,6 @@ from openlibrary.accounts.model import (
     OpenLibraryAccount,  # noqa: F401 side effects may be needed
 )
 from openlibrary.core import async_cache, cache, infobase_async
-from openlibrary.core.auth import ExpiredTokenError, HMACToken
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.models import Booknotes
 from openlibrary.core.observations import Observations
@@ -597,74 +595,3 @@ class opds_home(delegate.page):
 
         web.header("Content-Type", "application/opds+json")
         return delegate.RawText(json.dumps(get_cached_homepage()))
-
-
-DEFAULT_UNLINK_COMMENT = "Unlink OCAID: Item no longer available"
-
-
-@deprecated("migrated to fastapi")
-class unlink_ia_ol(delegate.page):
-    path = "/api/unlink"
-    encoding = "json"
-
-    def POST(self):
-        i = web.input(digest="", msg="", comment="")
-
-        digest = i.digest
-        msg = i.msg
-
-        try:
-            if not HMACToken.verify(digest, msg, "ia_sync_secret", unix_time=True):
-                raise web.HTTPError("401 Unauthorized", {"Content-Type": "application/json"})
-        except ValueError, ExpiredTokenError:
-            raise web.HTTPError("401 Unauthorized", {"Content-Type": "application/json"})
-
-        parts = msg.split("|", maxsplit=1)
-        if len(parts) != 2 or not all(parts):
-            raise web.HTTPError(
-                "400 Bad Request",
-                {"Content-Type": "application/json"},
-                data=json.dumps({"error": "Invalid inputs"}),
-            )
-        ocaid, _ts = parts
-
-        # Fetch affected editions
-        edition_keys = site.get().things({"type": "/type/edition", "ocaid": ocaid})
-        edition_keys.extend(site.get().things({"type": "/type/edition", "source_records": f"ia:{ocaid}"}))
-        edition_keys = list(set(edition_keys))
-        if not edition_keys:
-            raise web.HTTPError("404 Not Found", {"Content-Type": "application/json"})
-
-        editions = site.get().get_many(edition_keys)
-        logger.info(f"Disassociating {ocaid} from the following editions: {', '.join(edition_keys)}")
-
-        # Update records
-        try:
-            for edition in editions:
-                self.make_dark(edition, ocaid, i.comment)
-        except ClientException as e:
-            logger.error(f"Failed to disassociate record with key {edition.key}", exc_info=True)
-            raise web.HTTPError(
-                "500 Internal Server Error",
-                {"Content-Type": "application/json"},
-                data=json.dumps({"error": str(e)}),
-            )
-
-        return delegate.RawText(json.dumps({"status": "ok"}))
-
-    @staticmethod
-    def make_dark(edition, ocaid, comment=""):
-        data = edition.dict()
-        if "ocaid" in data and data["ocaid"] == ocaid:
-            del data["ocaid"]
-        source_records = data.get("source_records", [])
-        data["source_records"] = [rec for rec in source_records if rec != f"ia:{ocaid}"]
-        if not data["source_records"]:
-            del data["source_records"]
-        with accounts.RunAs("ImportBot"):
-            web.ctx.ip = web.ctx.ip or "127.0.0.1"
-            site.get().save(
-                data,
-                comment or DEFAULT_UNLINK_COMMENT,
-                action="edit-edition-ocaid",
-            )

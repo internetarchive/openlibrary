@@ -2,8 +2,6 @@
 
 import web
 
-from openlibrary.core import ia
-
 CAROUSELS_PRESETS = {
     "preset:comics": (
         '(subject:"comics" OR creator:("Gary Larson") OR creator:("Larson, Gary") '
@@ -17,7 +15,7 @@ CAROUSELS_PRESETS = {
 }
 
 
-def format_book_data(book, fetch_availability=True):
+def format_book_data(book):
     """Format an IA search result / edition doc into the shape carousel cards consume."""
     d = web.storage()
     d.key = book.get("key")
@@ -38,12 +36,4 @@ def format_book_data(book, fetch_availability=True):
         d.cover_url = cover.url("M")
     elif d.ocaid:
         d.cover_url = "https://archive.org/services/img/%s" % d.ocaid
-
-    if fetch_availability and d.ocaid:
-        collections = ia.get_metadata(d.ocaid).get("collection", [])
-
-        if "inlibrary" in collections:
-            d.borrow_url = book.url("/borrow")
-        else:
-            d.read_url = book.url("/borrow")
     return d

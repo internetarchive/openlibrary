@@ -1,0 +1,73 @@
+{# The queue's filters. Takes `totals`, `mode` and `nav` (a `MergesNav`). #}
+{% macro dropdown_item(toggle, label, bold=false) %}
+    <a href="{{ toggle.href }}" class="dropdown-item"><span class="{{ '' if toggle.checked else 'invisible' }} item-checked">✓</span><span>
+        {%- if bold %}<b>{{ label }}</b>{% else %}{{ label }}{% endif -%}
+    </span></a>
+{% endmacro %}
+{% macro table_header(totals, mode, nav) %}
+    <div class="table-header">
+        <a class="{{ 'selected' if mode == 'open' else '' }} mode-open"
+           href="{{ nav.modes['open'] }}">{{ totals['open'] }} {{ _("Open") }}</a>
+        <a class="{{ 'selected' if mode == 'closed' else '' }} mode-closed"
+           href="{{ nav.modes['closed'] }}">{{ totals['closed'] }} {{ _("Closed") }}</a>
+        <div class="flex-auto"></div>
+        {% if mode != 'open' %}
+            <div class="mr-dropdown">
+                {{ _("Status ▾") }}
+                <div class="mr-dropdown-menu sort hidden">
+                    <header class="dropdown-header">
+                        <span>{{ _("Request Status") }}</span>
+                        <button class="dropdown-close">×</button>
+                    </header>
+                    {{ dropdown_item(nav.statuses['2'], _("Merged")) }}
+                    {{ dropdown_item(nav.statuses['0'], _("Declined")) }}
+                </div>
+            </div>
+        {% endif %}
+        <div class="mr-dropdown" id="submitter-menu-button">
+            {{ _("Submitter ▾") }}
+            <div class="mr-dropdown-menu hidden">
+                <header class="dropdown-header">
+                    <span>{{ _("Submitter") }}</span>
+                    <button class="dropdown-close">×</button>
+                </header>
+                <input type="text"
+                       class="filter"
+                       placeholder="{{ _('Filter submitters') }}"
+                       id="submitter-filter">
+                {{ dropdown_item(nav.submitted_by_me, _("Submitted by me"), bold=true) }}
+                {% for name, toggle in nav.submitters.items() %}
+                    {{ dropdown_item(toggle, name) }}
+                {% endfor %}
+            </div>
+        </div>
+        <div class="mr-dropdown" id="reviewer-menu-button">
+            {{ _("Reviewer ▾") }}
+            <div class="mr-dropdown-menu hidden">
+                <header class="dropdown-header">
+                    <span>{{ _("Reviewer") }}</span>
+                    <button class="dropdown-close">×</button>
+                </header>
+                <input type="text"
+                       class="filter"
+                       placeholder="{{ _('Filter reviewers') }}"
+                       id="reviewer-filter">
+                {{ dropdown_item(nav.assigned_to_nobody, _("Assigned to nobody"), bold=true) }}
+                {% for name, toggle in nav.reviewers.items() %}
+                    {{ dropdown_item(toggle, name) }}
+                {% endfor %}
+            </div>
+        </div>
+        <div class="mr-dropdown" id="sort-menu-button">
+            {{ _("Sort ▾") }}
+            <div class="mr-dropdown-menu sort hidden">
+                <header class="dropdown-header">
+                    <span>{{ _("Sort") }}</span>
+                    <button class="dropdown-close">×</button>
+                </header>
+                {{ dropdown_item(nav.sorts['desc'], _("Newest")) }}
+                {{ dropdown_item(nav.sorts['asc'], _("Oldest")) }}
+            </div>
+        </div>
+    </div>
+{% endmacro %}

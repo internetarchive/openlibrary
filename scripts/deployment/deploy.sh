@@ -38,7 +38,7 @@ trap cleanup_on_exit EXIT
 
 # Reuse one connection per server for 5 minutes: every ssh goes through IA's ssh gateway,
 # so each new connection costs two handshakes. ssh fails if the socket's path is 104
-# bytes or longer. Exported for restart_servers.sh and are_servers_in_sync.sh.
+# bytes or longer. Exported for restart_servers.py and are_servers_in_sync.sh.
 # Skipped on MSYS2/Cygwin (e.g. Git Bash), whose ssh can't pass file descriptors over the
 # control socket, so every multiplexed session fails with "failed to receive fd 0 from client".
 case "$OSTYPE" in
@@ -77,13 +77,19 @@ DEPLOY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/openlibrary_deploy.XXXXXX")
 ALL_HOSTNAMES="ol-home0 ol-covers1 ol-www1"
 SERVER_SUFFIX=${SERVER_SUFFIX:-".us.archive.org"}
 
-# `deploy.sh auto`, or AUTO=1: run the wizard unattended. Every question takes its
-# default, the Slack announcements are skipped, and anything that would wait for someone
-# to fix a problem ends the deploy instead. Exported so it survives the wizard restarting
-# itself after a pull, and reaches deploy_k8s.py.
-if [ "${1:-}" == "auto" ]; then
-    AUTO=1
-fi
+# --auto or AUTO=1: run unattended. Every question takes its
+# default, except that `k8s` goes ahead and deploys; the Slack announcements are skipped,
+# and anything that would wait for someone to fix a problem ends the deploy instead.
+# Exported so it survives the wizard restarting itself after a pull, and reaches deploy_k8s.py.
+args=()
+for arg in "$@"; do
+    if [ "$arg" == "--auto" ]; then
+        AUTO=1
+    else
+        args+=("$arg")
+    fi
+done
+set -- "${args[@]}"
 export AUTO=${AUTO:-""}
 KILL_CRON=${KILL_CRON:-""}
 SKIP_NGINX_CHECK=${SKIP_NGINX_CHECK:-""}
@@ -298,6 +304,11 @@ check_for_local_changes() {
 preflight_checks() {
     echo ""
     echo "Pre-flight checks..."
+    # Downloads the Python it needs now, rather than at the restart
+    if ! uv sync -q --script "$SCRIPT_DIR/restart_servers.py"; then
+        echo "$(red "[Error] The restart needs a working uv: https://docs.astral.sh/uv/getting-started/installation/")"
+        return 1
+    fi
     local name
     for name in ${SERVERS:-$ALL_HOSTNAMES}; do
         queue_server_job "$name" access "sudo usermod -a -G docker \"\$USER\""
@@ -337,6 +348,25 @@ copy_to_servers() {
     run_server_jobs
 }
 
+# Prints the commands that put /opt/$1_new live on a server as /opt/$1, and keep the folder it replaces as /opt/$1_previous.
+# After a deploy that stopped before the restart, containers still use _previous and none use the live folder. Then the
+# live folder is the one to delete. mountinfo shows the folders in use by their current names, and //deleted ones.
+swap_commands() {
+    cat <<EOF
+        in_use() { sudo grep -hsE " /opt/\$1(/[^ ]*)? " /proc/[0-9]*/mountinfo | grep -qv //deleted; }
+        set -e
+        sudo chown -R root:staff /opt/$1_new
+        sudo chmod -R g+rwX /opt/$1_new
+        if in_use $1_previous && ! in_use $1; then
+            sudo rm -rf /opt/$1
+        elif [ -d /opt/$1 ]; then
+            sudo rm -rf /opt/$1_previous || true
+            sudo mv /opt/$1 /opt/$1_previous
+        fi
+        sudo mv /opt/$1_new /opt/$1
+EOF
+}
+
 deploy_olsystem() {
     HOSTNAMES=${SERVERS:-$ALL_HOSTNAMES}
     FQDNS=$(echo $HOSTNAMES | sed "s/ /$SERVER_SUFFIX /g")$SERVER_SUFFIX
@@ -356,7 +386,6 @@ deploy_olsystem() {
     CLONE_URL=${CLONE_URL:-"git@github.com:internetarchive/olsystem.git"}
     REPO=${REPO:-"olsystem"}
     REPO_NEW="${REPO}_new"
-    REPO_PREVIOUS="${REPO}_previous"
 
     echo ""
     check_for_local_changes "/opt/$REPO"
@@ -386,17 +415,7 @@ deploy_olsystem() {
     for SERVER in $FQDNS; do
         echo -n "   $SERVER ... "
 
-        if OUTPUT=$(ssh $SERVER "
-            set -e
-            sudo chown -R root:staff /opt/$REPO_NEW
-            sudo chmod -R g+rwX /opt/$REPO_NEW
-
-            sudo rm -rf /opt/$REPO_PREVIOUS || true
-            if [ -d /opt/$REPO ]; then
-                sudo mv /opt/$REPO /opt/$REPO_PREVIOUS
-            fi
-            sudo mv /opt/$REPO_NEW /opt/$REPO
-        "); then
+        if OUTPUT=$(ssh $SERVER "$(swap_commands "$REPO")"); then
             echo "$(green ✓)"
         else
             echo "$(yellow ⚠)"
@@ -534,16 +553,35 @@ request_olbase_build() {
     pause "Once you've clicked 'Run workflow', press Enter to continue..."
 }
 
+# Poll until Docker Hub has DEPLOY_SHA's amd64 image, or OLBASE_RUN_ID's job that pushes it
+# has finished. The rest of the run (arm64, the multi-arch manifest) isn't waited for.
+# Returns 1 if that job didn't succeed, gh keeps failing, or Ctrl-C was pressed.
+watch_olbase_amd64_build() {
+    local conclusion gh_failures=0 stopped=""
+    echo "Waiting for the amd64 image; follow the build at https://github.com/internetarchive/openlibrary/actions/runs/$OLBASE_RUN_ID"
+    # Ctrl-C here stops only the watch, not the deploy.
+    trap 'echo ""; echo "Stopped watching; checking the image instead."; stopped=1' SIGINT
+    while [ -z "$stopped" ] && ! fetch_olbase_digest; do
+        # Empty while the build is going. "docker" is olbase.yaml's amd64 job; the run's
+        # own conclusion covers a run that ends before that job exists.
+        if conclusion=$(gh run view "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --json conclusion,jobs \
+            --jq '(.jobs[] | select(.name == "docker") | .conclusion | select(. != "" and . != null)) // .conclusion // empty'); then
+            gh_failures=0
+            [ -n "$conclusion" ] && break
+        elif [ $((gh_failures += 1)) -ge 3 ]; then
+            break
+        fi
+        sleep 5
+    done
+    trap 'handle_exit' SIGINT
+    [ -z "$stopped" ] && [ "$gh_failures" -lt 3 ] && [[ -z "$conclusion" || "$conclusion" == success ]]
+}
+
 # Wait until olbase has built DEPLOY_SHA, watching the build start_olbase_build found or started.
 wait_for_olbase_image() {
     local watch_failed="" rechecks=0
     if [ -n "$OLBASE_RUN_ID" ]; then
-        # Ctrl-C here stops only the watch: while it runs, deploy.sh's own Ctrl-C handler
-        # (which ends the deploy) is swapped for one that just says so. gh still gets the
-        # signal, since a handler, unlike an ignored signal, isn't inherited.
-        trap 'echo ""; echo "Stopped watching; checking the image instead."' SIGINT
-        gh run watch "$OLBASE_RUN_ID" --repo internetarchive/openlibrary --exit-status --compact --interval 30 || watch_failed=1
-        trap 'handle_exit' SIGINT
+        watch_olbase_amd64_build || watch_failed=1
     fi
     until check_olbase_image_built; do
         if [ -z "$AUTO" ]; then
@@ -621,19 +659,9 @@ deploy_openlibrary() {
     for SERVER in $FQDNS; do
         echo -n "   $SERVER ... "
 
-        # Fix file ownership, back up the current copy to openlibrary_previous, swap in the
-        # new one, then make it into a git repo so local mods are easy to track.
+        # Make it into a git repo so local mods are easy to track.
         if OUTPUT=$(ssh $SERVER "
-            set -e
-            sudo chown -R root:staff /opt/openlibrary_new
-            sudo chmod -R g+rwX /opt/openlibrary_new
-
-            sudo rm -rf /opt/openlibrary_previous || true
-            if [ -d /opt/openlibrary ]; then
-                sudo mv /opt/openlibrary /opt/openlibrary_previous
-            fi
-            sudo mv /opt/openlibrary_new /opt/openlibrary
-
+            $(swap_commands openlibrary)
             cd /opt/openlibrary
             sudo git init 2>&1 > /dev/null
             sudo git add . > /dev/null
@@ -1103,9 +1131,8 @@ nginx_service_for() {
 #
 # This MUST use `run --rm`, not `exec`. A bind mount is resolved to an inode when
 # the container starts, and deploy_olsystem does not update /opt/olsystem in
-# place -- it does `mv /opt/olsystem /opt/olsystem_previous` followed by
-# `mv /opt/olsystem_new /opt/olsystem`. The running container keeps the old
-# inode, which is now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
+# place -- it moves a new folder there (see swap_commands). The running container
+# keeps the old inode, now reachable at /opt/olsystem_previous, so `exec ... nginx -t`
 # parses the PREVIOUS ruleset, passes, and the crash still arrives at restart.
 # Being visible live is a property of editing a file inside a mounted directory,
 # not of directory mounts as such: `mv` orphans a directory mount for exactly the
@@ -1115,18 +1142,17 @@ nginx_service_for() {
 # Never pass --service-ports here: it republishes the service's ports and fails
 # with "port is already allocated" against the live container on :80/:443.
 #
-# This depends on the nginx services declaring `command:` and not `entrypoint:`
-# (compose.production.yaml:132, 222, 260). `run ... nginx -t` overrides `command`,
-# so the test runs directly. Were that key `entrypoint:`, the start script would
-# run instead with `nginx -t` as ignored arguments, sail past its own check,
-# reach `nginx -g "daemon off;"` and block forever -- a hung deploy holding a
-# --rm container open. Converting command -> entrypoint looks like a harmless
-# refactor and would silently break this gate.
+# This depends on nginx being started by the CMD in docker/Dockerfile.olnginx and not an
+# ENTRYPOINT. `run ... nginx -t` overrides the CMD, so the test runs directly. Were the
+# start script an entrypoint, it would run instead with `nginx -t` as ignored arguments,
+# sail past its own check, reach `nginx -g "daemon off;"` and block forever -- a hung
+# deploy holding a --rm container open. Converting CMD -> ENTRYPOINT looks like a
+# harmless refactor and would silently break this gate.
 #
 # `run` also sidesteps an `exec` edge case -- `exec` against a container that
 # happens to be down exits non-zero and would fail an otherwise healthy deploy.
 #
-# OLIMAGE is passed through for the same reason restart_servers.sh passes it: an
+# OLIMAGE is passed through for the same reason restart_servers.py passes it: an
 # operator who exports OLIMAGE=<tag> for a deploy gets it honoured at restart, so
 # the gate has to resolve the same tag or it parses the config against one nginx
 # build while a different one serves it. Unset is the normal case and still
@@ -1271,7 +1297,7 @@ recreate_services() {
     echo "$(bold "[Now] Restarting services, keep an eye on sentry/grafana")"
     echo "- Sentry: https://sentry.archive.org/organizations/ia-ux/issues/?project=7&statsPeriod=1d"
     echo "- Grafana: https://grafana.us.archive.org/d/000000176/open-library-dev?orgId=1&refresh=1m&from=now-6h&to=now"
-    time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.sh"
+    time SERVER_SUFFIX="$SERVER_SUFFIX" SERVERS="${SERVERS:-$ALL_HOSTNAMES}" "$SCRIPT_DIR/restart_servers.py"
 }
 
 # Kubernetes (us-west-1-p01): see scripts/deployment/deploy_k8s.py.
@@ -1298,16 +1324,18 @@ deploy_k8s() {
 }
 
 # `deploy.sh k8s [sha] [--push|--watch]`. With no SHA and no DEPLOY_SHA, a push offers
-# master's head. --watch alone doesn't: it has to watch the commit an earlier push rolled out.
+# master's head, or with AUTO deploys it without asking. --watch alone doesn't: it has to watch the commit an earlier push rolled out.
 deploy_k8s_command() {
     if [ -z "$DEPLOY_SHA" ] && { [ -z "$1" ] || [ "$1" == "--push" ]; }; then
         resolve_deploy_sha || return 1
         echo "  $(github_api "repos/internetarchive/openlibrary/commits/$DEPLOY_SHA" | jq -r '.commit.message // empty | split("\n")[0]')"
         echo "  https://github.com/internetarchive/openlibrary/commit/$DEPLOY_SHA"
-        ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
-        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-            echo "Not deploying."
-            return 0
+        if [ -z "$AUTO" ]; then
+            ask confirm N "Deploy ${DEPLOY_SHA:0:12} to Kubernetes? [y/N]..."
+            if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+                echo "Not deploying."
+                return 0
+            fi
         fi
         deploy_k8s "$DEPLOY_SHA" "$@"
     elif [[ "$1" == --* ]]; then
@@ -1386,7 +1414,7 @@ deploy_wizard() {
     RELEASE_DIFF_URL="https://github.com/internetarchive/openlibrary/compare/$LATEST_TAG...$DEPLOY_SHA"
     echo ""
 
-    # Kubernetes serves openlibrary.org and reads nothing the VMs get, so it only waits for
+    # Kubernetes serves openlibrary.org, /static included, and reads nothing the VMs get, so it only waits for
     # the olbase image. If olbase hasn't built this commit, start the build and deploy
     # olsystem to the VMs while it runs. Without gh, the build has to be started by hand.
     local olbase_ready=""
@@ -1503,12 +1531,13 @@ elif [ "$1" == "prune" ]; then
     fi
 elif [ "$1" == "check_server_storage" ]; then
     check_server_storage
-elif [ "$1" == "" ] || [ "$1" == "auto" ]; then
+elif [ "$1" == "" ]; then
     deploy_wizard
 else
-    echo "Usage: $0 [auto|vms|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]]"
+    echo "Usage: $0 [vms|olsystem|openlibrary|review|prune|rebuild|images|preflight|warm|check_server_storage|k8s [sha] [--push|--watch]] [--auto]"
     echo "e.g: time SERVER_SUFFIX='.us.archive.org' ./scripts/deployment/deploy.sh [command]"
-    echo "No command runs the deploy wizard; auto runs it unattended, with every default and no announcements."
+    echo "No command runs the deploy wizard."
+    echo "--auto runs unattended, with every default and no announcements; \`k8s --auto\` deploys without asking."
     echo "Env vars: SKIP_NGINX_CHECK=1        skip the \`nginx -t\` test run after the olsystem deploy"
     echo "          DEPLOY_SHA=<full sha>     deploy this commit and its olbase image instead of master's head"
     exit 1

@@ -1,23 +1,13 @@
-/*
-These functions are used by jsdef.py
-They must be available in the global JS namespace
-See: https://github.com/internetarchive/openlibrary/pull/9180#issuecomment-2107911798
-*/
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-// used in templates/admin/imports.html
-export function truncate(text, limit) {
-    if (text.length > limit) {
-        return `${text.slice(0, limit)}...`;
-    }
-    return text;
-}
-
-// used in openlibrary/templates/books/edit/excerpts.html
-export function cond(predicate, true_value, false_value) {
-    if (predicate) {
-        return true_value;
-    }
-    return false_value;
+/**
+ * Escape a value for use in HTML text or a quoted attribute.
+ *
+ * @param {any} value null and undefined give an empty string
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>\u0022\u0027]/g, ch => HTML_ENTITIES[ch]);
 }
 
 /**

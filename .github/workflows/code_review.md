@@ -223,6 +223,25 @@ Only material violations — confusing, error-prone, or tech debt. Open Library'
 
   Helpers that already exist on master are never findings. A thin wrapper around
   `render_jinja_template` is always this finding.
+- **Reuse what exists (`medium`).** For each function, class, method, model field, dependency
+  or validator the PR adds, search the base branch for code that already does the same job:
+  Grep for its key nouns and for what it returns. Where the PR touches FastAPI, check the table
+  in "Use what exists" in `docs/core/fastapi-pages.md` first. Flag the new code when one of these
+  holds:
+  1. **It duplicates code on master.** A helper, dependency, property or field that does what
+     an existing one does under another name. Example: a new user field that repeats
+     `ShellUser.is_super_librarian`.
+  2. **It copies code from another module.** The same logic already sits inline in another
+     route or module. The fix is one shared copy, used from both places.
+  3. **It hand-rolls what the framework provides.** Validators that raise `HTTPException` where
+     a `Field(ge=1)` or `Literal` type gives FastAPI's own 422; a `dict` body dispatched on a
+     string field where a Pydantic model or a discriminated union fits; a login redirect,
+     librarian check or query string built by hand where a shared dependency or helper exists.
+  4. **The PR adds the same block twice**, in one file or across files.
+
+  The `body` names the existing code by path and line, or the framework feature, and says to
+  use it. If you can't point to something concrete that already exists, it isn't this finding.
+  Code that already exists on master is never this finding: report only what the PR adds.
 - The docs in Step 2's table, for the areas they cover.
 - Lint suppressions are scoped to the one line that needs them: a `# noqa: <CODE>` on that line,
   not a new file or code under `[tool.ruff.lint.per-file-ignores]` in `pyproject.toml`.

@@ -206,7 +206,7 @@ async def testing_status() -> dict[str, Any]:
     return result
 
 
-async def _stream_events() -> AsyncIterator[ServerSentEvent]:
+async def _stream_events() -> AsyncGenerator[ServerSentEvent]:
     """The stream body: the current snapshot first, then each change.
 
     Split from the endpoint so tests can bound the stream. Frames only

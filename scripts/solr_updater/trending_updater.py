@@ -93,30 +93,42 @@ async def update(store: str, solr: Solr, now: datetime, metrics: JobMetrics, dry
         # Not "nothing is trending": the store is unreachable or the drain has stopped
         raise SystemExit(f"No hourly files in the last 24 hours in {store}")
 
-    pages = [key for (key,) in con.execute(f"SELECT DISTINCT {_KEY} FROM read_parquet(?, union_by_name = true) WHERE {_USER_VIEWS}", [hourly + daily]).fetchall()]
-    works = await works_of(solr, pages)
+    with metrics.timed("seconds", step="read_pages"):
+        pages = [
+            key for (key,) in con.execute(f"SELECT DISTINCT {_KEY} FROM read_parquet(?, union_by_name = true) WHERE {_USER_VIEWS}", [hourly + daily]).fetchall()
+        ]
+    with metrics.timed("seconds", step="look_up_works"):
+        works = await works_of(solr, pages)
     metrics.inc("pages", len(pages))
     metrics.inc("pages_without_work", len(pages) - len(works))
 
-    con.execute("CREATE TABLE works AS SELECT unnest(?::VARCHAR[]) AS key, unnest(?::VARCHAR[]) AS work", [list(works), list(works.values())])
-    # A day with no views isn't in the list, so the days are padded with 0s
-    scores = {work: (n, z_score(n, past + [0] * (DAYS - len(past)))) for work, n, past in con.execute(_SCORES, [hourly + daily]).fetchall()}
+    with metrics.timed("seconds", step="score"):
+        con.execute("CREATE TABLE works AS SELECT unnest(?::VARCHAR[]) AS key, unnest(?::VARCHAR[]) AS work", [list(works), list(works.values())])
+        # A day with no views isn't in the list, so the days are padded with 0s
+        scores = {work: (n, z_score(n, past + [0] * (DAYS - len(past)))) for work, n, past in con.execute(_SCORES, [hourly + daily]).fetchall()}
     metrics.inc("works", len(scores))
 
     if dry_run:
         for work, (n, z) in sorted(scores.items(), key=lambda item: (item[1][1], item[1][0]), reverse=True)[:25]:
             print(f"{work}\t{n}\t{z}")
         return
-    old = await scored_works(solr)
-    changes = [
-        {"key": work, "trending_score_hourly_sum": {"set": n}, "trending_z_score": {"set": z}}
-        for work, (n, z) in (dict.fromkeys(old, (0, 0.0)) | scores).items()
-        if old.get(work, (0, 0.0)) != (n, z)
-    ]
-    if changes:
-        response = await solr.update_in_place_async(changes, commit=True, _timeout=SOLR_TIMEOUT)
-        if "error" in response:
-            raise RuntimeError(f"Solr rejected the update: {response['error']}")
+    with metrics.timed("seconds", step="read_old_scores"):
+        old = await scored_works(solr)
+    with metrics.timed("seconds", step="write"):
+        changes = [
+            {"key": work, "trending_score_hourly_sum": {"set": n}, "trending_z_score": {"set": z}}
+            for work, (n, z) in (dict.fromkeys(old, (0, 0.0)) | scores).items()
+            if old.get(work, (0, 0.0)) != (n, z)
+        ]
+        if changes:
+            response = await solr.update_in_place_async(changes, commit=True, _timeout=SOLR_TIMEOUT)
+            if "error" in response:
+                # A work merged away since it was looked up is gone from Solr, and Solr rejects the whole update over it
+                works = await works_of(solr, [str(change["key"]) for change in changes])
+                changes = [change for change in changes if change["key"] in works]
+                response = await solr.update_in_place_async(changes, commit=True, _timeout=SOLR_TIMEOUT)
+            if "error" in response:
+                raise RuntimeError(f"Solr rejected the update: {response['error']}")
     metrics.inc("updated", len(changes))
 
 

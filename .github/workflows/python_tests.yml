@@ -52,19 +52,18 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          version: "0.13.15"
           activate-environment: true
           enable-cache: true
-          cache-dependency-glob: requirements*.txt
+          cache-dependency-glob: uv.lock
         env:
           UV_PYTHON_DOWNLOADS: never # build the venv from setup-python's Python
       - name: Install dependencies
-        run: |
-          uv pip install -r requirements_test.txt
+        run: uv sync --locked
       - run: make git
-      - name: Run make i18n
-        run: |
-          make i18n
-          make test-i18n
+      - name: Run ty
+        # The scripts group is for the imports of scripts/
+        run: uv run --group scripts ty check
       - name: Run tests
         env:
           OL_TEST_COVERSTORE_POSTGRES: host=localhost port=5432 user=postgres password=postgres dbname=postgres
@@ -86,7 +85,8 @@ jobs:
           [ "$unit_status" -eq 0 ] && [ "$integration_status" -eq 0 ]
 
   # Runs the i18n checks against the .po files olbase will bake from openlibrary-i18n
-  # (via the same script docker/Dockerfile.olbase runs), not the ones committed here.
+  # (via the same script docker/Dockerfile.olbase runs). None are committed here, so
+  # this is the only job that checks translations.
   i18n_upstream:
     runs-on: ubuntu-24.04 # Pinned for Python 3.14.5; see python_tests above.
     timeout-minutes: 15
@@ -100,16 +100,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: pyproject.toml
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.pythonLocation }}
-          key: ${{ runner.os }}-venv-${{ env.pythonLocation }}-${{ hashFiles('requirements*.txt') }}
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - name: Install dependencies
+        with:
+          version: "0.13.15"
+          activate-environment: true
+          enable-cache: true
+          cache-dependency-glob: uv.lock
         env:
-          UV_SYSTEM_PYTHON: 1
-        run: uv pip install -r requirements_test.txt
+          UV_PYTHON_DOWNLOADS: never # build the venv from setup-python's Python
+      - name: Install dependencies
+        run: uv sync --locked
       - run: make git
       - name: Pull translations from openlibrary-i18n
         run: |
@@ -121,4 +122,5 @@ jobs:
         run: |
           make i18n
           make test-i18n
-          pytest openlibrary/i18n/test_po_files.py openlibrary/i18n/test_language_menu.py
+          pytest openlibrary/i18n/test_po_files.py openlibrary/i18n/test_language_menu.py \
+            openlibrary/tests/core/test_i18n.py::test_plural_rule_picks_the_servers_form

@@ -9,12 +9,11 @@ import logging.config
 import os
 import re
 import sys
-import traceback
 
 import web
 
 from infogami.infobase import cache as _ib_cache
-from infogami.infobase import common, config, dbstore, server
+from infogami.infobase import config, dbstore, server
 from openlibrary.core import infobase_cache
 from openlibrary.core.legacy_docs import fix_table_of_contents, process_data
 from openlibrary.plugins.upstream.utils import strip_accents
@@ -39,24 +38,15 @@ def init_plugin():
     if config.get("errorlog"):
         common.record_exception = lambda: save_error(config.errorlog, "infobase")  # type: ignore[attr-defined]
 
-    # Creates server._infobase.
+    # Creates server._infobase, which olbase.events adds its listener to.
     server.get_site("openlibrary.org")
-    ib = server._infobase
-
-    ib.add_event_listener(invalidate_most_recent_change)
     setup_logging()
 
-    # hook to add count functionality
+    # Count and stats queries that the models and /admin/stats make in-process
     server.app.add_mapping(r"/([^/]*)/count_editions_by_author", __name__ + ".count_editions_by_author")
     server.app.add_mapping(r"/([^/]*)/count_editions_by_work", __name__ + ".count_editions_by_work")
     server.app.add_mapping(r"/([^/]*)/count_edits_by_user", __name__ + ".count_edits_by_user")
-    server.app.add_mapping(r"/([^/]*)/most_recent", __name__ + ".most_recent")
-    server.app.add_mapping(r"/([^/]*)/clear_cache", __name__ + ".clear_cache")
     server.app.add_mapping(r"/([^/]*)/stats/(\d\d\d\d-\d\d-\d\d)", __name__ + ".stats")
-    server.app.add_mapping(r"/([^/]*)/has_user", __name__ + ".has_user")
-    server.app.add_mapping(r"/([^/]*)/olid_to_key", __name__ + ".olid_to_key")
-    server.app.add_mapping(r"/_reload_config", __name__ + ".reload_config")
-    server.app.add_mapping(r"/_inspect", __name__ + "._inspect")
 
 
 def setup_logging():
@@ -69,30 +59,6 @@ def setup_logging():
     except Exception as e:
         print("Unable to set logging configuration:", str(e), file=sys.stderr)
         raise
-
-
-class reload_config:
-    @server.jsonify
-    def POST(self):
-        logging.info("reloading logging config")
-        setup_logging()
-        return {"ok": "true"}
-
-
-class _inspect:
-    """Backdoor to inspect the running process.
-
-    Tries to import _inspect module and executes inspect function in that. The module is reloaded on every invocation.
-    """
-
-    def GET(self):
-        sys.modules.pop("_inspect", None)
-        try:
-            import _inspect
-
-            return _inspect.inspect()
-        except Exception:
-            return traceback.format_exc()
 
 
 def get_db():
@@ -172,24 +138,6 @@ class count_edits_by_user:
         )
 
 
-class has_user:
-    @server.jsonify
-    def GET(self, sitename):
-        i = server.input("username")
-
-        # Don't allows OLIDs to be usernames
-        if re.compile(r"OL\d+[A-Z]").match(i.username.upper()):
-            return True
-
-        key = "/user/" + i.username.lower()
-        type_user = get_thing_id("/type/user")
-        d = get_db().query(
-            "SELECT * from thing WHERE lower(key) = $key AND type=$type_user",
-            vars=locals(),
-        )
-        return bool(d)
-
-
 class stats:
     @server.jsonify
     def GET(self, sitename, today):
@@ -221,48 +169,8 @@ class stats:
             vars=locals(),
         )
 
-    def total_accounts(self):
-        type_user = get_thing_id("/type/user")
-        return self.count(tables="thing", where="type=$type_user", vars=locals())
-
     def count(self, tables, where, vars):
         return get_db().select(what="count(*) as value", tables=tables, where=where, vars=vars)[0].value
-
-
-most_recent_change = None
-
-
-def invalidate_most_recent_change(event):
-    global most_recent_change
-    most_recent_change = None
-
-
-class most_recent:
-    @server.jsonify
-    def GET(self, sitename):
-        global most_recent_change
-        if most_recent_change is None:
-            site = server.get_site("openlibrary.org")
-            most_recent_change = site.versions({"limit": 1})[0]
-        return most_recent_change
-
-
-class clear_cache:
-    @server.jsonify
-    def POST(self, sitename):
-        from infogami.infobase import cache
-
-        cache.global_cache.clear()
-        return {"done": True}
-
-
-class olid_to_key:
-    @server.jsonify
-    def GET(self, sitename):
-        i = server.input("olid")
-        d = get_db().query("SELECT key FROM thing WHERE get_olid(key) = $i.olid", vars=locals())
-        key = (d and d[0].key) or None
-        return {"olid": i.olid, "key": key}
 
 
 def write(path, data):
@@ -295,33 +203,7 @@ def save_error(dir, prefix):
         logger.error("Exception in saving the error", exc_info=True)
 
 
-def get_object_data(site, thing):
-    """Return expanded data of specified object."""
-
-    def expand(value):
-        if isinstance(value, list):
-            return [expand(v) for v in value]
-        elif isinstance(value, common.Reference):
-            t = site._get_thing(value)
-            return t and t._get_data()
-        else:
-            return value
-
-    d = thing._get_data()
-    for k, v in d.items():
-        # save some space by not expanding type
-        if k != "type":
-            d[k] = expand(v)
-    return d
-
-
-def document_cache(servers=None):
-    # An older deployment may still supply cache.type=memcache and a servers list.
-    return infobase_cache.Client()
-
-
-_ib_cache.register_cache("valkey", document_cache)
-_ib_cache.register_cache("memcache", document_cache)
+_ib_cache.register_cache("valkey", infobase_cache.Client)
 
 
 def process_json(key, json_str):

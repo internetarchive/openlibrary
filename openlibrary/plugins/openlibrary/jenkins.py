@@ -14,7 +14,7 @@ import urllib.request
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 
 from infogami import config
 from openlibrary.utils.async_utils import cache_per_event_loop
@@ -30,7 +30,7 @@ JENKINS_RUNS_URL = "https://jenkins.openlibrary.org/job/ol-dev1-deploy%20(intern
 
 # One pooled client per event loop: the panel polls this every few seconds, so
 # a fresh TCP + TLS handshake per poll is pure waste. See cache_per_event_loop.
-get_jenkins_client = cache_per_event_loop(lambda: httpx.AsyncClient(timeout=5.0))
+get_jenkins_client = cache_per_event_loop(lambda: httpx2.AsyncClient(timeout=5.0))
 
 
 async def jenkins_deploy_status() -> dict | None:
@@ -43,7 +43,7 @@ async def jenkins_deploy_status() -> dict | None:
     nothing.
 
     Async: this runs inside the FastAPI event loop (see fastapi/status.py), so
-    it uses httpx rather than blocking urllib. Not cached: the panel polls
+    it uses httpx2 rather than blocking urllib. Not cached: the panel polls
     every few seconds, and wfapi is cheap — a cached answer would already be
     stale when shown.
     """
@@ -59,7 +59,7 @@ async def jenkins_deploy_status() -> dict | None:
                 "end_time": _epoch_ms_to_iso(run.get("endTimeMillis")),
                 "current_stage": _current_stage(run),
             }
-    except httpx.HTTPError, ValueError:
+    except httpx2.HTTPError, ValueError:
         # HTTPError covers network failures and non-2xx; ValueError covers a
         # non-JSON body (json.JSONDecodeError is a ValueError subclass).
         result = None

@@ -3,6 +3,10 @@
 The shell around the pages is tested in `test_site_page.py`.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
 import pytest
@@ -14,9 +18,13 @@ from fastapi.testclient import TestClient
 import openlibrary.plugins.openlibrary.code  # noqa: F401
 from openlibrary.fastapi.publishers import pages
 
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
+
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
@@ -40,13 +48,13 @@ def publisher_subject(**overrides) -> web.storage:
     return subject
 
 
-def mock_subject(monkeypatch, subject) -> AsyncMock:
+def mock_subject(monkeypatch: pytest.MonkeyPatch, subject) -> AsyncMock:
     get_subject = AsyncMock(return_value=subject)
     monkeypatch.setattr("openlibrary.fastapi.publishers.get_subject_async", get_subject)
     return get_subject
 
 
-def test_index_page(client):
+def test_index_page(client: TestClient):
     response = client.get("/publishers")
 
     assert response.status_code == 200
@@ -58,13 +66,13 @@ def test_index_page(client):
     assert 'name="q"' in html
 
 
-def test_publisher_page(client, monkeypatch):
+def test_publisher_page(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     get_subject = mock_subject(monkeypatch, publisher_subject())
     response = client.get("/publishers/Penguin_Books")
 
     assert response.status_code == 200
     html = response.text
-    get_subject.assert_awaited_once_with("/publishers/Penguin Books", details=True, request_label="SUBJECT_ENGINE_PAGE")
+    get_subject.assert_awaited_once_with("/publishers/Penguin Books", details=True, limit=0, request_label="SUBJECT_ENGINE_PAGE")
     assert "<title>Publisher: Penguin Books | Open Library</title>" in html
     assert "1234 works" in html
     assert "3 ebooks" in html
@@ -79,14 +87,14 @@ def test_publisher_page(client, monkeypatch):
     assert "publisher_facet" in html
 
 
-def test_underscores_become_spaces_in_the_key(client, monkeypatch):
+def test_underscores_become_spaces_in_the_key(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     get_subject = mock_subject(monkeypatch, publisher_subject())
     client.get("/publishers/Dover_Publications")
 
     assert get_subject.call_args.args == ("/publishers/Dover Publications",)
 
 
-def test_publisher_without_works_is_404(client, monkeypatch):
+def test_publisher_without_works_is_404(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     mock_subject(monkeypatch, publisher_subject(work_count=0))
     response = client.get("/publishers/Penguin_Books")
 
@@ -99,7 +107,12 @@ def test_publisher_without_works_is_404(client, monkeypatch):
     assert "<title>publishers/Penguin_Books | Open Library</title>" in html
 
 
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently, monkeypatch):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI],
+    webpy_leftovers: str,
+    fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]],
+    monkeypatch: pytest.MonkeyPatch,
+):
     """The publisher comes from this request: never another request's, or web.py's leftovers."""
 
     async def get_subject(key, **kwargs):

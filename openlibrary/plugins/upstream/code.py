@@ -34,7 +34,6 @@ from openlibrary.plugins.upstream import (
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
-    edits,
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
     merge_authors,
@@ -285,8 +284,7 @@ def _resolve_edition_request(page, query_params):
 def _fetch_editions(work, requested, provider, selected_id, mode):
     """Fetch a work's editions, applying the ebooks-only / edition-limit rules.
 
-    Book availability of the fetched editions is injected by the bulk
-    get_availability API inside get_sorted_editions().
+    get_sorted_editions() sets each edition's availability.
     """
     edition_count = work.edition_count if work and work.edition_count else 1
     ebooks_only = (mode == "ebooks") or (mode != "all" and edition_count > 10)
@@ -328,13 +326,14 @@ def _select_edition(editions, requested, provider, selected_id, page):
 
 def _attach_availability(edition, availabilities):
     """Seed the selected edition's availability from the bulk map, falling
-    back to the ground-truth API for that edition only when bulk errored
-    (the one outbound call left on book pages)."""
+    back to the ground-truth API for that edition only when bulk errored."""
     if not edition.get("availability"):
         edition["availability"] = (edition.get("ocaid") and availabilities.get(edition["ocaid"])) or {}
 
     ocaid = edition.get("ocaid")
-    if edition.get("availability", {}).get("status") == "error" and ocaid:
+    availability = edition.get("availability", {})
+    # Solr reports "error" for books nobody can borrow or read, which needs no second opinion
+    if availability.get("status") == "error" and not availability.get("from_ebook_access") and ocaid:
         try:
             if gt := lending.get_cached_groundtruth_availability(ocaid):
                 # Copy, not mutate: the bulk dict may be shared with availabilities/editions
@@ -377,11 +376,8 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
     edition, provider = _select_edition(editions, requested, provider, selected_id, page)
     _attach_availability(edition, availabilities)
 
-    lending_state = lending.get_lending_state(
-        edition or work,
-        user=user,
-        check_loan_status=bool(user),
-    )
+    # The reader's own loan and place in line come later, from my-loan.js, so the page never waits on archive.org for them.
+    lending_state = lending.get_lending_state(edition or work, user=user)
 
     return BookPageContext(
         work=work,
@@ -481,13 +477,8 @@ def setup():
     covers.setup()
     merge_authors.setup()
     # merge_works.setup() # ILE code
-    edits.setup()
     checkins.setup()
     yearly_reading_goals.setup()
-
-    from openlibrary.plugins.upstream import data, jsdef
-
-    data.setup()
 
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext
@@ -505,8 +496,6 @@ def setup():
             "locals": locals,
         }
     )
-
-    web.template.STATEMENT_NODES["jsdef"] = jsdef.JSDefNode
 
 
 setup()
