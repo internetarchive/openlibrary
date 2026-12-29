@@ -179,7 +179,7 @@ async function attemptFetchAndSwap(elem, component, key, onSwap) {
  * @param {HTMLElement} elem
  * @param {() => void} onRetry
  */
-function showRetryPrompt(elem, onRetry) {
+export function showRetryPrompt(elem, onRetry) {
     const loadingIndicators = elem.querySelectorAll('.loadingIndicator');
     const retryPrompt = elem.querySelector('.async-partial-retry');
 
