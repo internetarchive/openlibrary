@@ -1,6 +1,9 @@
-$def with(total, librarians, merge_requests=None)
+$def with(total, librarians, mode, limit, total_count, merge_requests=None)
 
-$# total : dict : {"open": int, "closed": int}; The total number of merge requests found for the current mode
+$# total : dict : {"open": int, "closed": int}; Counts displayed in the mode tabs
+$# mode : str : Validated merge request mode
+$# limit : int : Number of merge requests displayed per page
+$# total_count : int : Total number of requests matching the current filters
 $# librarians : dict : {"submitters": list[str], "reviewers": list[str]}
 $# merge_requests : list : Merge requests to be displayed in the table
 
@@ -9,7 +12,6 @@ $ can_merge = ctx.user and (ctx.user.is_super_librarian())
 
 $ reviewer = query_param('reviewer', None)
 $ submitter = query_param('submitter', None)
-$ mode = query_param('mode', 'open')
 $ status = query_param('status', None)
 
 $if submitter:
@@ -41,5 +43,5 @@ $else:
       </tbody>
     </table>
   </div>
-  $:macros.OlPagination(page, ceil(total[mode] / 25))
+  $:macros.OlPagination(page, ceil(total_count / limit))
 </div>

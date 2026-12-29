@@ -84,9 +84,11 @@ class community_edits_queue(delegate.page):
         else:
             return web.badrequest(f'Invalid mode parameter: "{i.mode}". Must be one of {list(CommunityEditsQueue.MODES.keys())}.')
 
+        page = int(i.page)
+        limit = int(i.limit)
         merge_requests = CommunityEditsQueue.get_requests(
-            page=int(i.page),
-            limit=int(i.limit),
+            page=page,
+            limit=limit,
             mode=mode,
             submitter=i.submitter,
             reviewer=i.reviewer,
@@ -100,6 +102,12 @@ class community_edits_queue(delegate.page):
             "submitters": CommunityEditsQueue.get_submitters(),
             "reviewers": CommunityEditsQueue.get_reviewers(),
         }
+        total_count = CommunityEditsQueue.get_counts_by_mode(
+            mode=mode,
+            submitter=i.submitter,
+            reviewer=i.reviewer,
+            status=i.status,
+        )
 
         librarians = {
             "submitters": CommunityEditsQueue.get_submitters(),
@@ -110,6 +118,9 @@ class community_edits_queue(delegate.page):
             "merge_request_table/merge_request_table",
             total_found,
             librarians,
+            mode,
+            limit,
+            total_count,
             merge_requests=merge_requests,
         )
 
