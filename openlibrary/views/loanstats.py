@@ -12,7 +12,7 @@ from infogami.utils import delegate
 from .. import app
 from ..contribute import initiatives
 from ..contribute.field_guides import get_field_guides
-from ..core import cache
+from ..core import async_cache, cache
 from ..core.admin import get_count_docs, initiative_counts, rolling_counts
 from ..core.booknotes import Booknotes
 from ..core.bookshelves import Bookshelves
@@ -97,6 +97,18 @@ async def get_trending_now(limit: int = TRENDING_NOW_LIMIT, page: int = 1) -> li
 cached_get_trending_now = async_bridge.wrap(get_trending_now)
 
 
+# Counting every log takes over 10 seconds, and the ranking barely changes in a day.
+@async_cache.cache.early(ttl="7d", early_ttl="1d")
+async def get_all_time_logged_books(limit: int, page: int, sort_by_count: bool, minimum: int) -> list[dict]:
+    return await Bookshelves.most_logged_books(
+        shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
+        limit=limit,
+        page=page,
+        sort_by_count=sort_by_count,
+        minimum=minimum,
+    )
+
+
 async def get_trending_books(
     since_days=1,
     since_hours=0,
@@ -106,19 +118,21 @@ async def get_trending_books(
     minimum=0,
     fields: Iterable[str] | None = None,
 ):
-    logged_books = (
-        await get_trending_now(limit=limit, page=page)
-        if (since_days == 0 and since_hours == 0)
-        else await Bookshelves.most_logged_books(
+    if since_days == 0 and since_hours == 0:
+        logged_books = await get_trending_now(limit=limit, page=page)
+    elif since_days is None:
+        rows = await get_all_time_logged_books(limit, page, sort_by_count, minimum)
+        # add_solr_works_async adds to each row, and the in-process cache hands out the rows it holds.
+        logged_books = [dict(row) for row in rows]
+    else:
+        logged_books = await Bookshelves.most_logged_books(
             shelf_ids=DEFAULT_TRENDING_SHELF_IDS,
-            # since_days is None for "forever": no lower bound
-            since=None if since_days is None else dateutil.todays_date_minus(days=since_days, hours=since_hours),
+            since=dateutil.todays_date_minus(days=since_days, hours=since_hours),
             limit=limit,
             page=page,
             sort_by_count=sort_by_count,
             minimum=minimum,
         )
-    )
     await Bookshelves.add_solr_works_async(logged_books, fields=fields)
     works = [book["work"] for book in logged_books if book.get("work")]
     await add_availability_async([edition_or_work(work) for work in works])
