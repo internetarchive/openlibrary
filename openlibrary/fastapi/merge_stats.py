@@ -5,25 +5,26 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import Field
 
 from openlibrary.core.edits import STATS_RANGES, STATS_SORT_COLUMNS, CommunityEditsQueue, MergeStatsRow, StatsRole, StatsSort
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import LoggedInUserDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
-from openlibrary.fastapi.shared.utils import changequery
+from openlibrary.fastapi.shared.utils import PageQuery
 from openlibrary.i18n import gettext as _
 
 if TYPE_CHECKING:
     from openlibrary.core.shell.user import ShellUser
 
 
-class MergeStatsForm(BaseModel):
+class MergeStatsForm(PageQuery):
+    PATH: ClassVar[str] = "/stats/merges"
+
     group: Literal["reviewers", "submitters"] = "reviewers"
     range: Literal["all", "year", "month"] = "all"
     sort: StatsSort = "total"
@@ -41,19 +42,14 @@ class MergeStatsNav:
     sorts: Mapping[str, str]
 
     @classmethod
-    def from_request(cls, request: Request) -> MergeStatsNav:
-        link = partial(changequery, request)
-        order = "asc" if request.query_params.get("order", "desc") == "desc" else "desc"
-        selected = request.query_params.get("sort", "total")
+    def from_form(cls, form: MergeStatsForm) -> MergeStatsNav:
+        flipped = "asc" if form.order == "desc" else "desc"
         return cls(
-            reviewers=link(group="reviewers", page=None),
-            submitters=link(group="submitters", page=None),
-            ranges={key: link(range=key, page=None) for key in STATS_RANGES},
-            sorts={key: link(sort=key, order=order if key == selected else "desc", page=None) for key in STATS_SORT_COLUMNS},
+            reviewers=form.href(group="reviewers", page=1),
+            submitters=form.href(group="submitters", page=1),
+            ranges={key: form.href(range=key, page=1) for key in STATS_RANGES},
+            sorts={key: form.href(sort=key, order=flipped if key == form.sort else "desc", page=1) for key in STATS_SORT_COLUMNS},
         )
-
-
-MergeStatsNavDep = Annotated[MergeStatsNav, Depends(MergeStatsNav.from_request)]
 
 
 def require_librarian(user: LoggedInUserDep) -> ShellUser:
@@ -87,6 +83,8 @@ class MergeStatsData:
 
 
 @pages.get("/stats/merges")
-async def merge_stats(form: Annotated[MergeStatsForm, Query()], nav: MergeStatsNavDep) -> SitePage:
-    body = render_jinja_template("merge_request_table/merge_request_stats.html.jinja", form=form, nav=nav, data=await MergeStatsData.read(form))
+async def merge_stats(form: Annotated[MergeStatsForm, Query()]) -> SitePage:
+    body = render_jinja_template(
+        "merge_request_table/merge_request_stats.html.jinja", form=form, nav=MergeStatsNav.from_form(form), data=await MergeStatsData.read(form)
+    )
     return SitePage(body, page=PageMeta(title=_("Community Edit Request Statistics")))

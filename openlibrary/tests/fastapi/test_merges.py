@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock
@@ -180,12 +181,12 @@ def test_invalid_inputs_are_422(client, merge_queries, query):
 
 
 def test_links_keep_the_query_and_reset_the_page(client):
-    response = client.get("/merges?mode=closed&extra=kept&page=3&order=asc")
+    response = client.get("/merges?mode=closed&extra=dropped&page=3&order=asc")
 
     soup = BeautifulSoup(response.text, "html.parser")
     links = {a.get_text(strip=True): a["href"] for a in soup.select(".table-header a")}
-    assert links["30 Open"] == "/merges?extra=kept&order=asc&mode=open"
-    assert links["✓alice"] == "/merges?mode=closed&extra=kept&order=asc&submitter=alice"
+    assert links["30 Open"] == "/merges?order=asc"
+    assert links["✓alice"] == "/merges?mode=closed&submitter=alice&order=asc"
 
 
 @pytest.mark.parametrize(
@@ -235,10 +236,9 @@ def test_concurrent_requests_do_not_read_webpy_leftovers(
     monkeypatch: pytest.MonkeyPatch,
 ):
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: shell_user(True))
-    requests = [(f"/merges?mode={'closed' if i % 2 else 'open'}&extra=request-{i}", {"x-user": "reader"}) for i in range(12)]
+    requests = [(f"/merges?mode={'closed' if i % 2 else 'open'}&reviewer=request-{i}", {"x-user": "reader"}) for i in range(12)]
     responses = fetch_concurrently(site_page_app(fastapi_merges.pages), requests)
     for i, response in enumerate(responses):
         assert response.status_code == 200
         assert webpy_leftovers not in response.text
-        assert f"extra=request-{i}" in response.text
-        assert not any(f"extra=request-{j}&" in response.text for j in range(12) if i != j)
+        assert set(re.findall(r"reviewer=request-(\d+)", response.text)) == {str(i)}

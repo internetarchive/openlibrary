@@ -3,24 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from math import ceil
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openlibrary.core.edits import ApiMode, CommunityEditsQueue
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.fastapi.auth import LibrarianDep, LoggedInUserDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
-from openlibrary.fastapi.shared.utils import changequery
+from openlibrary.fastapi.shared.utils import PageQuery
 from openlibrary.plugins.upstream.edits import create_request, update_request
 
 PAGE_SIZE = 25
 
 
-class MergeRequestForm(BaseModel):
+class MergeRequestForm(PageQuery):
+    PATH: ClassVar[str] = "/merges"
+
     page: Annotated[int, Field(ge=1)] = 1
     limit: Annotated[int, Field(ge=1)] = PAGE_SIZE
     mode: ApiMode = "open"
@@ -49,20 +50,18 @@ class MergesNav:
     reviewers: dict[str, Toggle]
 
     @classmethod
-    def build(cls, request: Request, form: MergeRequestForm, username: str, submitters: list[str], reviewers: list[str]) -> MergesNav:
-        link = partial(changequery, request, page=None)
-
+    def build(cls, form: MergeRequestForm, username: str, submitters: list[str], reviewers: list[str]) -> MergesNav:
         def toggle(key: str, value: str, current: str | None) -> Toggle:
             checked = current == value
-            return Toggle(link(**{key: None if checked else value}), checked)
+            return Toggle(form.href(page=1, **{key: None if checked else value}), checked)
 
         return cls(
-            modes={mode: link(mode=mode, status=None) for mode in ("open", "closed")},
+            modes={mode: form.href(page=1, mode=mode, status=None) for mode in ("open", "closed")},
             statuses={status: toggle("status", status, form.status) for status in ("2", "0")},
             sorts={order: toggle("order", order, form.order) for order in ("desc", "asc")},
             submitted_by_me=toggle("submitter", username, form.submitter),
             # "Assigned to nobody" clears any reviewer filter rather than switching to it.
-            assigned_to_nobody=Toggle(link(reviewer="None" if form.reviewer is None else None), form.reviewer == "None"),
+            assigned_to_nobody=Toggle(form.href(page=1, reviewer="None" if form.reviewer is None else None), form.reviewer == "None"),
             submitters={name: toggle("submitter", name, form.submitter) for name in submitters},
             reviewers={name: toggle("reviewer", name, form.reviewer) for name in reviewers},
         )
@@ -73,7 +72,7 @@ router = APIRouter(tags=["merges"])
 
 
 @pages.get("/merges")
-def merges(request: Request, user: LoggedInUserDep, form: Annotated[MergeRequestForm, Query()]) -> SitePage:
+def merges(user: LoggedInUserDep, form: Annotated[MergeRequestForm, Query()]) -> SitePage:
     merge_requests = CommunityEditsQueue.get_requests(
         page=form.page,
         limit=form.limit,
@@ -89,7 +88,6 @@ def merges(request: Request, user: LoggedInUserDep, form: Annotated[MergeRequest
         "closed": CommunityEditsQueue.get_counts_by_mode(mode="closed", submitter=form.submitter, reviewer=form.reviewer),
     }
     nav = MergesNav.build(
-        request,
         form,
         username=user.key.split("/")[-1],
         submitters=[s.get("submitter", "default submitter") for s in CommunityEditsQueue.get_submitters()],
