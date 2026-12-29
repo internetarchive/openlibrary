@@ -13,7 +13,7 @@ from pydantic import Field
 from openlibrary.core.edits import STATS_RANGES, STATS_SORT_COLUMNS, CommunityEditsQueue, MergeStatsRow, StatsRole, StatsSort
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
-from openlibrary.fastapi.auth import LoggedInUserDep  # noqa: TC001
+from openlibrary.fastapi.auth import LoginOrRedirectDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import PageQuery
 from openlibrary.i18n import gettext as _
@@ -52,7 +52,7 @@ class MergeStatsNav:
         )
 
 
-def require_librarian(user: LoggedInUserDep) -> ShellUser:
+def require_librarian_or_redirect(user: LoginOrRedirectDep) -> ShellUser:
     """Librarians, super-librarians and admins: everyone who submits or reviews merge requests.
 
     A visitor is sent to log in and back; a member without the role gets a 403.
@@ -63,7 +63,7 @@ def require_librarian(user: LoggedInUserDep) -> ShellUser:
 
 
 # On the router, so a page added here can't be left ungated.
-pages = APIRouter(route_class=SitePageRoute, dependencies=[Depends(require_librarian)])
+pages = APIRouter(route_class=SitePageRoute, dependencies=[Depends(require_librarian_or_redirect)])
 PAGE_SIZE = 25
 
 

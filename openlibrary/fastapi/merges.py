@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openlibrary.core.edits import ApiMode, CommunityEditsQueue
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.fastapi.auth import LibrarianDep, LoggedInUserDep  # noqa: TC001
+from openlibrary.fastapi.auth import LibrarianDep, LoginOrRedirectDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import PageQuery
 from openlibrary.plugins.upstream.edits import create_request, update_request
@@ -72,7 +72,7 @@ router = APIRouter(tags=["merges"])
 
 
 @pages.get("/merges")
-def merges(user: LoggedInUserDep, form: Annotated[MergeRequestForm, Query()]) -> SitePage:
+def merges(user: LoginOrRedirectDep, form: Annotated[MergeRequestForm, Query()]) -> SitePage:
     merge_requests = CommunityEditsQueue.get_requests(
         page=form.page,
         limit=form.limit,

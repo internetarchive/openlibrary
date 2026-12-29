@@ -198,14 +198,14 @@ async def require_librarian(
 LibrarianDep = Annotated[AuthenticatedUser, Depends(require_librarian)]
 
 
-def require_login(user: CurrentUserDep, fullpath: Annotated[str, Depends(get_fullpath)]) -> ShellUser:
-    """For HTML pages: the logged-in user, or a redirect to log in and come back, as web.py's ``require_login`` did."""
+def require_login_or_redirect(user: CurrentUserDep, fullpath: Annotated[str, Depends(get_fullpath)]) -> ShellUser:
+    """For HTML pages: the logged-in user, or a 303 to the login page that returns here afterwards."""
     if user is None:
         raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": "/account/login?" + urlencode({"redirect": fullpath})})
     return user
 
 
-LoggedInUserDep = Annotated[ShellUser, Depends(require_login)]
+LoginOrRedirectDep = Annotated[ShellUser, Depends(require_login_or_redirect)]
 
 
 def require_super_librarian_or_higher(
