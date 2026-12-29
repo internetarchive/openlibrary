@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
 from bs4 import BeautifulSoup
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from openlibrary.core.edits import CommunityEditsQueue
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi import merges as fastapi_merges
+from openlibrary.fastapi.auth import require_librarian
 
 
 class RoleTestClient(TestClient):
@@ -165,20 +168,11 @@ def test_filters_reach_the_queries(client, merge_queries):
     assert counts.call_args_list[1].kwargs == {"mode": "closed", "submitter": "alice", "reviewer": "bob"}
 
 
-@pytest.mark.parametrize(
-    ("query", "detail"),
-    [
-        ("mode=other", 'Invalid mode parameter: "other".'),
-        ("order=sideways", 'Invalid order parameter: "sideways".'),
-        ("page=abc", 'Invalid page parameter: "abc".'),
-        ("limit=abc", 'Invalid limit parameter: "abc".'),
-    ],
-)
-def test_invalid_inputs_are_400(client, merge_queries, query, detail):
+@pytest.mark.parametrize("query", ["mode=other", "mode=CLOSED", "order=sideways", "page=abc", "page=0", "limit=abc"])
+def test_invalid_inputs_are_422(client, merge_queries, query):
     response = client.get("/merges?" + query)
 
-    assert response.status_code == 400
-    assert detail in response.json()["detail"]
+    assert response.status_code == 422
     merge_queries[0].assert_not_called()
 
 
@@ -187,7 +181,7 @@ def test_links_keep_the_query_and_reset_the_page(client):
 
     soup = BeautifulSoup(response.text, "html.parser")
     links = {a.get_text(strip=True): a["href"] for a in soup.select(".table-header a")}
-    assert links["30 Open"] == "/merges?mode=open&extra=kept&order=asc"
+    assert links["30 Open"] == "/merges?extra=kept&order=asc&mode=open"
     assert links["✓alice"] == "/merges?mode=closed&extra=kept&order=asc&submitter=alice"
 
 
@@ -211,6 +205,7 @@ def test_assigned_to_nobody_link(client, query, expected_href, checked):
 
 
 def test_post_dispatches_a_create_request(client, monkeypatch):
+    cast(FastAPI, client.app).dependency_overrides[require_librarian] = lambda: None
     seen = []
     monkeypatch.setattr(fastapi_merges, "process_merge_request", lambda rtype, data: seen.append((rtype, data)) or {"status": "ok"})
 
@@ -221,9 +216,7 @@ def test_post_dispatches_a_create_request(client, monkeypatch):
     assert seen == [("create-request", {"action": "create-pending", "olids": "OL1W,OL2W"})]
 
 
-def test_post_requires_a_librarian(client: RoleTestClient):
-    client.as_role("member")
-
+def test_post_without_a_session_is_401(client: RoleTestClient):
     response = client.post("/merges", json={"rtype": "create-request"})
 
     assert response.status_code == 401

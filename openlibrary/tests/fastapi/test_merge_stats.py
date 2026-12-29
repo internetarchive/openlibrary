@@ -91,18 +91,12 @@ def test_filters_reach_the_queries(client: RoleTestClient, stats_queries, date_r
     get_count.assert_awaited_once_with("submitter", since=since)
 
 
-@pytest.mark.parametrize("query", ["group=other", "range=week", "sort=evil", "order=sideways", "page=abc", "page=1.5"])
-def test_invalid_inputs_are_400_without_reading_database(client: RoleTestClient, stats_queries, query: str):
+@pytest.mark.parametrize("query", ["group=other", "range=week", "sort=evil", "order=sideways", "page=abc", "page=1.5", "page=0", "page=-3"])
+def test_invalid_inputs_are_422_without_reading_database(client: RoleTestClient, stats_queries, query: str):
     response = client.get("/stats/merges?" + query)
-    assert response.status_code == 400
+    assert response.status_code == 422
     for query_mock in stats_queries:
         query_mock.assert_not_awaited()
-
-
-@pytest.mark.parametrize("page", ["0", "-3"])
-def test_nonpositive_page_is_clamped(client: RoleTestClient, stats_queries, page: str):
-    assert client.get(f"/stats/merges?page={page}").status_code == 200
-    assert stats_queries[0].await_args.kwargs["page"] == 1
 
 
 def test_last_repeated_parameter_wins_and_unknown_is_ignored(client: RoleTestClient, stats_queries):

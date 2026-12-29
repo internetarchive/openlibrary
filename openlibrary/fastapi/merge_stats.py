@@ -9,13 +9,14 @@ from functools import partial
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ValidationInfo, field_validator
+from pydantic import BaseModel, Field
 
 from openlibrary.core.edits import STATS_RANGES, STATS_SORT_COLUMNS, CommunityEditsQueue, MergeStatsRow, StatsRole, StatsSort
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
-from openlibrary.fastapi.shared.dependencies import PositiveIntParam, changequery
-from openlibrary.fastapi.shared.site_page import LoggedInUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.auth import LoggedInUserDep  # noqa: TC001
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.utils import changequery
 from openlibrary.i18n import gettext as _
 
 if TYPE_CHECKING:
@@ -27,19 +28,9 @@ class MergeStatsForm(BaseModel):
     range: Literal["all", "year", "month"] = "all"
     sort: StatsSort = "total"
     order: Literal["asc", "desc"] = "desc"
-    page: PositiveIntParam = 1
+    page: Annotated[int, Field(ge=1)] = 1
 
     GROUPS: ClassVar[dict[str, StatsRole]] = {"reviewers": "reviewer", "submitters": "submitter"}
-
-    @field_validator("group", "range", "sort", "order", mode="before")
-    @classmethod
-    def valid_choice(cls, value: str, info: ValidationInfo) -> str:
-        assert info.field_name is not None
-        choices = {"group": cls.GROUPS, "range": STATS_RANGES, "sort": STATS_SORT_COLUMNS, "order": ("asc", "desc")}
-        if value not in choices[info.field_name]:
-            suffix = 'Must be "asc" or "desc".' if info.field_name == "order" else f"Must be one of {list(choices[info.field_name])}."
-            raise HTTPException(400, detail=f'Invalid {info.field_name} parameter: "{value}". {suffix}')
-        return value
 
 
 @dataclass(frozen=True)

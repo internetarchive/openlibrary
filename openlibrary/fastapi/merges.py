@@ -6,44 +6,30 @@ from functools import partial
 from math import ceil
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, field_validator
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, Field
 
 from openlibrary.core.edits import ApiMode, CommunityEditsQueue
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.fastapi.shared.dependencies import PositiveIntParam, changequery
-from openlibrary.fastapi.shared.site_page import LoggedInUserDep, SitePage, SitePageRoute, require_login
+from openlibrary.fastapi.auth import LibrarianDep, LoggedInUserDep  # noqa: TC001
+from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
+from openlibrary.fastapi.shared.utils import changequery
 from openlibrary.plugins.upstream.edits import process_merge_request
 
 PAGE_SIZE = 25
 
 
 class MergeRequestForm(BaseModel):
-    page: PositiveIntParam = 1
-    limit: PositiveIntParam = PAGE_SIZE
+    page: Annotated[int, Field(ge=1)] = 1
+    limit: Annotated[int, Field(ge=1)] = PAGE_SIZE
     mode: ApiMode = "open"
     submitter: str | None = None
     reviewer: str | None = None
     order: Literal["asc", "desc"] = "desc"
     status: str | None = None
 
-    @field_validator("mode", mode="before")
-    @classmethod
-    def valid_mode(cls, value: str) -> str:
-        if value and value.lower() in CommunityEditsQueue.MODES:
-            return value.lower()
-        raise HTTPException(400, detail=f'Invalid mode parameter: "{value}". Must be one of {list(CommunityEditsQueue.MODES.keys())}.')
 
-    @field_validator("order", mode="before")
-    @classmethod
-    def valid_order(cls, value: str) -> str:
-        if value and value.lower() in ("asc", "desc"):
-            return value.lower()
-        raise HTTPException(400, detail=f'Invalid order parameter: "{value}". Must be "asc" or "desc".')
-
-
-pages = APIRouter(route_class=SitePageRoute, dependencies=[Depends(require_login)])
+pages = APIRouter(route_class=SitePageRoute)
 
 
 @pages.get("/merges")
@@ -79,9 +65,6 @@ def merges(request: Request, user: LoggedInUserDep, form: Annotated[MergeRequest
 
 
 @pages.post("/merges")
-def merges_post(user: LoggedInUserDep, body: dict) -> JSONResponse:
-    if not user.is_librarian:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED)
-
+def merges_post(_: LibrarianDep, body: dict) -> dict:
     rtype = body.pop("rtype", "")
-    return JSONResponse(process_merge_request(rtype, body))
+    return process_merge_request(rtype, body)
