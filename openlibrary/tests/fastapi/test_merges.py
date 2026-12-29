@@ -36,7 +36,7 @@ ROWS = [
 ]
 
 
-def shell_user(is_librarian: bool, *, is_super_librarian: bool = False, is_in_super_librarian_group: bool = False) -> ShellUser:
+def shell_user(is_librarian: bool, *, is_super_librarian: bool = False) -> ShellUser:
     return ShellUser(
         key="/people/u",
         displayname="u",
@@ -45,7 +45,6 @@ def shell_user(is_librarian: bool, *, is_super_librarian: bool = False, is_in_su
         is_librarian=is_librarian,
         is_super_librarian=is_super_librarian,
         open_merges_count=0,
-        is_in_super_librarian_group=is_in_super_librarian_group,
     )
 
 
@@ -67,8 +66,7 @@ def client(site_page_app, merge_queries, monkeypatch) -> RoleTestClient:
         "visitor": None,
         "member": shell_user(False),
         "librarian": shell_user(True),
-        "super_librarian": shell_user(True, is_super_librarian=True, is_in_super_librarian_group=True),
-        "admin": shell_user(True, is_super_librarian=True),
+        "super_librarian": shell_user(True, is_super_librarian=True),
     }
     role = {"now": "librarian"}
     monkeypatch.setattr("openlibrary.fastapi.shared.site_page.load_shell_user", lambda: roles[role["now"]])
@@ -132,8 +130,8 @@ def test_a_super_librarian_gets_merge_controls(client: RoleTestClient):
     assert unassign["aria-label"] == "Unassign reviewer"
 
 
-def test_an_admin_without_super_librarian_gets_no_merge_controls(client: RoleTestClient):
-    client.as_role("admin")
+def test_a_librarian_gets_no_merge_controls(client: RoleTestClient):
+    client.as_role("librarian")
 
     response = client.get("/merges")
 

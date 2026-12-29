@@ -3,7 +3,7 @@
 {% from "merge_request_table/table_header.html.jinja" import table_header %}
 {% from "merge_request_table/table_row.html.jinja" import table_row %}
 {% set username = user.key.split('/')[-1] if user else none %}
-{% set can_merge = user and user.is_in_super_librarian_group %}
+{% set can_merge = user and user.is_super_librarian %}
 {% set reviewer = form.reviewer %}
 {% set submitter = form.submitter %}
 {% set mode = form.mode %}
