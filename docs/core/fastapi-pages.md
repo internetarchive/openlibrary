@@ -63,7 +63,7 @@ Each argument has one job:
    - Lenient means plain `str` fields and no rejecting validators in the base. The strictness lives in types as well as validators: `PublicQueryOptions` (`fastapi/search.py`) has a `q` validator (at least 3 characters, not just "the") and `Literal["true", "false"]` fields, so it can't be the base as it is. The JSON subclass narrows the types (`int`, `Literal`) and adds the validators.
    - Decide what the page does with input it can't use (`page=abc`): fall back to a default and render, or render an error page. web.py's `/search?page=abc` is a 500 today; don't copy that.
 
-3. **Put any other request-derived value in a dependency.** Write a frozen dataclass with a `from_request(request)` classmethod and expose it as an `XxxDep = Annotated[Xxx, Depends(Xxx.from_request)]` alias (see `SearchNav`). Use this for anything a template needs beyond the query fields, such as the current path or a link carrying the query string. Shared ones go in `openlibrary/fastapi/shared/dependencies.py`.
+3. **Put any other request-derived value in a dependency.** Write a frozen dataclass with a `from_request(request)` classmethod and expose it as an `XxxDep = Annotated[Xxx, Depends(Xxx.from_request)]` alias (see `SearchNav`). Use this for anything a template needs beyond the query fields, such as the current path. Shared ones go in `openlibrary/fastapi/shared/dependencies.py`. A link to the same page with some query fields changed (filters, sorting, a reset page) comes from the query model instead: derive it from `PageQuery` and call `form.href(...)`.
 
 4. **Return `SitePage(body, page=PageMeta(...))`.** `PageMeta` carries what Templetor pages set with `$var`/`$putctx`: title, CSS file, body classes and attributes, links, meta tags. Always pass a title; without one it's the URL path, as on web.py. The shell escapes the title, `bodyattrs`, `links` and `metatags`, so a book title or a URL can go in as it is. Wrap HTML you built yourself (a `<link>`, a `<meta>`) in `markupsafe.Markup`, and build it with `Markup(...).format(...)`, which escapes what goes into it. web.py's values come through as `Markup`, because Templetor escaped them already.
 
@@ -127,6 +127,22 @@ The two tests:
 - Keep it in draft until it's ready for review.
 - After you merge master, regenerate `messages.pot`.
 - If your PR adds, moves or removes a route (any new path or method FastAPI serves), commit the regenerated route lists: `conf/k8s/fastapi-routes.yaml` for Kubernetes and `conf/haproxy/fastapi-routes-*.txt` for the production HAProxy. `openlibrary/tests/fastapi/test_fastapi_routes.py` fails while they are stale and prints the command to run. See #14384.
+
+## Use what exists
+
+Before writing a helper, check this table and search the code for one that does the job. A second copy, or a hand-rolled version of something FastAPI or Pydantic does, is a review finding that blocks merging.
+
+| Need | Use |
+|---|---|
+| The logged-in user, or `None` for a visitor | `CurrentUserDep` (`shared/site_page.py`) |
+| A page only for logged-in users: send visitors to log in and back | `LoginOrRedirectDep` (`fastapi/auth.py`) |
+| Librarian flags | `ShellUser.is_librarian` (librarian or higher) and `ShellUser.is_super_librarian` (super-librarian or admin) |
+| A JSON endpoint for librarians: 401 without a session, 403 for others | `LibrarianDep` (`fastapi/auth.py`) |
+| Query parameters: types, ranges, allowed values | An `Annotated[Model, Query()]` model with `Field(ge=...)` and `Literal[...]`; FastAPI answers bad input with a 422 |
+| A JSON body | A Pydantic model; for one endpoint with several kinds of body, a discriminated union (`Field(discriminator=...)`) |
+| Links to the same page with some query fields changed | The query model's `href()`, from `PageQuery` (`shared/utils.py`) |
+| A request-derived value for the template | A frozen dataclass with `from_request` and an `XxxDep` alias (step 3) |
+| Flash messages | `set_flash_cookie` / `set_flash_cookies` (`shared/utils.py`) |
 
 ## Where code goes
 
