@@ -11,13 +11,12 @@ import pytest
 # The script imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
+from scripts.drain_pageviews import limit_resources, pod_memory_limit
 from scripts.dump_tables import LocalGzipWriter, S3GzipWriter
 from scripts.dump_tables_duckdb import (
     compare,
     finished_chunks,
     judge,
-    limit_resources,
-    pod_memory_limit,
     publish,
     publish_saved,
     read_chunks,
@@ -91,7 +90,7 @@ def test_limit_resources_takes_most_of_the_pods_memory_when_none_is_set(con, mon
     monkeypatch.delenv("OL_DUCKDB_MEMORY_LIMIT", raising=False)
     limit = tmp_path / "memory.max"
     limit.write_text("10000000000\n")
-    monkeypatch.setattr("scripts.dump_tables_duckdb.pod_memory_limit", lambda: pod_memory_limit(str(limit)))
+    monkeypatch.setattr("scripts.drain_pageviews.pod_memory_limit", lambda: pod_memory_limit(str(limit)))
     limit_resources(con)
     assert con.execute("SELECT value FROM duckdb_settings() WHERE name = 'memory_limit'").fetchone()[0].startswith("6.5")
 

@@ -274,37 +274,11 @@ def judge(old_rows: int, new_rows: int, only_old: int, only_new: int, max_ratio:
     return f"{differing} rows differ, within the allowed share", failed
 
 
-def pod_memory_limit(path: str = "/sys/fs/cgroup/memory.max") -> int | None:
-    """Returns the memory limit of the pod in bytes, or None if there is none."""
-    try:
-        text = Path(path).read_text().strip()
-    except OSError:
-        return None
-    return int(text) if text.isdigit() else None
-
-
-def limit_resources(con: duckdb.DuckDBPyConnection) -> None:
-    """DuckDB sizes itself to the machine, not to the pod, and does not count everything the process allocates."""
-    if not os.environ.get("OL_DUCKDB_MEMORY_LIMIT") and (limit := pod_memory_limit()):
-        # The rest is for what DuckDB's limit does not cover: the process's own memory, gzip and rclone
-        con.execute("SET memory_limit = ?", [f"{int(limit * 0.7)}B"])
-    for setting, var in (
-        ("memory_limit", "OL_DUCKDB_MEMORY_LIMIT"),
-        ("temp_directory", "OL_DUCKDB_TEMP_DIRECTORY"),
-        ("max_temp_directory_size", "OL_DUCKDB_MAX_TEMP_SIZE"),
-        ("threads", "OL_DUCKDB_THREADS"),
-    ):
-        if value := os.environ.get(var):
-            con.execute(f"SET {setting} = ?", [value])
-    con.execute("SET preserve_insertion_order = false")
-
-
 def main(tables: list[str], upto: date, store: str, reference: str) -> int:
     load_settings(None)
     # One S3 secret serves every s3:// path, so either store can ask for it
     con = connect(store if store.startswith("s3://") else reference)
     con.execute("LOAD postgres")
-    limit_resources(con)
     attached = {}
     failed = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:

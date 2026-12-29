@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 import web
-from fastapi import FastAPI
 
 from openlibrary.contribute import book_page, save
-from openlibrary.fastapi.shared.dependencies import get_client_ip
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -58,11 +56,7 @@ def fill(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser)
     stubs["render"].side_effect = lambda template, **_kw: template
     stubs["open"].return_value = ["languages"]
     stubs["listing"].return_value = None
-    # TestClient.app is typed as a bare ASGI app.
-    overrides = cast(FastAPI, fastapi_client.app).dependency_overrides
-    overrides[get_client_ip] = lambda: "203.0.113.7"
     yield stubs
-    overrides.pop(get_client_ip, None)
     for p in patches.values():
         p.stop()
 

@@ -13,6 +13,7 @@ import web
 from infogami.infobase.utils import flatten
 from openlibrary.core import cache
 from openlibrary.core.async_db import connection, fetch_all, fetch_val
+from openlibrary.core.bookshelves_events import BookshelfEvent
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
@@ -30,8 +31,9 @@ YEAR_SHELF_QUERIES: MappingProxyType[ReadingLogSort, str] = MappingProxyType(
     {
         sort: (
             "SELECT b.work_id, b.created, b.edition_id FROM bookshelves_books b "
-            "INNER JOIN bookshelves_events e ON b.work_id = e.work_id AND b.username = e.username "
-            "WHERE b.username = %(username)s AND e.event_date LIKE %(checkin_year)s "
+            "WHERE b.username = %(username)s AND EXISTS ("
+            "SELECT 1 FROM bookshelves_events e WHERE e.username = b.username AND e.work_id = b.work_id "
+            f"AND e.event_type = {BookshelfEvent.FINISH:d} AND e.event_date LIKE %(checkin_year)s) "
             f"ORDER BY b.created {direction}, b.work_id {direction}"
         )
         for sort, direction in cast(list[tuple[ReadingLogSort, str]], [("created asc", "ASC"), ("created desc", "DESC")])
@@ -193,10 +195,9 @@ class Bookshelves(db.CommonExtras):
     async def add_solr_works_async(readinglog_items, fields: Iterable[str] | None = None) -> None:
         """Given a list of readinglog_items, such as those returned by
         Bookshelves.most_logged_books, fetch the corresponding Open Library
-        book records from solr with availability. This will add a 'work' key
-        to each item in readinglog_items.
+        book records from solr. This will add a 'work' key to each item in
+        readinglog_items; callers add the availability they need.
         """
-        from openlibrary.core.lending import add_availability_async
         from openlibrary.plugins.worksearch.code import get_solr_works_async
 
         # This gives us a dict of all the works representing
@@ -207,8 +208,6 @@ class Bookshelves(db.CommonExtras):
             editions=True,
             request_label="MOST_LOGGED_WORKS",
         )
-
-        await add_availability_async([((w.get("editions") or {}).get("docs") or [None])[0] or w for w in work_index.values()])
 
         # Attach items from the work_index in the order
         # they are represented by the trending logged books

@@ -69,6 +69,26 @@ async def test_get_revisions_reads_them_all_in_one_query(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_versions_clamps_the_page(monkeypatch):
+    calls = []
+
+    async def fetch_all(query, params):
+        calls.append(params)
+        return []
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+    monkeypatch.setattr(infobase_async.config, "infobase", {}, raising=False)
+
+    await infobase_async.get_versions("/works/OL1W", "/people/x", offset=-5, limit=5000)
+    await infobase_async.get_versions("/works/OL1W")
+
+    assert calls == [
+        {"key": "/works/OL1W", "author": "/people/x", "offset": 0, "limit": 1000},
+        {"key": "/works/OL1W", "author": None, "offset": 0, "limit": 20},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_latest_data_of_type_decodes_each_row(monkeypatch):
     calls = []
 
@@ -131,3 +151,26 @@ async def test_another_loop_reads_the_database(queried):
     assert await infobase_async.get(WORK["key"]) == {**WORK, "subjects": [{"key": "/authors/OL1A"}]}
     assert await infobase_async.get("/works/OL2W") is None
     assert queried == [[WORK["key"]], ["/works/OL2W"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("use_bot_column", "use_machine_comment", "bot", "machine_comment"),
+    [(None, None, True, False), (False, True, False, True)],
+)
+async def test_get_versions_columns_follow_the_settings(monkeypatch, use_bot_column, use_machine_comment, bot, machine_comment):
+    queries = []
+
+    async def fetch_all(query, params):
+        queries.append(query)
+        return []
+
+    monkeypatch.setattr(infobase_async, "fetch_all", fetch_all)
+    flags = {k: v for k, v in {"use_bot_column": use_bot_column, "use_machine_comment": use_machine_comment}.items() if v is not None}
+    monkeypatch.setattr(infobase_async.config, "infobase", flags, raising=False)
+
+    await infobase_async.get_versions("/works/OL1W")
+
+    assert ("transaction.bot" in queries[0]) is bot
+    assert ("version.machine_comment" in queries[0]) is machine_comment
+    assert "ip" not in queries[0].split("FROM")[0].replace("transaction.", " ").split()

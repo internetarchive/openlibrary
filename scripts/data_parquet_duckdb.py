@@ -17,7 +17,8 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 import duckdb
 
 from openlibrary.settings import load_settings
-from scripts.dump_tables_duckdb import attach, limit_resources
+from scripts.drain_pageviews import limit_resources
+from scripts.dump_tables_duckdb import attach
 
 
 def write_slice(con: duckdb.DuckDBPyConnection, db: str, low: int, high: int, target: Path) -> None:
