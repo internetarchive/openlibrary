@@ -1026,7 +1026,7 @@ class new:
 
     def POST(self):
         if not can_write():
-            raise Forbidden(_("Permission denied."))
+            raise Forbidden("Permission Denied.")
 
         try:
             query = json.loads(web.data())

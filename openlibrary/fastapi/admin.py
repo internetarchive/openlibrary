@@ -74,7 +74,7 @@ def people_view_post(
     if action == "block_account_and_revert":
         account.block()
         edit_count, deleted_count = revert_all_user_edits(account)
-        message = _("Blocked the account.") + " " + _("Reverted %(edits)d edits and deleted %(deleted)d records.", edits=edit_count, deleted=deleted_count)
+        message = _("Blocked the account. Reverted %(edits)d edits and deleted %(deleted)d records.", edits=edit_count, deleted=deleted_count)
         return _redirect(request, "info", message)
 
     if action == "unblock_account":

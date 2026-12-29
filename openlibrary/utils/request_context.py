@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import unquote
@@ -384,6 +384,19 @@ def web_ctx_ip(ip: str):
         yield
     finally:
         web.ctx.ip = original_ip
+
+
+@contextmanager
+def request_lang(lang: str):
+    """Translate into ``lang`` instead of the request's language.
+
+    For a JSON API that returns messages the HTML pages share: they translate them, but API clients get English.
+    """
+    token = req_context.set(replace(req_context.get(), lang=lang))
+    try:
+        yield
+    finally:
+        req_context.reset(token)
 
 
 def get_provider_pref() -> str | None:

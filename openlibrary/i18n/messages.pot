@@ -310,11 +310,11 @@ msgstr ""
 msgid "YAML Representation:"
 msgstr ""
 
-#: RecentChanges.html history.html lists/export_as_html.html recentchanges/default/path.html recentchanges/default/path.html.jinja recentchanges/updated_records.html
+#: RecentChanges.html history.html lists/export_as_html.html recentchanges/default/path.html.jinja recentchanges/updated_records.html
 msgid "Title unknown"
 msgstr ""
 
-#: RecentChanges.html history.html recentchanges/default/path.html recentchanges/default/path.html.jinja recentchanges/updated_records.html
+#: RecentChanges.html history.html recentchanges/default/path.html.jinja recentchanges/updated_records.html
 msgid "Author name unknown"
 msgstr ""
 
@@ -2086,7 +2086,7 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
-#: admin/imports_by_date.html admin/new_accounts.html.jinja admin/people/view.html openlibrary/core/edits.py
+#: admin/imports_by_date.html openlibrary/accounts/model.py openlibrary/core/edits.py
 msgid "Pending"
 msgstr ""
 
@@ -2515,7 +2515,7 @@ msgstr ""
 msgid "Blocked, edits reverted"
 msgstr ""
 
-#: admin/new_accounts.html.jinja admin/people/view.html type/user/view.html
+#: admin/new_accounts.html.jinja openlibrary/accounts/model.py type/user/view.html
 msgid "Blocked"
 msgstr ""
 
@@ -2878,14 +2878,6 @@ msgstr ""
 
 #: admin/people/index.html admin/people/view.html
 msgid "Edit History"
-msgstr ""
-
-#: admin/people/view.html
-msgid "Active"
-msgstr ""
-
-#: admin/people/view.html
-msgid "Verified"
 msgstr ""
 
 #: admin/people/view.html
@@ -6080,37 +6072,37 @@ msgstr ""
 msgid "Review what's changed in from the previous revision"
 msgstr ""
 
-#: RecentChanges.html recentchanges/default/path.html recentchanges/default/path.html.jinja recentchanges/updated_records.html
+#: RecentChanges.html recentchanges/default/path.html.jinja recentchanges/updated_records.html
 msgid "diff"
 msgstr ""
 
-#: recentchanges/add-book/comment.html recentchanges/add-book/comment.html.jinja
-msgid "Unknown publisher"
-msgstr ""
-
-#: recentchanges/add-book/comment.html
+#: recentchanges/add-book/comment.html.jinja
 msgid "Added new edition."
 msgstr ""
 
-#: recentchanges/add-book/comment.html
+#: recentchanges/add-book/comment.html.jinja
 msgid "Added new work."
 msgstr ""
 
-#: recentchanges/add-book/comment.html
+#: recentchanges/add-book/comment.html.jinja
 msgid "Added new author."
 msgstr ""
 
-#: recentchanges/add-book/comment.html recentchanges/add-book/comment.html.jinja
+#: recentchanges/add-book/comment.html.jinja
+msgid "Unknown publisher"
+msgstr ""
+
+#: recentchanges/add-book/comment.html.jinja
 #, python-format
 msgid "Added %(edition)s edition of %(work)s, and added a new author %(author)s."
 msgstr ""
 
-#: recentchanges/add-book/comment.html recentchanges/add-book/comment.html.jinja
+#: recentchanges/add-book/comment.html.jinja
 #, python-format
 msgid "Added %(edition)s edition of %(work)s."
 msgstr ""
 
-#: recentchanges/add-book/path.html recentchanges/add-book/path.html.jinja recentchanges/default/path.html recentchanges/default/path.html.jinja recentchanges/edit-book/path.html recentchanges/edit-book/path.html.jinja recentchanges/merge/path.html recentchanges/merge/path.html.jinja
+#: recentchanges/add-book/path.html recentchanges/add-book/path.html.jinja recentchanges/default/path.html.jinja recentchanges/edit-book/path.html recentchanges/edit-book/path.html.jinja recentchanges/merge/path.html recentchanges/merge/path.html.jinja
 msgid "expand"
 msgstr ""
 
@@ -6118,16 +6110,16 @@ msgstr ""
 msgid "opened a new Open Library account!"
 msgstr ""
 
-#: recentchanges/default/path.html recentchanges/default/path.html.jinja
+#: recentchanges/default/path.html.jinja
 #, python-format
 msgid "%(name)s (list)"
 msgstr ""
 
-#: RecentChanges.html recentchanges/default/path.html recentchanges/default/path.html.jinja
+#: RecentChanges.html recentchanges/default/path.html.jinja
 msgid "Review what's changed from the previous revision"
 msgstr ""
 
-#: recentchanges/default/path.html recentchanges/default/path.html.jinja
+#: recentchanges/default/path.html.jinja
 #, python-format
 msgid "%(count)d record"
 msgid_plural "%(count)d records"
@@ -6138,52 +6130,66 @@ msgstr[1] ""
 msgid "Updated Records"
 msgstr ""
 
-#: recentchanges/lists/comment.html recentchanges/lists/comment.html.jinja
+#: recentchanges/lists/comment.html.jinja
 msgid "Created a new list."
 msgstr ""
 
-#: recentchanges/lists/comment.html recentchanges/lists/comment.html.jinja
+#: recentchanges/lists/comment.html.jinja
 #, python-format
 msgid "Added %(item)s to the list."
 msgstr ""
 
-#: recentchanges/lists/comment.html recentchanges/lists/comment.html.jinja
+#: recentchanges/lists/comment.html.jinja
 #, python-format
 msgid "Removed %(item)s from the list."
 msgstr ""
 
-#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
+#: recentchanges/merge/comment.html.jinja
 msgid "Merged duplicate author records."
 msgstr ""
 
-#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
+#: recentchanges/merge/comment.html.jinja
 msgid "Merged duplicate work records."
 msgstr ""
 
-#: recentchanges/merge/comment.html recentchanges/merge/comment.html.jinja
+#: recentchanges/merge/comment.html.jinja
 #, python-format
 msgid "Merged duplicate %(record_type)s records."
 msgstr ""
 
-#: recentchanges/merge/comment.html
-#, python-format
-msgid "See <a href=\"%s\">details</a>."
+#: MergeUI/utils.js recentchanges/merge/comment.html.jinja
+msgid "author"
 msgstr ""
 
-#: recentchanges/merge/comment.html
+#: openlibrary/tests/core/test_i18n.py recentchanges/merge/comment.html.jinja
+msgid "book"
+msgid_plural "books"
+msgstr[0] ""
+msgstr[1] ""
+
+#: recentchanges/merge/comment.html.jinja search/subjects.html.jinja
+msgid "work"
+msgstr ""
+
+#: recentchanges/merge/comment.html.jinja
 #, python-format
 msgid "Merged %(count)d duplicate %(type)s record into this primary."
 msgid_plural "Merged %(count)d duplicate %(type)s records into this primary."
 msgstr[0] ""
 msgstr[1] ""
 
-#: recentchanges/merge/comment.html
+#: recentchanges/merge/comment.html.jinja
 msgid "Marked as duplicate."
 msgstr ""
 
-#: recentchanges/merge/comment.html
+#: recentchanges/merge/comment.html.jinja
 #, python-format
 msgid "Merged %(page_type)s into primary %(record_type)s record."
+msgstr ""
+
+#: recentchanges/merge/comment.html.jinja
+#, python-format
+msgid "See <a href=\"%(url)s\">details</a>."
 msgstr ""
 
 #: recentchanges/merge/message.html
@@ -6379,10 +6385,6 @@ msgstr ""
 
 #: bulk-tagger/index.js openlibrary/plugins/upstream/addtag.py search/subjects.html.jinja
 msgid "person"
-msgstr ""
-
-#: search/subjects.html.jinja
-msgid "work"
 msgstr ""
 
 #: search/subjects.html.jinja
@@ -13957,10 +13959,6 @@ msgid "authors"
 msgstr ""
 
 #: MergeUI/utils.js
-msgid "author"
-msgstr ""
-
-#: MergeUI/utils.js
 msgid "role"
 msgstr ""
 
@@ -14814,7 +14812,7 @@ msgstr ""
 msgid "Search hasn't taken in any edits for a while. Edits made since then don't show up in search yet."
 msgstr ""
 
-#: lit/OlSearchStatus.js openlibrary/core/edits.py
+#: lit/OlSearchStatus.js openlibrary/accounts/model.py openlibrary/core/edits.py
 msgid "Unknown"
 msgstr ""
 
@@ -16038,6 +16036,14 @@ msgstr ""
 
 #: stats/index.js
 msgid "<span class=\"login-counts\">0</span> patrons have logged in at least once over the past 30 days."
+msgstr ""
+
+#: openlibrary/accounts/model.py
+msgid "Active"
+msgstr ""
+
+#: openlibrary/accounts/model.py
+msgid "Verified"
 msgstr ""
 
 #: openlibrary/accounts/model.py
@@ -18009,12 +18015,8 @@ msgid "Password updated successfully!"
 msgstr ""
 
 #: openlibrary/fastapi/admin.py
-msgid "Blocked the account."
-msgstr ""
-
-#: openlibrary/fastapi/admin.py openlibrary/plugins/admin/code.py
 #, python-format
-msgid "Reverted %(edits)d edits and deleted %(deleted)d records."
+msgid "Blocked the account. Reverted %(edits)d edits and deleted %(deleted)d records."
 msgstr ""
 
 #: openlibrary/fastapi/admin.py
@@ -18331,6 +18333,11 @@ msgid "Blocked %(count)d account."
 msgid_plural "Blocked %(count)d accounts."
 msgstr[0] ""
 msgstr[1] ""
+
+#: openlibrary/plugins/admin/code.py
+#, python-format
+msgid "Reverted %(edits)d edits and deleted %(deleted)d records."
+msgstr ""
 
 #: openlibrary/plugins/admin/code.py
 msgid "Your IP address is blocked."
@@ -19761,12 +19768,6 @@ msgstr ""
 #: openlibrary/plugins/worksearch/sort_menu.py
 msgid "Work Title (beta: Librarian only)"
 msgstr ""
-
-#: openlibrary/tests/core/test_i18n.py
-msgid "book"
-msgid_plural "books"
-msgstr[0] ""
-msgstr[1] ""
 
 #: openlibrary/tests/core/test_i18n.py
 #, python-format

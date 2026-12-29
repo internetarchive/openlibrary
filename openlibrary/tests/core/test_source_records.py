@@ -50,6 +50,7 @@ def test_get_source_record(record_id, source_name, source_url):
         ),
         ("idb:9780803226616", '<a href="https://isbndb.com/">ISBNdb</a>'),
         ("openalex:W2741809807", '<a href="https://openalex.org/W2741809807">OpenAlex</a>'),
+        ("promise:bwb_daily_pallets_2021-05-13", '<a href="https://archive.org/details/bwb_daily_pallets_2021-05-13">Promise Item</a>'),
     ],
 )
 def test_get_source_html(record_id, expected):

@@ -93,3 +93,14 @@ def test_new_api_checks_and_saves_to_current_site(current_site, monkeypatch):
     assert json.loads(code.new().POST()) == "/books/OL1M"
     assert current_site.get("/books/OL1M").title == "New book"
     assert current_site.changesets[-1]["kind"] == "test-create"
+
+
+def test_new_api_refuses_in_english(monkeypatch, request_context_fixture):
+    request_context_fixture(lang="fr")
+    monkeypatch.setattr("openlibrary.i18n.load_translations", lambda lang: Mock(ugettext=lambda text: f"[{text}]"))
+    monkeypatch.setattr(code, "can_write", lambda: False)
+
+    with pytest.raises(code.Forbidden) as refused:
+        code.new().POST()
+
+    assert refused.value.data == "Permission Denied."

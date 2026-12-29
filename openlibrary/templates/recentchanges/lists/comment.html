@@ -1,16 +1,3 @@
 $def with (change, page=None)
 
-$ list = change.get_list()
-
-$if list.revision == 1:
-    $_("Created a new list.")
-$elif change.get_added_seed():
-    $ seed = change.get_added_seed()
-    $ seed_link = '<a href="%s">%s</a>' % (websafe(seed.url), websafe(seed.title))
-    $:_("Added %(item)s to the list.", item=seed_link)
-$elif change.get_removed_seed():
-    $ seed = change.get_removed_seed()
-    $ seed_link = '<a href="%s">%s</a>' % (websafe(seed.url), websafe(seed.title))
-    $:_("Removed %(item)s from the list.", item=seed_link)
-$else:
-    $edit_comment_label(change.comment)
+$:render_jinja_template("recentchanges/lists/comment.html.jinja", change=change)
