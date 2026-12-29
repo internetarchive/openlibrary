@@ -183,3 +183,22 @@ def test_page_reads_nothing_from_webpy(client: TestClient, row_builder, trending
 
     assert response.status_code == 200
     assert webpy_leftovers not in response.text
+
+
+def test_availability_comes_from_solr_without_asking_archive_org(row_builder, monkeypatch: pytest.MonkeyPatch):
+    def archive_org(*args: Any, **kwargs: Any):
+        raise AssertionError("the page asked archive.org for availability")
+
+    monkeypatch.setattr("openlibrary.core.lending.get_availability", archive_org)
+    monkeypatch.setattr("openlibrary.core.lending.get_availability_async", archive_org)
+    edition: dict[str, Any] = {"key": "/books/OL1M", "ia": ["borrowme"], "ebook_access": "borrowable"}
+    entry = dict(NOW_ENTRY, work=web.storage(key="/works/OL1W", title="Logged Now", ebook_access="borrowable", editions={"docs": [edition]}))
+    monkeypatch.setattr(trending_module, "cached_get_trending_now", lambda limit, page: [entry])
+    monkeypatch.setattr(trending_module.Bookshelves, "add_solr_works", lambda books: None)
+    monkeypatch.setattr(trending_module, "get_reading_states", lambda user, docs: {})
+    monkeypatch.setattr(trending_module, "datestr", lambda when: "3 days ago")
+
+    trending_module.render_trending("now", 1, None)
+
+    assert edition["availability"]["identifier"] == "borrowme"
+    assert edition["availability"]["from_ebook_access"]
