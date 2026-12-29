@@ -1305,10 +1305,6 @@ def build_carousel_placeholder_config(**params: Unpack[CarouselQueryParams]) -> 
 # every number and would otherwise show up as false shelf-neighbours.
 _NUMERIC_DDC_RE = re.compile(r"^\d{1,3}(\.\d+)?$")
 
-# Solr's ddc_sort field never goes above this; used to cap the upper end of
-# the "after" range so it can't run into non-numeric ddc_sort values.
-_MAX_NUMERIC_DDC = "999.99999"
-
 # Number of results to pull from the "exact same ddc_sort" bucket, vs. from
 # each of the strict before/after ranges. A common ddc_sort value (e.g.
 # "813.54") can have tens of thousands of works, all tied on sort order, so
@@ -1319,8 +1315,7 @@ _RANGE_ROWS = 8
 _MAX_NEARBY_BOOKS = _EXACT_MATCH_ROWS + 2 * _RANGE_ROWS
 
 # Same readability cut the sibling carousels on the book page use: borrowable
-# or public ebooks only. The range queries are open-ended and distance-sorted,
-# so Solr just walks further along the shelf to fill the rows.
+# or public ebooks only.
 _READABLE_FILTER = "ebook_access:[borrowable TO *]"
 
 
@@ -1369,9 +1364,9 @@ async def gather_nearby_books_async(
     Finds a few exact matches at that ddc_sort, plus strict (exclusive)
     neighbours below and above it, using Solr's `{`/`}` exclusive range
     bounds so a popular ddc_sort value can't fill both ranges with ties on
-    itself. Both ranges are capped to numeric ddc_sort values only, since
-    non-numeric values (e.g. "[Fic]", "[E]") sort lexically after every
-    number and would otherwise show up as false neighbours. Only readable
+    itself. Both ranges stay within the anchor's DDC division (810-819 for
+    "813.54"): Solr collects every work in a range before it applies the other
+    clauses, so an open-ended one reads most of the shelf. Only readable
     (borrowable or public) works count as neighbours, matching the other
     book-page carousels.
 
@@ -1395,6 +1390,7 @@ async def gather_nearby_books_async(
     if not ddc or not _NUMERIC_DDC_RE.match(ddc):
         return []
 
+    ddc_division = ddc[:2]
     lang_clause = f' AND language:"{solr.escape(language)}"' if language else ""
     work_filter = f' -key:"{safe_work_key}"'
     # Joined with AND on purpose: a bare clause after an AND chain is only a
@@ -1410,14 +1406,14 @@ async def gather_nearby_books_async(
                 request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
-                f'type:work AND ddc_sort:["000" TO "{ddc}"}}{common}',
+                f'type:work AND ddc_sort:["{ddc_division}0" TO "{ddc}"}}{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort desc",
                 request_label="NEARBY_BOOKS",
             ),
             solr.select_async(
-                f'type:work AND ddc_sort:{{"{ddc}" TO "{_MAX_NUMERIC_DDC}"]{common}',
+                f'type:work AND ddc_sort:{{"{ddc}" TO "{ddc_division}9.99999"]{common}',
                 fields=_CAROUSEL_FIELDS,
                 rows=_RANGE_ROWS,
                 sort="ddc_sort asc",
