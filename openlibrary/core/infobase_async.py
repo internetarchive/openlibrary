@@ -22,6 +22,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+from infogami import config
 from openlibrary.core import infobase_cache, legacy_docs
 from openlibrary.core.async_db import fetch_all, fetch_val
 from openlibrary.core.schema import get_schema
@@ -141,6 +142,30 @@ async def get_revisions(pairs: Iterable[tuple[str, int]]) -> dict[tuple[str, int
         {"keys": [key for key, _ in wanted], "revisions": [revision for _, revision in wanted]},
     )
     return {(row["key"], row["revision"]): legacy_docs.normalize(row["key"], json.loads(row["data"])) for row in rows}
+
+
+async def get_versions(key: str, author: str | None = None, offset: int = 0, limit: int = 20) -> list[dict[str, Any]]:
+    """The versions of the document at ``key``, newest first, like ``/versions`` on Infobase's server but without
+    ``ip``: one row per save with its transaction's columns. ``author`` is an author's key, ``limit`` is capped at
+    1000, and a key that doesn't exist gives no versions."""
+    params: dict[str, Any] = {"key": key, "author": author, "offset": max(offset, 0), "limit": max(min(limit, 1000), 0)}
+    # Production's transaction and version tables differ from Infobase's schema, so these follow the infobase config.
+    flags = config.get("infobase") or {}
+    columns = ["thing.key", "version.revision", "transaction.id", "transaction.action", "transaction.author_id", "transaction.comment"]
+    columns += ["transaction.created", "transaction.changes", "transaction.data"]
+    if flags.get("use_bot_column") is not False:
+        columns.append("transaction.bot")
+    if flags.get("use_machine_comment"):
+        columns.append("version.machine_comment")
+    columns.append("author.key AS author")
+    return await fetch_all(
+        f"SELECT {', '.join(columns)} "
+        "FROM version JOIN thing ON thing.id = version.thing_id JOIN transaction ON transaction.id = version.transaction_id "
+        "LEFT JOIN thing author ON author.id = transaction.author_id "
+        "WHERE thing.key = %(key)s AND (%(author)s::text IS NULL OR author.key = %(author)s) "
+        "ORDER BY transaction.created DESC OFFSET %(offset)s LIMIT %(limit)s",
+        params,
+    )
 
 
 async def things(query: dict[str, Any]) -> list[str]:

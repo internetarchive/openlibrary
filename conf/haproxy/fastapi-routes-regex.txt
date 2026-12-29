@@ -9,8 +9,10 @@
 ^GET /api/volumes/[^/]+/json/[^/]+\.json$
 ^GET /authors/OL[^/]+A/lists\.json$
 ^GET /authors/OL[^/]+A/works\.json$
+^GET /authors/OL[^/]+A\.json$
 ^GET /authors/[^/]+/photos\.json$
 ^GET /books/OL[^/]+M/lists\.json$
+^GET /books/OL[^/]+M\.json$
 ^GET /books/[^/]+/[^/]+/borrow$
 ^GET /books/[^/]+/covers\.json$
 ^GET /borrow/ia/[^/]+$
@@ -37,6 +39,7 @@
 ^GET /people/[^/]+/lists/[^/]+\.json$
 ^GET /people/[^/]+/lists\.json$
 ^GET /people/[^/]+/series/[^/]+/seeds\.json$
+^GET /people/[^/]+\.json$
 ^GET /publishers/.+\.json$
 ^GET /publishers/[^/]+$
 ^GET /series/[^/]+/editions\.json$
@@ -61,6 +64,7 @@
 ^GET /works/OL[^/]+W/editions\.json$
 ^GET /works/OL[^/]+W/lists\.json$
 ^GET /works/OL[^/]+W/ratings\.json$
+^GET /works/OL[^/]+W\.json$
 ^GET /works/[^/]+/covers\.json$
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /data/ol_cdump_[^/]+\.txt\.gz$
