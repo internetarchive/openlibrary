@@ -124,6 +124,9 @@ def test_format_percent():
 
 def test_format_compact():
     assert h.format_compact(1234, lang="en") == "1.2K"
+    assert h.format_compact(1000, lang="en") == "1K"
+    assert h.format_compact(1040, lang="en") == "1K"
+    assert h.format_compact(1_000_000, lang="en") == "1M"
     assert h.format_compact(96400, lang="es") == "96\N{NO-BREAK SPACE}mil"
     assert h.format_compact(96400, lang="de") == "96.400"
     assert h.format_compact(186_000, lang="mr") == "१.९\N{NO-BREAK SPACE}लाख"
