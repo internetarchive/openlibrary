@@ -2,38 +2,31 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
-from urllib.parse import urlencode
+from functools import partial
+from math import ceil
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ValidationInfo, field_validator
+from pydantic import BaseModel, field_validator
 
 from openlibrary.core.edits import ApiMode, CommunityEditsQueue
 from openlibrary.core.jinja import render_jinja_template
-from openlibrary.fastapi.shared.dependencies import get_fullpath
-from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.shared.dependencies import PositiveIntParam, changequery
+from openlibrary.fastapi.shared.site_page import LoggedInUserDep, SitePage, SitePageRoute, require_login
 from openlibrary.plugins.upstream.edits import process_merge_request
 
 PAGE_SIZE = 25
 
 
 class MergeRequestForm(BaseModel):
-    page: int = 1
-    limit: int = PAGE_SIZE
+    page: PositiveIntParam = 1
+    limit: PositiveIntParam = PAGE_SIZE
     mode: ApiMode = "open"
     submitter: str | None = None
     reviewer: str | None = None
     order: Literal["asc", "desc"] = "desc"
     status: str | None = None
-
-    @field_validator("page", "limit", mode="before")
-    @classmethod
-    def positive_number(cls, value: str | int, info: ValidationInfo) -> int:
-        try:
-            return max(int(value), 1)
-        except ValueError, TypeError:
-            raise HTTPException(400, detail=f'Invalid {info.field_name} parameter: "{value}". Must be a number.') from None
 
     @field_validator("mode", mode="before")
     @classmethod
@@ -50,44 +43,11 @@ class MergeRequestForm(BaseModel):
         raise HTTPException(400, detail=f'Invalid order parameter: "{value}". Must be "asc" or "desc".')
 
 
-def require_login(user: CurrentUserDep, fullpath: Annotated[str, Depends(get_fullpath)]) -> Any:
-    """Send a visitor to log in and back, as web.py's ``require_login`` did."""
-    if user is None:
-        raise HTTPException(
-            status.HTTP_303_SEE_OTHER,
-            headers={"Location": "/account/login?" + urlencode({"redirect": fullpath})},
-        )
-    return user
-
-
-LoginUserDep = Annotated[Any, Depends(require_login)]
-
-
-class ChangeQuery:
-    """Build links that keep the current query and change only the given keys."""
-
-    def __init__(self, request: Request) -> None:
-        self.path = request.url.path
-        self.params: dict[str, list[str]] = {}
-        for key, value in request.query_params.multi_items():
-            self.params.setdefault(key, []).append(value)
-
-    def __call__(self, **changes: str | None) -> str:
-        params = dict(self.params)
-        for key, value in changes.items():
-            if value is None:
-                params.pop(key, None)
-            else:
-                params[key] = [value]
-        encoded = urlencode(params, doseq=True)
-        return self.path + (f"?{encoded}" if encoded else "")
-
-
 pages = APIRouter(route_class=SitePageRoute, dependencies=[Depends(require_login)])
 
 
 @pages.get("/merges")
-def merges(request: Request, user: LoginUserDep, form: Annotated[MergeRequestForm, Query()]) -> SitePage:
+def merges(request: Request, user: LoggedInUserDep, form: Annotated[MergeRequestForm, Query()]) -> SitePage:
     merge_requests = CommunityEditsQueue.get_requests(
         page=form.page,
         limit=form.limit,
@@ -101,17 +61,10 @@ def merges(request: Request, user: LoginUserDep, form: Annotated[MergeRequestFor
     total_found = {
         "open": CommunityEditsQueue.get_counts_by_mode(mode="open", submitter=form.submitter, reviewer=form.reviewer),
         "closed": CommunityEditsQueue.get_counts_by_mode(mode="closed", submitter=form.submitter, reviewer=form.reviewer),
-        "submitters": CommunityEditsQueue.get_submitters(),
-        "reviewers": CommunityEditsQueue.get_reviewers(),
     }
-
-    librarians = {
-        "submitters": total_found["submitters"],
-        "reviewers": total_found["reviewers"],
-    }
+    librarians = {"submitters": CommunityEditsQueue.get_submitters(), "reviewers": CommunityEditsQueue.get_reviewers()}
 
     total_for_mode = total_found.get(form.mode, total_found["open"] + total_found["closed"])
-    total_pages = max(1, -(-total_for_mode // PAGE_SIZE))
     body = render_jinja_template(
         "merge_request_table/merge_request_table.html.jinja",
         total=total_found,
@@ -119,14 +72,14 @@ def merges(request: Request, user: LoginUserDep, form: Annotated[MergeRequestFor
         merge_requests=merge_requests,
         user=user,
         form=form,
-        changequery=ChangeQuery(request),
-        total_pages=total_pages,
+        changequery=partial(changequery, request),
+        total_pages=ceil(total_for_mode / PAGE_SIZE),
     )
     return SitePage(body)
 
 
 @pages.post("/merges")
-def merges_post(request: Request, user: LoginUserDep, body: dict) -> JSONResponse:
+def merges_post(user: LoggedInUserDep, body: dict) -> JSONResponse:
     if not user.is_librarian:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED)
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ValidationInfo, field_validator
@@ -14,7 +14,8 @@ from pydantic import BaseModel, ValidationInfo, field_validator
 from openlibrary.core.edits import STATS_RANGES, STATS_SORT_COLUMNS, CommunityEditsQueue, MergeStatsRow, StatsRole, StatsSort
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
-from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
+from openlibrary.fastapi.shared.dependencies import PositiveIntParam, changequery
+from openlibrary.fastapi.shared.site_page import LoggedInUserDep, SitePage, SitePageRoute
 from openlibrary.i18n import gettext as _
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ class MergeStatsForm(BaseModel):
     range: Literal["all", "year", "month"] = "all"
     sort: StatsSort = "total"
     order: Literal["asc", "desc"] = "desc"
-    page: int = 1
+    page: PositiveIntParam = 1
 
     GROUPS: ClassVar[dict[str, StatsRole]] = {"reviewers": "reviewer", "submitters": "submitter"}
 
@@ -40,14 +41,6 @@ class MergeStatsForm(BaseModel):
             raise HTTPException(400, detail=f'Invalid {info.field_name} parameter: "{value}". {suffix}')
         return value
 
-    @field_validator("page", mode="before")
-    @classmethod
-    def positive_page(cls, value: str | int) -> int:
-        try:
-            return max(int(value), 1)
-        except ValueError, TypeError:
-            raise HTTPException(400, detail=f'Invalid page parameter: "{value}". Must be a number.') from None
-
 
 @dataclass(frozen=True)
 class MergeStatsNav:
@@ -58,25 +51,9 @@ class MergeStatsNav:
 
     @classmethod
     def from_request(cls, request: Request) -> MergeStatsNav:
-        path = request.url.path
-        query = request.query_params.multi_items()
-        params: dict[str, list[str]] = {}
-        for key, value in query:
-            params.setdefault(key, []).append(value)
-
-        def link(**changes: str | None) -> str:
-            changed = dict(params)
-            for key, value in changes.items():
-                if value is None:
-                    changed.pop(key, None)
-                else:
-                    changed[key] = [value]
-            encoded = urlencode(changed, doseq=True)
-            return path + (f"?{encoded}" if encoded else "")
-
-        selected_query = dict(query)
-        order = "asc" if selected_query.get("order", "desc") == "desc" else "desc"
-        selected = selected_query.get("sort", "total")
+        link = partial(changequery, request)
+        order = "asc" if request.query_params.get("order", "desc") == "desc" else "desc"
+        selected = request.query_params.get("sort", "total")
         return cls(
             reviewers=link(group="reviewers", page=None),
             submitters=link(group="submitters", page=None),
@@ -88,14 +65,11 @@ class MergeStatsNav:
 MergeStatsNavDep = Annotated[MergeStatsNav, Depends(MergeStatsNav.from_request)]
 
 
-def require_librarian(request: Request, user: CurrentUserDep) -> ShellUser:
+def require_librarian(user: LoggedInUserDep) -> ShellUser:
     """Librarians, super-librarians and admins: everyone who submits or reviews merge requests.
 
     A visitor is sent to log in and back; a member without the role gets a 403.
     """
-    if user is None:
-        path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": "/account/login?" + urlencode({"redirect": path})})
     if not user.is_librarian:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only librarians can see merge request statistics")
     return user

@@ -155,7 +155,3 @@ def create_title(mr_type: int, olids: list[str]) -> str:
             if author and author.name:
                 return author.name
     return "Unknown record"
-
-
-def setup():
-    pass

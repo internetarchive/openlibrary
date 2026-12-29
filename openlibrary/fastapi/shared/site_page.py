@@ -21,9 +21,9 @@ import logging
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated, Any
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlencode
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
@@ -34,6 +34,7 @@ from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.context import render_site
 from openlibrary.core.shell.request import FLASH_COOKIE, PageMeta, ShellRequest
 from openlibrary.core.shell.user import ShellUser, load_shell_user
+from openlibrary.fastapi.shared.dependencies import get_fullpath
 from openlibrary.utils.request_context import req_context, site
 from openlibrary.utils.solr import SolrUnavailableError
 
@@ -76,6 +77,16 @@ async def get_shell_user(request: Request) -> ShellUser | None:
 
 
 CurrentUserDep = Annotated[ShellUser | None, Depends(get_shell_user)]
+
+
+def require_login(user: CurrentUserDep, fullpath: Annotated[str, Depends(get_fullpath)]) -> ShellUser:
+    """The logged-in user. A visitor is sent to log in and back, as web.py's ``require_login`` did."""
+    if user is None:
+        raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": "/account/login?" + urlencode({"redirect": fullpath})})
+    return user
+
+
+LoggedInUserDep = Annotated[ShellUser, Depends(require_login)]
 
 
 class SitePage(HTMLResponse):
