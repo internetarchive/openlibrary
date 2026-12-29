@@ -14,7 +14,7 @@ from infogami.utils import delegate
 from infogami.utils.context import context
 from infogami.utils.view import add_flash_message, public, render
 from openlibrary import accounts
-from openlibrary.accounts.model import Account, OpenLibraryAccount
+from openlibrary.accounts.model import Account, OpenLibraryAccount, account_status_label
 from openlibrary.catalog.add_book import update_ia_metadata_for_ol_edition
 from openlibrary.core import (
     admin as admin_stats,
@@ -255,7 +255,7 @@ class new_accounts_view:
             show=i.show if i.show in new_accounts.SHOW_CHOICES else new_accounts.LIKELY,
             spam_words=spamcheck.get_spam_words(),
         )
-        body = render_jinja_template("admin/new_accounts.html.jinja", report=report)
+        body = render_jinja_template("admin/new_accounts.html.jinja", report=report, account_status_label=account_status_label)
         return web.template.TemplateResult(__body__=body, title=_("[Admin Center] Spam review"))
 
     def POST(self):

@@ -71,6 +71,16 @@ def test_listing_renders_the_change_log(client: TestClient, changes):
     assert [f'<div id="{anchor}">' in html for anchor in ("humans", "bots", "all")] == [True, True, True]
 
 
+def test_record_links_keep_the_root_path(client: TestClient, changes, mock_site):
+    mock_site.save_many([{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "A Better Book"}], action="edit-book")
+    client = TestClient(client.app, root_path="/ol")
+
+    html = client.get("/recentchanges").text
+
+    assert '<a href="/ol/books/OL1M"' in html
+    assert 'href="/ol/books/OL1M?m=diff&amp;b=2"' in html
+
+
 def test_listing_reads_nothing_from_webpy(client: TestClient, changes, webpy_leftovers: str):
     response = client.get("/recentchanges")
 

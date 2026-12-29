@@ -13,7 +13,6 @@ import traceback
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from openlibrary.accounts.model import account_status_label
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 
@@ -152,10 +151,6 @@ class AccountRow:
     signals: list[Signal] = field(default_factory=list)
     tier: str = NONE  # LIKELY, LOOK or NONE
     review: str = ""  # BLOCKED, REVERTED, TRUSTED, or "" while it waits for review
-
-    @property
-    def status_label(self) -> str:
-        return account_status_label(self.status)
 
 
 @dataclass

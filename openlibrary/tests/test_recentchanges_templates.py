@@ -35,6 +35,19 @@ def test_undo_links_to_the_change_it_undid(count, modified, render_template, mon
     assert modified in html
 
 
+@pytest.mark.parametrize("homepath", ["", "/ol"])
+@pytest.mark.parametrize("kind", ["default", "add-book", "edit-book"])
+def test_record_links_keep_the_homepath(kind, homepath, render_template, monkeypatch):
+    monkeypatch.setitem(web.ctx, "homepath", homepath)
+    doc = SimpleNamespace(key="/books/OL1M", type=SimpleNamespace(key="/type/edition"), title="A Book", revision=2)
+    change = SimpleNamespace(changes=[{}], get_changes=lambda: [doc], url=lambda: "/change")
+
+    html = render(render_template, f"recentchanges/{kind}/path", change)
+
+    assert f'<a href="{homepath}/books/OL1M" class="datalink" title="/books/OL1M">A Book</a>' in html
+    assert f'href="{homepath}/books/OL1M?m=diff&amp;b=2"' in html
+
+
 @pytest.mark.parametrize(
     ("key", "comment"),
     [
