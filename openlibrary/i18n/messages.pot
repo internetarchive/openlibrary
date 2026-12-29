@@ -3320,7 +3320,7 @@ msgstr ""
 msgid "Select"
 msgstr ""
 
-#: books/add.html lit/OlCoverManager.js openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+#: books/add.html lit/OlCoverManager.js openlibrary/fastapi/show_records.py openlibrary/plugins/importapi/import_ui.py type/edition/view.html type/work/view.html
 msgid "Internet Archive"
 msgstr ""
 
@@ -3344,7 +3344,7 @@ msgstr ""
 msgid "OCLC/WorldCat"
 msgstr ""
 
-#: books/add.html
+#: books/add.html openlibrary/plugins/importapi/import_ui.py
 msgid "Project Gutenberg"
 msgstr ""
 
@@ -6220,7 +6220,7 @@ msgstr ""
 msgid "Duplicates"
 msgstr ""
 
-#: recentchanges/merge/view.html
+#: recentchanges/merge/view.html recentchanges/undo/view.html
 #, python-format
 msgid "%(count)d record modified."
 msgid_plural "%(count)d records modified."
@@ -6230,11 +6230,6 @@ msgstr[1] ""
 #: recentchanges/undo/view.html
 #, python-format
 msgid "Undo of <a href=\"%(url)s\">%(kind)s</a>."
-msgstr ""
-
-#: recentchanges/undo/view.html
-#, python-format
-msgid "%(count)d records modified."
 msgstr ""
 
 #: search/advancedsearch.html.jinja
@@ -14488,7 +14483,7 @@ msgstr ""
 msgid "Wikimedia Commons"
 msgstr ""
 
-#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/openlibrary/partials.py
+#: lit/OlCoverManager.js openlibrary/contribute/field_guides.py openlibrary/plugins/importapi/import_ui.py openlibrary/plugins/openlibrary/partials.py
 msgid "Amazon"
 msgstr ""
 

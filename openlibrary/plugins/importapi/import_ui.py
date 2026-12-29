@@ -126,6 +126,10 @@ class AmazonMetadataProvider(AbstractMetadataProvider):
     id_name = "amazon"
 
     @override
+    def display_name(self) -> str:
+        return _("Amazon")
+
+    @override
     def do_import(self, identifier: str, save: bool):
         id_type: Literal["asin", "isbn"] = "isbn" if identifier[0].isdigit() else "asin"
         import_record = get_amazon_metadata(id_=identifier, id_type=id_type, high_priority=True, stage_import=False)
@@ -140,6 +144,10 @@ class AmazonMetadataProvider(AbstractMetadataProvider):
 class IaMetadataProvider(AbstractMetadataProvider):
     full_name = "Internet Archive"
     id_name = "ia"
+
+    @override
+    def display_name(self) -> str:
+        return _("Internet Archive")
 
     @override
     def do_import(self, identifier: str, save: bool):
@@ -314,6 +322,10 @@ class GutenbergMetadataProvider(AbstractMetadataProvider):
     PUBLICATION_URL = "https://opds-test.pglaf.org/opds/publications?id={}"
     # A bare ebook number, or its gutenberg.org page URL.
     ID_RE = re.compile(r"^(?:https?://(?:www\.)?gutenberg\.org/ebooks/)?(\d+)/?$")
+
+    @override
+    def display_name(self) -> str:
+        return _("Project Gutenberg")
 
     @override
     def do_import(self, identifier: str, save: bool):

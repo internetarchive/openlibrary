@@ -11,7 +11,7 @@ $var title: $_("Recent Changes")
         $ parent = change.get_parent_changeset()
         $:_('Undo of <a href="%(url)s">%(kind)s</a>.', url=websafe(parent.url()), kind=websafe(change_kind_label(parent.kind)))
 
-        <p class="smallest gray sansserif">$_('%(count)d records modified.', count=len(change.changes))</p>
+        <p class="smallest gray sansserif">$ungettext('%(count)d record modified.', '%(count)d records modified.', len(change.changes), count=len(change.changes))</p>
     </div>
 
     <h3>$_("Updated Records")</h3>

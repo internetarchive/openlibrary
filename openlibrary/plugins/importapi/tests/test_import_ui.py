@@ -41,6 +41,12 @@ def fetched(monkeypatch):
     return calls
 
 
+@pytest.mark.parametrize("provider", [*import_ui.metadata_provider_factory.metadata_providers.values(), RawMarcMetadataProvider()], ids=lambda p: p.id_name)
+def test_provider_names_are_translated(provider, monkeypatch):
+    monkeypatch.setattr(import_ui, "_", lambda text: f"[{text}]")
+    assert provider.display_name() == f"[{provider.full_name}]"
+
+
 @pytest.mark.parametrize(
     "identifier",
     ["67979", " 67979 ", "https://www.gutenberg.org/ebooks/67979", "http://gutenberg.org/ebooks/67979/"],
