@@ -1012,16 +1012,17 @@ class User(Thing):
     @cache.memoize(
         key=lambda cls, username: f"user-avatar-{username}",
         expires=24 * 3600,
-        cacheable=lambda key, value: value is not None and not value.endswith("/None"),
+        cacheable=lambda key, value: value is not None,
     )
     def get_avatar_url(cls, username: str) -> str | None:
-        """The member's archive.org avatar, or None if there is no such member or account."""
+        """The member's archive.org avatar, or None if there is no such member or no linked archive.org account."""
         username = username.rsplit("/people/", maxsplit=1)[-1]
         if not (user := site.get().get(f"/people/{username}")):
             return None
         if not (account := user.get_account()):
             return None
-        itemname = account.get("internetarchive_itemname")
+        if not (itemname := account.get("internetarchive_itemname")):
+            return None
 
         return f"https://archive.org/services/img/{itemname}"
 

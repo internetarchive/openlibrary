@@ -152,6 +152,15 @@ class TestGetAvatarUrl:
         site_context.get().save({"key": "/people/noaccount", "type": {"key": "/type/user"}})
         assert models.User.get_avatar_url("noaccount") is None
 
+    # Unlinking an archive.org account sets the itemname to None.
+    @pytest.mark.parametrize("account", [{}, {"internetarchive_itemname": None}])
+    def test_returns_none_until_an_archive_org_account_is_linked(self, account):
+        site_context.get().save({"key": "/people/unlinked", "type": {"key": "/type/user"}})
+        site_context.get().store["account/unlinked"] = account
+        assert models.User.get_avatar_url("unlinked") is None
+        site_context.get().store["account/unlinked"] = {"internetarchive_itemname": "@linked"}
+        assert models.User.get_avatar_url("unlinked") == "https://archive.org/services/img/@linked"
+
     def test_does_not_cache_an_unknown_member(self):
         assert models.User.get_avatar_url("latecomer") is None
         site_context.get().save({"key": "/people/latecomer", "type": {"key": "/type/user"}})
