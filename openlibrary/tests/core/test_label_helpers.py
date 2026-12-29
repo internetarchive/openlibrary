@@ -1,5 +1,7 @@
 """The helpers that translate stored values when shown. A value a helper misses would show in English."""
 
+from datetime import datetime
+
 import pytest
 
 from openlibrary.accounts import model as accounts
@@ -18,7 +20,7 @@ SHELVES = [name.lower().replace("-", " ") for name in Bookshelves.PRESET_BOOKSHE
         (addtag, addtag.tag_type_label, addtag.TAG_TYPES),
         (imports, imports.import_status_label, imports.IMPORT_ITEM_STATUSES),
         (recentchanges, recentchanges.change_kind_label, ["add-book", "add-cover", "edit-book", "lists", "merge-authors", "merge-works", "undo"]),
-        (results, lambda shelf: results.FeedEntry("reader", shelf, None).shelf_label, SHELVES),
+        (results, lambda shelf: results.FeedEntry("reader", shelf, datetime(2026, 1, 1)).shelf_label, SHELVES),
         (waitinglist, waitinglist.waiting_loan_status_label, ["waiting", "available"]),
     ],
     ids=["account status", "tag type", "import status", "change kind", "shelf", "waiting loan"],
