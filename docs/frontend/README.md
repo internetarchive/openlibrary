@@ -44,16 +44,11 @@ make components            # one-off build
 
 Every top-level `.vue` file directly in `openlibrary/components/` (not its subdirectories — those are internal sub-components imported by a top-level one) is auto-discovered and built as its own standalone custom element, one per file: `BarcodeScanner.vue` → `<ol-barcode-scanner>`, `LibraryExplorer.vue` → `<ol-library-explorer>`, etc. Vue and Lit components share the Vite components build. Its configuration is defined in `scripts/vite/build.mjs`, which supplies the build options directly instead of loading a separate Vite config file.
 
-Two things the components build script configures for Vue that are not obvious from a default Vite + Vue setup:
-- `vue({ customElement: true })` — compiles each component as a genuine custom element (Shadow DOM, no Vue app-mount boilerplate needed in the page), not a normal Vue SPA component.
-- `template: { compilerOptions: { isCustomElement: tag => tag.startsWith('ol-') } }` — lets a Vue template use the site-wide Lit component bundle's tags (`<ol-toggle>`, `<ol-select-popover>`, etc. — already globally registered by the Lit pipeline above) directly, without Vue trying to resolve them as unregistered Vue components.
+The build passes `vue({ customElement: true })`, which compiles each component as a genuine custom element (Shadow DOM, no Vue app-mount boilerplate needed in the page), not a normal Vue SPA component. Vue templates can use the site-wide Lit tags (`<ol-icon>`, etc.) directly.
 
-Build:
-```bash
-make components   # via docker compose run --rm home make components — no dev/watch mode documented for this pipeline
-```
+Build/watch with the same commands as Lit: `make components` and `npm run watch:components`.
 
-The shared build script runs the CSS, JavaScript, and components jobs. Use `make css`, `make js`, or `make components` for an individual job, or `npm run build` for all three. The components job builds Vue and Lit together.
+The shared build script runs the CSS, JavaScript, and components jobs. Use `make css`, `make js`, or `make components` for an individual job, or `npm run build` for all three.
 
 Unlike Lit components, each Vue component is its own `ol-<Name>.js`, so a page that uses one must load that script too. `vue_component_html(name, attrs)` in `openlibrary/plugins/upstream/utils.py` writes both the script tag and the element. Dict and list attributes are JSON- then URL-encoded, so the component reads them with `JSON.parse(decodeURIComponent(...))`.
 
@@ -167,7 +162,7 @@ No dedicated frontend test suite documented in source. Component API tables are 
 
 ```bash
 npm run build-assets:lit-manifest   # regenerate manifest
-make lit-components                 # build components
+make components                     # build components
 ```
 
 ---
