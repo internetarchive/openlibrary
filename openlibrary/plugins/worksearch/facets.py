@@ -7,7 +7,7 @@ from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import get_jinja_env
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.code import changequery
-from openlibrary.plugins.upstream.utils import get_language_name, json_encode
+from openlibrary.plugins.upstream.utils import get_language_name
 from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     get_active_availability,
@@ -17,11 +17,12 @@ from openlibrary.plugins.worksearch.code import (
 from openlibrary.utils.request_context import get_request_lang
 
 # Search sidebar facets: how many entries each facet shows before "More", and
-# how many more each click reveals. Read by hydrateFacets() in search.js from
+# how many more each click reveals. Read by hydrateFacet() in search.js from
 # the sidebar's data-config attribute.
 SEARCH_FACETS_CONFIG = {"start_facet_count": 5, "facet_inc": 10}
 
-# data-ol-link-track labels of the sidebar facet chips, by facet header.
+# data-ol-link-track labels of the sidebar facet chips, by facet header. Its keys
+# are the facets the sidebar shows.
 SEARCH_FACET_TRACK_NAMES = {
     "author_key": "Author",
     "subject_facet": "Subjects",
@@ -67,74 +68,50 @@ class FacetGroup(NamedTuple):
     more_less: bool
 
 
-@public
-def render_search_facets(
+def render_search_facet(
+    header: str,
     param: dict,
-    facet_counts: dict[str, list[tuple[str, str, int]]] | None = None,
-    async_load: bool = True,
-    path: str | None = None,
-    query: dict | None = None,
+    facet_counts: list[tuple[str, str, int]],
+    path: str,
+    query: dict,
     show_merge_authors: bool = False,
 ) -> str:
-    """Render the search sidebar facets (search/work_search_facets.html.jinja).
+    """Render one facet of the search sidebar (search/work_search_facet.html.jinja).
 
-    `async_load=True` renders "Loading..." placeholders that search.js replaces;
-    with the real facet counts it renders the facet entries. `query` is the
-    current query string as a dict (list values for repeated params).
+    Returns an empty string when there are too few values to choose between.
+    `query` is the current query string as a dict (list values for repeated params).
     """
-    query = query or {}
+    counts = [i for i in facet_counts if i[0] not in param.get(header, [])]
+    if len(counts) <= 1:
+        return ""
+
     start_facet_count = SEARCH_FACETS_CONFIG["start_facet_count"]
 
-    def add_facet_url(k: str, v: str) -> str:
-        return changequery(query=dict(query), page=None, _path=path, **{k: param.get(k, []) + [v]})
+    def add_facet_url(v: str) -> str:
+        return changequery(query=dict(query), page=None, _path=path, **{header: param.get(header, []) + [v]})
 
-    def add_track(key: str) -> str:
-        """KeyError will be raised if key is not in SEARCH_FACET_TRACK_NAMES."""
-        return "SearchFacet|" + SEARCH_FACET_TRACK_NAMES[key]
-
-    facets = []
-    for header, label in get_facet_map():
-        # has_fulltext and public_scan_b are owned by the filter row, not the sidebar.
-        if header in ("has_fulltext", "public_scan_b"):
-            continue
-        if async_load:
-            facets.append(FacetGroup(header, label, merge_url=None, entries=[], more_less=False))
-            continue
-        counts = [i for i in (facet_counts or {})[header] if i[0] not in param.get(header, [])]
-        if len(counts) <= 1:
-            continue
-        merge_url = None
-        if header == "author_key" and show_merge_authors:
-            merge_url = "/authors/merge?records=" + ",".join(k for k, _display, _count in counts)
-        entries = [
-            FacetEntry(
-                label=display,
-                count_html=commify(count),
-                url=add_facet_url(header, k),
-                title=_("Filter results for %(facet)s", facet=display),
-                track=add_track(header),
-                hidden=num > start_facet_count,
-            )
-            for num, (k, display, count) in enumerate(counts, start=1)
-        ]
-        facets.append(
-            FacetGroup(
-                header=header,
-                label=label,
-                merge_url=merge_url,
-                entries=entries,
-                more_less=len(entries) > start_facet_count,
-            )
+    merge_url = None
+    if header == "author_key" and show_merge_authors:
+        merge_url = "/authors/merge?records=" + ",".join(k for k, _display, _count in counts)
+    entries = [
+        FacetEntry(
+            label=display,
+            count_html=commify(count),
+            url=add_facet_url(k),
+            title=_("Filter results for %(facet)s", facet=display),
+            track="SearchFacet|" + SEARCH_FACET_TRACK_NAMES[header],
+            hidden=num > start_facet_count,
         )
-
-    template = get_jinja_env().get_template("search/work_search_facets.html.jinja")
-    return template.render(
-        facets=facets,
-        async_load=async_load,
-        config_json=json_encode(SEARCH_FACETS_CONFIG),
-        param_json=json_encode(param),
-        async_load_json=json_encode(async_load),
+        for num, (k, display, count) in enumerate(counts, start=1)
+    ]
+    facet = FacetGroup(
+        header=header,
+        label=dict(get_facet_map())[header],
+        merge_url=merge_url,
+        entries=entries,
+        more_less=len(entries) > start_facet_count,
     )
+    return get_jinja_env().get_template("search/work_search_facet.html.jinja").render(f=facet).strip()
 
 
 class SelectedSearchFacets(NamedTuple):
@@ -224,31 +201,26 @@ def render_selected_search_facets(
         return chips
 
     # Legacy non-UI facets: has_fulltext / public_scan_b aren't sticky filters
-    # owned by the filter row, so they still get removable chips here. Only
-    # render when facet_counts is loaded; skip has_fulltext when an
-    # availability value is active, since the toggle in the filter row already
-    # represents it (avoids a redundant "Ebooks" chip for the same param).
+    # owned by the filter row, so they still get removable chips here. Skip
+    # has_fulltext when an availability value is active, since the toggle in the
+    # filter row already represents it (avoids a redundant "Ebooks" chip for the
+    # same param).
     # Legacy chips are only shown alongside non-special ones — a URL with only
     # legacy params (e.g. ?has_fulltext=true) gets no chip bar at all.
     def build_legacy_chips() -> list[SelectedFacetChip]:
         if not other_chips:
             return []
-        facet_counts = search_response.facet_counts
-        if not facet_counts:
-            return []
         chips = []
-        if "has_fulltext" in param and active_availability == "all":
-            for k, _display, _count in facet_counts.get("has_fulltext", []):
+        if active_availability == "all":
+            for k, label in fulltext_names.items():
                 if k in param.get("has_fulltext", []):
-                    chips.append(make_chip("has_fulltext", k, fulltext_names.get(k, "")))
-        if "public_scan_b" in param:
-            # TODO: Consider removing public_scan_b handling. No UI exposes
-            # this facet (the sidebar skips it), so it only triggers via
-            # manually crafted URLs like /search?public_scan_b=true.
-            for k, display, _count in facet_counts.get("public_scan_b", []):
-                if k in param.get("public_scan_b", []):
-                    label = _("Only Classic eBooks") if display == "true" else _("Classic eBooks hidden")
-                    chips.append(make_chip("public_scan_b", k, label))
+                    chips.append(make_chip("has_fulltext", k, label))
+        # TODO: Consider removing public_scan_b handling. No UI exposes
+        # this facet (the sidebar skips it), so it only triggers via
+        # manually crafted URLs like /search?public_scan_b=true.
+        for k, label in (("true", _("Only Classic eBooks")), ("false", _("Classic eBooks hidden"))):
+            if k in param.get("public_scan_b", []):
+                chips.append(make_chip("public_scan_b", k, label))
         return chips
 
     other_chips = build_other_chips()
