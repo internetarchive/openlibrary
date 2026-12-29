@@ -1237,10 +1237,6 @@ class TestLennyReadRoute:
         assert query["redir"] == ["/v1/api/items/51008637/read"]
         assert go["mints"] == [(NODE["issuer"], "at-lenny")]
 
-    def test_the_mint_presents_the_stored_grant_to_the_node(self, go):
-        self._go()
-        assert go["mints"] == [(NODE["issuer"], "at-lenny")]
-
     def test_a_patron_with_no_token_degrades_to_the_direct_link(self, go, monkeypatch):
         monkeypatch.setattr(lenny, "access_token_for", lambda username, provider_name: None)
         url = self._go()
