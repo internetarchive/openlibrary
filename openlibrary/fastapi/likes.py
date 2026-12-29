@@ -22,6 +22,9 @@ class LikesResponse(BaseModel):
 
 
 @router.get("/api/likes", response_model=LikesResponse)
+@router.get("/api/likes.json", response_model=LikesResponse)
+@router.head("/api/likes", include_in_schema=False)
+@router.head("/api/likes.json", include_in_schema=False)
 def get_likes(
     user: Annotated[AuthenticatedUser | None, Depends(get_authenticated_user)],
     key: str = "",
