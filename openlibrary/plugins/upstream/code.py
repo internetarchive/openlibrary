@@ -34,6 +34,7 @@ from openlibrary.plugins.upstream import (
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
+    data_import,
     edits,
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
@@ -481,6 +482,7 @@ def setup():
     edits.setup()
     checkins.setup()
     yearly_reading_goals.setup()
+    data_import.setup()
 
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext

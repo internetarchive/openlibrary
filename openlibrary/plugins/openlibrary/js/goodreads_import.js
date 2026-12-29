@@ -1,64 +1,53 @@
 import { _, fmt, ngettext } from './i18n.js';
 
 const importLabel = count => fmt(ngettext('Import %(count)s Book', 'Import %(count)s Books', count), { count });
-const shelves = new Map([
-    ['read', 3],
-    ['currently-reading', 2],
-    ['to-read', 1]
-]);
+const CHUNK_SIZE = 20;
 
-async function postImport(path, body, json = false) {
-    const response = await fetch(path, {
+/**
+ * Sends one batch of books to the server, which imports them and reports on each one.
+ * @param {string} url
+ * @param {HTMLTableRowElement[]} rows
+ * @returns {Promise<{row_id: string, status: string, reason?: string, warnings?: string[]}[]>}
+ */
+async function importBooks(url, rows) {
+    const books = rows.map(({ dataset }) => ({
+        row_id: dataset.rowid,
+        isbn: dataset.isbn,
+        isbn13: dataset.isbn13,
+        shelves: dataset.shelves
+            .split(',')
+            .map(shelf => shelf.trim())
+            .filter(Boolean),
+        rating: dataset.rating,
+        date_read: dataset.dateRead
+    }));
+    const response = await fetch(url, {
         method: 'POST',
-        headers: json ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
-        body: json ? JSON.stringify(body) : new URLSearchParams(body),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ books }),
         redirect: 'error'
     });
-    if (!response.ok || (await response.json())?.error) {
-        throw new Error(`Import step failed: ${response.status}`);
-    }
+    if (!response.ok) throw new Error(`Import failed: ${response.status}`);
+    return (await response.json()).results;
 }
 
-async function importBook({ isbn, shelf, rating, readDate }) {
-    if (!isbn) return { imported: false, failures: [_('No ISBN')] };
-    const shelfId = shelves.get(shelf);
-    if (!shelfId) return { imported: false, failures: [_('Custom shelves are not supported')] };
+function showResult(row, result) {
+    const imported = result?.status === 'success';
+    const status = row.querySelector('.import-status');
+    const reason = row.querySelector('.status-reason');
+    row.classList.toggle('import-success', imported);
+    row.classList.toggle('import-failure', !imported);
+    status.textContent = imported ? _('Imported') : _('Error');
+    status.classList.toggle('success-imported', imported);
+    status.classList.toggle('error-imported', !imported);
 
-    let edition;
-    try {
-        const response = await fetch(`/isbn/${encodeURIComponent(isbn)}.json`);
-        if (!response.ok) throw new Error('ISBN lookup failed');
-        edition = await response.json();
-        if (!edition.key || !edition.works?.[0]?.key) throw new Error('ISBN has no work');
-    } catch {
-        return { imported: false, failures: [_('Book not in collection')] };
+    const details = result?.warnings?.join(', ');
+    reason.classList.toggle('warning-imported', imported && Boolean(details));
+    if (imported) {
+        reason.textContent = details ? fmt(_('Warning: %(details)s'), { details }) : '';
+    } else {
+        reason.textContent = result?.reason || _('Something went wrong. Try again.');
     }
-
-    const work = edition.works[0].key;
-    const fields = { edition_id: edition.key, bookshelf_id: shelfId };
-    try {
-        await postImport(`${work}/bookshelves.json`, { ...fields, dont_remove: true });
-    } catch {
-        return { imported: false, failures: [_('Failed to add book to reading log')] };
-    }
-
-    const failures = [];
-    if (rating && rating !== '0') {
-        try {
-            await postImport(`${work}/ratings.json`, { ...fields, rating: Number(rating) });
-        } catch {
-            failures.push(_('Failed to add rating'));
-        }
-    }
-    if (readDate) {
-        const [year, month, day] = readDate.split('/').map(Number);
-        try {
-            await postImport(`${work}/check-ins`, { edition_key: edition.key, event_type: 3, year, month, day }, true);
-        } catch {
-            failures.push(_('Failed to set the read date'));
-        }
-    }
-    return { imported: true, failures };
 }
 
 /**
@@ -78,30 +67,24 @@ export function toCsvField(value) {
 }
 
 /**
- * The rows of the import table that could not be imported: the ones the import marked as failed,
- * and the ones without an ISBN, which are never sent.
- * @param {HTMLTableElement} table
- * @returns {HTMLTableRowElement[]}
- */
-export function getFailedRows(table) {
-    return [...table.tBodies[0].rows].filter(row => row.classList.contains('import-failure') || row.querySelector('td.books-wo-isbn') !== null);
-}
-
-/**
- * Builds a CSV of the books that could not be imported, with the table's own columns (ISBN,
- * Title, My Rating, Exclusive Shelf, Date Read) followed by the reason, so the patron can add
- * those books by hand.
- * @param {HTMLTableElement} table
+ * Builds a CSV of the books that could not be imported, with the tables' own columns (ISBN,
+ * Title, My Rating, Shelves, ...) followed by the reason, so the patron can add those books by hand.
+ * @param {HTMLTableElement | null} table the books that were sent to the server
+ * @param {HTMLTableElement | null} missingIsbnTable the books without an ISBN, which are never sent
  * @returns {string}
  */
-export function buildFailuresCsv(table) {
-    const headers = [...table.tHead.rows[0].cells].map(th => th.textContent.trim());
-    // The first column is the checkbox, the last two are the import status and its reason
-    const columns = headers.slice(1, -2);
-    const lines = [[...columns, headers[headers.length - 1]]];
-    for (const row of getFailedRows(table)) {
-        const cells = [...row.cells].map(td => td.textContent.trim());
-        lines.push([...cells.slice(1, 1 + columns.length), cells[cells.length - 1]]);
+export function buildFailuresCsv(table, missingIsbnTable) {
+    const text = cells => [...cells].map(cell => cell.textContent.trim());
+    // The import table starts with a checkbox and ends with the status and its reason;
+    // the other one ends with an action.
+    const columns = table ? text(table.tHead.rows[0].cells).slice(1, -2) : text(missingIsbnTable.tHead.rows[0].cells).slice(0, -1);
+    const lines = [[...columns, _('Reason')]];
+    for (const row of table?.querySelectorAll('tr.import-failure') ?? []) {
+        const cells = text(row.cells);
+        lines.push([...cells.slice(1, -2), cells.at(-1)]);
+    }
+    for (const row of missingIsbnTable?.tBodies[0].rows ?? []) {
+        lines.push([...text(row.cells).slice(0, -1), _('No ISBN')]);
     }
     return lines.map(fields => fields.map(toCsvField).join(',')).join('\r\n');
 }
@@ -111,12 +94,13 @@ export function buildFailuresCsv(table) {
  * a CSV. Called once every row has its outcome. The summary box is a status region that is on the
  * page from the start, and only its contents appear here: screen readers announce a change to a
  * live region that is already in the accessibility tree, not one that is revealed and filled at once.
- * @param {HTMLTableElement} table
+ * @param {HTMLTableElement | null} table
+ * @param {HTMLTableElement | null} missingIsbnTable
  */
-function showImportSummary(table) {
+function showImportSummary(table, missingIsbnTable) {
     const summary = document.querySelector('.import-summary');
-    const imported = table.querySelectorAll('td.success-imported').length;
-    const failed = getFailedRows(table).length;
+    const imported = table?.querySelectorAll('tr.import-success').length ?? 0;
+    const failed = (table?.querySelectorAll('tr.import-failure').length ?? 0) + (missingIsbnTable?.tBodies[0].rows.length ?? 0);
     const text = summary.querySelector('.import-summary-text');
     text.textContent = fmt(_('%(imported)s imported, %(failed)s could not be imported'), { imported, failed });
     text.classList.remove('hidden');
@@ -124,46 +108,12 @@ function showImportSummary(table) {
 }
 
 export function initGoodreadsImport() {
-    const table = document.querySelector('.import-table');
-    const submit = document.querySelector('.import-submit');
-    const toggleAll = table.querySelector('th.toggle-all input');
-    const inputs = Array.from(table.querySelectorAll('input.add-book'));
-    const cancel = document.querySelector('.cancel-button');
-    const progress = document.getElementById('myProgress');
-    const bar = document.getElementById('myBar');
-
-    function selectedBooks() {
-        return inputs.filter(input => input.checked);
-    }
-
-    function syncSelection() {
-        const count = selectedBooks().length;
-        submit.value = importLabel(count);
-        submit.disabled = count === 0;
-        toggleAll.checked = count > 0 && count === inputs.length;
-        toggleAll.indeterminate = count > 0 && count !== inputs.length;
-    }
-
-    function showStatuses() {
-        for (const item of table.querySelectorAll('.import-status, .status-reason, .books-wo-isbn')) {
-            item.classList.remove('hidden');
-        }
-    }
-
-    toggleAll.addEventListener('change', () => {
-        for (const input of inputs) input.checked = toggleAll.checked;
-        syncSelection();
-    });
-    for (const input of inputs) input.addEventListener('change', syncSelection);
-    syncSelection();
-    if (!inputs.length) {
-        showStatuses();
-        showImportSummary(table);
-    }
+    const table = document.querySelector('.import-table:not(.import-table--missing-isbns)');
+    const missingIsbnTable = document.querySelector('.import-table--missing-isbns');
 
     document.querySelector('.download-failures').addEventListener('click', () => {
         // The byte order mark lets spreadsheet apps read non-ASCII titles as UTF-8
-        const url = URL.createObjectURL(new Blob([`\uFEFF${buildFailuresCsv(table)}`], { type: 'text/csv;charset=utf-8' }));
+        const url = URL.createObjectURL(new Blob([`\uFEFF${buildFailuresCsv(table, missingIsbnTable)}`], { type: 'text/csv;charset=utf-8' }));
         const link = document.createElement('a');
         link.href = url;
         link.download = 'goodreads-import-failures.csv';
@@ -171,45 +121,72 @@ export function initGoodreadsImport() {
         setTimeout(() => URL.revokeObjectURL(url), 0);
     });
 
+    if (!table) {
+        showImportSummary(table, missingIsbnTable);
+        return;
+    }
+
+    const form = document.getElementById('import-form');
+    const submit = form.querySelector('.import-submit');
+    const cancel = form.querySelector('.cancel-button');
+    const toggleAll = table.querySelector('th.toggle-all input');
+    const inputs = [...table.querySelectorAll('input.add-book')];
+    // Books that are imported can't be sent again, the failed ones can
+    const isImported = input => input.closest('tr').classList.contains('import-success');
+    const selectedBooks = () => inputs.filter(input => input.checked && !isImported(input));
+
+    function syncSelection() {
+        const count = selectedBooks().length;
+        const remaining = inputs.filter(input => !isImported(input)).length;
+        submit.textContent = importLabel(count);
+        submit.disabled = count === 0;
+        toggleAll.disabled = remaining === 0;
+        toggleAll.checked = count > 0 && count === remaining;
+        toggleAll.indeterminate = count > 0 && count !== remaining;
+    }
+
+    toggleAll.addEventListener('change', () => {
+        for (const input of inputs) {
+            if (!isImported(input)) input.checked = toggleAll.checked;
+        }
+        syncSelection();
+    });
+    for (const input of inputs) input.addEventListener('change', syncSelection);
+    syncSelection();
+
     cancel.addEventListener('click', () => window.location.reload());
-    submit.addEventListener('click', async () => {
-        const books = selectedBooks();
-        if (submit.disabled || !books.length) return;
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const rows = selectedBooks().map(input => input.closest('tr'));
+        if (submit.disabled || !rows.length) return;
         submit.disabled = true;
-        submit.classList.add('hidden');
         toggleAll.disabled = true;
         for (const input of inputs) input.disabled = true;
-        progress.classList.remove('hidden');
         cancel.classList.remove('hidden');
-        showStatuses();
+        for (const item of table.querySelectorAll('.import-status, .status-reason')) item.classList.remove('hidden');
 
-        let completed = 0;
-        for (const input of books) {
-            const row = input.closest('tr');
-            row.classList.add('selected');
-            const { imported, failures } = await importBook(input.dataset);
-            row.classList.remove('selected');
-            row.classList.toggle('import-failure', !imported);
-            const status = row.insertCell();
-            status.className = imported ? 'success-imported' : 'error-imported';
-            status.textContent = imported ? _('Imported') : _('Error');
-            const reason = row.insertCell();
-            if (failures.length) {
-                const details = failures.join(', ');
-                reason.className = imported ? 'warning-imported' : 'error-imported';
-                reason.textContent = imported ? fmt(_('Warning: %(details)s'), { details }) : details;
+        for (let start = 0; start < rows.length; start += CHUNK_SIZE) {
+            const progress = rows.length > CHUNK_SIZE ? ` (${start}/${rows.length})` : '';
+            submit.textContent = _('Importing, please wait...') + progress;
+            const chunk = rows.slice(start, start + CHUNK_SIZE);
+            // Without a result, every book of the batch is shown as failed
+            const results = await importBooks(form.action, chunk).catch(() => []);
+            for (const row of chunk) {
+                showResult(
+                    row,
+                    results.find(result => result.row_id === row.dataset.rowid)
+                );
             }
-            completed++;
-            bar.style.width = `${(completed / books.length) * 100}%`;
-            bar.textContent = fmt(ngettext('%(count)s Book', '%(count)s Books', completed), { count: completed });
         }
-        const link = document.createElement('a');
-        link.href = '/account/books';
-        link.style.color = 'white';
-        link.textContent = _('Go to your Reading Log');
-        bar.replaceChildren(link);
+
+        for (const input of inputs) {
+            input.disabled = isImported(input);
+            if (input.disabled) input.checked = false;
+        }
+        syncSelection();
         cancel.classList.add('hidden');
-        showImportSummary(table);
+        if (table.querySelector('tr.import-success')) document.getElementById('go-to-log-btn').classList.remove('hidden');
+        showImportSummary(table, missingIsbnTable);
     });
 }
 

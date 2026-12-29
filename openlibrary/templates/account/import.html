@@ -104,69 +104,162 @@ $def with (books=None, books_wo_isbns=None)
       </div>
     </div>
 
-
   $else:
-    <div class="import-buttons">
-      <div id="myProgress" class="hidden">
-        <div id="myBar">$_("Importing...")</div>
-      </div>
-      <div>
-        <button type="button" class="hidden cta-btn cta-btn--available cta-btn--small cancel-button">$_("Cancel")</button>
-      </div>
-    </div>
+    <div class="my-imports">
+      $ keys = ['ISBN', 'ISBN13', 'Title', 'My Rating', 'Shelves', 'Date Read']
 
-    <input type="submit" class="import-submit cta-btn cta-btn--unavailable" value="$ungettext('Import %(count)s Book', 'Import %(count)s Books', len(books), count=len(books))">
-    <div class="import-summary" role="status">
-      <p class="import-summary-text hidden"></p>
-      <ol-button variant="primary" size="small" class="download-failures hidden">
-        $_("Download the books that could not be imported")
-      </ol-button>
+      <div class="import-summary" role="status">
+        <p class="import-summary-text hidden"></p>
+        <ol-button variant="primary" size="small" class="download-failures hidden">
+          $_("Download the books that could not be imported")
+        </ol-button>
+      </div>
+
+      $if books:
+        <form method="POST"
+              action="/account/import/process/goodreads"
+              id="import-form">
+
+          <div class="import-buttons">
+            <div class="import-header-controls">
+              <button type="submit"
+                      class="import-submit cta-btn cta-btn--available"
+                      data-ol-link-track="PatronImports|Goodreads">
+                $ungettext('Import %(count)s Book', 'Import %(count)s Books', len(books), count=len(books))
+              </button>
+
+              <button type="button"
+                      class="hidden cta-btn cta-btn--unavailable cta-btn--small cancel-button">
+                $_("Cancel")
+              </button>
+
+              <a href="/account/books"
+                 id="go-to-log-btn"
+                 class="hidden cta-btn cta-btn--available cta-btn--small"
+                 data-ol-link-track="PatronImports|ViewLog">
+                $_("Go to My Books")
+              </a>
+            </div>
+          </div>
+
+
+          <div class="import-section">
+            <h3>$_("Books Ready to Import")</h3>
+
+            <div class="table-responsive">
+              <table class="import-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="toggle-all">
+                      <input type="checkbox" checked aria-label="$_('Select all books ready to import')">
+                    </th>
+
+                    $for key in keys:
+                      <th scope="col">$key</th>
+
+                    <th scope="col" class="import-status hidden">$_('Status')</th>
+                    <th scope="col" class="status-reason hidden">$_('Reason')</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  $for isbn in books:
+                    $ shelves_raw = books[isbn].get('Bookshelves', '')
+                    $ parsed_shelves = [s.strip() for s in str(shelves_raw).split(",") if s.strip()]
+                    $ exclusive_shelf = str(books[isbn].get('Exclusive Shelf', '')).strip()
+                    $ exclusive_shelf and exclusive_shelf not in parsed_shelves and parsed_shelves.append(exclusive_shelf)
+                    $ joined_shelves = ", ".join(parsed_shelves)
+                    $ clean_isbn = str(books[isbn].get("ISBN"))
+                    $ clean_isbn13 = str(books[isbn].get("ISBN13"))
+                    $ rating = str(books[isbn].get('My Rating', ''))
+                    $ date_read = str(books[isbn].get('Date Read', ''))
+
+                    <tr class="table-row"
+                        data-rowid="$isbn"
+                        data-isbn="$clean_isbn"
+                        data-isbn13="$clean_isbn13"
+                        data-shelves="$joined_shelves"
+                        data-rating="$rating"
+                        data-date-read="$date_read">
+                      <td>
+                        <input type="checkbox"
+                               class="add-book"
+                               value="$isbn"
+                               checked>
+                      </td>
+
+                      $for key in keys:
+                        <td>
+                          $if key == 'My Rating':
+                            $('-' if str(books[isbn].get('My Rating', '')) == '0' else books[isbn].get('My Rating', ''))
+                          $elif key == 'Shelves':
+                            $joined_shelves
+                          $elif key in ('ISBN', 'ISBN13'):
+                            $(str(books[isbn].get(key, '')).replace('="', '').replace('"', ''))
+                          $else:
+                            $books[isbn].get(key, '')
+                        </td>
+
+                      <td class="import-status hidden"></td>
+                      <td class="status-reason hidden"></td>
+                    </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </form>
+
+      $else:
+        <p class="notice-box">
+          $_("No valid books with ISBNs found to import.")
+        </p>
+
+      $if books_wo_isbns:
+        <div class="import-section import-section--missing-isbns">
+          <h3>$_("Books Missing ISBNs")</h3>
+
+          <p class="notice-box">
+            <strong>$_("Note:")</strong>
+            $_("Unfortunately, these books do not have ISBN codes and currently we can't import these.")
+          </p>
+
+          <div class="table-responsive">
+            <table class="import-table import-table--missing-isbns table--disabled">
+              <thead>
+                <tr>
+                  $for key in keys:
+                    <th scope="col">$key</th>
+                  <th scope="col">$_("Action")</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                $for id in books_wo_isbns:
+                  <tr>
+                    $for key in keys:
+                      <td>
+                        $if key == 'My Rating':
+                          $('-' if str(books_wo_isbns[id].get('My Rating', '')) == '0' else books_wo_isbns[id].get('My Rating', ''))
+                        $elif key == 'Shelves':
+                          $ shelves_raw = books_wo_isbns[id].get('Bookshelves', '')
+                          $(", ".join([s.strip() for s in str(shelves_raw).split(",") if s.strip()]))
+                        $elif key in ('ISBN', 'ISBN13'):
+                          $(str(books_wo_isbns[id].get(key, '')).replace('="', '').replace('"', ''))
+                        $else:
+                          $books_wo_isbns[id].get(key, '-')
+                      </td>
+                    <td>
+                      <a href="/search?title=$urlquote(books_wo_isbns[id].get('Title', ''))&author=$urlquote(books_wo_isbns[id].get('Author', ''))" target="_blank" rel="noopener noreferrer" class="cta-btn cta-btn--small">
+                        $_("Search OL")
+                      </a>
+                    </td>
+                  </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
     </div>
-    $ keys = ['ISBN', 'Title', 'My Rating', 'Exclusive Shelf', 'Date Read']
-    <div class="div-class">
-      <table class="import-table">
-        <thead>
-          <tr>
-            <th scope="col" class="toggle-all">
-              <input type="checkbox" checked="checked">
-            </th>
-            $for key in keys:
-              <th scope="col">$key</th>
-            <th scope="col" class="import-status hidden">
-              $_("Status")
-            </th>
-            <th scope="col" class="status-reason hidden">
-              $_("Reason")
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          $for isbn in books:
-            <tr class="table-row" isbn="$isbn">
-              <td>
-              $ book = books[isbn]
-              <input class="add-book" type="checkbox" checked="checked"
-                data-isbn="$isbn" data-shelf="$(book.get('Exclusive Shelf') or '')"
-                data-rating="$(book.get('My Rating') or '')" data-read-date="$(book.get('Date Read') or '')">
-              </td>
-              $for key in keys:
-                <td>$books[isbn].get(key)</td>
-            </tr>
-          $for id in books_wo_isbns:
-            <tr>
-              <td>
-              </td>
-              $for key in keys:
-                <td>
-                  $if books_wo_isbns[id].get(key) != '=""':
-                    $books_wo_isbns[id].get(key)
-                </td>
-              <td class="books-wo-isbn hidden error-imported">$_("Error")</td>
-              <td class="books-wo-isbn hidden error-imported">$_("No ISBN")</td>
-            </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
 
 </div>

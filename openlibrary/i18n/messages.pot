@@ -230,7 +230,7 @@ msgstr ""
 msgid "Import Time"
 msgstr ""
 
-#: account/import.html admin/imports.html admin/imports_by_date.html batch_import_view.html goodreads_import.js librarian-dashboard/index.js
+#: admin/imports.html admin/imports_by_date.html batch_import_view.html goodreads_import.js librarian-dashboard/index.js
 msgid "Error"
 msgstr ""
 
@@ -1170,7 +1170,7 @@ msgid "Import your reading logs and challenges from StoryGraph."
 msgstr ""
 
 #: account/import.html
-msgid "Importing..."
+msgid "Download the books that could not be imported"
 msgstr ""
 
 #: account/import.html goodreads_import.js
@@ -1181,15 +1181,43 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: account/import.html
-msgid "Download the books that could not be imported"
+msgid "Go to My Books"
 msgstr ""
 
 #: account/import.html
-msgid "Reason"
+msgid "Books Ready to Import"
+msgstr ""
+
+#: account/import.html
+msgid "Select all books ready to import"
 msgstr ""
 
 #: account/import.html goodreads_import.js
-msgid "No ISBN"
+msgid "Reason"
+msgstr ""
+
+#: account/import.html
+msgid "No valid books with ISBNs found to import."
+msgstr ""
+
+#: account/import.html
+msgid "Books Missing ISBNs"
+msgstr ""
+
+#: account/import.html
+msgid "Note:"
+msgstr ""
+
+#: account/import.html
+msgid "Unfortunately, these books do not have ISBN codes and currently we can't import these."
+msgstr ""
+
+#: account/import.html
+msgid "Action"
+msgstr ""
+
+#: account/import.html
+msgid "Search OL"
 msgstr ""
 
 #: account/loan_actions.html
@@ -14971,31 +14999,6 @@ msgid "Failed to fetch fulltext search suggestions."
 msgstr ""
 
 #: goodreads_import.js
-msgid "Custom shelves are not supported"
-msgstr ""
-
-#: goodreads_import.js
-msgid "Book not in collection"
-msgstr ""
-
-#: goodreads_import.js
-msgid "Failed to add book to reading log"
-msgstr ""
-
-#: goodreads_import.js
-msgid "Failed to add rating"
-msgstr ""
-
-#: goodreads_import.js
-msgid "Failed to set the read date"
-msgstr ""
-
-#: goodreads_import.js
-#, python-format
-msgid "%(imported)s imported, %(failed)s could not be imported"
-msgstr ""
-
-#: goodreads_import.js
 msgid "Imported"
 msgstr ""
 
@@ -15005,14 +15008,20 @@ msgid "Warning: %(details)s"
 msgstr ""
 
 #: goodreads_import.js
-#, python-format
-msgid "%(count)s Book"
-msgid_plural "%(count)s Books"
-msgstr[0] ""
-msgstr[1] ""
+msgid "Something went wrong. Try again."
+msgstr ""
 
 #: goodreads_import.js
-msgid "Go to your Reading Log"
+msgid "No ISBN"
+msgstr ""
+
+#: goodreads_import.js
+#, python-format
+msgid "%(imported)s imported, %(failed)s could not be imported"
+msgstr ""
+
+#: goodreads_import.js
+msgid "Importing, please wait..."
 msgstr ""
 
 #: goodreads_import.js
@@ -17894,6 +17903,34 @@ msgstr ""
 #: openlibrary/plugins/upstream/borrow.py
 #, python-format
 msgid "Unable to update the waiting list for %s. Please try again later or contact info@archive.org."
+msgstr ""
+
+#: openlibrary/plugins/upstream/data_import.py
+msgid "Failed to add rating"
+msgstr ""
+
+#: openlibrary/plugins/upstream/data_import.py
+msgid "Failed to set the read date"
+msgstr ""
+
+#: openlibrary/plugins/upstream/data_import.py
+msgid "Invalid book format payload. Expected a dictionary object."
+msgstr ""
+
+#: openlibrary/plugins/upstream/data_import.py
+msgid "No valid ISBN provided"
+msgstr ""
+
+#: openlibrary/plugins/upstream/data_import.py
+msgid "Book not found in Open Library"
+msgstr ""
+
+#: openlibrary/plugins/upstream/data_import.py
+msgid "Missing Work mapping"
+msgstr ""
+
+#: openlibrary/plugins/upstream/data_import.py
+msgid "Internal server error"
 msgstr ""
 
 #: openlibrary/plugins/upstream/forms.py

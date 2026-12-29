@@ -346,67 +346,34 @@ th.toggle-all {
   background: var(--color-primary);
 }
 
-.div-class {
-  margin-top: 20px;
-  display: inline-block;
-  height: 360px;
-  overflow: auto;
+/* Goodreads Imports Page */
+.my-imports {
+  padding: var(--spacing-page-gutter);
+}
+
+.table-responsive {
+  overflow-x: auto;
   width: 100%;
+  padding-bottom: var(--spacing-section-gap);
 }
 
 .import-table {
-  border: 2px;
+  border-collapse: collapse;
+  border: var(--border-table);
 }
 
-.import-table th {
-  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
-}
-
+.import-table th,
 .import-table td {
-  padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
+  padding: var(--spacing-inset-sm) var(--spacing-inset-md);
+  border-bottom: var(--border-table);
 }
 
 .import-table thead th {
-  position: sticky;
-  top: 0;
   background-color: var(--white);
-}
-
-.import-table tbody {
-  width: 100%;
 }
 
 .import-table tbody tr {
   background-color: var(--white);
-}
-
-.my-imports {
-  width: 100%;
-}
-
-.import-export {
-  display: flex;
-  flex-direction: column;
-}
-
-.import-export__section {
-  padding: 0 10px;
-}
-
-#myProgress {
-  margin-top: var(--spacing-stack-xs);
-  border-radius: var(--border-radius-card);
-  width: 100%;
-  background-color: var(--lightest-grey);
-}
-
-#myBar {
-  width: 0%;
-  border-radius: var(--border-radius-card);
-  padding: var(--spacing-inset-xs);
-  background-color: var(--green);
-  text-align: center;
-  color: var(--white);
 }
 
 .import-buttons {
@@ -415,6 +382,14 @@ th.toggle-all {
 
 .import-table tbody tr:nth-child(odd) {
   background-color: var(--lightest-grey);
+}
+
+.import-table .import-success td:not(.status-reason) {
+  opacity: 0.4;
+}
+
+.import-table tbody tr.import-failure {
+  background-color: var(--color-warning-bg);
 }
 
 .error-imported {
@@ -430,10 +405,6 @@ th.toggle-all {
 .warning-imported {
   color: var(--color-warning-fg);
   font-weight: var(--font-weight-bold);
-}
-
-tr.table-row.selected {
-  border: 2px solid var(--green);
 }
 
 .olform--decoration {

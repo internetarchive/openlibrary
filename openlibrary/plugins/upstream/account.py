@@ -412,7 +412,7 @@ class fetch_goodreads(delegate.page):
         except GoodreadsCSVError as error:
             add_flash_message("error", str(error))
             raise web.seeother("/account/import")
-        if not books:
+        if not books and not books_wo_isbns:
             add_flash_message("error", _("We couldn't find any books with ISBNs in that file, so there's nothing to import."))
             raise web.seeother("/account/import")
         return render["account/import"](books, books_wo_isbns)
