@@ -46,14 +46,28 @@ router = APIRouter()
 SHOW_PARTIALS_IN_SCHEMA = get_ol_env().LOCAL_DEV
 
 
+# The facets of the search sidebar: the keys of SEARCH_FACET_TRACK_NAMES in worksearch/facets.py
+SidebarFacet = Literal[
+    "language",
+    "author_key",
+    "subject_facet",
+    "first_publish_year",
+    "publisher_facet",
+    "person_facet",
+    "place_facet",
+    "time_facet",
+]
+
+
 @router.get("/partials/SearchFacets.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
 async def search_facets_partial(
+    facet: Annotated[SidebarFacet, Query(description="The sidebar facet to render")],
     data: Annotated[str, Query(description="JSON-encoded data with search parameters")],
     sfw: Annotated[str | None, Cookie()] = None,
     is_librarian: Annotated[bool, Depends(is_librarian)] = False,
 ) -> dict:
     """
-    Get search facets sidebar and selected facets HTML.
+    Get the HTML of one search sidebar facet, and of the selected facets.
 
     The data parameter should contain:
     - param: dict with search parameters (q, author_key, subject_facet, etc.)
@@ -72,7 +86,7 @@ async def search_facets_partial(
     if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
         raise HTTPException(status_code=422, detail="data.path is required: the path of the page the facet links point at, e.g. '/search'")
 
-    return await SearchFacetsPartial.generate_async(data=parsed_data, sfw=sfw == "yes", show_merge_authors=is_librarian)
+    return await SearchFacetsPartial.generate_async(facet=facet, data=parsed_data, sfw=sfw == "yes", show_merge_authors=is_librarian)
 
 
 @router.get("/partials/SubjectPublishingHistory.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
