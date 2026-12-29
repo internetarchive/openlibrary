@@ -57,7 +57,7 @@ def test_route_template(pattern, path, expected):
     ],
 )
 def test_key_template(key, expected):
-    assert prometheus._key_template(key) == expected
+    assert prometheus.key_template(key) == expected
 
 
 def test_with_title_puts_back_the_readable_url_slug():

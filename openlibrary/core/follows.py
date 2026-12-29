@@ -130,8 +130,11 @@ class PubSub:
             rb["key"] = f"/works/OL{rb['work_id']}W"
 
         from openlibrary.core.bookshelves import Bookshelves
+        from openlibrary.core.lending import add_ebook_access_availability, edition_or_work
 
         await Bookshelves.add_solr_works_async(recent_books)
+        # From Solr, so the feed never waits on archive.org; load-availability.js checks borrowable copies in the browser.
+        add_ebook_access_availability([edition_or_work(book["work"]) for book in recent_books if book.get("work")])
 
         return recent_books
 

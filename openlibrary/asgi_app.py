@@ -19,6 +19,7 @@ import infogami
 from openlibrary.core import async_cache
 from openlibrary.core.env import get_deployment_name, get_ol_env
 from openlibrary.fastapi import proxy, webpy_in_process
+from openlibrary.fastapi.bucket_files import TrendingCORSMiddleware
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
@@ -166,6 +167,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.cdn import router as cdn_router
     from openlibrary.fastapi.checkins import router as checkins_router
     from openlibrary.fastapi.covers import router as covers_router
+    from openlibrary.fastapi.data_dumps import router as data_dumps_router
+    from openlibrary.fastapi.documents import router as documents_router
     from openlibrary.fastapi.home import pages as home_pages
     from openlibrary.fastapi.importapi import router as importapi_router
     from openlibrary.fastapi.internal.api import router as internal_router
@@ -178,6 +181,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.lists import router as lists_router
     from openlibrary.fastapi.merge_authors import router as merge_authors_router
     from openlibrary.fastapi.merge_stats import pages as merge_stats_pages
+    from openlibrary.fastapi.merges import pages as merges_pages
+    from openlibrary.fastapi.merges import router as merges_router
     from openlibrary.fastapi.partials import router as partials_router
     from openlibrary.fastapi.public_my_books import router as public_my_books_router
     from openlibrary.fastapi.publishers import pages as publishers_pages
@@ -212,6 +217,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(cdn_router)
     app.include_router(checkins_router)
     app.include_router(covers_router)
+    app.include_router(data_dumps_router)
+    app.include_router(documents_router)
     app.include_router(importapi_router)
     app.include_router(internal_router)
     app.include_router(admin_router)
@@ -221,6 +228,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(list_stats_router)
     app.include_router(lists_router)
     app.include_router(merge_authors_router)
+    app.include_router(merges_router)
     app.include_router(partials_router)
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)
@@ -247,6 +255,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(list_stats_pages)
     app.include_router(lists_pages)
     app.include_router(merge_stats_pages)
+    app.include_router(merges_pages)
     app.include_router(publishers_pages)
     app.include_router(readinglog_stats_pages)
     app.include_router(recentchanges_pages)
@@ -328,11 +337,15 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=["*"],  # Allows all origins
         allow_credentials=False,  # We don't want to allow cookies because then we have to limit origins.
-        allow_methods=["GET", "OPTIONS"],
+        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_headers=["Range"],
+        expose_headers=["Accept-Ranges", "Content-Range", "ETag"],
         max_age=3600 * 24,  # Cache preflight response for 24 hours
         # Keep in sync with
         # https://github.com/internetarchive/openlibrary/blob/1606a0d27d16f1fe64991884002a86d3597d9ecb/openlibrary/plugins/openlibrary/processors.py#L70-L89
     )
+    # Added after CORSMiddleware so that it wraps it, and its headers win.
+    app.add_middleware(TrendingCORSMiddleware)
 
     # Needed for the staging nginx proxy
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
@@ -376,6 +389,11 @@ def create_app() -> FastAPI:
     if infogami.config.get("server_timing", True):
         server_timing.install_legacy_bridge()
         add_server_timing(app)
+
+    # Before the /static mount, which would otherwise answer /static/sitemaps/.
+    from openlibrary.fastapi.bucket_files import router as bucket_files_router
+
+    app.include_router(bucket_files_router)
 
     # Serve static assets directly from the project static directory.
     # This mirrors legacy /static/* behavior while we migrate endpoints to FastAPI.

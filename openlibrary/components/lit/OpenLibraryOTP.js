@@ -148,12 +148,17 @@ export class OpenLibraryOTP extends LitElement {
                 margin: 0;
             }
             ia-otp-form {
-                --font-size-standard: 0.95rem;
+                --ia-theme-base-font-family: var(--font-family-body);
+                --ia-theme-font-size-standard: 0.95rem;
+                --ia-theme-link-color: var(--color-link);
+                --ia-theme-button-height: auto;
                 --font-size-lg: 1.5rem;
                 --color-success: var(--color-success-fg);
                 --color-danger: var(--color-error-fg);
-                --link-color: var(--color-link);
                 margin-top: 0.5rem;
+            }
+            ia-otp-form::part(new-code-button) {
+                margin-top: 10px;
             }
             .ol-otp-focus-sentinel {
                 position: absolute;
@@ -363,9 +368,10 @@ export class OpenLibraryOTP extends LitElement {
         h2.textContent = 'Enter your code';
 
         const p = document.createElement('p');
-        p.innerHTML = `We sent a 6-digit code to <strong>${this._email}</strong>.`;
+        p.innerHTML = `We sent a code to <strong>${this._email}</strong>.`;
 
         const otpForm = document.createElement('ia-otp-form');
+        otpForm.numericOnly = false;
         otpForm.validationStatus = this._validationStatus;
         otpForm.newCodeSending = this._newCodeSending;
         otpForm.addEventListener('codeSubmitted', this._boundHandleCodeSubmitted);
