@@ -1,9 +1,9 @@
 {# Search sidebar facets ("Zoom In"): a placeholder per facet, each replaced by
    search/work_search_facet.html.jinja when search.js loads it.
-   Rendered by render_search_facets() in openlibrary/plugins/worksearch/facets.py. #}
+   Included by work_search.html.jinja. #}
 <div id="searchFacets"
      class="search-facets"
-     data-config="{{ config_json }}"
+     data-config="{{ facets_config_json }}"
      data-param="{{ param_json }}">
     <h3 class="collapse">{{ _("Zoom In") }}</h3>
     {# djlint:off H021 #}
@@ -11,7 +11,7 @@
         {{ _("Focus your results using these <a href=\"/search/howto\">filters</a>") | safe }}
     </div>
     {# djlint:on #}
-    {% for header, label in facets %}
+    {% for header, label in sidebar_facets %}
         <div class="ol-search-facet ol-search-facet--placeholder"
              data-facet="{{ header }}">
             <h4 class="facetHead">{{ label }}</h4>

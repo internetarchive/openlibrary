@@ -28,6 +28,7 @@ from openlibrary.plugins.openlibrary.processors import urlsafe
 from openlibrary.plugins.upstream.utils import (
     get_coverstore_public_url,
     get_language_name,
+    json_encode,
     safeget,
     urlencode,
 )
@@ -994,13 +995,12 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
     """
     # Local import: openlibrary.plugins.worksearch.facets imports this module.
     from openlibrary.plugins.worksearch.facets import (
-        render_search_facets,
+        SEARCH_FACET_TRACK_NAMES,
+        SEARCH_FACETS_CONFIG,
         render_selected_search_facets,
     )
 
-    has_results = bool(data.param and not data.search_response.error and data.search_response.docs)
     selected_facets = render_selected_search_facets(data.param, data.search_response, data.q_param, path="/search", query=data.param)
-    facets = render_search_facets(data.param) if has_results else ""
     return render_jinja_template(
         "work_search.html.jinja",
         q=data.q,
@@ -1036,7 +1036,10 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
             series_totals=data.series_totals,
         ),
         selected_facets_html=Markup(selected_facets.html),
-        facets_html=Markup(facets),
+        # has_fulltext and public_scan_b are owned by the filter row, not the sidebar.
+        sidebar_facets=[(header, label) for header, label in get_facet_map() if header in SEARCH_FACET_TRACK_NAMES],
+        facets_config_json=json_encode(SEARCH_FACETS_CONFIG),
+        param_json=json_encode(data.param),
         urlsafe=urlsafe,
         coverstore_url=get_coverstore_public_url(),
     )

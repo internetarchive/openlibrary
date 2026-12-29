@@ -7,7 +7,7 @@ from openlibrary.core.helpers import commify
 from openlibrary.core.jinja import get_jinja_env
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary.code import changequery
-from openlibrary.plugins.upstream.utils import get_language_name, json_encode
+from openlibrary.plugins.upstream.utils import get_language_name
 from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     get_active_availability,
@@ -66,22 +66,6 @@ class FacetGroup(NamedTuple):
     merge_url: str | None
     entries: list[FacetEntry]
     more_less: bool
-
-
-@public
-def render_search_facets(param: dict) -> str:
-    """Render the search sidebar (search/work_search_facets.html.jinja).
-
-    Every facet is a "Loading..." placeholder, which search.js replaces with the
-    markup from render_search_facet() once it scrolls into view.
-    """
-    template = get_jinja_env().get_template("search/work_search_facets.html.jinja")
-    return template.render(
-        # has_fulltext and public_scan_b are owned by the filter row, not the sidebar.
-        facets=[(header, label) for header, label in get_facet_map() if header in SEARCH_FACET_TRACK_NAMES],
-        config_json=json_encode(SEARCH_FACETS_CONFIG),
-        param_json=json_encode(param),
-    )
 
 
 def render_search_facet(
