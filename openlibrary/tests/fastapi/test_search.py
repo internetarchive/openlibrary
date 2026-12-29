@@ -258,6 +258,21 @@ class TestSearchEndpoint:
         assert "osp_count_fake" not in query_arg
         assert query_arg["q"] == "test"
 
+    @pytest.mark.parametrize("sort_option", ["", "rating desc", "editions, new", "random_seed desc", "random.daily_seed,key"])
+    def test_sort_is_forwarded(self, client, mock_work_search, sort_option):
+        response = search(client, q="test", sort=sort_option)
+
+        assert response.status_code == 200
+        assert mock_work_search.call_args.kwargs["sort"] == sort_option
+
+    @pytest.mark.parametrize("sort_option", ["ratings_count desc", "editions desc", "new,bogus", "new,"])
+    def test_unsupported_sort_is_rejected(self, client, mock_work_search, sort_option):
+        response = search(client, q="test", sort=sort_option)
+
+        assert response.status_code == 422
+        assert "Valid options are: editions, old, new" in response.text
+        mock_work_search.assert_not_called()
+
     @pytest.mark.parametrize("sort_option", ["old", "new", "title", "ebook_access"])
     def test_editions_sort_is_forwarded(self, client, mock_work_search, sort_option):
         """Documented editions.sort must reach work_search_async."""
@@ -398,6 +413,7 @@ class TestOpenAPIDocumentation:
     @pytest.mark.parametrize(
         ("path", "name", "scheme"),
         [
+            ("/search.json", "sort", WorkSearchScheme),
             ("/search.json", "editions.sort", EditionSearchScheme),
             ("/search/editions.json", "sort", EditionSearchScheme),
             ("/search/lists.json", "sort", ListSearchScheme),

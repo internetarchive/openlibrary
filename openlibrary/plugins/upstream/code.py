@@ -34,7 +34,6 @@ from openlibrary.plugins.upstream import (
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
-    edits,
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
     merge_authors,
@@ -458,13 +457,8 @@ def setup():
     covers.setup()
     merge_authors.setup()
     # merge_works.setup() # ILE code
-    edits.setup()
     checkins.setup()
     yearly_reading_goals.setup()
-
-    from openlibrary.plugins.upstream import data
-
-    data.setup()
 
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext

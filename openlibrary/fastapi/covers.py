@@ -25,7 +25,7 @@ from openlibrary.plugins.upstream.covers import (
     image_validator,
     upload_to_coverstore,
 )
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import site
 
 router = APIRouter(tags=["covers"])
 
@@ -170,21 +170,20 @@ def _save(key: str, body: SaveCoversBody, files: list[UploadFile], client_ip: st
     if body.upload is not None and body.upload >= len(files):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="upload is not one of the files sent")
     try:
-        with web_ctx_ip(client_ip):
-            if files:
-                check_selection(doc, image_id=body.image_id, suggestion=body.suggestion)
-            uploaded = _store_uploads(doc, files, user, client_ip)
-            cover_id = apply_cover_changes(
-                doc,
-                image_id=uploaded[body.upload] if body.upload is not None else body.image_id,
-                suggestion=body.suggestion,
-                added=uploaded,
-                removed=body.removed,
-                user=user,
-                ip=client_ip,
-                reason=body.reason,
-                reason_note=body.reason_note,
-            )
+        if files:
+            check_selection(doc, image_id=body.image_id, suggestion=body.suggestion)
+        uploaded = _store_uploads(doc, files, user, client_ip)
+        cover_id = apply_cover_changes(
+            doc,
+            image_id=uploaded[body.upload] if body.upload is not None else body.image_id,
+            suggestion=body.suggestion,
+            added=uploaded,
+            removed=body.removed,
+            user=user,
+            ip=client_ip,
+            reason=body.reason,
+            reason_note=body.reason_note,
+        )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except RuntimeError as e:

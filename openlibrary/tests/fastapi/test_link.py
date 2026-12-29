@@ -148,7 +148,7 @@ class TestLinkIAOL:
     def test_save_failure(self, fastapi_client: TestClient):
         resp, _, _ = _link_post(
             fastapi_client,
-            save_side_effect=ClientException("500 Internal Server Error", "Save failed"),
+            save_side_effect=ClientException("500 Internal Server Error", "internal details"),
         )
         assert resp.status_code == 500
         assert resp.json()["detail"] == "Save failed"

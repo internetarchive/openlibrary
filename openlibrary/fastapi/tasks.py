@@ -19,13 +19,12 @@ from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
-from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import FlashType, set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import contribute
 from openlibrary.plugins.upstream import spamcheck
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import site
 
 router = APIRouter()
 
@@ -166,7 +165,7 @@ class FillAnswer(BaseModel):
 
 
 @router.post(f"{book_page.URL}/{{olid}}/{{field}}", response_class=HTMLResponse, include_in_schema=False)
-def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAnswer, Form()], user: SignedInDep, client_ip: ClientIpDep) -> HTMLResponse:
+def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAnswer, Form()], user: SignedInDep) -> HTMLResponse:
     """Save the drawer's answer as a normal edit, the way a task page does, and move on. 422 hands the form back with what was wrong."""
     # Same check as the edit form and the task page; it also stops read-only and blocked accounts.
     if spamcheck.is_spam(web.storage(form.model_dump()), allow_privileged_edits=True):
@@ -179,10 +178,9 @@ def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAns
         return fill_next(edition, field, "notfound", user, run)
     initiative = initiatives.listing(edition.key, field)
     try:
-        with web_ctx_ip(client_ip):
-            save.save_answer(
-                edition, field, form.value, get_field_guides()[field].label, form.note, initiative=initiative.slug if initiative else "", door=book_page.DOOR
-            )
+        save.save_answer(
+            edition, field, form.value, get_field_guides()[field].label, form.note, initiative=initiative.slug if initiative else "", door=book_page.DOOR
+        )
     except save.InvalidAnswer as e:
         return fill_form(edition, field, user, run, error=str(e), value=form.value, note=form.note)
     return fill_next(edition, field, "saved", user, run, value=contribute.format_answer(field, form.value))
@@ -196,13 +194,12 @@ class FillUndo(BaseModel):
 
 
 @router.post(f"{book_page.URL}/{{olid}}/{{field}}/undo", response_class=HTMLResponse, include_in_schema=False)
-def tasks_fill_undo(field: str, edition: FillEditionDep, form: Annotated[FillUndo, Form()], user: SignedInDep, client_ip: ClientIpDep) -> HTMLResponse:
+def tasks_fill_undo(field: str, edition: FillEditionDep, form: Annotated[FillUndo, Form()], user: SignedInDep) -> HTMLResponse:
     """Take back the answer just saved for ``field`` and ask for it again, holding the old answer. 409 when someone
     edited the edition since, or the record no longer holds that answer; nothing changes then."""
     run = book_page.parse_trail(form.trail)
     run.pop(field, None)
-    with web_ctx_ip(client_ip):
-        undone = save.undo_answer(edition, field, form.value, get_field_guides()[field].label, user.user_key)
+    undone = save.undo_answer(edition, field, form.value, get_field_guides()[field].label, user.user_key)
     if not undone:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Not undone")
     # Read again: the question's scope line describes the edition, and the one above still holds the answer.
@@ -224,14 +221,12 @@ def back_to_project(slug: str, kind: FlashType, message: str) -> RedirectRespons
     return response
 
 
-def change_project(slug: str, user: ShellUser, client_ip: str, rev: str, action: str, changes: dict, done: str) -> RedirectResponse:
+def change_project(slug: str, user: ShellUser, rev: str, action: str, changes: dict, done: str) -> RedirectResponse:
     try:
-        # The store stamps a write with web.ctx.ip, which a FastAPI worker thread doesn't have.
-        with web_ctx_ip(client_ip):
-            if action == "headline":
-                initiatives.set_headline(site.get(), slug, user.key, rev)
-            else:
-                initiatives.change(site.get(), slug, changes, user.key, action, rev)
+        if action == "headline":
+            initiatives.set_headline(site.get(), slug, user.key, rev)
+        else:
+            initiatives.change(site.get(), slug, changes, user.key, action, rev)
     except initiatives.Conflict:
         return back_to_project(slug, "error", _("Someone else changed this project while you had it open. Check it below, then try again."))
     return back_to_project(slug, "note", done)
@@ -279,15 +274,14 @@ def tasks_admin_new() -> SitePage:
 
 
 @pages.post("/tasks/admin/new")
-def tasks_admin_create(form: Annotated[NewProject, Form()], user: ProjectManagerDep, client_ip: ClientIpDep) -> Response:
+def tasks_admin_create(form: Annotated[NewProject, Form()], user: ProjectManagerDep) -> Response:
     """Set up a project. A list someone named is read and frozen here; a picker's is picked afterwards, off the request."""
     values = form.model_dump()
     definition, resolved, error = manage.parse_create(values)
     if error:
         # Shown on the form as it was posted: a pasted list is too much to lose to a redirect.
         return new_project_page(manage.build_new_form(values, error), status.HTTP_400_BAD_REQUEST)
-    with web_ctx_ip(client_ip):
-        initiative = initiatives.create(site.get(), definition, resolved.picks if resolved else None, user.key)
+    initiative = initiatives.create(site.get(), definition, resolved.picks if resolved else None, user.key)
     return back_to_project(initiative.slug, "note", _("The project is set up. Check its books below."))
 
 
@@ -303,38 +297,37 @@ Rev = Annotated[str, Form(description="The definition's revision when the page w
 
 
 @pages.post("/tasks/admin/{slug}/hide")
-def tasks_admin_hide(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_hide(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
     find_project(slug)
-    return change_project(slug, user, client_ip, rev, "hide", {"hidden": True}, _("The project is hidden from the Tasks and stats pages."))
+    return change_project(slug, user, rev, "hide", {"hidden": True}, _("The project is hidden from the Tasks and stats pages."))
 
 
 @pages.post("/tasks/admin/{slug}/unhide")
-def tasks_admin_unhide(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_unhide(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
     find_project(slug)
-    return change_project(slug, user, client_ip, rev, "unhide", {"hidden": False}, _("The project is visible again."))
+    return change_project(slug, user, rev, "unhide", {"hidden": False}, _("The project is visible again."))
 
 
 @pages.post("/tasks/admin/{slug}/stop")
-def tasks_admin_stop(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_stop(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
     if find_project(slug).status() != "live":
         return back_to_project(slug, "error", _("Only a live project can be stopped."))
     ends_at = datetime.now(UTC).isoformat(timespec="seconds")
-    return change_project(slug, user, client_ip, rev, "stop", {"ends_at": ends_at}, _("The project has ended. It hands out no more tasks."))
+    return change_project(slug, user, rev, "stop", {"ends_at": ends_at}, _("The project has ended. It hands out no more tasks."))
 
 
 @pages.post("/tasks/admin/{slug}/headline")
-def tasks_admin_headline(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep, rev: Rev = "") -> RedirectResponse:
+def tasks_admin_headline(slug: str, user: ProjectManagerDep, rev: Rev = "") -> RedirectResponse:
     initiative = find_project(slug)
     if initiative.status() != "live" or initiative.hidden:
         return back_to_project(slug, "error", _("Only a live project that isn't hidden can be featured."))
-    return change_project(slug, user, client_ip, rev, "headline", {}, _("This is now the featured project."))
+    return change_project(slug, user, rev, "headline", {}, _("This is now the featured project."))
 
 
 @pages.post("/tasks/admin/{slug}/edit")
 def tasks_admin_edit(
     slug: str,
     user: ProjectManagerDep,
-    client_ip: ClientIpDep,
     rev: Rev = "",
     title: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
@@ -350,16 +343,15 @@ def tasks_admin_edit(
         return back_to_project(slug, "error", error)
     if not changes:
         return back_to_project(slug, "note", _("Nothing changed."))
-    return change_project(slug, user, client_ip, rev, "edit", changes, _("Saved."))
+    return change_project(slug, user, rev, "edit", changes, _("Saved."))
 
 
 @pages.post("/tasks/admin/{slug}/delete")
-def tasks_admin_delete(slug: str, user: ProjectManagerDep, client_ip: ClientIpDep) -> RedirectResponse:
+def tasks_admin_delete(slug: str, user: ProjectManagerDep) -> RedirectResponse:
     initiative = find_project(slug)
     if initiatives.is_builtin(initiative) or initiative.status() not in ("draft", "scheduled"):
         return back_to_project(slug, "error", _("Only a project that hasn't started can be deleted. Stop or hide this one."))
-    with web_ctx_ip(client_ip):
-        initiatives.delete(site.get(), initiative)
+    initiatives.delete(site.get(), initiative)
     response = RedirectResponse(manage.BASE_URL, status_code=status.HTTP_303_SEE_OTHER)
     set_flash_cookie(response, "note", _("The project is deleted."))
     return response

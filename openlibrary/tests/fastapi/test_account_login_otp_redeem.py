@@ -2,30 +2,18 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import FastAPI
 
 from openlibrary.config import LOGIN_COOKIE_NAME
 from openlibrary.fastapi import account as fastapi_account
-from openlibrary.fastapi.shared.dependencies import get_client_ip
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
 URL = "/account/login/otp/redeem"
-_CLIENT_IP = "203.0.113.7"
-
-
-@pytest.fixture(autouse=True)
-def _client_ip(fastapi_client: TestClient):
-    """The bare test app has no middleware to set req_context, which get_client_ip reads."""
-    # TestClient.app is typed as a bare ASGI app.
-    cast(FastAPI, fastapi_client.app).dependency_overrides[get_client_ip] = lambda: _CLIENT_IP
-    yield
-    cast(FastAPI, fastapi_client.app).dependency_overrides.pop(get_client_ip, None)
 
 
 @pytest.fixture(autouse=True)

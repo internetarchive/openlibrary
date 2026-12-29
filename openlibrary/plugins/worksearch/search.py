@@ -44,6 +44,10 @@ async def execute_solr_query_async(
     except httpx2.HTTPError:
         logger.exception("Failed solr query")
         return None
+    # HAProxy answers with its own HTML page when it can't reach Solr. Solr's own errors are JSON.
+    if response.is_server_error and "json" not in response.headers.get("Content-Type", ""):
+        logger.warning("Solr's proxy answered %s", response.status_code)
+        return None
     return response
 
 

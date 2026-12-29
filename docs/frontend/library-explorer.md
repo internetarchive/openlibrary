@@ -10,7 +10,7 @@ A Vue 3 web component (`<ol-library-explorer>`) that lets a reader browse the ca
 
 ## How It Works
 
-**How the Vue → `<ol-library-explorer>` build works is generic to every Vue component in this codebase, not specific to Library Explorer — see [frontend](README.md)'s "Vue component pipeline" section** (Vite, `customElement: true`, the `isCustomElement` predicate that lets these templates use Lit's `<ol-*>` tags directly) rather than duplicating it here.
+**How the Vue → `<ol-library-explorer>` build works is generic to every Vue component in this codebase, not specific to Library Explorer — see [frontend](README.md)'s "Vue component pipeline" section** (Vite, `customElement: true`, using Lit's `<ol-*>` tags in Vue templates) rather than duplicating it here.
 
 `LibraryExplorer.vue` is the root component. It builds a `classifications` array — one `ClassificationTree` object per scheme:
 
@@ -28,7 +28,7 @@ A Vue 3 web component (`<ol-library-explorer>`) that lets a reader browse the ca
 }
 ```
 
-Each scheme's tree is a static file (`ddc.js`, `lcc.js`, `genre.json`) imported at build time — webpack bundles them, no runtime fetch. `ddc.js` and `lcc.js` wrap each `name` in `_()`; see [Page catalogs](../i18n/i18n.md#page-catalogs). Every node is a `ClassificationNode`:
+Each scheme's tree is a static file (`ddc.js`, `lcc.js`, `genre.json`) imported at build time — Vite bundles them, no runtime fetch. `ddc.js` and `lcc.js` wrap each `name` in `_()`; see [Page catalogs](../i18n/i18n.md#page-catalogs). Every node is a `ClassificationNode`:
 
 ```js
 { name, short, query, hierarchyQuery, count, children }

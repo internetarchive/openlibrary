@@ -928,11 +928,6 @@ class User(models.User):
     def get_users_settings(self):
         return self.preferences()
 
-    def get_creation_info(self):
-        if web.ctx.path.startswith("/admin"):
-            d = site.get().versions({"key": self.key, "sort": "-created", "limit": 1})[0]
-            return web.storage({"ip": d.ip, "member_since": d.created})
-
     def get_edit_count(self) -> int:
         if web.ctx.path.startswith("/admin"):
             return site.get()._request("/count_edits_by_user", data={"key": self.key})

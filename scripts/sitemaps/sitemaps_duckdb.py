@@ -32,7 +32,6 @@ from openlibrary.utils.job_metrics import JobMetrics
 from scripts.cdump_duckdb import parquet_files
 from scripts.drain_pageviews import connect
 from scripts.dump_tables import parse_date, rclone_command, remote
-from scripts.dump_tables_duckdb import limit_resources
 
 if TYPE_CHECKING:
     import duckdb
@@ -151,7 +150,6 @@ def compare(new: Path, reference: Path) -> list[str]:
 
 def main(upto: str, data: str, target: str, reference: str | None, max_files: int) -> int:
     con = connect(next((path for path in (data, target, reference or "") if path.startswith("s3://")), data))
-    limit_resources(con)
     spill = os.environ.get("OL_DUCKDB_TEMP_DIRECTORY")
     if spill:
         Path(spill).mkdir(parents=True, exist_ok=True)
