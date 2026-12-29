@@ -1,5 +1,6 @@
 import gzip
 import json
+import logging
 from datetime import date, datetime, timedelta
 from unittest.mock import Mock
 
@@ -26,11 +27,9 @@ def time_of(log_line: str) -> datetime:
     return datetime.strptime(log_line.split("[")[1][:20], "%d/%b/%Y:%H:%M:%S")
 
 
-def day_lines(*lines: str, steady: bool = True) -> list[str]:
-    """``lines`` in time order, between lines from before and after the day, so the logs cover all of it, and with
-    ``steady``, among requests that aren't pages every 20 minutes, as a real day has requests all through it."""
-    background = [line(START + timedelta(minutes=m), "/static/build/all.js", ip="0.2.2.2") for m in range(0, 24 * 60, 20)] if steady else []
-    return [line(START - timedelta(minutes=30), "/"), *sorted([*lines, *background], key=time_of), line(START + timedelta(days=1, minutes=10), "/")]
+def day_lines(*lines: str) -> list[str]:
+    """``lines`` in time order, between lines from before and after the day, so the logs cover all of it."""
+    return [line(START - timedelta(minutes=30), "/"), *sorted(lines, key=time_of), line(START + timedelta(days=1, minutes=10), "/")]
 
 
 def write_logs(tmp_path, lines: list[str]) -> list[str]:
@@ -135,19 +134,21 @@ def test_backfill_day_keeps_the_drains_hours(tmp_path):
     ]
 
 
-@pytest.mark.parametrize(
-    ("lines", "error"),
-    [
-        ([line(START + timedelta(hours=1), "/"), line(START + timedelta(days=1, minutes=10), "/")], "not all of 2026-12-31"),
-        # As when the log of the day's middle is missing, and the next log starts the morning after
-        (day_lines(line(START + timedelta(hours=6), "/"), line(START + timedelta(hours=23), "/"), steady=False), "part of them is missing"),
-    ],
-)
-def test_backfill_day_needs_logs_of_the_whole_day(tmp_path, lines, error):
+def test_backfill_day_needs_logs_of_the_whole_day(tmp_path):
     store = tmp_path / "store"
-    with pytest.raises(RuntimeError, match=error):
+    lines = [line(START + timedelta(hours=1), "/"), line(START + timedelta(days=1, minutes=10), "/")]
+    with pytest.raises(RuntimeError, match="not all of 2026-12-31"):
         backfill_day(duckdb.connect(), str(store), DAY, write_logs(tmp_path, lines), NOW, JobMetrics("test"))
     assert files(store) == []
+
+
+def test_backfill_day_writes_a_day_with_a_gap(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger=backfill_pageviews.logger.name)
+    store = tmp_path / "store"
+    lines = day_lines(line(START + timedelta(hours=6), "/"), line(START + timedelta(hours=23), "/"))
+    backfill_day(duckdb.connect(), str(store), DAY, write_logs(tmp_path, lines), NOW, JobMetrics("test"))
+    assert files(store) == ["daily/2026-12-31.parquet", "hourly/2026-12-31/06.parquet", "hourly/2026-12-31/23.parquet"]
+    assert "The longest stretch of 2026-12-31 with no lines: 17:00:00" in caplog.text
 
 
 def test_backfill_day_skips_a_done_day(tmp_path):
