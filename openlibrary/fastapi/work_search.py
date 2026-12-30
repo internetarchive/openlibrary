@@ -33,6 +33,7 @@ from openlibrary.plugins.worksearch.code import (
     search_param,
     search_q_list,
 )
+from openlibrary.plugins.worksearch.facets import work_search_title
 from openlibrary.plugins.worksearch.series import get_series_totals_async
 from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import req_context
@@ -123,4 +124,4 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             series_totals=series_totals,
         )
     )
-    return SitePage(body, page=PageMeta(bodyclass=("search-page",)))
+    return SitePage(body, page=PageMeta(title=work_search_title(param, search_response.facet_counts), bodyclass=("search-page",)))

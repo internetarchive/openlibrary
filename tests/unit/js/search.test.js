@@ -110,7 +110,11 @@ describe('initSearchFacets', () => {
     });
 
     test('requests the author facet right away when an author is selected', async () => {
-        const fetch = stubFetch({ facet: '', title: 'Tolkien - search', activeFacets: '<div class="selected-search-facets">Tolkien</div>' });
+        const fetch = stubFetch({
+            facet: '',
+            title: 'Tolkien - Book search | Open Library',
+            activeFacets: '<div class="selected-search-facets">Tolkien</div>'
+        });
         renderSidebar({ facets: ['language', 'author_key'], param: { author_key: ['OL26320A'] } });
         await vi.waitFor(() => expect(placeholder('author_key')).toBeNull());
 
