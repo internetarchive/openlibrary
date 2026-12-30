@@ -42,8 +42,8 @@ SolrRequestLabel = Literal[
     "SUBJECT_PUBLISHING_HISTORY",
     # Async-loaded related-subjects/places/people/times widget on subject pages
     "SUBJECT_RELATED",
-    # Used for the internal request made by solr to choose the best edition
-    # during a normal book search
+    # The follow-up request of a book search that chooses the best edition of
+    # each work found
     "EDITION_MATCH",
     "LIST_SEARCH",
     "LIST_SEARCH_API",

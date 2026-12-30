@@ -186,7 +186,7 @@ def test_q_to_solr_params_edition_key(query, edQuery):
 
     with patch("openlibrary.plugins.worksearch.schemes.works.convert_iso_to_marc") as mock_fn:
         mock_fn.return_value = "eng"
-        params = s.q_to_solr_params(query, {"editions:[subquery]"}, [])
+        params = s.q_to_solr_params(query, {"editions"}, [])
     params_d = dict(params)
     assert params_d["userWorkQuery"] == query
     assert params_d["userEdQuery"] == edQuery
@@ -208,7 +208,7 @@ def test_q_to_solr_params_edition_filter(query, ed_filter_q):
 
     with patch("openlibrary.plugins.worksearch.schemes.works.convert_iso_to_marc") as mock_fn:
         mock_fn.return_value = "eng"
-        params = s.q_to_solr_params(query, {"editions:[subquery]"}, [])
+        params = s.q_to_solr_params(query, {"editions"}, [])
     params_d = dict(params)
     assert params_d.get("userEdFilterQuery") == ed_filter_q
     # Only fielded edition clauses may stop a work from matching
@@ -222,7 +222,7 @@ def test_cover_dimensions_fetched_for_works_and_editions():
     s = WorkSearchScheme()
     assert {"cover_width", "cover_height"} <= s.default_fetched_fields
 
-    solr_fields = (s.default_fetched_fields | {"editions:[subquery]"}) - {"editions"}
+    solr_fields = s.default_fetched_fields | {"editions"}
     with patch("openlibrary.plugins.worksearch.schemes.works.convert_iso_to_marc") as mock_fn:
         mock_fn.return_value = "eng"
         params = s.q_to_solr_params("harry potter", solr_fields, [])
@@ -240,7 +240,7 @@ def test_q_to_solr_params_local_params_fq_not_rewritten_for_editions():
         mock_fn.return_value = "eng"
         params = s.q_to_solr_params(
             "*:*",
-            {"editions:[subquery]"},
+            {"editions"},
             [("fq", "{!terms f=key}/works/OL192489W")],
         )
     editions_fq_values = [v for k, v in params if k == "editions.fq"]
@@ -281,7 +281,7 @@ def test_title_param_searches_edition_titles():
     q = s.build_q_from_params({"title": "Sapiens: A Brief History"})
     with patch("openlibrary.plugins.worksearch.schemes.works.convert_iso_to_marc") as mock_fn:
         mock_fn.return_value = "eng"
-        params = dict(s.q_to_solr_params(q, {"editions:[subquery]"}, []))
+        params = dict(s.q_to_solr_params(q, {"editions"}, []))
     assert params["userWorkQuery"] == "alternative_title:(Sapiens\\: A Brief History)"
     assert params["userEdFilterQuery"] == "+alternative_title:(Sapiens\\: A Brief History)"
 

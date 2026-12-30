@@ -1,4 +1,5 @@
 import asyncio
+import json
 from unittest.mock import patch
 
 import httpx2
@@ -318,5 +319,92 @@ class TestWorksByAuthor:
 @pytest.mark.parametrize(("headers", "engine"), [({"Server": "minisolr/0.1.0"}, "minisolr/0.1.0"), ({}, "solr")])
 def test_search_response_names_the_engine_that_answered(headers, engine):
     response = httpx2.Response(200, headers=headers, json={"response": {"numFound": 0, "docs": []}})
-    result = _process_solr_response_and_enrich(response, WorkSearchScheme(), [], None, "http://solr/select", 0.1)
+    result = _process_solr_response_and_enrich(response, response.json(), WorkSearchScheme(), [], None, "http://solr/select", 0.1)
     assert result.engine == engine
+
+
+class TestMatchingEditions:
+    """A search for `editions` asks Solr for the works, then for the best edition of all of them at once."""
+
+    WORKS = (
+        {"key": "/works/OL1W", "title": "One"},
+        {"key": "/works/OL2W", "title": "Two"},
+    )
+
+    def search(self, *solr_results: dict | None, param: dict | None = None, fields: str = "key,title,editions"):
+        """Run a search against these Solr answers, in order. Returns the response and the params of each request."""
+        requests = []
+
+        async def fake_solr(_url, params):
+            requests.append(params)
+            result = solr_results[len(requests) - 1]
+            return None if result is None else httpx2.Response(200, content=json.dumps(result))
+
+        with (
+            patch.object(code, "solr_select_url", "http://solr/select", create=True),
+            patch.object(code, "execute_solr_query_async", fake_solr),
+            patch("openlibrary.plugins.worksearch.schemes.works.convert_iso_to_marc", return_value="eng"),
+        ):
+            response = asyncio.run(code.run_solr_query_async(WorkSearchScheme(lang="en"), param or {"q": "tolkien"}, fields=fields))
+        return response, requests
+
+    def works_result(self) -> dict:
+        return {"response": {"numFound": 2, "docs": [dict(work) for work in self.WORKS]}}
+
+    def editions_result(self, **editions: str) -> dict:
+        groups = [{"groupValue": f"/works/{work}", "doclist": {"numFound": 3, "start": 0, "docs": [{"key": f"/books/{ed}"}]}} for work, ed in editions.items()]
+        return {"grouped": {"_root_": {"matches": 9, "groups": groups}}}
+
+    def test_attaches_editions_by_work_key(self):
+        response, requests = self.search(self.works_result(), self.editions_result(OL2W="OL20M", OL1W="OL10M"))
+        assert [(doc["key"], doc["editions"]["docs"]) for doc in response.docs] == [
+            ("/works/OL1W", [{"key": "/books/OL10M"}]),
+            ("/works/OL2W", [{"key": "/books/OL20M"}]),
+        ]
+        assert len(requests) == 2
+        edition_params = dict(requests[1])
+        assert edition_params["workKeys"] == "/works/OL1W,/works/OL2W"
+        # Solr returns only 10 groups unless told otherwise
+        assert edition_params["rows"] == 2
+        assert edition_params["ol.label"] == "EDITION_MATCH"
+
+    def test_work_without_matching_edition_gets_empty_editions(self):
+        response, _ = self.search(self.works_result(), self.editions_result(OL2W="OL20M"))
+        assert response.docs[0]["editions"]["numFound"] == 0
+        assert response.docs[0]["editions"]["docs"] == []
+
+    @pytest.mark.parametrize("failure", [None, {"error": {"msg": "boom", "code": 500}}], ids=["no answer", "solr error"])
+    def test_works_survive_a_failed_edition_query(self, failure, caplog):
+        response, _ = self.search(self.works_result(), failure)
+        assert response.error is None
+        assert [doc["editions"]["docs"] for doc in response.docs] == [[], []]
+        assert "Failed to fetch the matching editions of 2 works" in caplog.text
+
+    def test_filters_and_sort_reach_the_edition_query(self):
+        _, requests = self.search(self.works_result(), self.editions_result(), param={"q": "tolkien", "language": ["fre"], "editions.sort": "new"})
+        assert ("fq", 'language:"fre"') in requests[1]
+        assert ("fq", "type:edition") in requests[1]
+        assert ("group.sort", "publish_year desc") in requests[1]
+
+    def test_work_query_only_gets_the_edition_params_it_refers_to(self):
+        response, requests = self.search(self.works_result(), self.editions_result(), param={"q": "tolkien", "language": ["fre"], "editions.sort": "new"})
+        assert "filters=$editions.fq" in dict(requests[0])["q"]
+        assert {name for name, _ in requests[0] if name.startswith("editions.")} == {"editions.fq"}
+        assert "editions.group" not in response.solr_select
+
+    def test_key_is_fetched_even_when_not_requested(self):
+        _, requests = self.search(self.works_result(), self.editions_result(), fields="title,editions")
+        assert set(dict(requests[0])["fl"].split(",")) == {"key", "title"}
+
+    @pytest.mark.parametrize(
+        ("fields", "result"),
+        [
+            ("key,title", {"response": {"numFound": 1, "docs": [{"key": "/works/OL1W"}]}}),
+            ("key,editions", {"response": {"numFound": 5, "docs": []}}),
+            ("key,editions", None),
+        ],
+        ids=["editions not requested", "no works", "work query failed"],
+    )
+    def test_no_edition_query_when_not_needed(self, fields, result):
+        _, requests = self.search(result, fields=fields)
+        assert len(requests) == 1

@@ -467,12 +467,13 @@ def _prepare_solr_query_params(  # noqa: PLR0912
 
     if q:
         solr_fields = set(fields or scheme.default_fetched_fields) - scheme.non_solr_fields
-        if "editions" in solr_fields:
-            solr_fields.remove("editions")
-            solr_fields.add("editions:[subquery]")
         if ed_sort := param.get("editions.sort"):
-            params.append(("editions.sort", EditionSearchScheme().process_user_sort(ed_sort)))
-        params.append(("fl", ",".join(solr_fields)))
+            params.append(("editions.group.sort", EditionSearchScheme().process_user_sort(ed_sort)))
+        work_fields = solr_fields - {"editions"}
+        if "editions" in solr_fields:
+            # Editions are attached to their work by key
+            work_fields.add("key")
+        params.append(("fl", ",".join(work_fields)))
         params += scheme.q_to_solr_params(
             q,
             solr_fields,
@@ -487,8 +488,41 @@ def _prepare_solr_query_params(  # noqa: PLR0912
     return params, fields
 
 
+async def fetch_matching_editions(work_keys: list[str], params: list[tuple[str, Any]]) -> dict[str, dict]:
+    """
+    Find the edition of each work that best matches the search.
+
+    :param params: The work query's params; the ones prefixed with `editions.` make up the edition query.
+    :return: Solr doclist (`numFound`, `docs`, ...) by work key. Works with no matching edition are left out.
+    """
+    edition_params = [(name.removeprefix("editions."), value) for name, value in params if name.startswith("editions.")]
+    response = await execute_solr_query_async(
+        solr_select_url,
+        [
+            *edition_params,
+            ("workKeys", ",".join(work_keys)),
+            # One group per work
+            ("rows", len(work_keys)),
+            ("wt", "json"),
+        ],
+    )
+    result = response.json() if response is not None else {}
+    if "grouped" not in result or result.get("responseHeader", {}).get("partialResults"):
+        logger.error("Failed to fetch the matching editions of %d works: %s", len(work_keys), result.get("error"))
+    groups = result.get("grouped", {}).get("_root_", {}).get("groups", [])
+    return {group["groupValue"]: group["doclist"] for group in groups}
+
+
+async def add_matching_editions(docs: list[dict], params: list[tuple[str, Any]]) -> None:
+    """Set `editions` on each work doc to its best matching edition."""
+    editions = await fetch_matching_editions([doc["key"] for doc in docs], params)
+    for doc in docs:
+        doc["editions"] = editions.get(doc["key"]) or {"numFound": 0, "start": 0, "numFoundExact": True, "docs": []}
+
+
 def _process_solr_response_and_enrich(
     response: Response | None,
+    solr_result: dict | None,
     scheme: SearchScheme,
     fields: list[str],
     sort: str | None,
@@ -498,8 +532,6 @@ def _process_solr_response_and_enrich(
     """
     Processes the Solr response, enriches it, and returns a SearchResponse object.
     """
-    solr_result = response.json() if response is not None else None
-
     if safeget(lambda: solr_result["response"]["docs"]):
         non_solr_fields = set(fields) & scheme.non_solr_fields
         if non_solr_fields:
@@ -550,13 +582,18 @@ async def run_solr_query_async(
         solr_internals_params=solr_internals_params,
     )
 
-    url = f"{solr_select_url}?{urlencode(params)}"
+    # `editions.*` params are for the edition query, but the work query's `q` can refer to `$editions.fq`
+    work_params = [(name, value) for name, value in params if name == "editions.fq" or not name.startswith("editions.")]
+    url = f"{solr_select_url}?{urlencode(work_params)}"
     start_time = time.time()
-    response = await execute_solr_query_async(solr_select_url, params)
+    response = await execute_solr_query_async(solr_select_url, work_params)
+    solr_result = response.json() if response is not None else None
+    if any(name == "editions.q" for name, _ in params) and (docs := safeget(lambda: solr_result["response"]["docs"])):
+        await add_matching_editions(docs, params)
     end_time = time.time()
     duration = end_time - start_time
 
-    return _process_solr_response_and_enrich(response, scheme, fields, sort, url, duration)
+    return _process_solr_response_and_enrich(response, solr_result, scheme, fields, sort, url, duration)
 
 
 run_solr_query = async_bridge.wrap(run_solr_query_async)
