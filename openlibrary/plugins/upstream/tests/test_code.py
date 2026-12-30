@@ -620,12 +620,15 @@ class TestEditLinkFields:
         [
             {"website#0": "javascript:alert(1)"},
             {"website": "data:text/html,x"},
+            {"website#0": "example.com"},
+            {"website#0": "https://"},
+            {"website#0": "https://example.com/", "website#1": "example.com"},
             {"wikipedia": "JavaScript:alert(1)"},
             {"links#0.title": "Site", "links#0.url": " javascript:alert(1)"},
             {"links#[row_links].url": "vbscript:x"},
         ],
     )
-    def test_unsafe_link_is_rejected_before_saving(self, monkeypatch, core_post, fields):
+    def test_link_that_is_not_an_http_url_is_rejected_before_saving(self, monkeypatch, core_post, fields):
         with pytest.raises(web.badrequest):
             self._post(monkeypatch, **fields)
         core_post.assert_not_called()
@@ -634,7 +637,9 @@ class TestEditLinkFields:
         "fields",
         [
             {"website#0": "https://example.com/"},
-            {"website#0": "example.com"},
+            {"website#0": " https://example.com/ "},
+            {"website#0": ""},
+            {"website#0": " "},
             {"wikipedia": "https://en.wikipedia.org/wiki/Kabita"},
             {"links#0.url": "http://example.com/"},
             {"description": "javascript: the good parts"},
