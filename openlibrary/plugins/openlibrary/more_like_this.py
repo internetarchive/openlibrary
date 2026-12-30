@@ -38,6 +38,7 @@ from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.fastapi.models import SolrInternalsParams
 from openlibrary.plugins.worksearch.code import run_solr_query
 from openlibrary.plugins.worksearch.schemes.works import MLT_LOCAL_PARAMS, WorkSearchScheme
+from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.more_like_this")
 
@@ -287,7 +288,7 @@ def _build_rows(docs: list) -> list[Row]:
         work_key = doc["key"]
         # The baseline's subject list comes from the work record rather than
         # solr, so that it matches what the work page itself would build.
-        if (work := web.ctx.site.get(work_key)) is None:
+        if (work := site.get().get(work_key)) is None:
             logger.warning("Sampled work %s is in solr but not the db; skipping", work_key)
             continue
         rows.append(
