@@ -73,7 +73,7 @@ def test_delete_list_evicts_preview_and_owner_list_caches(monkeypatch):
     monkeypatch.setattr(cleanup_spam_lists, "cache", cache)
     monkeypatch.setattr(cleanup_spam_lists, "evict_user_lists", evicted_users.append)
     monkeypatch.setattr(cleanup_spam_lists, "RunAs", lambda _username: nullcontext())
-    monkeypatch.setattr(cleanup_spam_lists.site, "get", lambda: fake_site)
+    monkeypatch.setattr(cleanup_spam_lists, "site", SimpleNamespace(get=lambda: fake_site))
     monkeypatch.setattr(cleanup_spam_lists.web, "ctx", web.storage(ip=None))
 
     cleanup_spam_lists.delete_list("/people/alice/lists/OL12L")
