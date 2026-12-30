@@ -6,8 +6,9 @@
 DuckDB reads the tables from Postgres and writes <store>/ol_dump_<table>_<date>.txt.gz, in the dump's format.
 <store> and <reference store> are directories or s3:// prefixes; the reference holds the files dump_tables.py wrote
 for the same date. A table whose rows differ from its reference file, or that fails, fails the run. Settings come
-from OL_* env vars. DuckDB's resources come from OL_DUCKDB_MEMORY_LIMIT (e.g. 10GB), OL_DUCKDB_TEMP_DIRECTORY (where it
-spills past that limit), OL_DUCKDB_MAX_TEMP_SIZE and OL_DUCKDB_THREADS; any left unset keeps DuckDB's default.
+from OL_* env vars. DuckDB's resources come from OL_DUCKDB_MEMORY_LIMIT (e.g. 10GB; unset, it is 70% of the pod's memory limit),
+OL_DUCKDB_TEMP_DIRECTORY (where it spills past that limit), OL_DUCKDB_MAX_TEMP_SIZE and OL_DUCKDB_THREADS; any other left unset keeps
+DuckDB's default.
 OL_DUCKDB_CHUNK_ROWS (default 3000000) is how many lines of a big input DuckDB reads at a time.
 OL_DUCKDB_MAX_DIFF_RATIO (default 0) is the share of a table's rows that may differ from the reference before the table
 fails: the tables keep changing between the two reads.
@@ -273,25 +274,11 @@ def judge(old_rows: int, new_rows: int, only_old: int, only_new: int, max_ratio:
     return f"{differing} rows differ, within the allowed share", failed
 
 
-def limit_resources(con: duckdb.DuckDBPyConnection) -> None:
-    """DuckDB sizes itself to the machine, not to the pod, and does not count everything the process allocates."""
-    for setting, var in (
-        ("memory_limit", "OL_DUCKDB_MEMORY_LIMIT"),
-        ("temp_directory", "OL_DUCKDB_TEMP_DIRECTORY"),
-        ("max_temp_directory_size", "OL_DUCKDB_MAX_TEMP_SIZE"),
-        ("threads", "OL_DUCKDB_THREADS"),
-    ):
-        if value := os.environ.get(var):
-            con.execute(f"SET {setting} = ?", [value])
-    con.execute("SET preserve_insertion_order = false")
-
-
 def main(tables: list[str], upto: date, store: str, reference: str) -> int:
     load_settings(None)
     # One S3 secret serves every s3:// path, so either store can ask for it
     con = connect(store if store.startswith("s3://") else reference)
     con.execute("LOAD postgres")
-    limit_resources(con)
     attached = {}
     failed = []
     with JobMetrics("monthly-data-dumps-duckdb") as metrics:

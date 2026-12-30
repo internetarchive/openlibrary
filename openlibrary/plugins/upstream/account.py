@@ -570,7 +570,7 @@ class BookNoteExport(PatronExport):
             result.append(
                 {
                     "Work ID": f"OL{note['work_id']}W",
-                    "Edition ID": f"OL{note['edition_id']}M",
+                    "Edition ID": "" if note["edition_id"] == Booknotes.NULL_EDITION_VALUE else f"OL{note['edition_id']}M",
                     "Note": note["notes"],
                     "Created On": note["created"].strftime(self.date_format),
                 }
@@ -633,13 +633,13 @@ class ListExport(PatronExport):
                 last_updated = li.last_modified or ""
                 if isinstance(last_updated, datetime):
                     last_updated = last_updated.strftime(self.date_format)
-                for seed in li.seeds:
+                for seed in li.get_seeds():
                     result.append(
                         {
                             "List ID": li.key.split("/")[-1],
                             "List Name": li.name or "",
                             "List Description": li.description or "",
-                            "Entry": seed if isinstance(seed, str) else seed.key,
+                            "Entry": seed.key,
                             "Created On": li.created.strftime(self.date_format),
                             "Last Updated": last_updated,
                         }
@@ -726,8 +726,12 @@ class export_books(delegate.page):
 
 
 def get_account_loans_json(user: User) -> dict[str, Any]:
-    loans = lending.get_loans_of_user(user.key)
-    return {"loans": loans}
+    """The reader's loans and waiting-list places, as cached for the book pages: loans up to 5 minutes old and places up to 10,
+    except that borrowing, returning, or joining or leaving a waiting list on Open Library clears them."""
+    return {
+        "loans": lending.get_cached_loans_of_user(user.key),
+        "waiting": lending.get_cached_user_waiting_loans(user.key),
+    }
 
 
 def get_account_loan_history_json(user: User, page: int, s3_cookie: str | None) -> dict[str, Any]:

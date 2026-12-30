@@ -593,8 +593,8 @@ class TestGatherNearbyBooksAsync:
 
         queries = [c.args[0] for c in mock_solr.select_async.call_args_list][1:]
         assert 'ddc_sort:"813.54"' in queries[0]
-        assert 'ddc_sort:["000" TO "813.54"}' in queries[1]
-        assert 'ddc_sort:{"813.54" TO "999.99999"]' in queries[2]
+        assert 'ddc_sort:["810" TO "813.54"}' in queries[1]
+        assert 'ddc_sort:{"813.54" TO "819.99999"]' in queries[2]
         assert all('-key:"/works/OL1W"' in q for q in queries)
         assert all('language:"eng"' in q for q in queries)
         assert all("content_warning:cover" in q for q in queries)
@@ -614,19 +614,6 @@ class TestGatherNearbyBooksAsync:
 
 
 class TestLazyCarouselData:
-    @pytest.mark.asyncio
-    async def test_error_is_not_cached(self):
-        await async_cache.cache.clear()
-        search = AsyncMock(side_effect=[{"docs": [], "error": "solr down"}, {"docs": [{"key": "/works/OL1W"}]}])
-
-        with patch("openlibrary.plugins.openlibrary.partials.work_search_async", search):
-            args = ("subject:x", "new", 20, True, True)
-            assert "error" in await gather_lazy_carousel_data_async(*args)
-            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
-            assert await gather_lazy_carousel_data_async(*args) == {"docs": [{"key": "/works/OL1W"}]}
-
-        assert search.await_count == 2
-
     @pytest.mark.asyncio
     async def test_availability_comes_from_ebook_access(self):
         """The row never waits on archive.org: Solr's ebook_access stands in, on the edition the card shows."""

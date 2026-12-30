@@ -30,7 +30,7 @@ from openlibrary.plugins.openlibrary.lists import (
 from openlibrary.plugins.openlibrary.lists import list_seeds_process_update as _process_seeds_update
 from openlibrary.plugins.openlibrary.lists import lists_delete as _LegacyListsDelete
 from openlibrary.plugins.openlibrary.lists_landing import landing_context
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import site
 
 if TYPE_CHECKING:
     from starlette.datastructures import URL
@@ -133,8 +133,7 @@ def _process_list_delete(key: str) -> dict:
         raise HTTPException(status_code=404, detail="Not found.")
 
     try:
-        with web_ctx_ip():
-            _LegacyListsDelete.process_delete(doc, key)
+        _LegacyListsDelete.process_delete(doc, key)
     except client.ClientException as e:
         raise _http_error_from_infobase(e)
 
@@ -278,8 +277,7 @@ def lists_json_post(
         )
 
     try:
-        with web_ctx_ip():
-            result = legacy_lists.lists_json.process_new_list(user, body.model_dump(), current_site)
+        result = legacy_lists.lists_json.process_new_list(user, body.model_dump(), current_site)
     except SpamListError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -314,8 +312,7 @@ def _update_list_seeds(key: str, payload: dict) -> dict:
     try:
         # Pass the payload safely directly to the legacy processor
         data = {"add": payload.get("add", []), "remove": payload.get("remove", [])}
-        with web_ctx_ip():
-            return _process_seeds_update(lst, data, key)
+        return _process_seeds_update(lst, data, key)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except client.ClientException as e:

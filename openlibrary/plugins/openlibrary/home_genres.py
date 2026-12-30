@@ -194,13 +194,20 @@ def solr_query(node: GenreNode, parent: GenreNode | None = None) -> str:
     return f"subject_key:{parent['query']} AND {query}" if parent else query
 
 
-def language_marc(lang: str | None) -> str | None:
-    """The MARC code shelves are filtered by for a UI language, or None when they aren't (same rule as QueryCarousel's `user_lang_only`)."""
+def shelf_marc(marc: str | None) -> str | None:
+    """`marc` if shelves are filtered by it, else None (same rule as QueryCarousel's `user_lang_only`)."""
     # Avoids a circular import.
-    from openlibrary.plugins.upstream.utils import convert_iso_to_marc, get_populated_languages
+    from openlibrary.plugins.upstream.utils import get_populated_languages
 
-    marc = convert_iso_to_marc(lang or "en")
     return marc if marc and marc in get_populated_languages() - UNFILTERED_LANGUAGES else None
+
+
+def language_marc(lang: str | None) -> str | None:
+    """The MARC code shelves are filtered by for a UI language, or None when they aren't."""
+    # Avoids a circular import.
+    from openlibrary.plugins.upstream.utils import convert_iso_to_marc
+
+    return shelf_marc(convert_iso_to_marc(lang or "en"))
 
 
 def user_language_clause(lang: str | None) -> str:

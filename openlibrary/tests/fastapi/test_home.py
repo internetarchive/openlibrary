@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from collections.abc import Callable
 from typing import TYPE_CHECKING
@@ -11,8 +12,11 @@ import pytest
 from bs4 import BeautifulSoup, Tag
 from fastapi.testclient import TestClient
 
+from openlibrary.core import async_cache
 from openlibrary.fastapi import home
+from openlibrary.plugins.openlibrary import home as home_plugin
 from openlibrary.plugins.openlibrary import home_genres
+from openlibrary.plugins.upstream import utils
 
 if TYPE_CHECKING:
     import httpx2
@@ -24,8 +28,10 @@ POSTS = [{"title": "Tips & <b>tricks</b>", "link": "https://blog.openlibrary.org
 @pytest.fixture
 def sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     """The page's slow inputs, answering normally. Set a return_value to None for a source that is down."""
-    # Reads the language list from Infobase.
-    monkeypatch.setattr(home_genres, "language_marc", lambda lang: "eng")
+    asyncio.run(async_cache.local_cache.clear())
+    languages = [{"key": "/languages/eng", "code": "eng", "identifiers": {"iso_639_1": ["en"]}}]
+    read_languages = AsyncMock(return_value=languages)
+    monkeypatch.setattr(home_plugin, "latest_data_of_type", read_languages)
     mocks = {
         "get_featured_tile_covers": AsyncMock(return_value=[101, 102, 103]),
         "get_library_counts": AsyncMock(return_value={"members": [100] * 34}),
@@ -33,7 +39,7 @@ def sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     }
     for name, mock in mocks.items():
         monkeypatch.setattr(home, name, mock)
-    return mocks
+    return {**mocks, "latest_data_of_type": read_languages}
 
 
 @pytest.fixture
@@ -65,6 +71,7 @@ def test_home_page(client: TestClient):
 
 
 def test_sources_that_are_down_cost_their_section_not_the_page(client: TestClient, sources: dict[str, AsyncMock]):
+    sources.pop("latest_data_of_type").side_effect = ConnectionError("db down")
     for mock in sources.values():
         mock.return_value = None
     response = client.get("/")
@@ -75,6 +82,16 @@ def test_sources_that_are_down_cost_their_section_not_the_page(client: TestClien
     assert soup.select_one(".library-row--solo")
     assert not soup.select(".library-stat")
     assert not soup.select("#olBlog li")
+
+
+def test_languages_are_awaited_not_read_through_infobase(client: TestClient, sources: dict[str, AsyncMock], monkeypatch: pytest.MonkeyPatch):
+    def sync_lookup(*args):
+        raise AssertionError("looked up a language on the event loop")
+
+    monkeypatch.setattr(utils, "convert_iso_to_marc", sync_lookup)
+    monkeypatch.setattr(utils, "get_languages", sync_lookup)
+    assert client.get("/").status_code == 200
+    sources["latest_data_of_type"].assert_awaited_once_with("/type/language")
 
 
 def test_concurrent_readers_are_each_greeted_by_their_own_name(

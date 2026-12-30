@@ -130,7 +130,7 @@ async def test_anonymize_test_mode_awaits_all_sql_models(monkeypatch):
         mocks[key] = async_mock
 
     with mock.patch.object(OpenLibraryAccount, "get_activation_link", return_value=model.Link(code="abc123")):
-        result = await account.anonymize("203.0.113.7", test=True)
+        result = await account.anonymize(test=True)
 
     assert result == {
         "new_username": "anonymous-abc123",
@@ -146,28 +146,8 @@ async def test_anonymize_test_mode_awaits_all_sql_models(monkeypatch):
         mocks[key].assert_awaited_once_with("testuser", "anonymous-abc123", _test=True)
 
 
-@pytest.mark.asyncio
-async def test_anonymize_sets_ip_only_around_infobase_delete(monkeypatch):
-    # Infobase stamps the profile-clearing transaction with the thread-local web.ctx.ip;
-    # it must not stay set across the awaits, where other requests share the event loop thread.
-    account = OpenLibraryAccount(_key="/people/testuser")
-    seen = {}
-    web.ctx.ip = None
-    monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: seen.setdefault("delete", web.ctx.get("ip")))
-
-    async def fake_tables(self, test):
-        seen["tables"] = web.ctx.get("ip")
-        return {"new_username": "anonymous-abc123"}
-
-    monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", fake_tables)
-
-    assert await account.anonymize("203.0.113.7") == {"new_username": "anonymous-abc123"}
-    assert seen == {"delete": "203.0.113.7", "tables": None}
-    assert web.ctx.get("ip") is None
-
-
 def test_anonymize_sync_deletes_infobase_data_on_calling_thread(monkeypatch):
-    # Infobase saves read the request's thread-local web.ctx.ip, which the async bridge thread lacks.
+    # The cleanup is synchronous, so it must not block the async bridge's event loop.
     account = OpenLibraryAccount(_key="/people/testuser")
     threads = []
     monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", lambda self: threads.append(threading.current_thread()))
@@ -178,22 +158,21 @@ def test_anonymize_sync_deletes_infobase_data_on_calling_thread(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_anonymize_async_runs_infobase_write_in_worker_thread_with_request_ip(monkeypatch):
+async def test_anonymize_async_runs_infobase_write_in_worker_thread(monkeypatch):
     account = OpenLibraryAccount(_key="/people/testuser")
     calls = []
 
     def delete_infobase_data(self):
-        calls.append((threading.current_thread(), model.web.ctx.ip))
+        calls.append(threading.current_thread())
 
     monkeypatch.setattr(OpenLibraryAccount, "_delete_infobase_data", delete_infobase_data)
     monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", AsyncMock(return_value={"new_username": "anonymous-abc123"}))
 
-    result = await account.anonymize("192.0.2.10")
+    result = await account.anonymize()
 
     assert result == {"new_username": "anonymous-abc123"}
     assert len(calls) == 1
-    assert calls[0][0] is not threading.current_thread()
-    assert calls[0][1] == "192.0.2.10"
+    assert calls[0] is not threading.current_thread()
 
 
 @mock.patch("openlibrary.accounts.model.site")
@@ -376,7 +355,7 @@ async def test_anonymize_removes_the_ia_link_last(monkeypatch):
 
     monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", fake_tables)
 
-    await account.anonymize("203.0.113.7")
+    await account.anonymize()
     assert order == ["tables", "infobase"]
 
 
@@ -388,7 +367,7 @@ async def test_anonymize_keeps_the_ia_link_when_the_tables_fail(monkeypatch):
     monkeypatch.setattr(OpenLibraryAccount, "_anonymize_tables", AsyncMock(side_effect=RuntimeError("db down")))
 
     with pytest.raises(RuntimeError):
-        await account.anonymize("203.0.113.7")
+        await account.anonymize()
     with pytest.raises(RuntimeError):
         account.anonymize_sync()
     assert deleted == []

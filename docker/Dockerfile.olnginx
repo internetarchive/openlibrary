@@ -1,0 +1,57 @@
+# nginx for ol-www1 and ol-covers1, with the cron jobs that work on its certs and logs.
+FROM nginx:1.30.9-trixie AS base
+
+FROM base AS modsec-builder
+
+# v1.0.4, by commit, as a tag can be moved
+ARG MODSECURITY_NGINX_COMMIT=3f4b57df10ce43b1f1c722141f7621dc64838be8
+
+RUN echo "deb-src [signed-by=/etc/apt/keyrings/nginx-archive-keyring.gpg] https://nginx.org/packages/debian trixie nginx" > /etc/apt/sources.list.d/nginx.list \
+ && apt-get -qq update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    libmodsecurity-dev \
+    libpcre2-dev \
+    libssl-dev \
+    pkgconf \
+    zlib1g-dev
+
+WORKDIR /build
+# nginx only loads a module built from its own version's source. apt checks that source's signature.
+RUN git init -q ModSecurity-nginx \
+ && git -C ModSecurity-nginx fetch -q --depth 1 https://github.com/owasp-modsecurity/ModSecurity-nginx.git "$MODSECURITY_NGINX_COMMIT" \
+ && git -C ModSecurity-nginx checkout -q FETCH_HEAD \
+ && apt-get source "nginx=$(dpkg-query -W -f='${Version}' nginx)" \
+ && cd "nginx-${NGINX_VERSION}" \
+ && ./configure --with-compat --add-dynamic-module=../ModSecurity-nginx \
+ && make -j"$(nproc)" modules \
+ && cp objs/ngx_http_modsecurity_module.so /build/
+
+FROM base
+
+# python3-internetarchive is for olsystem's obfuscate_logs.py, and rsync for its sitemaps cron job
+RUN apt-get -qq update && apt-get install -y --no-install-recommends \
+    certbot \
+    cron \
+    less \
+    libmodsecurity3t64 \
+    logrotate \
+    mg \
+    python3-internetarchive \
+    rsync \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=modsec-builder /build/ngx_http_modsecurity_module.so /usr/lib/nginx/modules/
+# Fail the build if nginx can't load the modules docker/nginx.conf needs
+RUN nginx -t -g "load_module modules/ngx_http_js_module.so; load_module modules/ngx_http_modsecurity_module.so;"
+
+# The error page nginx shows when the app is down
+COPY static/status-500.html /openlibrary/static/
+# Monitoring runs this inside the nginx container
+COPY scripts/obfi.sh /openlibrary/scripts/
+COPY openlibrary/utils/bot_user_agents.txt /openlibrary/openlibrary/utils/
+COPY docker/ol-nginx-start.sh /usr/local/bin/
+
+WORKDIR /openlibrary
+# deploy.sh replaces this with `nginx -t` to check the config, so it can't be an ENTRYPOINT
+CMD ["ol-nginx-start.sh"]

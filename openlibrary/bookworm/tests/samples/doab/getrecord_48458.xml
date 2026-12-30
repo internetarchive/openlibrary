@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8"?><?xml-stylesheet type="text/xsl" href="static/style.xsl"?><OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd"><responseDate>2026-12-14T02:04:46Z</responseDate><request verb="GetRecord" identifier="oai:directory.doabooks.org:20.500.12854/48458" metadataPrefix="xoai">https://directory.doabooks.org/oai/request</request><GetRecord><record><header><identifier>oai:directory.doabooks.org:20.500.12854/48458</identifier><datestamp>2024-04-04T19:19:15Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="author">
+<element name="*">
+<field name="value">Heck, Bernhard [Hrsg.]Mayer, Michael [Hrsg.]</field>
+<field name="authority">011d8326-4d28-4c41-8f56-8b2a60c4b5ac</field>
+<field name="confidence">300</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2021-02-11T14:27:31Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2021-02-11T14:27:31Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="*">
+<field name="value">2009</field>
+</element>
+</element>
+<element name="submitted">
+<element name="*">
+<field name="value">2019-07-30 20:01:57</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="*">
+<field name="value">34348</field>
+</element>
+<element name="issn">
+<element name="*">
+<field name="value">16129733</field>
+</element>
+</element>
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/48458</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="*">
+<field name="value">Die Geodätische Woche bietet ein Forum für die Diskussion von aktuellen wissenschaftlichen Entwicklungen und Anwendungen in der Geodäsie. Die Geodätische Woche wird im Rahmen der Intergeo®-Kongress und Fachmesse für Geodäsie, Geoinformation und Landmanagement durchgeführt. In dieser Monographie sind die Zusammenfassungen (Abstracts) der für die Geodätische Woche 2009 (Ort: Karlsruhe) eingereichten Beiträge zusammengestellt.</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="*">
+<field name="value">ger</field>
+</element>
+</element>
+<element name="relation">
+<element name="ispartofseries">
+<element name="*">
+<field name="value">Schriftenreihe des Studiengangs Geodäsie und Geoinformatik / Universität Karlsruhe (TH), Studiengang Geodäsie und Geoinformatik</field>
+</element>
+</element>
+</element>
+<element name="subject">
+<element name="*">
+<field name="value">QC1-999</field>
+</element>
+<element name="classification">
+<element name="en_US">
+<field name="value">bic Book Industry Communication::P Mathematics &amp; science::PH Physics</field>
+<field name="value">thema EDItEUR::P Mathematics and Science::PH Physics</field>
+</element>
+</element>
+<element name="other">
+<element name="*">
+<field name="value">Angewandte Geodäsie und GNSS</field>
+<field name="value">Schwerefeld und Geoid</field>
+<field name="value">Geodätische Bezugssysteme</field>
+<field name="value">GGOS und Theoretische Geodäsie</field>
+<field name="value">Erdrotation und Geodynamik</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="*">
+<field name="value">Geodätische Woche 2009 : 22. - 24. September 2009, Messe Karlsruhe, Rheinstetten im Rahmen der INTERGEO ­­- Kongress und Fachmesse für Geodäsie, Geoinformation und Landmanagement. Abstracts</field>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="identifier">
+<element name="doi">
+<element name="*">
+<field name="value">10.5445/KSP/1000012269</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isPublishedBy">
+<element name="*">
+<field name="value">68fffc18-8f7b-44fa-ac7e-0b7d7d979bd2</field>
+<field name="authority">68fffc18-8f7b-44fa-ac7e-0b7d7d979bd2</field>
+<field name="confidence">600</field>
+</element>
+</element>
+<element name="isbn">
+<element name="*">
+<field name="value">9783866444119</field>
+</element>
+</element>
+</element>
+<element name="pages">
+<element name="*">
+<field name="value">94 p.</field>
+</element>
+</element>
+<element name="volume">
+<element name="*">
+<field name="value">2009,2</field>
+</element>
+</element>
+</element>
+<element name="peerreview">
+<element name="review">
+<element name="type">
+<element name="none">
+<field name="value">Full text</field>
+</element>
+</element>
+<element name="stage">
+<element name="none">
+<field name="value">Pre-publication</field>
+</element>
+</element>
+</element>
+<element name="anonymity">
+<element name="none">
+<field name="value">All identities known</field>
+</element>
+</element>
+<element name="reviewer">
+<element name="type">
+<element name="none">
+<field name="value">Editorial board member</field>
+</element>
+</element>
+</element>
+<element name="open">
+<element name="review">
+<element name="none">
+<field name="value">No</field>
+</element>
+</element>
+</element>
+<element name="publish">
+<element name="responsibility">
+<element name="none">
+<field name="value">Books or series editor</field>
+</element>
+</element>
+</element>
+<element name="id">
+<element name="none">
+<field name="value">c6dc0a31-a243-4016-9909-08d74a1f0e13</field>
+</element>
+</element>
+<element name="title">
+<element name="none">
+<field name="value">Books in Series (Buch in Schriftenreihe)</field>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">503.jpg</field>
+<field name="originalName">503.jpg</field>
+<field name="format">image/jpeg</field>
+<field name="size">58425</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/48458/1/503.jpg</field>
+<field name="checksum">6568f1c1cd03bb8ce78378c8c68dbd01</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">https://www.ksp.kit.edu/9783866444119</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by-nc-nd/4.0/</field>
+<field name="rights">CC-BY-NC-ND</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.marc.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">5971</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/48458/2/f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.marc.xml</field>
+<field name="checksum">5b12aa865e00e16f71dc6b0143f09b90</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">2</field>
+</element>
+<element name="bitstream">
+<field name="name">f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.onix_3.0.xml</field>
+<field name="format">application/octet-stream</field>
+<field name="size">6057</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/48458/3/f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.onix_3.0.xml</field>
+<field name="checksum">4b6c62b35db34954d6a56e439daa6093</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">3</field>
+</element>
+<element name="bitstream">
+<field name="name">f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.ris</field>
+<field name="format">application/octet-stream</field>
+<field name="size">1121</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/48458/4/f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.ris</field>
+<field name="checksum">1beca6978b4f77aacb8292083b1b95a9</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">4</field>
+</element>
+<element name="bitstream">
+<field name="name">f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.tsv</field>
+<field name="format">application/octet-stream</field>
+<field name="size">576</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/48458/-1/f9a9dfa6-db46-4b1f-ba97-1bbc897cef61.tsv</field>
+<field name="checksum">4ebb52a6e52befa2924c181e9c5e777f</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">-1</field>
+</element>
+</element>
+</element>
+</element>
+<element name="others">
+<field name="uuid">f9a9dfa6-db46-4b1f-ba97-1bbc897cef61</field>
+<field name="handle">20.500.12854/48458</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/48458</field>
+<field name="lastModifyDate">2024-04-04 19:19:15.231</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata">
+<element name="oapen.relation.isPublishedBy">
+<field name="uuid">68fffc18-8f7b-44fa-ac7e-0b7d7d979bd2</field>
+<field name="handle">20.500.12854/25310</field>
+<element name="publisher.name">
+<field name="value">KIT Scientific Publishing</field>
+</element>
+</element>
+</element>
+</metadata></metadata></record></GetRecord></OAI-PMH>

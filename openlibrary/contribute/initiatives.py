@@ -314,6 +314,9 @@ def create(site, definition: dict, editions: list[list] | None, by: str) -> Init
     if not (initiative := from_definition(doc)):
         raise ValueError("Not a definition Tasks can run")
     if editions is not None:
+        # A create that failed after this write leaves its list behind under a slug nothing uses, and the store won't write over it.
+        if site.store.get(initiative.store_key):
+            del site.store[initiative.store_key]
         freeze(site, initiative, editions)
     change(site, slug, definition, by, "create", rev="")
     return initiative

@@ -34,7 +34,6 @@ from openlibrary.plugins.upstream import (
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
-    edits,
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
     merge_authors,
@@ -377,11 +376,8 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
     edition, provider = _select_edition(editions, requested, provider, selected_id, page)
     _attach_availability(edition, availabilities)
 
-    lending_state = lending.get_lending_state(
-        edition or work,
-        user=user,
-        check_loan_status=bool(user),
-    )
+    # The reader's own loan and place in line come later, from my-loan.js, so the page never waits on archive.org for them.
+    lending_state = lending.get_lending_state(edition or work, user=user)
 
     return BookPageContext(
         work=work,
@@ -481,13 +477,8 @@ def setup():
     covers.setup()
     merge_authors.setup()
     # merge_works.setup() # ILE code
-    edits.setup()
     checkins.setup()
     yearly_reading_goals.setup()
-
-    from openlibrary.plugins.upstream import data
-
-    data.setup()
 
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext

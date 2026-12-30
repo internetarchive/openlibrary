@@ -11,7 +11,7 @@ import pytest
 import web
 
 from openlibrary.core import async_db
-from openlibrary.core.bookshelves import Bookshelves
+from openlibrary.core.bookshelves import YEAR_SHELF_QUERIES, Bookshelves
 from openlibrary.core.bookshelves_events import BookshelfEvent, BookshelvesEvents
 from openlibrary.core.cache import MemoryCache
 from openlibrary.core.ratings import Ratings
@@ -724,7 +724,7 @@ class TestPublicReadingLogIntegration:
         await async_db.execute("INSERT INTO bookshelves_books (username, bookshelf_id, work_id, edition_id) VALUES ('alice', 3, 42, 73)")
         await async_db.execute(
             "INSERT INTO bookshelves_events (username, work_id, edition_id, event_type, event_date) "
-            "VALUES ('alice', 42, 73, 1, '2023-06-01'), ('alice', 43, 74, 1, '2022-06-01')"
+            "VALUES ('alice', 42, 73, 3, '2023-06-01'), ('alice', 43, 74, 3, '2022-06-01')"
         )
         solr = MagicMock()
         solr.get_many_async = AsyncMock(return_value=[_solr_doc(42)])
@@ -735,6 +735,23 @@ class TestPublicReadingLogIntegration:
         result = await Bookshelves.get_users_logged_books("alice", bookshelf_id=3, checkin_year=2023)
 
         assert [doc.key for doc in result.docs] == ["/works/OL42W"]
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("sort", ["created asc", "created desc"])
+    async def test_checkin_year_query_lists_each_finished_book_once(self, pg_db, sort):
+        for work_id in (1, 2):
+            await Bookshelves.add("alice", "3", str(work_id))
+        for work_id, event_date, event_type in (
+            (1, "2025-03", BookshelfEvent.FINISH),
+            (1, "2025-11-02", BookshelfEvent.FINISH),  # read again in the same year
+            (2, "2025-12-30", BookshelfEvent.START),  # finished the next year
+            (2, "2026-01-04", BookshelfEvent.FINISH),
+        ):
+            await BookshelvesEvents.create_event("alice", work_id, None, event_date, event_type)
+
+        rows = await async_db.fetch_all(YEAR_SHELF_QUERIES[sort], {"username": "alice", "checkin_year": "2025%"})
+        assert [row["work_id"] for row in rows] == [1]
 
     @pytest.mark.integration
     @pytest.mark.asyncio
@@ -816,3 +833,27 @@ class TestBookshelvesIntegration:
             {"username": "alice", "work_id": 42},
         )
         assert {row["bookshelf_id"] for row in shelf_ids} == {custom_shelf_id, 2}
+
+    @pytest.mark.asyncio
+    async def test_add_moves_a_work_left_on_two_shelves(self, pg_db):
+        for bookshelf_id, created in ((1, "2025-01-01"), (3, "2024-01-01")):
+            await async_db.execute(
+                "INSERT INTO bookshelves_books (username, bookshelf_id, work_id, created) VALUES ('alice', %(bookshelf_id)s, 42, %(created)s)",
+                {"bookshelf_id": bookshelf_id, "created": created},
+            )
+
+        assert await Bookshelves.add("alice", "2", "42") == 1
+        rows = await async_db.fetch_all("SELECT bookshelf_id, created FROM bookshelves_books WHERE username = 'alice' AND work_id = 42")
+        assert rows == [{"bookshelf_id": 2, "created": datetime(2024, 1, 1)}]
+
+    @pytest.mark.asyncio
+    async def test_remove_clears_a_work_left_on_two_shelves(self, pg_db):
+        custom_shelf_id = await async_db.fetch_val("INSERT INTO bookshelves (name) VALUES ('Custom') RETURNING id")
+        for bookshelf_id in (1, 3, custom_shelf_id):
+            await async_db.execute(
+                "INSERT INTO bookshelves_books (username, bookshelf_id, work_id) VALUES ('alice', %(bookshelf_id)s, 42)", {"bookshelf_id": bookshelf_id}
+            )
+
+        assert await Bookshelves.remove("alice", "42", "1") == 2
+        rows = await async_db.fetch_all("SELECT bookshelf_id FROM bookshelves_books WHERE username = 'alice' AND work_id = 42")
+        assert rows == [{"bookshelf_id": custom_shelf_id}]

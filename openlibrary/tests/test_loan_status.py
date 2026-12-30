@@ -18,14 +18,6 @@ def env(render_template, request_context_fixture):
     request_context_fixture(lang="en")
 
 
-class WaitingUser:
-    def __init__(self, waiting_loan):
-        self.waiting_loan = waiting_loan
-
-    def get_user_waiting_loans(self, ocaid, use_cache=False):
-        return self.waiting_loan
-
-
 def _edition(**availability):
     return {"key": "/books/OL1M", "title": "A Book", "ocaid": "abook00", "availability": availability}
 
@@ -171,21 +163,59 @@ def test_a_signed_out_patron_joins_the_waitlist_through_login():
     assert "Readers in line: 4" in soup.get_text()
 
 
-def test_a_patron_next_in_line_can_leave_the_waitlist():
-    user = WaitingUser({"position": 1, "wl_size": 2})
-    status = LoanStatus.build(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
+def test_the_book_page_leaves_a_readers_own_loan_to_the_browser():
+    """The server renders the button everyone sees and never asks archive.org for the reader's loans;
+    my-loan.js swaps in one of these templates if the reader has the book out or is in line."""
+    user = MagicMock()
+    status = LoanStatus.build(_edition(users_on_waitlist=4), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
 
     soup = _render(status)
 
-    assert soup.select_one("form.leave-waitlist") is not None
-    assert "You are next on the waiting list" in soup.get_text()
+    user.get_loan_for.assert_not_called()
+    user.get_user_waiting_loans.assert_not_called()
+    assert soup.select_one("form.join-waitlist") is not None
+    borrowed, waiting = (
+        BeautifulSoup(soup.select_one(f'template[data-ol-my-loan="abook00"][data-ol-my-loan-state="{state}"]').decode_contents(), "lxml")
+        for state in ("borrowed", "waiting")
+    )
+    assert borrowed.select_one("form.return-form") is not None
+    assert "Read" in borrowed.get_text()
+    assert waiting.select_one("form.leave-waitlist") is not None
+    assert waiting.select_one(".waitinglist-message").get_text(strip=True) == ""
+    assert waiting.select_one(".cta-dropper a.cta-btn--borrow")["href"] == "/borrow/ia/abook00?ref=ol"
+    assert soup.select_one("template[data-ol-my-loan-end]") is not None
 
 
-def test_a_patron_further_back_sees_their_place():
-    user = WaitingUser({"position": 3, "wl_size": 5})
-    status = LoanStatus.build(_edition(), user=user, lending_state="waitlist", check_loan_status=True, is_book_page=True)
+def test_my_loan_js_replaces_the_availability_templates_too():
+    """my-loan.js replaces everything from the first my-loan template to data-ol-my-loan-end, so a button
+    load-availability.js may still swap in has to sit between them."""
+    status = LoanStatus.build(
+        _edition(is_lendable=True, available_to_borrow=True, from_ebook_access=True), user=MagicMock(), lending_state="borrowable", is_book_page=True
+    )
 
-    assert "You are #3 of 5 on the waiting list." in _render(status).get_text()
+    templates = [t.attrs for t in _render(status).find_all("template") if t.find_parent("template") is None]
+
+    assert [next(k for k in t if k.startswith("data-ol-")) for t in templates] == [
+        "data-ol-my-loan",
+        "data-ol-my-loan",
+        *["data-ol-load-availability"] * (len(templates) - 3),
+        "data-ol-my-loan-end",
+    ]
+    assert len(templates) > 3
+
+
+@pytest.mark.parametrize(
+    ("signed_in", "is_book_page", "lending_state"),
+    [
+        (False, True, "borrowable"),
+        (True, False, "borrowable"),
+        (True, True, "open"),
+    ],
+)
+def test_my_loan_templates_only_where_a_reader_could_hold_the_book(signed_in, is_book_page, lending_state):
+    status = LoanStatus.build(_edition(), user=MagicMock() if signed_in else None, lending_state=lending_state, is_book_page=is_book_page)
+
+    assert _render(status).select_one("template[data-ol-my-loan]") is None
 
 
 def test_off_the_book_page_the_waitlist_button_has_no_menu():

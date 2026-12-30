@@ -27,6 +27,7 @@ dependencies = [
   "luqum==0.11.0",
   "lxml==6.1.1",
   "multipart==1.3.1",
+  "obstore==0.12.1",
   "opentelemetry-api<1.46",
   "Pillow==13.0.0",
   "prometheus-fastapi-instrumentator==8.1.0",
@@ -126,6 +127,8 @@ module = [
   # Checked by ty instead, see [tool.ty.src]
   "openlibrary.asgi_app",
   "openlibrary.fastapi.*",
+  "openlibrary.plugins.books.dynlinks",
+  "openlibrary.plugins.books.readlinks",
   "openlibrary.tests.fastapi.*",
 ]
 ignore_errors = true
@@ -399,7 +402,7 @@ tab_space_size = 4
 
 # Only these paths are checked by ty. mypy covers the rest.
 [tool.ty.src]
-include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/", "openlibrary/tests/fastapi/", "openlibrary/contribute/", "scripts/"]
+include = ["openlibrary/asgi_app.py", "openlibrary/fastapi/", "openlibrary/tests/fastapi/", "openlibrary/contribute/", "openlibrary/plugins/books/dynlinks.py", "openlibrary/plugins/books/readlinks.py", "scripts/"]
 # TODO: affiliate_server keeps state on the web module; move it to module variables first
 exclude = ["scripts/affiliate_server.py", "scripts/**/tests/"]
 

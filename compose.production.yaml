@@ -117,9 +117,8 @@ services:
 
   covers_nginx:
     profiles: ["ol-covers1"]
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    user: root
-    command: docker/ol-nginx-start.sh
+    # Built by .github/workflows/olnginx.yaml, which has the tags
+    image: openlibrary/olnginx:1.30.9.1.1
     environment:
       - CRONTAB_FILES=/etc/cron.d/archive-webserver-logs /etc/cron.d/certbot
       - NGINX_DOMAIN=covers.openlibrary.org
@@ -201,11 +200,10 @@ services:
     profiles: ["ol-www1"]
     restart: unless-stopped
     hostname: "ol-www1" # always want this hostname (or nginx backups will be misnamed)
-    image: "${OLIMAGE:-openlibrary/olbase:latest}"
-    user: root
-    command: docker/ol-nginx-start.sh
+    # Built by .github/workflows/olnginx.yaml, which has the tags
+    image: openlibrary/olnginx:1.30.9.1.1
     environment:
-      - CRONTAB_FILES=/etc/cron.d/archive-webserver-logs /etc/cron.d/pull-sitemaps-from-ol-home0 /etc/cron.d/certbot
+      - CRONTAB_FILES=/etc/cron.d/archive-webserver-logs /etc/cron.d/certbot
       - NGINX_DOMAIN=openlibrary.org www.openlibrary.org
     volumes:
       # letsencrypt
@@ -223,13 +221,11 @@ services:
       - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
-      # sitemap generation (we also need olsystem/etc/cron.d + openlibrary/scripts)
+      # Static files nginx serves itself (docs, tour, jsondumps)
       - /1/var/lib/openlibrary/sitemaps:/sitemaps
       # Archive nginx logs regularly
       - ../olsystem/etc/cron.d/archive-webserver-logs:/etc/cron.d/archive-webserver-logs
       - archive-webserver-logs-data:/archive-webserver-logs-data
-      # Sitemaps
-      - ../olsystem/etc/cron.d/pull-sitemaps-from-ol-home0:/etc/cron.d/pull-sitemaps-from-ol-home0
     ports:
       - 80:80
       - 443:443

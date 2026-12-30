@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from openlibrary.core.helpers import datestr
 from openlibrary.core.shell._util import _safe
 from openlibrary.core.shell.nav import BROWSE_FEATURED_COUNT, NavLink, browse_links
-from openlibrary.utils.request_context import get_request_lang
+from openlibrary.utils.request_context import get_preferred_lang, get_request_lang
 
 if TYPE_CHECKING:
     from openlibrary.core.shell.request import ShellRequest
@@ -81,6 +81,7 @@ class HeaderContext:
     page_status_url: str
     is_recognized_bot: bool
     is_print_disabled: bool
+    preferred_lang: str
     homepath: str
     my_books_props: dict[str, Any]
     browse_links: list[NavLink]
@@ -98,6 +99,7 @@ class HeaderContext:
             page_status_url=f"{req.path}?show_page_status=1",
             is_recognized_bot=_safe(lambda: req_context.get().is_recognized_bot, False),
             is_print_disabled=_safe(lambda: req_context.get().print_disabled, False),
+            preferred_lang=get_preferred_lang(),
             homepath=req.homepath,
             my_books_props=_extract_my_books_props(req.homepath),
             browse_links=links,

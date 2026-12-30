@@ -154,15 +154,13 @@ def _sort_option_metadata(sorts_map: Mapping) -> tuple[BeforeValidator, WithJson
     Returned rather than built into an alias, so each ``*SortOption`` below is a plain
     ``Annotated[...]`` and type checkers see it as a type.
     """
-    # TODO: Use this for the work-search sort parameter too?
-    # I'm just not sure if it's a good idea to have the same sort options for Works and Editions
-
     # The prefixes allowed dynamically
     RANDOM_PREFIXES = ("random_", "random.hourly_", "random.daily_")
 
     # The Validator
     def validate_sort(v: str) -> str:
-        if not v or v in sorts_map or v.startswith(RANDOM_PREFIXES):
+        # Matches SearchScheme.process_user_sort, which takes a comma-separated list
+        if not v or all(sort in sorts_map or sort.startswith(RANDOM_PREFIXES) for sort in map(str.strip, v.split(","))):
             return v
 
         valid_keys = ", ".join((*sorts_map.keys(), *RANDOM_PREFIXES))
@@ -179,6 +177,7 @@ def _sort_option_metadata(sorts_map: Mapping) -> tuple[BeforeValidator, WithJson
     )
 
 
+WorkSortOption = Annotated[str, *_sort_option_metadata(WorkSearchScheme.sorts)]
 EditionSortOption = Annotated[str, *_sort_option_metadata(EditionSearchScheme.sorts)]
 
 # Valid ebook_access filter values, kept in sync with EbookAccess (and
@@ -214,7 +213,7 @@ class SearchRequestParams(PublicQueryOptions, Pagination):
     query: Annotated[dict[str, Any] | None, BeforeValidator(parse_query_json)] = Field(
         None, description="A full JSON encoded solr query.", examples=['{"q": "mark"}']
     )
-    sort: str | None = Field(None, description="The sort order of results.")
+    sort: WorkSortOption | None = Field(None, description="The sort order of results.")
     spellcheck_count: int | None = Field(
         default_spellcheck_count,
         description="The number of spellcheck suggestions.",
@@ -320,7 +319,7 @@ async def search_json(
         facet=False,
         spellcheck_count=params.spellcheck_count,
         request_label="BOOK_SEARCH_API",
-        lang=request.state.lang,
+        lang=request.state.preferred_lang,
         solr_internals_params=solr_internals_params,
     )
 
@@ -787,7 +786,7 @@ async def search_facets_json(
     Example: GET /search/facets.json?field=language&field=subject_facet&q=lord+of+the+rings
     """
     search_response = await run_solr_query_async(
-        WorkSearchScheme(lang=request.state.lang, solr_editions=req_context.get().solr_editions),
+        WorkSearchScheme(lang=request.state.preferred_lang, solr_editions=req_context.get().solr_editions),
         params.model_dump(exclude={"field"}, exclude_none=True),
         rows=0,
         page=1,
