@@ -66,7 +66,8 @@ def test_delete_list_evicts_preview_and_owner_list_caches(monkeypatch):
     deleted_cache_keys = []
     evicted_users = []
     saved_documents = []
-    cache = SimpleNamespace(memcache_cache=SimpleNamespace(delete=deleted_cache_keys.append))
+    shared_cache = SimpleNamespace(delete=deleted_cache_keys.append)
+    cache = SimpleNamespace(shared_cache=lambda: shared_cache)
     fake_site = SimpleNamespace(save=lambda doc, **kwargs: saved_documents.append((doc, kwargs)))
 
     monkeypatch.setattr(cleanup_spam_lists, "cache", cache)

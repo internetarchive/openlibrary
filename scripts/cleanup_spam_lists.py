@@ -37,6 +37,7 @@ import web
 
 from openlibrary.accounts import RunAs
 from openlibrary.core import cache
+from openlibrary.core.lists.model import patron_showcase_cache_key
 from openlibrary.plugins.openlibrary.lists import evict_user_lists
 from openlibrary.plugins.upstream.spamcheck import get_spam_words
 from openlibrary.setup import setup_for_script
@@ -102,7 +103,7 @@ def delete_list(key: str) -> None:
         raise ValueError(f"Refusing to delete non-list key: {key!r}")
     doc = {"key": key, "type": {"key": "/type/delete"}}
     web.ctx.ip = web.ctx.ip or "127.0.0.1"
-    cache.memcache_cache.delete(f"core.patron_lists.{web.safestr(key)}")
+    cache.shared_cache().delete(patron_showcase_cache_key(key))
     with RunAs("ImportBot"):
         site.get().save(doc, action="delete-list", comment="Delete suspected spam list")
     evict_user_lists(key.rsplit("/lists/", 1)[0])
