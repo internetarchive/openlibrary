@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import sys
 from contextlib import asynccontextmanager
 from importlib import import_module
@@ -23,6 +22,7 @@ from openlibrary.fastapi.bucket_files import TrendingCORSMiddleware
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
+from openlibrary.i18n import load_translations
 from openlibrary.settings import get_settings
 from openlibrary.utils import csp, prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
@@ -103,42 +103,29 @@ def _setup_models_and_infobase() -> None:
 # ---- FastAPI app -----------------------------------------------------------
 
 
+def parse_accept_language(header: str) -> list[str]:
+    """Language codes from an Accept-Language header, without regions. Browsers list them most wanted first, so ``q`` is ignored."""
+    codes = [entry.split(";")[0].split("-")[0].strip().lower() for entry in header.split(",")]
+    # Chrome sends "fil" for Filipino, which we translate as "tl".
+    return ["tl" if code == "fil" else code for code in codes if code.isalpha()]
+
+
 def setup_i18n(app: FastAPI):
-    """Sets up i18n middleware for FastAPI to set request.state.lang based on language preferences.
-    Keep in sync with
-    https://github.com/internetarchive/infogami/blob/58be1edd4cd2c834cf8272993f377afd4777ed8b/infogami/utils/i18n.py#L130-L164
+    """Sets ``request.state.preferred_lang`` to the language the reader asked for first, for
+    choosing content such as editions, and ``request.state.lang`` to the first one the site is
+    translated into, for the interface.
     """
-
-    def parse_lang_header(request: Request) -> str | None:
-        """Parses HTTP Accept-Language header."""
-        accept_language = request.headers.get("accept-language", "")
-        if not accept_language:
-            return None
-
-        # Split by comma and optional whitespace
-        re_accept_language = re.compile(r",\s*")
-        tokens = re_accept_language.split(accept_language)
-
-        # Take just the language part (e.g., 'en' from 'en-gb;q=0.8')
-        langs = [t[:2] for t in tokens if t and not t.startswith("*")]
-        return langs[0] if langs else None
-
-    def parse_lang_cookie(request: Request) -> str | None:
-        """Parses HTTP_LANG cookie."""
-        return request.cookies.get("HTTP_LANG")
-
-    def parse_query_string(request: Request) -> str | None:
-        """Parses lang query parameter."""
-        return request.query_params.get("lang")
 
     @app.middleware("http")
     async def i18n_middleware(request: Request, call_next):
-        """Middleware to set request.state.lang based on language preferences."""
-        lang = parse_query_string(request) or parse_lang_cookie(request) or parse_lang_header(request) or None
-        request.state.lang = lang
+        if chosen := request.query_params.get("lang") or request.cookies.get("HTTP_LANG"):
+            request.state.lang = request.state.preferred_lang = chosen
+        else:
+            langs = parse_accept_language(request.headers.get("accept-language", ""))
+            request.state.lang = next((lang for lang in langs if lang == "en" or load_translations(lang)), None)
+            request.state.preferred_lang = next(iter(langs), None)
 
-        response = await call_next(request)
-        return response
+        return await call_next(request)
 
 
 def setup_debugpy():
@@ -158,6 +145,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.about import pages as about_pages
     from openlibrary.fastapi.account import pages as account_pages
     from openlibrary.fastapi.account import router as account_router
+    from openlibrary.fastapi.admin import pages as admin_pages
     from openlibrary.fastapi.admin import router as admin_router
     from openlibrary.fastapi.authors import pages as authors_pages
     from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
@@ -244,6 +232,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     # HTML pages, wrapped in the site shell (SitePageRoute).
     app.include_router(about_pages)
     app.include_router(account_pages)
+    app.include_router(admin_pages)
     app.include_router(authors_pages)
     app.include_router(barcodescanner_pages)
     app.include_router(borrow_pages)

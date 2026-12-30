@@ -12,6 +12,7 @@ GET /account/validate
 GET /account/validate.json
 GET /account/verify
 GET /account/waitlist
+GET /admin
 GET /advancedsearch
 GET /api/books
 GET /api/books.json
@@ -52,6 +53,7 @@ GET /prices.json
 GET /publishers
 GET /qrcode
 GET /query.json
+GET /random
 GET /reading-goal.json
 GET /recentchanges
 GET /redoc
@@ -96,6 +98,7 @@ HEAD /account/create
 HEAD /account/email/forgot-ia
 HEAD /account/privacy
 HEAD /account/waitlist
+HEAD /admin
 HEAD /advancedsearch
 HEAD /authors
 HEAD /barcodescanner
@@ -108,6 +111,7 @@ HEAD /merges
 HEAD /openapi.json
 HEAD /publishers
 HEAD /query.json
+HEAD /random
 HEAD /recentchanges
 HEAD /redoc
 HEAD /search

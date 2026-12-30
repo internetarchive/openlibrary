@@ -154,6 +154,7 @@ def request_context_fixture() -> Generator[Callable[..., None]]:
             print_disabled=overrides.get("print_disabled", current.print_disabled),
             is_bot=overrides.get("is_bot", current.is_bot),
             sfw=overrides.get("sfw", current.sfw),
+            preferred_lang=overrides.get("preferred_lang", current.preferred_lang),
         )
 
         token = req_context.set(new)

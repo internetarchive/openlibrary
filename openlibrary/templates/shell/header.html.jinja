@@ -33,7 +33,7 @@
             mobile/touch widths (the trigger renders as a compact icon-only
             pill there) and shown at desktop to give the full wide search bar.
             `aria-label` keeps the accessible name in both modes.
-            data-search-lang is the patron's site language (2-letter UI code, e.g.
+            data-search-lang is the patron's preferred language (2-letter code, e.g.
             'fr'); the modal maps it to a MARC code (siteLanguageToMarc) to flag a
             readable result whose only readable copy isn't in their language.
             data-print-disabled is whether the patron is verified for print-disabled
@@ -45,7 +45,7 @@
                     class="search-bar-trigger"
                     aria-haspopup="dialog"
                     aria-label="{{ _('Search') }}"
-                    data-search-lang="{{ layout.lang or 'en' }}"
+                    data-search-lang="{{ layout.header.preferred_lang }}"
                     data-print-disabled="{{ 'true' if layout.header.is_print_disabled else 'false' }}">
                 <span class="search-bar-trigger__label">{{ _("Search") }}</span>
                 {# Decorative: the button carries the accessible name. #}

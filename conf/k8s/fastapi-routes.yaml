@@ -9,6 +9,7 @@ fastapiRoutes:
     - GET HEAD POST /account/email/forgot-ia
     - GET HEAD POST /account/privacy
     - GET HEAD /account/waitlist
+    - GET HEAD /admin
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner
@@ -22,6 +23,7 @@ fastapiRoutes:
     - GET HEAD /people/{username}/following
     - GET HEAD /publishers
     - GET HEAD /publishers/{name}
+    - GET HEAD /random
     - GET HEAD /recentchanges
     - GET HEAD /search
     - GET HEAD /search/authors
