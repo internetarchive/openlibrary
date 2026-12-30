@@ -13,9 +13,9 @@ from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
     [
         ("", []),
         ("pt-BR,pt;q=0.9,es-419;q=0.8", ["pt", "pt", "es"]),
-        ("fr;q=0.5, ES ; q=0.9", ["es", "fr"]),
+        ("ES , fr ; q=0.9", ["es", "fr"]),
         ("zh-Hant-TW, fil-PH", ["zh", "tl"]),
-        ("*, fr;q=0, de;q=1.2.3, it;q=nan, ../../etc, en", ["en"]),
+        ("*, ../../etc, ;;, en;q=abc", ["en"]),
     ],
 )
 def test_parse_accept_language(header, expected):

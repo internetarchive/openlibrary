@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import sys
 from contextlib import asynccontextmanager
 from importlib import import_module
@@ -104,16 +103,11 @@ def _setup_models_and_infobase() -> None:
 # ---- FastAPI app -----------------------------------------------------------
 
 
-_ACCEPT_LANGUAGE_ENTRY = re.compile(r"\s*([a-z]{2,3})(?:-[a-z0-9-]+)?\s*(?:;\s*q=([01](?:\.\d*)?)\s*)?", re.IGNORECASE)
-
-
 def parse_accept_language(header: str) -> list[str]:
-    """Language codes from an Accept-Language header, without regions, most wanted first."""
-    matches = [match for entry in header.split(",") if (match := _ACCEPT_LANGUAGE_ENTRY.fullmatch(entry))]
-    matches.sort(key=lambda match: float(match[2] or 1), reverse=True)
-    codes = [match[1].lower() for match in matches if float(match[2] or 1) > 0]
+    """Language codes from an Accept-Language header, without regions. Browsers list them most wanted first, so ``q`` is ignored."""
+    codes = [entry.split(";")[0].split("-")[0].strip().lower() for entry in header.split(",")]
     # Chrome sends "fil" for Filipino, which we translate as "tl".
-    return ["tl" if code == "fil" else code for code in codes]
+    return ["tl" if code == "fil" else code for code in codes if code.isalpha()]
 
 
 def setup_i18n(app: FastAPI):
