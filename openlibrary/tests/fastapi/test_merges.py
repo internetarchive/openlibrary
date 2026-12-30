@@ -95,7 +95,8 @@ def test_the_queue_renders(client, merge_queries):
     response = client.get("/merges")
 
     assert response.status_code == 200
-    assert "Community Edit Requests" in response.text
+    assert "<title>Community Edit Requests | Open Library</title>" in response.text
+    assert "<h1>Community Edit Requests</h1>" in response.text
     assert "A merge request" in response.text
     assert "please merge" in response.text
     assert 'href="/stats/merges"' in response.text

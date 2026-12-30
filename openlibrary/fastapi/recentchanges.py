@@ -46,6 +46,7 @@ def recentchanges_index(request: Request, user: CurrentUserDep, page: Annotated[
         page_number=page,
         page_size=PAGE_SIZE,
         url_with=url_with,
+        homepath=request.scope.get("root_path", ""),
         ip=ip,
         is_admin=is_admin,
         blocked_ips=get_blocked_ips() if is_admin else [],

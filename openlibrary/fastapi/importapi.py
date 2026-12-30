@@ -11,11 +11,12 @@ from fastapi import APIRouter, Form, Query
 from openlibrary.fastapi.auth import LibrarianDep  # noqa: TC001
 from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.plugins.importapi.import_ui import ImportPreviewRequest
-from openlibrary.utils.request_context import web_ctx_ip
+from openlibrary.utils.request_context import request_lang, web_ctx_ip
 
 router = APIRouter(tags=["import"])
 
 
+@request_lang("en")
 def _build_preview_response(
     source: str | None,
     provider: str | None,

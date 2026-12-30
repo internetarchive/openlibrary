@@ -12,8 +12,10 @@ import web
 from psycopg2.errors import UndefinedTable  # noqa: TID251
 from pydantic import ValidationError
 
+from infogami.utils.view import public
 from openlibrary.catalog import add_book
 from openlibrary.core import cache
+from openlibrary.i18n import gettext as _
 from openlibrary.utils.request_context import site
 
 from . import db  # noqa: TID251
@@ -33,6 +35,23 @@ IMPORT_ITEM_STATUSES: Final = (
     "failed",
 )
 """Every status an ``import_item`` row can have."""
+
+
+@public
+def import_status_label(status: str) -> str:
+    """The display name of an ``import_item`` status, which is also a URL parameter and a CSS class."""
+    labels = {
+        "staged": _("staged"),
+        "needs_review": _("needs review"),
+        "pending": _("pending"),
+        "processing": _("processing"),
+        "found": _("found"),
+        "created": _("created"),
+        "modified": _("modified"),
+        "failed": _("failed"),
+    }
+    return labels.get(status, status)
+
 
 BATCH_SORT_COLUMNS: Final = {"added_time": "b.submit_time", "batch_id": "b.id"}
 """Sort keys accepted by :meth:`Batch.list_summaries`, mapped to SQL columns."""

@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 test('a dialog close refreshes duplicate lists for its work and renders values as text', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ mood: ['<img src=x>'] })));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ Mood: ['<img src=x>'] })));
     const dialog = document.querySelector('ol-dialog');
     document.querySelector('.observations-modal-link').click();
     expect(dialog.open).toBe(true);
@@ -78,4 +78,15 @@ test.each(['GET', 'DELETE'])('a failed %s preserves the existing reviews and con
     expect(list.textContent).toBe('Original review');
     expect(button.disabled).toBe(false);
     expect(button.classList.contains('hidden')).toBe(false);
+});
+
+test('a refreshed list shows the page translations of the English names it receives', async () => {
+    document.body.innerHTML = `<div data-observation-labels='{"Pace":"Ritmo","Slow paced":"Lento"}'>${view(123)}</div>`;
+    initObservationsModal(document.querySelectorAll('.observations-modal-link'));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ Pace: ['Slow paced', 'Meandering'] })));
+
+    const list = document.querySelector('.observations-list');
+    list.dispatchEvent(new Event('contentReload'));
+
+    await vi.waitFor(() => expect(list.textContent).toBe('Ritmo: Lento, Meandering'));
 });

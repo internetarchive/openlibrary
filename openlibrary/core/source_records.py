@@ -105,6 +105,8 @@ def get_source_html(record_id: str) -> Markup:
     record = get_source_record(record_id)
     if record.source_name == "Internet Archive":
         record_type = _("item record")
-    if record.source_name in ("Promise Item", "ISBNdb", "OpenAlex"):
+    if record.source_name == "Promise Item":
+        return _link(record.source_url, _("Promise Item"))
+    if record.source_name in ("ISBNdb", "OpenAlex"):
         return _link(record.source_url, record.source_name)
     return _link(record.source_url, record.source_name) + " " + _link(record.url, record_type, rel="nofollow")

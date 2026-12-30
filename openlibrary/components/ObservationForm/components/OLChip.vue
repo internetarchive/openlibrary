@@ -1,7 +1,7 @@
 <template>
     <span class="chip" :class="[{ 'chip--selectable': selectable, 'chip--selected': isSelected }, classList]" @[canSelect]="onClick">
         <slot name="before" />
-        {{ text }}
+        {{ label || text }}
         <slot name="after" />
     </span>
 </template>
@@ -14,11 +14,19 @@ export default {
     name: 'OLChip',
     props: {
         /**
-         * Text that will be displayed by the chip.
+         * The chip's value, sent with `update-selected`, and its text when it has no `label`.
          */
         text: {
             type: String,
             required: true
+        },
+        /**
+         * Text displayed instead of `text`, such as its translation.
+         */
+        label: {
+            type: String,
+            required: false,
+            default: ''
         },
         /**
          * Determines whether the chip can be selected.
@@ -83,7 +91,7 @@ export default {
              * Update selected event.
              *
              * @property {boolean} isSelected Selected status of this chip.
-             * @property {String} text Main text displayed by this chip.
+             * @property {String} text The chip's value.
              */
             this.$emit('update-selected', this.isSelected, this.text);
         },

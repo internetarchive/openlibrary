@@ -58,6 +58,19 @@ def test_is_safe_redirect(redirect, expected):
     assert account.is_safe_redirect(redirect) is expected
 
 
+def test_follow_after_login_flash_is_translated_before_the_name_is_filled_in(monkeypatch):
+    translations = {"You are now following %(name)s!": "¡Ahora sigues a %(name)s!"}
+    monkeypatch.setattr(account, "_", lambda text, **kwargs: translations[text] % kwargs)
+    monkeypatch.setattr(account.OpenLibraryAccount, "get_by_username", lambda username: {"data": {"displayname": "Ann"}})
+    subscribe = mock.Mock()
+    monkeypatch.setattr(account.PubSub, "subscribe_sync", subscribe)
+
+    message = account_login().perform_post_login_action("follow:ann", mock.Mock(username="bob"))
+
+    assert message == "¡Ahora sigues a Ann!"
+    subscribe.assert_called_once_with(subscriber="bob", publisher="ann")
+
+
 class TestGoodReadsImport:
     def setup_method(self, method):
         with open_test_data("goodreads_library_export.csv") as reader:

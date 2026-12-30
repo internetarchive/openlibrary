@@ -83,6 +83,25 @@ def test_yaml_edit_saves_to_current_site(current_site, monkeypatch):
     assert current_site.changesets[-1]["kind"] == "edit-yaml"
 
 
+@pytest.mark.parametrize(
+    ("button", "flash"),
+    [
+        ({"_preview": "Preview"}, {"type": "info", "message": "Preview not supported"}),
+        ({}, {"type": "error", "message": "Unknown action"}),
+    ],
+    ids=["preview", "unknown action"],
+)
+def test_yaml_edit_shows_the_form_again_when_it_cannot_save(button, flash, monkeypatch, request_context_fixture):
+    request_context_fixture(lang="en")
+    monkeypatch.setitem(web.ctx, "flash", [])
+    monkeypatch.setattr(delegate.context, "user", Mock(is_super_librarian_or_higher=lambda: True), raising=False)
+    monkeypatch.setattr(web, "input", lambda **kwargs: web.storage(body="title: Draft", _comment=None, **button))
+    monkeypatch.setattr(code, "render", Mock(edit_yaml=lambda key, body: (key, body)))
+
+    assert code._yaml_edit().POST("/books/OL1M") == ("/books/OL1M", "title: Draft")
+    assert web.ctx.flash == [flash]
+
+
 def test_new_api_checks_and_saves_to_current_site(current_site, monkeypatch):
     # Permission comes from the current site's api usergroup, not the legacy site's.
     current_site.quicksave("/usergroup/api", members=[{"key": "/people/alice"}])
@@ -93,3 +112,14 @@ def test_new_api_checks_and_saves_to_current_site(current_site, monkeypatch):
     assert json.loads(code.new().POST()) == "/books/OL1M"
     assert current_site.get("/books/OL1M").title == "New book"
     assert current_site.changesets[-1]["kind"] == "test-create"
+
+
+def test_new_api_refuses_in_english(monkeypatch, request_context_fixture):
+    request_context_fixture(lang="fr")
+    monkeypatch.setattr("openlibrary.i18n.load_translations", lambda lang: Mock(ugettext=lambda text: f"[{text}]"))
+    monkeypatch.setattr(code, "can_write", lambda: False)
+
+    with pytest.raises(code.Forbidden) as refused:
+        code.new().POST()
+
+    assert refused.value.data == "Permission Denied."

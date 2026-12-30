@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 
+from openlibrary.i18n import gettext
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 if TYPE_CHECKING:
@@ -273,3 +275,25 @@ class TestImportPreviewPost:
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is False
+
+
+@pytest.mark.parametrize(
+    ("params", "error"),
+    [
+        ({}, "No provider specified"),
+        ({"source": "no-colon"}, "Invalid source provided"),
+        ({"provider": "nobody"}, "Invalid source provided"),
+        ({"provider": "project_gutenberg", "identifier": "abc"}, "Invalid Project Gutenberg id: 'abc'"),
+        ({"provider": "json", "identifier": "[]"}, "The import record must be a JSON object"),
+    ],
+)
+def test_errors_stay_in_english(params, error, fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser, mock_user_factory, monkeypatch):
+    mock_user_factory(is_librarian=True)
+    french = MagicMock(ugettext=lambda text: f"[{text}]")
+    monkeypatch.setattr("openlibrary.i18n.load_translations", lambda lang: french if lang == "fr" else None)
+    req_context.set(replace(req_context.get(), lang="fr"))
+    assert gettext("No provider specified") == "[No provider specified]"
+
+    for response in (fastapi_client.get("/import/preview.json", params=params), fastapi_client.post("/import/preview.json", data=params)):
+        assert response.json() == {"success": False, "error": error}
+    assert req_context.get().lang == "fr"

@@ -1046,7 +1046,7 @@ class contribute_task(delegate.page):
         web.ctx.pop("_fieldstorage", None)
         # Same check as the edit form; it also stops read-only and blocked accounts. Only the text is checked: not the image, not the picked keys.
         if spamcheck.is_spam(web.storage((k, v) for k, v in i.items() if isinstance(v, str)), allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
+            return render_template("message.html", _("Oops"), _("Something went wrong. Please try again later."))
         back = normalize_filter(i.back)
         # A task opened before its initiative was hidden still saves toward it. The form names its project; the URL's
         # ``initiative`` covers a form rendered before it did.
@@ -1071,10 +1071,10 @@ class contribute_task(delegate.page):
                 save.save_cover(edition, i.file, from_amazon=i.get("cover_choice") == "suggested", initiative=initiative.slug)
             elif fld in tasks.WORK_FIELDS:
                 answers = build_work_answers(edition, fld, i)
-                save.save_work_answers(work_of(edition), answers, answers_label(list(answers)), i.note, initiative=initiative.slug)
+                save.save_work_answers(work_of(edition), answers, i.note, initiative=initiative.slug)
                 picked = picked_param(answers)
             else:
-                save.save_answer(edition, fld, i.value, field_guide.label, i.note, initiative=initiative.slug, shared_ok=i.shared_isbn)
+                save.save_answer(edition, fld, i.value, i.note, initiative=initiative.slug, shared_ok=i.shared_isbn)
         except save.InvalidAnswer as e:
             shared = build_shared_isbn(e) if isinstance(e, save.SharedIsbn) else None
             context = build_task_context(

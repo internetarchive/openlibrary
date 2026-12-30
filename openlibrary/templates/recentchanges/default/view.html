@@ -1,12 +1,14 @@
 $def with (change)
 
+$var title: $_("Recent Changes")
+
 <div id="contentHead">
     $:render_template("recentchanges/header", change)
 </div>
 
 <div id="contentBody">
     <div id="mergeHead" class="sansserif">
-        $change.comment
+        $edit_comment_label(change.comment)
     </div>
 
     <h3>$_("Updated Records")</h3>

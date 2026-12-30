@@ -20,7 +20,7 @@ $ has_profile = person.get_user() is not None
     $ status_variant = {'active': 'success', 'verified': 'success', 'pending': 'warning', 'blocked': 'error'}.get(person.status, 'info')
     <div class="ol-message ol-message--$status_variant admin-person__status">
         <form method="POST">
-            Status: <span class="status">$person.status</span>
+            $_("Status:") <span class="status">$account_status_label(person.status)</span>
 
         $if person.status in ['active', 'verified']:
             <button class="do-confirm" type="submit" name="action" value="block_account_and_revert" style="float: right; background: #ffbbbb;">$_("block and revert all edits")</button>

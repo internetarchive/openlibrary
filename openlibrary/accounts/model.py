@@ -54,6 +54,19 @@ class OLAuthenticationError(Exception):
     pass
 
 
+@public
+def account_status_label(status: str) -> str:
+    """The display name of an account's status, which is stored in English."""
+    labels = {
+        "active": _("Active"),
+        "verified": _("Verified"),
+        "pending": _("Pending"),
+        "blocked": _("Blocked"),
+        "unknown": _("Unknown"),
+    }
+    return labels.get(status, status)
+
+
 def append_random_suffix(text: str, limit: int = 9999) -> str:
     return f"{text}{random.randint(0, limit)}"
 

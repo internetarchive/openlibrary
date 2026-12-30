@@ -98,7 +98,7 @@ def test_a_shared_isbn_save_names_the_other_editions(monkeypatch):
             return dict(self)
 
     monkeypatch.setattr(save, "site", SimpleNamespace(get=FakeSite))
-    save.save_answer(Edition(), "isbn", "9780140449266", "ISBN", shared_ok="9780140449266")
+    save.save_answer(Edition(), "isbn", "9780140449266", shared_ok="9780140449266")
     assert saved["doc"]["isbn_13"] == ["9780140449266"]
     assert saved["data"]["isbn_shared_with"] == ["/books/OL7M"]
 

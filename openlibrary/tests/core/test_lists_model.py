@@ -1,11 +1,14 @@
+import asyncio
 from datetime import datetime
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import AsyncMock
 
 import pytest
 
-from openlibrary.core import infobase_async
-from openlibrary.core.lists.model import List, Seed, ThingReferenceDict, get_work_keys_async
+from openlibrary.core import cache, infobase_async
+from openlibrary.core.jinja import render_jinja_macro
+from openlibrary.core.lists.model import List, Seed, ThingReferenceDict, get_patron_showcase_async, get_work_keys_async
 
 
 def test_seed_with_string():
@@ -163,3 +166,18 @@ async def test_get_work_keys_async(monkeypatch):
     assert await get_work_keys_async("/people/a/lists/OL1L", 1, 2) == ["/works/OL10W", "/works/OL20W"]
     assert await get_work_keys_async("/people/a/lists/OL2L", 0, 100) == []
     assert await get_work_keys_async("/people/a/lists/OL9L", 0, 100) == []
+
+
+def test_unnamed_list_is_named_when_shown_not_in_the_shared_cache(monkeypatch, request_context_fixture):
+    """Readers in every language share the cached showcase, so it can't hold a translated name."""
+    request_context_fixture(lang="en")
+    stored = AsyncMock()
+    monkeypatch.setattr(cache, "shared_get_multi", AsyncMock(return_value={}))
+    monkeypatch.setattr(cache, "shared_set_multi", stored)
+
+    showcase = asyncio.run(get_patron_showcase_async({"key": "/people/ann/lists/OL1L", "seeds": []}))
+
+    ((entries, _ttl), _kwargs) = stored.await_args
+    assert [entry["title"] for entry in entries.values()] == [""]
+    html = render_jinja_macro("lists/list_follow.html.jinja", "list_card", card={"showcase": showcase, "url": "/x", "owner": None}, current_user_key=None)
+    assert 'title="Unnamed List">Unnamed List<' in html

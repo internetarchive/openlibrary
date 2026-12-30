@@ -41,7 +41,7 @@
                     <td class="comment">
                         {% if change.kind == 'add-cover' %}
                             {% set cover_url %}{% include ["recentchanges/" ~ kind ~ "/comment.html.jinja", "recentchanges/default/comment.html.jinja"] %}{% endset %}
-                                Added new cover
+                                {{ _("Added new cover") }}
                                 <img class="comment__cover" src="{{ cover_url }}" alt="" />
                             {% else %}
                                 {% include ["recentchanges/" ~ kind ~ "/comment.html.jinja", "recentchanges/default/comment.html.jinja"] %}

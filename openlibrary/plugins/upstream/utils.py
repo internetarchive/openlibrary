@@ -48,6 +48,7 @@ from infogami.utils.view import (
 )
 from openlibrary.core.helpers import commify, parse_datetime, truncate
 from openlibrary.core.middleware import GZipMiddleware
+from openlibrary.i18n import gettext as _
 from openlibrary.utils import ia_host_for_dev, normalize_subject_name, request_context
 
 if TYPE_CHECKING:
@@ -249,21 +250,6 @@ def icon_sprite_url() -> str:
     except OSError:
         logger.warning("Icon sprite not found at static/icons/sprite.svg; run `make icons`")
         return "/static/icons/sprite.svg"
-
-
-def get_message(name: str, *args) -> str:
-    """Return message with given name from messages.tmpl template"""
-    return get_message_from_template("messages", name, args)
-
-
-def get_message_from_template(template_name: str, name: str, args: tuple[(Any, ...)]) -> str:
-    d = render_template(template_name).get("messages", {})
-    msg = d.get(name) or name.lower().replace("_", " ")
-
-    if msg and args:
-        return msg % args
-    else:
-        return msg
 
 
 @public
@@ -581,7 +567,7 @@ def set_share_links(url: str = "#", title: str = "", view_context: InfogamiConte
         view_context (object that has/can-have share_links attribute)
     """
     encoded_url = url_quote(url)
-    text = url_quote("Check this out: " + entity_decode(title))
+    text = url_quote(_("Check this out: %(title)s", title=entity_decode(title)))
     # `track` stays stable across renames so the Share|<track> analytics series doesn't split.
     links = [
         {
@@ -1545,12 +1531,14 @@ def setup() -> None:
     )
 
     from openlibrary.core import helpers as h
+    from openlibrary.core.edit_comments import edit_comment_label
     from openlibrary.core.fulltext import all_words_query, phrase_query
 
     web.template.Template.globals.update(h.helpers)
     # For the fulltext macros' BookReader links; imported here since core.fulltext imports back into plugins.
     web.template.Template.globals["phrase_query"] = phrase_query
     web.template.Template.globals["all_words_query"] = all_words_query
+    web.template.Template.globals["edit_comment_label"] = edit_comment_label
 
     config.middleware.append(GZipMiddleware)
 

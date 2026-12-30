@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import pytest
 import web
 
+from openlibrary.accounts.model import account_status_label
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.plugins.admin import code as admin_code
 from openlibrary.plugins.admin import new_accounts
@@ -433,7 +434,9 @@ class TestTemplate:
     @pytest.fixture
     def render(self, site, render_template, monkeypatch):
         monkeypatch.setitem(web.template.Template.globals, "request", web.storage(path="/admin/new-accounts"))
-        return lambda **kwargs: render_jinja_template("admin/new_accounts.html.jinja", report=build_report(site, now=NOW, **kwargs))
+        return lambda **kwargs: render_jinja_template(
+            "admin/new_accounts.html.jinja", report=build_report(site, now=NOW, **kwargs), account_status_label=account_status_label
+        )
 
     def test_empty(self, render):
         html = render()
@@ -567,6 +570,15 @@ class TestNewAccountsView:
         assert "No accounts under 3 days old" in request_as("/people/admin", days="3")["__body__"]
         # An override that can't be used falls back to the default.
         assert "Accounts under 7 days old" in request_as("/people/admin", days="abc")["__body__"]
+
+    def test_page_labels_an_account_that_is_not_active(self, site, request_as, render_template, monkeypatch):
+        monkeypatch.setitem(web.template.Template.globals, "request", web.storage(path="/admin/new-accounts"))
+        monkeypatch.setattr(new_accounts, "utcnow", lambda: NOW)
+        signup(site, "newcomer", NOW - timedelta(days=5))
+        write(site, "newcomer", "/works/OL1W", NOW - timedelta(hours=1))
+        site.update_account("newcomer", status="pending")
+
+        assert '<span class="new-accounts__status">Pending</span>' in request_as("/people/admin", show="all")["__body__"]
 
     def test_block_returns_to_the_list(self, site, request_as):
         signup(site, "spammer", NOW - timedelta(hours=1))

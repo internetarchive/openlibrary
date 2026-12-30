@@ -15,7 +15,7 @@ $if show_header:
         $else:
             $ title = a.key
 
-        <h2 class="collapse"><a href="$a.key">$title</a> &rarr; Diff</h2>
+        <h2 class="collapse"><a href="$a.key">$title</a> &rarr; $_("Diff")</h2>
     </div>
 
 $def display_revision(page):
@@ -24,7 +24,8 @@ $def display_revision(page):
         $ v = get_version(page.key, page.revision)
         $if v:
             $if v.author:
-                <span class="brown">$_('by') <a href="$v.author.key">$v.author.displayname</a> $datestr(v.created)</span>
+                $ author_link = '<a href="%s">%s</a>' % (websafe(v.author.key), websafe(v.author.displayname))
+                <span class="brown">$:_('by %(name)s', name=author_link) $datestr(v.created)</span>
             $else:
                 <span class="brown">$_('by Anonymous') $datestr(v.created)</span>
         $else:

@@ -36,9 +36,9 @@ $def sort_link(field, label):
       |
       <span class="batch-status-swatch batch-status--$s" aria-hidden="true"></span>
       $if s == status:
-        <strong>$s</strong>
+        <strong>$import_status_label(s)</strong>
       $else:
-        <a href="$changequery(page=None, status=s)">$s</a>
+        <a href="$changequery(page=None, status=s)">$import_status_label(s)</a>
   </p>
 
   <table class="changeHistory batch-table">

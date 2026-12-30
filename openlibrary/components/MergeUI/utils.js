@@ -6,6 +6,51 @@ import { _, fmt } from '../../plugins/openlibrary/js/i18n.js';
 const collator = new Intl.Collator('en-US', { numeric: true });
 export const DEFAULT_EDITION_LIMIT = 200;
 
+const FIELD_LABELS = {
+    covers: _('covers'),
+    key: _('key'),
+    title: _('title'),
+    subtitle: _('subtitle'),
+    authors: _('authors'),
+    author: _('author'),
+    role: _('role'),
+    error: _('error'),
+    created: _('created'),
+    last_modified: _('last modified'),
+    revision: _('revision'),
+    type: _('type'),
+    location: _('location'),
+    editions: _('editions'),
+    references: _('references'),
+    first_publish_date: _('first publish date'),
+    dewey_number: _('dewey number'),
+    lc_classifications: _('lc classifications'),
+    subjects: _('subjects'),
+    subject_people: _('subject people'),
+    subject_places: _('subject places'),
+    subject_times: _('subject times'),
+    description: _('description'),
+    excerpts: _('excerpts'),
+    first_sentence: _('first sentence'),
+    links: _('links'),
+    series: _('series'),
+    literary_forms: _('literary forms'),
+    genres: _('genres'),
+    subgenres: _('subgenres')
+};
+
+/**
+ * Table header for a record field, or for several joined with `|`.
+ * @param {string} field a record's own field name, such as `last_modified`
+ * @returns {string}
+ */
+export function fieldLabel(field) {
+    return field
+        .split('|')
+        .map(name => FIELD_LABELS[name] ?? name.replaceAll('_', ' '))
+        .join(', ');
+}
+
 /**
  * Whether the work has more editions than a merge can move.
  * get_editions asks for one extra edition, so this only looks at the entries it got back:

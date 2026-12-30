@@ -41,7 +41,7 @@ $var title: $_("Imports") / $date
                     $else:
                         -
                 </td>
-                <td>$row.status</td>
+                <td>$import_status_label(row.status)</td>
                 <td>${row.error or '-'}</td>
                 <td>$row.added_time</td>
                 <td>$row.import_time</td>

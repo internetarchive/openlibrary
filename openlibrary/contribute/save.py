@@ -14,14 +14,15 @@ import web
 from isbnlib import canonical
 
 from openlibrary.contribute.field_guides import AMAZON_COVER
+from openlibrary.core.edit_comments import FIELD_NAMES, filled_in_comment
 from openlibrary.core.tags import MANY, find_tag
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.covers import add_cover
-from openlibrary.plugins.upstream.utils import get_coverstore_public_url, get_languages
+from openlibrary.plugins.upstream.utils import get_coverstore_public_url, get_language_name, get_languages
 from openlibrary.utils.isbn import check_digit_10, check_digit_13, isbn_10_to_isbn_13, isbn_13_to_isbn_10
 from openlibrary.utils.lccn import normalize_lccn
 from openlibrary.utils.oclc import normalize_oclc
-from openlibrary.utils.request_context import site
+from openlibrary.utils.request_context import get_request_lang, site
 
 SOURCE = "contribute"
 ACTION = "edit-book"
@@ -62,13 +63,17 @@ class InvalidAnswer(ValueError):
 
 def language_options() -> list[dict]:
     """Every current language as picker items: the code submits, the name shows."""
-    return sorted(({"value": lang.code, "label": lang.name} for lang in get_languages().values() if lang.get("name")), key=lambda x: x["label"])
+    user_lang = get_request_lang()
+    return sorted(
+        ({"value": lang.code, "label": get_language_name(lang, user_lang)} for lang in get_languages().values() if lang.get("name")), key=lambda x: x["label"]
+    )
 
 
 def _language(raw: str) -> dict:
     wanted = raw.strip().casefold()
+    user_lang = get_request_lang()
     for lang in get_languages().values():
-        if wanted in {(lang.get("name") or "").casefold(), (lang.get("code") or "").casefold()}:
+        if wanted in {(name or "").casefold() for name in (lang.get("name"), lang.get("code"), get_language_name(lang, user_lang))}:
             return {"key": lang.key}
     raise InvalidAnswer(_("Pick a language from the list."))
 
@@ -180,19 +185,18 @@ def change_data(fld: str, initiative: str, **more) -> dict:
     return {"source": SOURCE, "field": fld} | ({"initiative": initiative} if initiative else {}) | more
 
 
-def save_answer(edition, fld: str, raw: str, label: str, note: str = "", initiative: str = "", shared_ok: str = "", door: str = "") -> None:
+def save_answer(edition, fld: str, raw: str, note: str = "", initiative: str = "", shared_ok: str = "", door: str = "") -> None:
     """Write the answer to the edition as a normal edit by the current user. ``shared_ok`` is an ISBN the librarian
     saved knowing other editions carry it; the edit names them, so the pairs can be found and merged or corrected.
     ``door`` names where the answer was given when that wasn't a Tasks page (``book_page.DOOR``), and goes in the save's data."""
     doc = edition.dict() | answer_changes(edition, fld, raw, shared_ok)
-    default = _("Filled in %(field)s from the book page", field=label) if door else _("Filled in %(field)s from Open Library Tasks", field=label)
-    comment = note.strip() or default
+    comment = note.strip() or filled_in_comment([fld], from_book_page=bool(door))
     shared = other_editions_with_isbn(edition, shared_ok) if fld == "isbn" and shared_ok == normalize_isbn_value(raw) else []
     data = change_data(fld, initiative, **({"isbn_shared_with": shared} if shared else {}), **({"door": door} if door else {}))
     site.get().save(doc, comment=comment, action=ACTION, data=data)
 
 
-def undo_answer(edition, fld: str, raw: str, label: str, user_key: str) -> bool:
+def undo_answer(edition, fld: str, raw: str, user_key: str) -> bool:
     """Take back ``raw``, the answer ``user_key`` just gave for ``fld``, by emptying the field again. Only while that save
     is still the edition's latest revision and the field still holds the answer; False otherwise, and nothing changes.
     The undo carries no ``source``, so Tasks counts leave it out."""
@@ -206,7 +210,7 @@ def undo_answer(edition, fld: str, raw: str, label: str, user_key: str) -> bool:
     except InvalidAnswer:
         return False
     del doc[fld]
-    site.get().save(doc, comment=_("Undid filling in %(field)s", field=label), action=ACTION, data={"field": fld, "undo": True})
+    site.get().save(doc, comment=f"Undid filling in {FIELD_NAMES[fld]}", action=ACTION, data={"field": fld, "undo": True})
     return True
 
 
@@ -220,7 +224,7 @@ def tag_answers(fld: str, raws: list[str]) -> list[dict]:
     return [{"key": k} for k in keys]
 
 
-def save_work_answers(work, answers: dict[str, list[str]], label: str, note: str = "", initiative: str = "") -> None:
+def save_work_answers(work, answers: dict[str, list[str]], note: str = "", initiative: str = "") -> None:
     """Write tag answers to the work in one revision, the same way as an edition answer.
 
     ``answers`` maps each work field to the tag keys picked for it; a field where people pick one keeps just the first.
@@ -231,7 +235,7 @@ def save_work_answers(work, answers: dict[str, list[str]], label: str, note: str
         refs = tag_answers(fld, raws)
         doc[fld] = refs if fld in MANY else refs[:1]
     fields = list(answers)
-    comment = note.strip() or _("Filled in %(field)s from Open Library Tasks", field=label)
+    comment = note.strip() or filled_in_comment(fields)
     site.get().save(doc, comment=comment, action=ACTION, data=change_data(fields[0], initiative, fields=fields))
 
 

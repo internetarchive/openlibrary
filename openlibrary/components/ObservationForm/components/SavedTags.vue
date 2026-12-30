@@ -2,7 +2,15 @@
     <div v-show="selectedValues.length" class="selections">
         <div v-if="!selectedValues.length" class="no-selections-message">{{ strings.noTags }}</div>
         <div v-else class="selection-panel">
-            <OLChip v-for="value in selectedValues" :key="value" :ref="value" :text="value" :class-list="getClassList(value)" class="selection-chip">
+            <OLChip
+                v-for="value in selectedValues"
+                :key="value"
+                :ref="value"
+                :text="value"
+                :label="displayText(value)"
+                :class-list="getClassList(value)"
+                class="selection-chip"
+            >
                 <template #after>
                     <span
                         class="close-icon"
@@ -30,6 +38,7 @@ export default {
     components: {
         OLChip
     },
+    inject: ['labelFor'],
     props: {
         /**
          * An object containing all of the patron's currently selected book tags.
@@ -100,9 +109,17 @@ export default {
     },
     methods: {
         /**
+         * Returns a chip's text with its type and value translated.
+         *
+         * @param {String} chipText The chip's key, in the form "<type>: <value>"
+         */
+        displayText: function (chipText) {
+            return chipText.split(': ').map(this.labelFor).join(': ');
+        },
+        /**
          * Removes a book tag from a patron's selections.
          *
-         * @param {String} chipText The text of the selected tag chip, in the form "<type>: <value>"
+         * @param {String} chipText The key of the selected tag chip, in the form "<type>: <value>"
          */
         removeItem: function (chipText) {
             const [type, value] = chipText.split(': ');

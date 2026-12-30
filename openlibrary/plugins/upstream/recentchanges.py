@@ -32,6 +32,24 @@ def recentchanges(query):
     return site.get().recentchanges(query)
 
 
+@public
+def change_kind_label(kind: str) -> str:
+    """The display name of a change's kind, which is stored in English and used in URLs."""
+    labels = {
+        "add-book": _("Add Book"),
+        "add-cover": _("Add Cover"),
+        "add-photo": _("Add Photo"),
+        "edit-book": _("Edit Book"),
+        "lists": _("Lists"),
+        "merge-authors": _("Merge Authors"),
+        "merge-works": _("Merge Works"),
+        "new-account": _("New Account"),
+        "undo": _("Undo"),
+        "update": _("Update"),
+    }
+    return labels.get(kind) or kind.replace("_", " ").replace("-", " ").title()
+
+
 class index2(delegate.page):
     path = "/recentchanges"
 

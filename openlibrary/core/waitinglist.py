@@ -16,7 +16,9 @@ Each waiting instance is represented as a document in the store as follows:
 import datetime as dt
 import logging
 
+from infogami.utils.view import public
 from openlibrary.accounts.model import OpenLibraryAccount
+from openlibrary.i18n import gettext as _
 from openlibrary.utils.request_context import site
 
 from . import helpers as h
@@ -33,6 +35,12 @@ def _get_book(identifier: str):
     else:
         key = "/books/ia:" + identifier
         return site.get().get(key)
+
+
+@public
+def waiting_loan_status_label(status: str) -> str:
+    labels = {"waiting": _("Waiting"), "available": _("Available")}
+    return labels.get(status, status)
 
 
 class WaitingLoan(dict):

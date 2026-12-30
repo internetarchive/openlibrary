@@ -1,2 +1,24 @@
-{# Renders the comment for a merge change. #}
-{{ _('Merged duplicate %(record_type)s records.', record_type=change.kind.replace("merge-", "")[:-1]) }}
+{# Renders the comment for a merge change. A record's own history also passes `page`, that record. #}
+{% set type = change.kind.replace("merge-", "")[:-1] %}
+{% if page is not defined or page is none %}
+    {% if type == "author" %}
+        {{ _("Merged duplicate author records.") }}
+    {% elif type == "work" %}
+        {{ _("Merged duplicate work records.") }}
+    {% else %}
+        {{ _('Merged duplicate %(record_type)s records.', record_type=type) }}
+    {% endif %}
+{% else %}
+    {% set labels = {"author": _("author"), "book": _("book"), "work": _("work")} %}
+    {% set record_type = labels.get(type, type) %}
+    {% set duplicates = change.data.get("duplicates", []) %}
+    {% if page.key == change.data.get("master") %}
+        {{ ngettext('Merged %(count)d duplicate %(type)s record into this primary.', 'Merged %(count)d duplicate %(type)s records into this primary.', duplicates | length, count=duplicates | length, type=record_type) }}
+    {% elif page.key in duplicates %}
+        {{ _("Marked as duplicate.") }}
+    {% else %}
+        {% set page_type = page.key.split("/")[1][:-1] %}
+        {{ _('Merged %(page_type)s into primary %(record_type)s record.', page_type=labels.get(page_type, page_type), record_type=record_type) }}
+    {% endif %}
+    {{ _('See <a href="%(url)s">details</a>.', url=change.url()) }}
+{% endif %}

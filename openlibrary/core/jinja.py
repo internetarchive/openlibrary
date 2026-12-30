@@ -56,6 +56,7 @@ def register_jinja_helpers(env: Environment) -> None:
     pass helper functions down through every include. `render_once` lets the template
     that draws a page-wide dialog claim it on first use.
     """
+    from openlibrary.core.edit_comments import edit_comment_label
     from openlibrary.core.helpers import commify, datestr, datetimestr_utc, extract_year, format_decimal
     from openlibrary.plugins.upstream.utils import commify_list, render_once
 
@@ -64,6 +65,7 @@ def register_jinja_helpers(env: Environment) -> None:
     env.filters["commify"] = commify
     env.filters["format_decimal"] = format_decimal
     env.filters["datestr"] = datestr
+    env.filters["edit_comment_label"] = edit_comment_label
     env.filters["datetimestr_utc"] = datetimestr_utc
     # Items may be Markup (links); plain strings are escaped, so the list is safe HTML.
     env.filters["commify_list"] = lambda items: Markup(commify_list([_markupsafe_escape(x) for x in items]))

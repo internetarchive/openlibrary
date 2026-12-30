@@ -122,7 +122,8 @@ $def with (books=None, books_wo_isbns=None)
         $_("Download the books that could not be imported")
       </ol-button>
     </div>
-    $ keys = ['ISBN', 'Title', 'My Rating', 'Exclusive Shelf', 'Date Read']
+    $ labels = {'ISBN': _('ISBN'), 'Title': _('Title'), 'My Rating': _('My Rating'), 'Exclusive Shelf': _('Exclusive Shelf'), 'Date Read': _('Date Read')}
+    $ keys = list(labels)
     <div class="div-class">
       <table class="import-table">
         <thead>
@@ -131,7 +132,7 @@ $def with (books=None, books_wo_isbns=None)
               <input type="checkbox" checked="checked">
             </th>
             $for key in keys:
-              <th scope="col">$key</th>
+              <th scope="col">$labels[key]</th>
             <th scope="col" class="import-status hidden">
               $_("Status")
             </th>

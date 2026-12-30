@@ -5,7 +5,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from openlibrary.i18n import gettext as _
+from openlibrary.i18n import lgettext as _
 from openlibrary.scorecards import Scorecard, ScorecardCheck, ScorecardEvaluator, ScorecardSection
 
 

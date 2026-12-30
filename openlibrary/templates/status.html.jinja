@@ -57,10 +57,16 @@
         <div class="ol-section__header">
             <h2 class="ol-section__title" id="status-system">{{ _("System information") }}</h2>
         </div>
+        {% set labels = {
+            "Software version": _("Software version"),
+            "Python version": _("Python version"),
+            "Host": _("Host"),
+            "Start time": _("Start time"),
+        } %}
         <dl class="ol-meta-list">
             {% for name, value in status.items() %}
                 <div class="ol-meta-list__row">
-                    <dt>{{ name }}</dt>
+                    <dt>{{ labels.get(name, name) }}</dt>
                     <dd>
                         {{ value }}
                     </dd>

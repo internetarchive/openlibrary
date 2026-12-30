@@ -13,7 +13,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from openlibrary.contribute import book_page, feed, initiatives, manage, save, tasks
-from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.contribute.rows import TaskRowsResponse
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
@@ -178,9 +177,7 @@ def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAns
         return fill_next(edition, field, "notfound", user, run)
     initiative = initiatives.listing(edition.key, field)
     try:
-        save.save_answer(
-            edition, field, form.value, get_field_guides()[field].label, form.note, initiative=initiative.slug if initiative else "", door=book_page.DOOR
-        )
+        save.save_answer(edition, field, form.value, form.note, initiative=initiative.slug if initiative else "", door=book_page.DOOR)
     except save.InvalidAnswer as e:
         return fill_form(edition, field, user, run, error=str(e), value=form.value, note=form.note)
     return fill_next(edition, field, "saved", user, run, value=contribute.format_answer(field, form.value))
@@ -199,7 +196,7 @@ def tasks_fill_undo(field: str, edition: FillEditionDep, form: Annotated[FillUnd
     edited the edition since, or the record no longer holds that answer; nothing changes then."""
     run = book_page.parse_trail(form.trail)
     run.pop(field, None)
-    undone = save.undo_answer(edition, field, form.value, get_field_guides()[field].label, user.user_key)
+    undone = save.undo_answer(edition, field, form.value, user.user_key)
     if not undone:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Not undone")
     # Read again: the question's scope line describes the edition, and the one above still holds the answer.

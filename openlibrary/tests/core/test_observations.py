@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from openlibrary.core import async_db
-from openlibrary.core.observations import Observations, _sort_values, get_observation_metrics
+from openlibrary.core import async_db, observations
+from openlibrary.core.observations import Observations, _sort_values, get_observation_metrics, get_observations, observation_labels
 from openlibrary.utils.dateutil import DATE_ONE_MONTH_AGO, DATE_ONE_WEEK_AGO
 
 
@@ -152,3 +152,27 @@ class TestObservationMetricsIntegration:
         assert summary["total_reviews"] == {"total": 4, "month": 3, "week": 3}
         assert summary["total_books_reviewed"] == {"total": 3, "month": 2, "week": 2}
         assert summary["total_reviewers"] == {"total": 3, "month": 2, "week": 2}
+
+
+def test_every_name_has_a_label(monkeypatch):
+    monkeypatch.setattr(observations, "_", lambda text: f"es:{text}")
+    tags = [o for o in observations.OBSERVATIONS["observations"] if not o.get("deleted")]
+    names = {name for o in tags for name in (o["label"], o["description"], *(v["name"] for v in o["values"] if not v.get("deleted")))}
+    assert observation_labels() == {name: f"es:{name}" for name in names}
+
+
+def test_only_names_that_are_translated_have_a_label(monkeypatch, request_context_fixture):
+    request_context_fixture(lang="en")
+    assert observation_labels() == {}
+
+    monkeypatch.setattr(observations, "_", lambda text: {"Pace": "Ritmo"}.get(text, text))
+    assert observation_labels() == {"Pace": "Ritmo"}
+
+
+def test_translation_leaves_the_names_the_api_uses_in_english(monkeypatch):
+    before = get_observations()
+    monkeypatch.setattr(observations, "_", lambda text: f"es:{text}")
+
+    assert observation_labels()["Slow paced"] == "es:Slow paced"
+    assert get_observations() == before
+    assert observations.convert_observation_ids({1: [4]}) == {"Pace": ["Slow paced"]}

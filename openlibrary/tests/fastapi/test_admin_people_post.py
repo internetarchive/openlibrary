@@ -114,7 +114,7 @@ def test_block_account_and_revert(client: TestClient, account, monkeypatch: pyte
 
     assert response.status_code == 303
     account.block.assert_called_once()
-    assert _flash(response) == [{"type": "info", "message": "Blocked the account and reverted all 3 edits. 2 records deleted."}]
+    assert _flash(response) == [{"type": "info", "message": "Blocked the account. Reverted 3 edits and deleted 2 records."}]
 
 
 def test_unblock_account(client: TestClient, account):

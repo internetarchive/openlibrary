@@ -22,11 +22,11 @@ $def render_changes(bot, hash=""):
                 <td class="time">$datestr(v.created)</td>
                 $# show book title/author name instead of key
                 $if v.thing.type.key == '/type/edition':
-                    $ name = v.thing.title or 'Title unknown'
+                    $ name = v.thing.title or _('Title unknown')
                 $elif v.thing.type.key == '/type/work':
-                    $ name = v.thing.title or 'Title unknown'
+                    $ name = v.thing.title or _('Title unknown')
                 $elif v.thing.type.key == '/type/author':
-                    $ name = v.thing.name or 'Author name unknown'
+                    $ name = v.thing.name or _('Author name unknown')
                 $else:
                     $ name = v.key
                 <td class="path">
@@ -42,7 +42,7 @@ $def render_changes(bot, hash=""):
                     <td class="history"><a href="/recentchanges?ip=$v.ip" title="$_('When you see numbers here, that\'s the IP address of the anonymous editor')">$v.ip</a></td>
                 $else:
                     <td class="history">$v.ip</td>
-                <td class="comment">$v.comment</td>
+                <td class="comment">$edit_comment_label(v.comment)</td>
             </tr>
         </tbody>
     </table>

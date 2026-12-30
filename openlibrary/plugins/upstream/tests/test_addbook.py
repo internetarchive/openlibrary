@@ -1185,7 +1185,6 @@ class TestSiteContextMigration:
         monkeypatch.setattr(accounts, "get_current_user", lambda: Mock(can_edit_ocaid=lambda: True))
         monkeypatch.setattr(addbook.spamcheck, "is_spam", lambda *args, **kwargs: False)
         monkeypatch.setattr(addbook, "add_edit_saved_flash", lambda *keys: None)
-        monkeypatch.setattr(addbook.utils, "get_message", lambda key: "Saved book")
         return mock_site
 
     @pytest.mark.parametrize(
@@ -1218,7 +1217,7 @@ class TestSiteContextMigration:
         assert work.authors[0].author.key == "/authors/OL1A"
         assert edition.works[0].key == work.key
         assert current.changesets[-1]["kind"] == "add-book"
-        assert current.changesets[-1]["comment"] == "Saved book"
+        assert current.changesets[-1]["comment"] == "Added new book."
         assert dict(web.ctx.headers)["Location"].endswith("/edit?mode=add-work")
 
     @pytest.fixture

@@ -14,7 +14,7 @@ from infogami.utils import delegate
 from infogami.utils.context import context
 from infogami.utils.view import add_flash_message, public, render
 from openlibrary import accounts
-from openlibrary.accounts.model import Account, OpenLibraryAccount
+from openlibrary.accounts.model import Account, OpenLibraryAccount, account_status_label
 from openlibrary.catalog.add_book import update_ia_metadata_for_ol_edition
 from openlibrary.core import (
     admin as admin_stats,
@@ -141,7 +141,7 @@ class admin(delegate.page):
             if self.is_admin() or (librarians and context.user and context.user.is_super_librarian()):
                 return m(*args)
             else:
-                return render.permission_denied(web.ctx.path, "Permission denied.")
+                return render.permission_denied(web.ctx.path, _("Permission denied."))
 
     GET = POST = delegate
 
@@ -247,7 +247,7 @@ class new_accounts_view:
             show=i.show if i.show in new_accounts.SHOW_CHOICES else new_accounts.LIKELY,
             spam_words=spamcheck.get_spam_words(),
         )
-        body = render_jinja_template("admin/new_accounts.html.jinja", report=report)
+        body = render_jinja_template("admin/new_accounts.html.jinja", report=report, account_status_label=account_status_label)
         return web.template.TemplateResult(__body__=body, title=_("[Admin Center] Spam review"))
 
     def POST(self):
@@ -330,7 +330,7 @@ class block:
         i = web.input()
         ips = [ip.strip() for ip in i.ips.splitlines()]
         self.block_ips(ips)
-        add_flash_message("info", "Saved!")
+        add_flash_message("info", _("Saved!"))
         raise web.seeother("/admin/block")
 
     def block_ips(self, ips):
@@ -348,7 +348,7 @@ def get_blocked_ips():
 
 def block_ip_processor(handler):
     if not web.ctx.path.startswith("/admin") and (web.ctx.method == "POST" or web.ctx.path.endswith("/edit")) and web.ctx.ip in get_blocked_ips():
-        return render_template("permission_denied", web.ctx.path, "Your IP address is blocked.")
+        return render_template("permission_denied", web.ctx.path, _("Your IP address is blocked."))
     else:
         return handler()
 
@@ -407,10 +407,10 @@ class spamwords:
         i = web.input(spamwords="", domains="", action="")
         if i.action == "save-spamwords":
             spamcheck.set_spam_words(i.spamwords.strip().split("\n"))
-            add_flash_message("info", "Updated spam words successfully.")
+            add_flash_message("info", _("Updated spam words successfully."))
         elif i.action == "save-domains":
             spamcheck.set_spam_domains(i.domains.strip().split("\n"))
-            add_flash_message("info", "Updated domains successfully.")
+            add_flash_message("info", _("Updated domains successfully."))
         raise web.redirect("/admin/spamwords")
 
 
@@ -460,7 +460,7 @@ class permissions:
             action="bulk-edit-permissions",
         )
 
-        add_flash_message("info", "Edit policy has been updated!")
+        add_flash_message("info", _("Edit policy has been updated!"))
         return self.GET()
 
 
@@ -481,7 +481,7 @@ class attach_debugger:
         web.debug("Waiting for debugger to attach...")
         debugpy.wait_for_client()  # noqa: T100
         web.debug("Debugger attached to port 3000")
-        add_flash_message("info", "Debugger attached!")
+        add_flash_message("info", _("Debugger attached!"))
 
         return self.GET()
 
@@ -518,7 +518,7 @@ class solr:
         i = web.input(keys="")
         keys = i["keys"].strip().split()
         add_solr_force_update(site.get().store, keys)
-        add_flash_message("info", "Added the specified keys to solr update queue.!")
+        add_flash_message("info", _("Added the specified keys to solr update queue."))
         return self.GET()
 
 
@@ -544,7 +544,7 @@ class imports_add:
         batch_name = "admin"
         batch = imports.Batch.find(batch_name, create=True)
         batch.add_items(identifiers)
-        add_flash_message("info", "Added the specified identifiers to import queue.")
+        add_flash_message("info", _("Added the specified identifiers to import queue."))
         raise web.seeother("/admin/imports")
 
 

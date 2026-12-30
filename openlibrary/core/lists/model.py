@@ -116,7 +116,10 @@ _SHOWCASE_IMAGE_FIELDS = {
 
 
 async def get_patron_showcase_async(lst: ListDict) -> dict:
-    """Load a list preview with the same stored seeds and cache entry as the legacy carousel."""
+    """Load a list preview with the same stored seeds and cache entry as the legacy carousel.
+
+    A list without a name has an empty title: readers in every language share the entry, so templates name it.
+    """
     cache_key = patron_showcase_cache_key(lst["key"])
     if cached := (await cache.shared_get_multi([cache_key])).get(cache_key):
         return cached
@@ -141,7 +144,7 @@ async def get_patron_showcase_async(lst: ListDict) -> dict:
             cover = Image(None, category, cover_id) if cover_id else None
         covers.append(cover.url("s") if cover else False)
 
-    showcase = {"title": lst.get("name") or "Unnamed List", "count": len(seeds), "covers": covers}
+    showcase = {"title": lst.get("name") or "", "count": len(seeds), "covers": covers}
     await cache.shared_set_multi({cache_key: showcase}, PATRON_SHOWCASE_TTL)
     return showcase
 
@@ -423,7 +426,7 @@ class List(Thing):
         return self._get_uncached_patron_showcase(limit=limit)
 
     def _get_uncached_patron_showcase(self, limit=3):
-        title = self.name or "Unnamed List"
+        title = self.name or ""
         n_covers = []
         seeds = self.get_seeds()
         for seed in seeds[:limit]:

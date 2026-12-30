@@ -12,6 +12,7 @@ from openlibrary import accounts
 from openlibrary.fastapi.auth import AdminDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePageRoute
 from openlibrary.fastapi.shared.utils import FlashType, set_flash_cookie
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.admin.code import revert_all_user_edits
 from openlibrary.plugins.upstream.forms import email_not_already_used, vemail, vpass
 
@@ -38,7 +39,7 @@ def _redirect(request: Request, flash_type: FlashType | None = None, message: st
 def people_view_post(
     username: str,
     request: Request,
-    _: AdminDep,
+    _admin: AdminDep,
     action: Annotated[str | None, Form()] = None,
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
@@ -61,14 +62,14 @@ def people_view_post(
         if not email_not_already_used.valid(email):
             return _redirect(request, "error", email_not_already_used.msg)
         account.update_email(email)
-        return _redirect(request, "info", "Email updated successfully!")
+        return _redirect(request, "info", _("Email updated successfully!"))
 
     if action == "update_password":
         if not vpass.valid(password):
             return _redirect(request, "error", vpass.msg)
         account.update_password(password)
         logger.info("updated password of %s", account.get_user().key)
-        return _redirect(request, "info", "Password updated successfully!")
+        return _redirect(request, "info", _("Password updated successfully!"))
 
     if action == "activate_account":
         account.activate()
@@ -81,7 +82,8 @@ def people_view_post(
     if action == "block_account_and_revert":
         account.block()
         edit_count, deleted_count = revert_all_user_edits(account)
-        return _redirect(request, "info", f"Blocked the account and reverted all {edit_count} edits. {deleted_count} records deleted.")
+        message = _("Blocked the account. Reverted %(edits)d edits and deleted %(deleted)d records.", edits=edit_count, deleted=deleted_count)
+        return _redirect(request, "info", message)
 
     if action == "unblock_account":
         account.unblock()
@@ -104,13 +106,14 @@ def people_view_post(
 
     if action == "anonymize_account":
         results = account.anonymize_sync(test=bool(dry_run))
-        message = (
-            f"Account anonymized. New username: {results['new_username']}. "
-            f"Notes deleted: {results['booknotes_count']}. "
-            f"Ratings updated: {results['ratings_count']}. "
-            f"Observations updated: {results['observations_count']}. "
-            f"Bookshelves updated: {results['bookshelves_count']}. "
-            f"Merge requests updated: {results['merge_request_count']}"
+        message = _(
+            "Account anonymized. New username: %(new_username)s. "
+            "Notes deleted: %(booknotes_count)s. "
+            "Ratings updated: %(ratings_count)s. "
+            "Observations updated: %(observations_count)s. "
+            "Bookshelves updated: %(bookshelves_count)s. "
+            "Merge requests updated: %(merge_request_count)s",
+            **results,
         )
         return _redirect(request, "info", message)
 

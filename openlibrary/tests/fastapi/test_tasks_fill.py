@@ -91,7 +91,7 @@ def test_a_field_filled_in_the_meantime_says_so_and_moves_on(fastapi_client: Tes
 def test_an_answer_saves_as_a_book_page_edit_and_opens_the_next_field(fastapi_client: TestClient, fill, mock_authenticated_user: AuthenticatedUser):
     response = fastapi_client.post(URL, data={"value": "Penguin", "note": "From the title page"})
     assert (response.status_code, response.text) == (200, "contribute/fill.html.jinja")
-    assert fill["save"].call_args.args[1:5] == ("publishers", "Penguin", "Publisher", "From the title page")
+    assert fill["save"].call_args.args[1:] == ("publishers", "Penguin", "From the title page")
     assert fill["save"].call_args.kwargs == {"initiative": "", "door": book_page.DOOR}
     context = fill["form"].call_args.kwargs
     assert fill["form"].call_args.args[1] == "languages"
@@ -140,7 +140,7 @@ def test_undo_asks_for_the_field_again_with_the_old_answer(fastapi_client: TestC
     fill["undo"].return_value = True
     response = fastapi_client.post(f"{URL}/undo", data={"value": "Penguin", "trail": "publish_date.saved,publishers.saved"})
     assert (response.status_code, response.text) == (200, "contribute/fill.html.jinja")
-    assert fill["undo"].call_args.args[1:] == ("publishers", "Penguin", "Publisher", mock_authenticated_user.user_key)
+    assert fill["undo"].call_args.args[1:] == ("publishers", "Penguin", mock_authenticated_user.user_key)
     context = fill["form"].call_args.kwargs
     assert (fill["form"].call_args.args[1], context["value"], context["undone"]) == ("publishers", "Penguin", "publishers")
     assert context["trail"] == "publish_date.saved"

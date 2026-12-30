@@ -33,11 +33,11 @@ $ changes = all_changes[offset:offset+pagesize]
             <td class="time">$datestr(change.timestamp)</td>
             $# show book title/author name instead of key
             $if thing.type.key == '/type/edition':
-                $ name = thing.title or 'Title unknown'
+                $ name = thing.title or _('Title unknown')
             $elif thing.type.key == '/type/work':
-                $ name = thing.title or 'Title unknown'
+                $ name = thing.title or _('Title unknown')
             $elif thing.type.key == '/type/author':
-                $ name = thing.name or 'Author name unknown'
+                $ name = thing.name or _('Author name unknown')
             $else:
                 $ name = thing.key
             <td class="path">

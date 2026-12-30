@@ -11,9 +11,11 @@ from pydantic import BaseModel, Field, model_validator
 
 from openlibrary.core.edits import ApiMode, CommunityEditsQueue, get_status_for_view
 from openlibrary.core.jinja import render_jinja_template
+from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import LibrarianDep, LoginOrRedirectDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import PageQuery
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.edits import MergeRequestConflict, create_request, update_request
 
 PAGE_SIZE = 25
@@ -104,7 +106,7 @@ def merges(user: LoginOrRedirectDep, form: Annotated[MergeRequestForm, Query()])
         nav=nav,
         total_pages=ceil(total_for_mode / PAGE_SIZE),
     )
-    return SitePage(body)
+    return SitePage(body, page=PageMeta(title=_("Community Edit Requests")))
 
 
 class CreateMergeRequest(BaseModel):
