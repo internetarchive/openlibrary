@@ -233,6 +233,11 @@ function initPage() {
         import('./imports_chart').then(module => module.init(importsChart));
     }
 
+    const mltPanes = document.querySelectorAll('[data-mlt-pane]');
+    if (mltPanes.length) {
+        import('./more-like-this').then(module => module.init(mltPanes));
+    }
+
     const tasksStats = document.querySelector('.tasks-stats');
     if (tasksStats) {
         import('./tasks_stats').then(module => module.init(tasksStats));

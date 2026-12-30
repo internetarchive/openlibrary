@@ -6,11 +6,13 @@ route passes.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
+from pydantic import ValidationError
 
 from infogami.utils.view import safeint
 from openlibrary.accounts import get_current_user
@@ -36,6 +38,8 @@ from openlibrary.plugins.worksearch.code import (
 from openlibrary.plugins.worksearch.series import get_series_totals_async
 from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import req_context
+
+logger = logging.getLogger("openlibrary.work_search")
 
 pages = APIRouter(route_class=SitePageRoute)
 
@@ -68,7 +72,14 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     sort = param.get("sort")
 
     # Exposes the Solr query internals to admins debugging a search; off outside local dev.
-    solr_internals_params = SolrInternalsParams.model_validate(dict(params)) if get_settings().expose_solr_internals_params else None
+    solr_internals_params = None
+    if get_settings().expose_solr_internals_params:
+        try:
+            solr_internals_params = SolrInternalsParams.model_validate(dict(params))
+        except ValidationError:
+            # A malformed tuning knob shouldn't take the whole search page
+            # down; run the search without it.
+            logger.warning("Ignoring invalid solr internals params", exc_info=True)
 
     if param:
         search_response, works, readable_count = await _run_work_search_async(
