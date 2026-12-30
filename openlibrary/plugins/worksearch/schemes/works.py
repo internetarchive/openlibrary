@@ -552,8 +552,9 @@ class WorkSearchScheme(SearchScheme):
             # the user's work query apply), we use the special value *:* to
             # match everything, but still get boosting.
             new_params.append(("userEdQuery", ed_q or "*:*"))
-            # The `editions.` params are sent as a separate request (see
-            # `fetch_matching_editions`), so it needs its own copy.
+            # The `editions.` prefix is our own convention, not Solr's: these params
+            # make up a second query, which `fetch_matching_editions` sends, without
+            # the prefix, once the works are known.
             new_params.append(("editions.userEdQuery", ed_q or "*:*"))
             new_params.append(("editions.ol.label", "EDITION_MATCH"))
 

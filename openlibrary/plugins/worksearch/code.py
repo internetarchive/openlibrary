@@ -582,9 +582,11 @@ async def run_solr_query_async(
         solr_internals_params=solr_internals_params,
     )
 
-    url = f"{solr_select_url}?{urlencode(params)}"
+    # `editions.*` params are for the edition query, but the work query's `q` can refer to `$editions.fq`
+    work_params = [(name, value) for name, value in params if name == "editions.fq" or not name.startswith("editions.")]
+    url = f"{solr_select_url}?{urlencode(work_params)}"
     start_time = time.time()
-    response = await execute_solr_query_async(solr_select_url, params)
+    response = await execute_solr_query_async(solr_select_url, work_params)
     solr_result = response.json() if response is not None else None
     if any(name == "editions.q" for name, _ in params) and (docs := safeget(lambda: solr_result["response"]["docs"])):
         await add_matching_editions(docs, params)

@@ -386,6 +386,12 @@ class TestMatchingEditions:
         assert ("fq", "type:edition") in requests[1]
         assert ("group.sort", "publish_year desc") in requests[1]
 
+    def test_work_query_only_gets_the_edition_params_it_refers_to(self):
+        response, requests = self.search(self.works_result(), self.editions_result(), param={"q": "tolkien", "language": ["fre"], "editions.sort": "new"})
+        assert "filters=$editions.fq" in dict(requests[0])["q"]
+        assert {name for name, _ in requests[0] if name.startswith("editions.")} == {"editions.fq"}
+        assert "editions.group" not in response.solr_select
+
     def test_key_is_fetched_even_when_not_requested(self):
         _, requests = self.search(self.works_result(), self.editions_result(), fields="title,editions")
         assert set(dict(requests[0])["fl"].split(",")) == {"key", "title"}
