@@ -189,3 +189,49 @@ async def test_find_editions_by_ocaid_batches_and_sorts(monkeypatch):
 
     assert keys == ["/books/OL2M", "/books/OL9M", "/books/OL10M"]
     assert [len(q["ocaid"]) for q in queries] == [500, 1]
+
+
+@pytest.mark.asyncio
+async def test_a_work_missing_from_solr_does_not_blank_the_response(monkeypatch, mock_site):
+    for n in (1, 2):
+        mock_site.save({"key": f"/works/OL{n}W", "type": {"key": "/type/work"}, "title": "A work"})
+        edition = {
+            "key": f"/books/OL{n}M",
+            "type": {"key": "/type/edition"},
+            "title": f"Edition {n}",
+            "works": [{"key": f"/works/OL{n}W"}],
+        }
+        if n == 1:
+            edition["ocaid"] = "ia1"
+        mock_site.save(edition)
+
+    async def things(query):
+        return ["/books/OL1M"]
+
+    async def get_many(keys):
+        return {key: copy.deepcopy(mock_site.docs[key]) for key in keys if key in mock_site.docs}
+
+    async def unchanged(result):
+        return result
+
+    async def nothing(_):
+        return set()
+
+    async def solr_only_knows_work_1(field, wkeys, clip_limit=None):
+        return {"/works/OL1W": ["ia1"]}
+
+    async def get_metadata_async(iaid):
+        return {"identifier": iaid, "collection": ["inlibrary"]}
+
+    monkeypatch.setattr(readlinks.infobase_async, "things", things)
+    monkeypatch.setattr(readlinks.infobase_async, "get_many", get_many)
+    monkeypatch.setattr(readlinks.dynlinks, "add_availability", unchanged)
+    monkeypatch.setattr(readlinks.dynlinks, "get_checked_out_ocaids", nothing)
+    monkeypatch.setattr(readlinks.lending, "get_checked_out_async", nothing)
+    monkeypatch.setattr(readlinks, "get_solr_fields_for_works", solr_only_knows_work_1)
+    monkeypatch.setattr(readlinks.ia, "get_metadata_async", get_metadata_async)
+
+    result = await readlinks.readlinks("olid:OL1M|olid:OL2M", {}, "http://example.com")
+    assert set(result) == {"olid:OL1M", "olid:OL2M"}
+    assert len(result["olid:OL1M"]["items"]) == 1
+    assert result["olid:OL2M"]["items"] == []
