@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from openlibrary.fastapi import recentchanges as recentchanges_module
 from openlibrary.fastapi.recentchanges import pages
+from openlibrary.plugins.upstream import recentchanges as change_log
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -50,7 +51,7 @@ def changes(mock_site):
 
 @pytest.fixture
 def client(site_page_app: Callable[..., FastAPI], mock_site, monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    monkeypatch.setattr(recentchanges_module, "site", FixedSite(mock_site))
+    monkeypatch.setattr(change_log, "site", FixedSite(mock_site))
     # The shell's fake site is a visitor, which is who sees a change's IP.
     monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: None)
     return TestClient(site_page_app(pages), follow_redirects=False)
@@ -94,7 +95,9 @@ def test_a_change_without_a_comment_shows_no_comment(client: TestClient, mock_si
     mock_site.changesets.clear()
     mock_site.save_many([{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "A Book"}], action="edit-book")
 
-    assert "None" not in client.get("/recentchanges").text
+    html = client.get("/recentchanges").text
+    # The chart above the list has a "None" option of its own.
+    assert "None" not in html[html.index('<div class="recentchanges-list">') :]
 
 
 def test_ip_query_links_admins_to_the_ip_page(client: TestClient, changes, monkeypatch: pytest.MonkeyPatch):
@@ -105,3 +108,41 @@ def test_ip_query_links_admins_to_the_ip_page(client: TestClient, changes, monke
     monkeypatch.setattr(recentchanges_module, "get_blocked_ips", list)
 
     assert 'href="/admin/ip/127.0.0.1"' in client.get("/recentchanges", params=params, headers={"x-user": "admin"}).text
+
+
+def test_chart_is_on_the_listing_but_not_an_ip_page(client: TestClient, changes):
+    assert "recentchanges-chart__range" in client.get("/recentchanges").text
+    assert "recentchanges-chart__range" not in client.get("/recentchanges", params={"ip": "127.0.0.1"}).text
+
+
+def test_bot_filter_shows_a_single_table(client: TestClient, changes):
+    html = client.get("/recentchanges", params={"bot": "humans"}).text
+
+    assert '<div class="recentchanges-list">' in html
+    assert "<ol-tabs" not in html
+    assert "fixed the title" in html
+
+
+@pytest.mark.parametrize(
+    ("kinds", "expected"),
+    [
+        ("edit-book", (True, False)),
+        ("update", (False, True)),
+        ("edit-book,update", (True, True)),
+        ("merge-works", (False, False)),
+    ],
+)
+def test_kinds_filter_the_list(client: TestClient, changes, mock_site, kinds: str, expected: tuple[bool, bool]):
+    mock_site.save_many([{"key": "/books/OL2M", "type": {"key": "/type/edition"}, "title": "New Book"}], action="update", comment="imported")
+    html = client.get("/recentchanges", params={"kinds": kinds}).text
+
+    assert ("fixed the title" in html, "imported" in html) == expected
+
+
+def test_change_ids_replace_the_list(client: TestClient, changes):
+    edit_id = next(index for index, change in enumerate(changes) if change["kind"] == "edit-book")
+    html = client.get("/recentchanges", params={"changes": str(edit_id)}).text
+
+    assert "fixed the title" in html
+    assert "welcome" not in html
+    assert "<ol-tabs" not in html

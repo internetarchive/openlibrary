@@ -1,4 +1,4 @@
-{# One table of changes and the page links under it. Takes `changes` and `hash`, the tab it sits in. #}
+{# One table of changes and the page links under it. Takes `changes`, `hash`, the tab it sits in, and `paginate`, whether to link to more pages. #}
 {% if ip and is_admin %}
     <div class="adminOnly">
         <a href="/admin/ip/{{ ip }}">{{ _("Admin view") }}</a>
@@ -55,7 +55,7 @@
         {# TODO: Migrate to OlPaginationArrows once ol-pagination supports hash fragments,
    or update this page to follow the same URL convention as other pagination (#12159). #}
         {% set has_older = changes | length == page_size %}
-        {% if has_older or page_number > 1 %}
+        {% if paginate and (has_older or page_number > 1) %}
             <div class="historyPager small sansserif gray">
                 {% if has_older %}<a href="{{ url_with(page=page_number + 1) }}{{ hash }}" rel="nofollow">← {{ _("Older") }}</a>{% endif %}
                 {% if page_number > 1 %}&nbsp;|&nbsp;<a href="{{ url_with(page=page_number - 1) }}{{ hash }}" rel="nofollow">{{ _("Newer") }} →</a>{% endif %}

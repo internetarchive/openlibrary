@@ -148,6 +148,8 @@ fastapiRoutes:
     - DELETE /snippets/{snippet_id}
     - GET HEAD OPTIONS /static/sitemaps/{filename}
     - GET HEAD /static/{path:path}
+    - GET /stats/recentchanges.json
+    - GET /stats/recentchanges/matches.json
     - GET /status.json
     - GET /subjects/{key:path}.json
     - GET /subjects/{subject_key:path}/lists.json

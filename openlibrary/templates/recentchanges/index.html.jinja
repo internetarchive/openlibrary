@@ -18,13 +18,25 @@
         {% set hash = "" %}
         {% include "recentchanges/render.html.jinja" %}
     {% else %}
-        <ol-tabs sync-hash>
-            <a slot="tab" href="#humans">{{ _("By Humans") }}</a>
-            <a slot="tab" href="#bots">{{ _("By Bots") }}</a>
-            <a slot="tab" href="#all">{{ _("Everything") }}</a>
-            {% for hash, changes in tables.items() %}
-                <div id="{{ hash[1:] }}">{% include "recentchanges/render.html.jinja" %}</div>
-            {% endfor %}
-        </ol-tabs>
+        {% with kind = "" %}
+            {% include "recentchanges/chart.html.jinja" %}
+        {% endwith %}
+        {# Follows the chart's filters from the URL; the chart swaps it out as they change #}
+        <div class="recentchanges-list">
+            {% if "" in tables %}
+                {% set changes = tables[""] %}
+                {% set hash = "" %}
+                {% include "recentchanges/render.html.jinja" %}
+            {% else %}
+                <ol-tabs sync-hash>
+                    <a slot="tab" href="#humans">{{ _("By Humans") }}</a>
+                    <a slot="tab" href="#bots">{{ _("By Bots") }}</a>
+                    <a slot="tab" href="#all">{{ _("Everything") }}</a>
+                    {% for hash, changes in tables.items() %}
+                        <div id="{{ hash[1:] }}">{% include "recentchanges/render.html.jinja" %}</div>
+                    {% endfor %}
+                </ol-tabs>
+            {% endif %}
+        </div>
     {% endif %}
 </div>

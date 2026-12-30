@@ -715,7 +715,7 @@ msgstr ""
 msgid "Server status"
 msgstr ""
 
-#: PreviewSearchInside.html.jinja SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja status.html.jinja type/local_id/view.html
+#: PreviewSearchInside.html.jinja SubjectSearch.html.jinja authors/index.html.jinja lists/home.html.jinja publishers/index.html.jinja publishers/notfound.html.jinja publishers/view.html.jinja recentchanges/chart.html.jinja search-modal/constants.js search/advancedsearch.html.jinja search/searchbox.html search/searchbox.html.jinja shell/header.html.jinja status.html.jinja type/local_id/view.html
 msgid "Search"
 msgstr ""
 
@@ -1712,7 +1712,7 @@ msgstr ""
 msgid "My lists"
 msgstr ""
 
-#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
+#: EditionNavBar.html account/sidebar.html.jinja admin/index.html lists/carousel.html.jinja lists/home.html.jinja openlibrary/core/shell/nav.py openlibrary/fastapi/lists.py recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja stats/lists.html.jinja type/edition/view.html type/list/embed.html type/user/view.html type/work/view.html
 msgid "Lists"
 msgstr ""
 
@@ -2104,7 +2104,7 @@ msgstr ""
 msgid "Human"
 msgstr ""
 
-#: admin/index.html admin/people/view.html
+#: admin/index.html admin/people/view.html recentchanges/chart.html.jinja
 msgid "Bot"
 msgstr ""
 
@@ -2140,7 +2140,7 @@ msgstr ""
 msgid "Authors Added"
 msgstr ""
 
-#: admin/index.html recentchanges/index.html recentchanges/index.html.jinja
+#: admin/index.html recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
 msgid "Covers Added"
 msgstr ""
 
@@ -2465,7 +2465,7 @@ msgstr ""
 msgid "Admin page"
 msgstr ""
 
-#: admin/new_accounts.html.jinja
+#: admin/new_accounts.html.jinja recentchanges/chart.html.jinja
 msgid "None"
 msgstr ""
 
@@ -5842,6 +5842,232 @@ msgstr ""
 msgid "Yearly Reading Goal"
 msgstr ""
 
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Books Edited"
+msgstr ""
+
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Books Added"
+msgstr ""
+
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Author Merges"
+msgstr ""
+
+#: recentchanges/chart.html.jinja recentchanges/index.html recentchanges/index.html.jinja
+msgid "Work Merges"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "This hour so far"
+msgstr ""
+
+#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
+#, python-format
+msgid "Total: %(count)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Humans"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Bots"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Today so far"
+msgstr ""
+
+#: activity_stats.js recentchanges/chart.html.jinja tasks_stats.js
+msgid "Still in progress"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "No changes in this range."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "The chart couldn't load. Reload the page to try again."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Color by: %(choice)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Matches “%(text)s”"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Other changes"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Not searched yet"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Searching back through the changes: %(count)s checked so far, back to %(date)s…"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Stopped after checking %(count)s changes, back to %(date)s."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Checked %(count)s changes, back to %(date)s."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Stop"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Resume"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "The search failed: %(reason)s"
+msgstr ""
+
+#: SearchResultsWork.html.jinja recentchanges/chart.html.jinja
+msgid "Show more"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "No matching changes found yet."
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "No matching changes in this range."
+msgstr ""
+
+#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/plugins/worksearch/sort_menu.py recentchanges/chart.html.jinja
+msgid "Any"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Bot: %(choice)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "Kind: %(choice)s"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+#, python-format
+msgid "%(count)s kinds"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Edit kind"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Every change here is the same kind"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Bots v. Humans"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Custom query…"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Edits whose saved record contains some text, searched newest first."
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Date range"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "7 days"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "28 days"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "90 days"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "6 months"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "12 months"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Group by"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Hour"
+msgstr ""
+
+#: lit/OlShelfActions.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Day"
+msgstr ""
+
+#: recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Week"
+msgstr ""
+
+#: lit/OlShelfActions.js recentchanges/chart.html.jinja stats/activity.html.jinja stats/tasks.html.jinja
+msgid "Month"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Color by"
+msgstr ""
+
+#: recentchanges/chart.html.jinja type/type/view.html
+msgid "Kind"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Kinds"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Filter kinds…"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Text in the edited record, e.g. airlines"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Text to search edited records for"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Match case"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Use regular expression"
+msgstr ""
+
+#: recentchanges/chart.html.jinja
+msgid "Changes over the chosen range"
+msgstr ""
+
 #: recentchanges/header.html
 msgid "By"
 msgstr ""
@@ -5852,22 +6078,6 @@ msgstr ""
 
 #: openlibrary/fastapi/recentchanges.py recentchanges/header.html recentchanges/index.html recentchanges/index.html.jinja
 msgid "Recent Changes"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Books Edited"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Author Merges"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Work Merges"
-msgstr ""
-
-#: recentchanges/index.html recentchanges/index.html.jinja
-msgid "Books Added"
 msgstr ""
 
 #: RecentChanges.html recentchanges/index.html recentchanges/index.html.jinja
@@ -6427,42 +6637,6 @@ msgstr ""
 
 #: stats/activity.html.jinja
 msgid "Show or hide each part of the chart"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Date range"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "28 days"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "90 days"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "6 months"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "12 months"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Group by"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Day"
-msgstr ""
-
-#: stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Week"
-msgstr ""
-
-#: lit/OlShelfActions.js stats/activity.html.jinja stats/tasks.html.jinja
-msgid "Month"
 msgstr ""
 
 #: stats/activity.html.jinja stats/tasks.html.jinja
@@ -7542,10 +7716,6 @@ msgid "plugin"
 msgstr ""
 
 #: type/type/view.html
-msgid "Kind"
-msgstr ""
-
-#: type/type/view.html
 msgid "Properties"
 msgstr ""
 
@@ -7941,10 +8111,6 @@ msgstr[1] ""
 
 #: SearchResultsWork.html.jinja
 msgid "added to"
-msgstr ""
-
-#: SearchResultsWork.html.jinja
-msgid "Show more"
 msgstr ""
 
 #: SearchResultsWork.html.jinja
@@ -13437,10 +13603,6 @@ msgstr ""
 msgid "First Published Year"
 msgstr ""
 
-#: LibraryExplorer/components/LibraryToolbar.vue openlibrary/plugins/worksearch/sort_menu.py
-msgid "Any"
-msgstr ""
-
 #: LibraryExplorer/components/LibraryToolbar.vue
 msgid "New (2010+)"
 msgstr ""
@@ -14677,16 +14839,7 @@ msgid "Per 4 weeks"
 msgstr ""
 
 #: activity_stats.js tasks_stats.js
-#, python-format
-msgid "Total: %(count)s"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
 msgid "Today so far, updated hourly"
-msgstr ""
-
-#: activity_stats.js tasks_stats.js
-msgid "Still in progress"
 msgstr ""
 
 #: activity_stats.js

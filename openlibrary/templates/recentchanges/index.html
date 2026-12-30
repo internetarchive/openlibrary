@@ -43,12 +43,24 @@ $def subnav():
     $if ip:
         $:render_template("recentchanges/render", limit=50, ip=ip, **query)</div>
     $else:
-        <ol-tabs sync-hash>
-            <a slot="tab" href="#humans">$_('By Humans')</a>
-            <a slot="tab" href="#bots">$_('By Bots')</a>
-            <a slot="tab" href="#all">$_('Everything')</a>
-            <div id="humans">$:render_template("recentchanges/render", limit=50, bot=False, hash="#humans", **query)</div>
-            <div id="bots">$:render_template("recentchanges/render", limit=50, bot=True, hash="#bots", **query)</div>
-            <div id="all">$:render_template("recentchanges/render", limit=50, bot=None, hash="#all", **query)</div>
-        </ol-tabs>
+        $if "begin_date" not in query:
+            $:render_jinja_template("recentchanges/chart.html.jinja", kind=query.get("kind", ""), is_librarian=bool(ctx.user and ctx.user.is_librarian_or_higher()))
+        $# Follows the chart's filters from the URL; the chart swaps it out as they change
+        $ list_filters = get_recentchanges_list_filters(query.get("kind"))
+        $ list_query = dict(query, **list_filters.query)
+        <div class="recentchanges-list">
+            $if list_filters.ids is not None:
+                $:render_template("recentchanges/render", limit=len(list_filters.ids) or 1, paginate=False, ids=list_filters.ids, **query)
+            $elif list_filters.bot is not None:
+                $:render_template("recentchanges/render", limit=50, bot=list_filters.bot, kinds=list_filters.kinds, **list_query)
+            $else:
+                <ol-tabs sync-hash>
+                    <a slot="tab" href="#humans">$_('By Humans')</a>
+                    <a slot="tab" href="#bots">$_('By Bots')</a>
+                    <a slot="tab" href="#all">$_('Everything')</a>
+                    <div id="humans">$:render_template("recentchanges/render", limit=50, bot=False, hash="#humans", kinds=list_filters.kinds, **list_query)</div>
+                    <div id="bots">$:render_template("recentchanges/render", limit=50, bot=True, hash="#bots", kinds=list_filters.kinds, **list_query)</div>
+                    <div id="all">$:render_template("recentchanges/render", limit=50, bot=None, hash="#all", kinds=list_filters.kinds, **list_query)</div>
+                </ol-tabs>
+        </div>
 </div>
