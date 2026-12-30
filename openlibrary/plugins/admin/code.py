@@ -122,9 +122,6 @@ class admin(delegate.page):
     path = "/admin(?:/.*)?"
 
     def delegate(self):
-        if web.ctx.path == "/admin":
-            return self.handle(admin_index)
-
         for t in admin_tasks:
             m = re.compile("^" + t.path + "$").match(web.ctx.path)
             if m:
@@ -151,11 +148,6 @@ class admin(delegate.page):
     def is_admin(self):
         """Returns True if the current user is in admin usergroup."""
         return context.user and context.user.key in [m.key for m in site.get().get("/usergroup/admin").members]
-
-
-class admin_index:
-    def GET(self):
-        return web.seeother("/stats")
 
 
 class any:
