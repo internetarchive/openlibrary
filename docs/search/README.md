@@ -281,7 +281,7 @@ User language is detected from `lang` param (converted from ISO → MARC 3-lette
 ### Edition block-join
 
 Editions are nested Solr documents within their parent work. To access them:
-- `fl=editions:[subquery]` — returns per-work edition data in a single query (used by `/search` page)
+- `fields=editions` — a second Solr query, grouped by work, adds the best matching edition to each work (used by `/search` page)
 - `q=edition.isbn:1234567890` — `WorkSearchScheme` rewrites to a block-join subquery filter
 - Direct Solr: `{!child of=type:work}isbn:1234567890`
 

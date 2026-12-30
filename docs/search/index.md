@@ -166,7 +166,7 @@ The result feeds `AuthorSolrBuilder` to compute:
 
 ### Edition block-join
 
-Work documents in Solr embed a nested `editions` block via Solr's block-join feature. The `/search` page uses `editions:[subquery]` in `fl` to return per-work edition data in a single Solr query. `EditionSearchScheme` governs what edition fields are returned in that subquery. The `_root_` and `_nest_path_` fields in the schema support this.
+Work documents in Solr embed a nested `editions` block via Solr's block-join feature. When a search asks for the `editions` field, `run_solr_query_async` follows the work query with one `EDITION_MATCH` query, grouped by `_root_`, that finds the best matching edition of every work on the page. `WorkSearchScheme.q_to_solr_params` builds it as params prefixed with `editions.`. The `_root_` and `_nest_path_` fields in the schema support this.
 
 ### Availability (ebook_access)
 
@@ -286,7 +286,7 @@ Valid values for `sort=` parameter (from `WorkSearchScheme.sorts`):
 **You cannot search editions directly.** `EditionSearchScheme` has the comment *"Kind of mostly a stub for now since you can't really search editions directly"* and its `universe = frozenset(["type:work"])` — it still filters to works, same as `WorkSearchScheme`. There is no `/editions/search.json` endpoint.
 
 Editions are nested documents; access them via:
-- `fl=editions:[subquery]` in a work query — block-join child query returns edition fields alongside each work
+- `fields=editions` in a work search — a second Solr query, grouped by work, adds the best matching edition to each work
 - `q=edition.isbn:1234567890` — the `edition.` prefix is stripped by `WorkSearchScheme.q_to_solr_params()` and passed as a block-join subquery filter
 - Direct Solr: `{!child of=type:work}isbn:1234567890`
 

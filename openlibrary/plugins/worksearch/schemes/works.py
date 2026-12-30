@@ -406,7 +406,7 @@ class WorkSearchScheme(SearchScheme):
         ed_filter_q = None
         full_ed_query = None
         editions_fq = []
-        if self.solr_editions and "editions:[subquery]" in solr_fields:
+        if self.solr_editions and "editions" in solr_fields:
             WORK_FIELD_TO_ED_FIELD: dict[str, str | Callable[[str], str]] = {
                 # Internals
                 "edition_key": "key",
@@ -552,10 +552,8 @@ class WorkSearchScheme(SearchScheme):
             # the user's work query apply), we use the special value *:* to
             # match everything, but still get boosting.
             new_params.append(("userEdQuery", ed_q or "*:*"))
-            # Needs to also set this on the editions subquery; subqueries appear
-            # to have their own scope for template parameters, so in order
-            # for `userEdQuery` to be available to `editions.q`, we will
-            # need to specify it twice.
+            # The `editions.` params are sent as a separate request (see
+            # `fetch_matching_editions`), so it needs its own copy.
             new_params.append(("editions.userEdQuery", ed_q or "*:*"))
             new_params.append(("editions.ol.label", "EDITION_MATCH"))
 
@@ -633,7 +631,7 @@ class WorkSearchScheme(SearchScheme):
             if not edition_fields:
                 edition_fields = solr_fields - {
                     # Default to same fields as for the work...
-                    "editions:[subquery]",
+                    "editions",
                     # but exclude the author fields since they're primarily work data;
                     # they only exist on editions to improve search matches.
                     "author_name",
@@ -649,8 +647,8 @@ class WorkSearchScheme(SearchScheme):
                     " ".join(
                         (
                             # Here we use the special terms parser to only filter the
-                            # editions for a given, already matching work '_root_' node.
-                            "+({!terms f=_root_ v=$row.key})",
+                            # editions of the already matching works' '_root_' nodes.
+                            "+({!terms f=_root_ v=$workKeys})",
                             f"+{ed_filter_query}" if ed_filter_q else "",
                             # Editions matching the full query (incl. unfielded terms)
                             # always rank above those that don't
@@ -661,7 +659,10 @@ class WorkSearchScheme(SearchScheme):
                     ),
                 )
             )
-            new_params.append(("editions.rows", "1"))
+            # Return the best edition of each work
+            new_params.append(("editions.group", "true"))
+            new_params.append(("editions.group.field", "_root_"))
+            new_params.append(("editions.group.limit", "1"))
             new_params.append(("editions.fl", ",".join(edition_fields)))
         return new_params
 

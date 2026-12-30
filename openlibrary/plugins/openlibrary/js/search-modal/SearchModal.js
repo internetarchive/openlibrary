@@ -54,7 +54,7 @@ const MODE_INSIDE = 'inside';
 // `ia` lets _renderResult fall back to the Internet Archive scanned cover when a
 // book has no OL-uploaded cover (cover_i is null) — mirroring the rest of the
 // site (Edition.get_cover_url → get_ia_cover). Requesting `ia` also propagates
-// it into the `editions:[subquery]` docs (see WorkSearchScheme), so both the
+// it into the `editions` docs (see WorkSearchScheme), so both the
 // work-level `ia` and the top edition's `ia` are available. See issue #12893.
 // `ebook_access` is the access level (Solr enum: no_ebook, unclassified,
 // printdisabled, borrowable, public). It rides along at both levels: the
@@ -63,7 +63,7 @@ const MODE_INSIDE = 'inside';
 // aggregate is the fallback when no edition is promoted. It says only what kind
 // of access a copy has, not whether it's currently on loan; live "checked out"
 // state is not in Solr.
-// `language` propagates into the `editions:[subquery]` docs (WORK_FIELD_TO_ED_FIELD),
+// `language` propagates into the `editions` docs (WORK_FIELD_TO_ED_FIELD),
 // so the promoted readable edition carries its own language — letting
 // _renderResult flag a readable copy that isn't in the patron's site language
 // (see _readableLanguageMismatch).
