@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 
 from openlibrary.core import infobase_async
-from openlibrary.core.lists.model import List, Seed, ThingReferenceDict, get_work_keys_async
+from openlibrary.core.lists.model import List, Seed, ThingReferenceDict, get_list_summaries, get_work_keys_async
 
 
 def test_seed_with_string():
@@ -163,3 +163,56 @@ async def test_get_work_keys_async(monkeypatch):
     assert await get_work_keys_async("/people/a/lists/OL1L", 1, 2) == ["/works/OL10W", "/works/OL20W"]
     assert await get_work_keys_async("/people/a/lists/OL2L", 0, 100) == []
     assert await get_work_keys_async("/people/a/lists/OL9L", 0, 100) == []
+
+
+@pytest.mark.asyncio
+async def test_list_summaries_date_each_list_by_its_latest_seed(monkeypatch):
+    docs = {
+        "/people/a/lists/OL1L": {
+            "key": "/people/a/lists/OL1L",
+            "type": {"key": "/type/list"},
+            "name": "My list / <b>?",
+            "seeds": [{"key": "/works/OL1W"}, {"thing": {"key": "/works/OL2W"}, "notes": "n"}, "subject:love", {"key": "/works/OL404W"}],
+        },
+        "/lists/OL2L": {"key": "/lists/OL2L", "type": {"key": "/type/list"}},
+        "/lists/OL3L": {"key": "/lists/OL3L", "type": {"key": "/type/delete"}},
+        "/series/OL1L": {"key": "/series/OL1L", "type": {"key": "/type/series"}, "name": "A series"},
+        "/series/OL2L": {"key": "/series/OL2L", "type": {"key": "/type/series"}, "name": "Empty"},
+    }
+    asked = []
+
+    async def get_many(keys):
+        return {key: docs[key] for key in keys if key in docs}
+
+    async def get_last_modified(keys):
+        asked.append(keys)
+        return {
+            "/works/OL1W": datetime(2024, 1, 1),
+            "/works/OL2W": datetime(2025, 1, 1, microsecond=5),
+            "/works/OL3W": datetime(2022, 1, 1),
+            "/works/OL4W": datetime(2023, 1, 1),
+        }
+
+    async def get_referrers(keys, type_key, name, limit):
+        assert (keys, type_key, name, limit) == (["/series/OL1L", "/series/OL2L"], "/type/work", "series.series", 100)
+        return {"/series/OL1L": ["/works/OL3W", "/works/OL4W"]}
+
+    monkeypatch.setattr(infobase_async, "get_many", get_many)
+    monkeypatch.setattr(infobase_async, "get_last_modified", get_last_modified)
+    monkeypatch.setattr(infobase_async, "get_referrers", get_referrers)
+
+    summaries = await get_list_summaries(["/series/OL1L", "/series/OL2L", "/people/a/lists/OL1L", "/lists/OL2L", "/lists/OL3L", "/lists/OL9L"])
+
+    assert summaries == [
+        {"url": "/series/OL1L", "full_url": "/series/OL1L/A_series", "name": "A series", "seed_count": 2, "last_update": "2023-01-01T00:00:00"},
+        {"url": "/series/OL2L", "full_url": "/series/OL2L/Empty", "name": "Empty", "seed_count": 0, "last_update": None},
+        {
+            "url": "/people/a/lists/OL1L",
+            "full_url": "/people/a/lists/OL1L/My_list_b",
+            "name": "My list / <b>?",
+            "seed_count": 4,
+            "last_update": "2025-01-01T00:00:00.000005",
+        },
+        {"url": "/lists/OL2L", "full_url": "/lists/OL2L/unnamed", "name": "", "seed_count": 0, "last_update": None},
+    ]
+    assert asked == [{"/works/OL1W", "/works/OL2W", "/works/OL3W", "/works/OL4W", "/works/OL404W"}]
