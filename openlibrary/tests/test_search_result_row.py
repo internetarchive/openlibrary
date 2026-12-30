@@ -300,6 +300,14 @@ def test_a_print_disabled_reader_can_read_print_disabled_copies(request_context_
     assert row.readable_languages == "Turkish"
 
 
+def test_a_copy_in_the_preferred_language_is_not_labelled(request_context_fixture, languages):
+    request_context_fixture(lang="en", preferred_lang="fr")
+
+    row = build_search_result_row(_solr_doc(ebook_access="borrowable", language=["fre"]), user=None, cta=False, language_filter=[])
+
+    assert row.readable_languages is None
+
+
 def test_the_language_label_sits_by_the_button(request_context_fixture, languages):
     request_context_fixture(lang="en")
     row = build_search_result_row(_solr_doc(ebook_access="borrowable", language=["tur"]), user=None, language_filter=[])

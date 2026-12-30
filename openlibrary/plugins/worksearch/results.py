@@ -20,7 +20,7 @@ from openlibrary.plugins.upstream.loan_status import LoanStatus
 from openlibrary.plugins.upstream.mybooks import shelf_button_for
 from openlibrary.plugins.upstream.utils import commify_list, convert_iso_to_marc, entity_decode, get_language, get_language_name, subject_name_to_key, today
 from openlibrary.plugins.worksearch.series import SeriesEdge, series_olid, solr_doc_series
-from openlibrary.utils.request_context import get_print_disabled, get_request_lang
+from openlibrary.utils.request_context import get_preferred_lang, get_print_disabled, get_request_lang
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -242,7 +242,7 @@ def _readable_languages(edition: Any, language_filter: Sequence[str]) -> str | N
     if not codes or edition.get("ebook_access") not in readable or len(language_filter) == 1:
         return None
     user_lang = get_request_lang()
-    if not language_filter and (convert_iso_to_marc(user_lang) or "eng") in codes:
+    if not language_filter and (convert_iso_to_marc(get_preferred_lang()) or "eng") in codes:
         return None
     keys = [f"/languages/{code}" for code in codes if code not in ("und", "mul")]
     names = [str(get_language_name(key, user_lang)) for key in keys if get_language(key)]
