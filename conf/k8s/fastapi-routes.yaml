@@ -8,6 +8,7 @@ fastapiRoutes:
     - GET HEAD POST /account/create
     - GET HEAD POST /account/email/forgot-ia
     - GET HEAD /account/waitlist
+    - GET HEAD /admin
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner
