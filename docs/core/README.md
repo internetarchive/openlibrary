@@ -59,7 +59,7 @@ async def my_feature(): ...
 ## Subcomponents and Architecture
 
 ### Infogami
-The foundational layer. Provides: versioned object storage, plugin loader, web.py routing, Templetor template engine, Infobase client API. Lives in `vendor/infogami/` as a git submodule. Effectively frozen — OL owns all maintenance. See [[infogami]].
+The foundational layer. Provides: versioned object storage, plugin loader, web.py routing, Templetor template engine, Infobase client API. Lives in `vendor/infogami/` as a git submodule. Effectively frozen — OL owns all maintenance. See infogami.
 
 OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/core/schema.py` and `openlibrary/core/models.py`. See [imports](../imports/README.md) for the data model.
 
@@ -80,10 +80,10 @@ OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/cor
 `openlibrary/fastapi/` — 20 files, active migration. Covers: account, lists, books, search, importapi, checkins, reading goals, partials, merge_authors, internal APIs. Most traffic still flows through web.py.
 
 ### Background jobs
-No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, plus some left in ol-home0's crontab, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic. See [scheduled-jobs.md](scheduled-jobs.md) for how to write one, and [[infrastructure]].
+No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, plus some left in ol-home0's crontab, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic. See [scheduled-jobs.md](scheduled-jobs.md) for how to write one, and infrastructure.
 
 ### Bots
-`internetarchive/openlibrary-bots` — separate repo of cleanup bots built on [[ol-client]].
+`internetarchive/openlibrary-bots` — separate repo of cleanup bots built on ol-client.
 
 ### Affiliate server (BookWorm)
 
@@ -165,8 +165,8 @@ Infobase document reads use the Valkey document cache when `async_cache_url` is 
 ## Related Processes
 
 - Solr updater background service — see [search](../search/README.md)
-- Batch import crons — see [imports](../imports/README.md) and [[infrastructure]]
-- Deployment via olsystem — see [[infrastructure]]
+- Batch import crons — see [imports](../imports/README.md) and infrastructure
+- Deployment via olsystem — see infrastructure
 
 ## What's Broken / Fragile / Unimplemented
 
@@ -182,13 +182,13 @@ Infobase document reads use the Valkey document cache when `async_cache_url` is 
 
 ## Dependencies
 
-**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Valkey — see [[infrastructure]]
+**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Valkey — see infrastructure
 **Depended on by:** all other domains — they all sit on top of this routing and type system.
 
 ## Provisioning / Services
 
-Docker Compose for development. Production via [[infrastructure]] (olsystem, supervisor, nginx/haproxy).
+Docker Compose for development. Production via infrastructure (olsystem, supervisor, nginx/haproxy).
 
 ---
 
-*Sources: `raw/openlibrary-docs-ai/README.md` · See [README](../README.md) · [[METHODOLOGY]]*
+*Sources: `raw/openlibrary-docs-ai/README.md` · See [README](../README.md)*

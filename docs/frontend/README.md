@@ -207,7 +207,7 @@ See [i18n](../i18n/i18n.md) for translation patterns in Lit components.
 ## Dependencies
 
 **Depends on:**
-- [[core-operations]] — Templetor/Jinja templates are served by the Infogami/web.py layer; Vite builds the frontend assets that core-operations serves
+- **core-operations** — Templetor/Jinja templates are served by the Infogami/web.py layer; Vite builds the frontend assets that core-operations serves
 - [i18n-rendering](../i18n/i18n-rendering.md) — how translated strings reach the page, server and browser
 
 **Depended on by:**
@@ -221,4 +221,4 @@ Vite builds static assets into `static/build/`. The manifest generator writes `o
 
 ---
 
-*Sources: `raw/openlibrary-docs-ai/css.md`, `design.md`, `web-components.md` · See [README](../README.md) · [[METHODOLOGY]]*
+*Sources: `raw/openlibrary-docs-ai/css.md`, `design.md`, `web-components.md` · See [README](../README.md)*
