@@ -18,6 +18,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from openlibrary.accounts import get_current_user
 from openlibrary.book_providers import EbookAccess, get_acquisitions
@@ -144,7 +145,7 @@ class PublicQueryOptions(BaseModel):
     @classmethod
     def parse_q_string(cls, v: str) -> str:
         if q_error := validate_search_json_query(v):
-            raise ValueError(q_error)
+            raise PydanticCustomError("value_error", "{message}", {"message": q_error})
         return v
 
 
