@@ -114,7 +114,10 @@ def _connection_kwargs(db_parameters: dict) -> dict:
     return kwargs
 
 
-async def _open_pool() -> Pool | None:
+DEFAULT_POOL_MAX_SIZE = 2
+
+
+async def _open_pool(max_size: int = DEFAULT_POOL_MAX_SIZE) -> Pool | None:
     """Create and open a pool for the running loop.
 
     Returns None if no database is configured. Closes the pool on failure or
@@ -134,7 +137,7 @@ async def _open_pool() -> Pool | None:
             # connections with web.py and Infobase (olsystem etc/pgbouncer/pgbouncer.ini).
             # At 20 per worker, a burst of Books API traffic took them all (#14124).
             min_size=1,
-            max_size=2,
+            max_size=max_size,
             # Re-check connections before checkout, so restarts and idle timeouts do not hand out dead ones.
             check=AsyncConnectionPool.check_connection,
             name=f"async-db-{next(_pool_names)}",
@@ -161,7 +164,7 @@ def _entry_for_loop() -> _LoopPool:
     return entry
 
 
-async def _pool_for_loop() -> Pool | None:
+async def _pool_for_loop(max_size: int = DEFAULT_POOL_MAX_SIZE) -> Pool | None:
     """Return the running loop's pool, creating it lazily if needed.
 
     The entry lock covers opens and closes, so a close waits out an in-flight
@@ -172,7 +175,7 @@ async def _pool_for_loop() -> Pool | None:
         return entry.pool
     async with entry.lock:
         if entry.pool is None:
-            entry.pool = await _open_pool()
+            entry.pool = await _open_pool(max_size)
         return entry.pool
 
 
@@ -185,9 +188,13 @@ def pool_stats() -> dict[str, int] | None:
     return entry.pool.get_stats()
 
 
-async def init_pool() -> None:
-    """Pre-warm the running loop's pool. Reuses an existing pool."""
-    await _pool_for_loop()
+async def init_pool(max_size: int = DEFAULT_POOL_MAX_SIZE) -> None:
+    """Pre-warm the running loop's pool. Reuses an existing pool, whatever its size.
+
+    :param max_size: the most connections the pool opens. A process that holds one per concurrent task for a while,
+        like ImportBot's, needs one per task; the default suits request handlers, which hold one only per query.
+    """
+    await _pool_for_loop(max_size)
 
 
 async def close_pool() -> None:
