@@ -29,6 +29,7 @@
 ^GET /lists/[^/]+/seeds\.json$
 ^GET /lists/[^/]+/subjects\.json$
 ^GET /lists/[^/]+\.json$
+^GET /people/[^/]+/avatar$
 ^GET /people/[^/]+/books/[^/]+\.json$
 ^GET /people/[^/]+/followers$
 ^GET /people/[^/]+/following$
@@ -72,6 +73,7 @@
 ^HEAD /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
 ^HEAD /files/pageviews/.+\.parquet$
 ^HEAD /files/search-test/[^/]+/[^/]+\.parquet$
+^HEAD /people/[^/]+/avatar$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
 ^HEAD /publishers/[^/]+$

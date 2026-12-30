@@ -121,6 +121,7 @@ fastapiRoutes:
     - GET /partials/SubjectPublishingHistory.json
     - GET /partials/SubjectRelated.json
     - GET /partials/WorkEditions.json
+    - GET HEAD /people/{username}/avatar
     - GET /people/{username}/books/{key}.json
     - POST /people/{username}/follows.json
     - GET POST /people/{username}/lists.json
