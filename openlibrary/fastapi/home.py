@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import random
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import RedirectResponse
 from markupsafe import Markup
 
@@ -24,7 +24,7 @@ from openlibrary.plugins.openlibrary.home import (
 )
 from openlibrary.plugins.openlibrary.home_member import greeting_name
 from openlibrary.plugins.upstream.utils import convert_iso_to_marc, get_populated_languages
-from openlibrary.utils.request_context import get_request_lang
+from openlibrary.utils.request_context import get_preferred_lang, get_request_lang
 
 pages = APIRouter(route_class=SitePageRoute)
 
@@ -54,7 +54,14 @@ async def home_page(user: CurrentUserDep) -> SitePage:
 @pages.get("/random")
 def random_book() -> RedirectResponse:
     """Send the reader to a random borrowable ebook in a populated language, or any language otherwise."""
-    marc_lang = convert_iso_to_marc(get_request_lang())
-    user_lang = marc_lang if marc_lang and marc_lang in get_populated_languages() else None
+    populated = get_populated_languages()
+    user_lang = next(
+        (marc for lang in (get_preferred_lang(), get_request_lang()) if (marc := convert_iso_to_marc(lang)) and marc in populated),
+        None,
+    )
     keys = get_random_borrowable_ebook_keys(1000, language=user_lang)
+    if not keys and user_lang is not None:
+        keys = get_random_borrowable_ebook_keys(1000, language=None)
+    if not keys:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No borrowable ebooks found")
     return RedirectResponse(random.choice(keys), status_code=status.HTTP_303_SEE_OTHER)
