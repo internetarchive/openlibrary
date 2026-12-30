@@ -955,14 +955,14 @@ div#searchFacets {
 }
 
 /* openlibrary/templates/work_search.html */
-div.facet {
+div.ol-search-facet {
   margin-bottom: 20px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-div.facet .facetHead {
+div.ol-search-facet .facetHead {
   flex-basis: 100%;
 }
 
