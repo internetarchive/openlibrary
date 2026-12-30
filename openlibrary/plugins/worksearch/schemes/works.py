@@ -39,7 +39,7 @@ from openlibrary.utils.lcc import (
     normalize_lcc_range,
     short_lcc_to_sortable_lcc,
 )
-from openlibrary.utils.request_context import req_context, site
+from openlibrary.utils.request_context import get_preferred_lang, req_context, site
 
 logger = logging.getLogger("openlibrary.worksearch")
 re_author_key = re.compile(r"(OL\d+A)")
@@ -289,7 +289,7 @@ class WorkSearchScheme(SearchScheme):
 
     def __init__(self, lang: str | None = None, solr_editions: bool = True):
         self.solr_editions = solr_editions
-        super().__init__(lang=lang)
+        super().__init__(lang=lang or get_preferred_lang())
 
     def is_search_field(self, field: str):
         # New variable introduced to prevent rewriting the input.

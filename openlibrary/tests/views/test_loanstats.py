@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 import web
 
+from openlibrary.core import async_cache
 from openlibrary.core.bookshelves import Bookshelves
 from openlibrary.views import loanstats
 
@@ -63,3 +64,26 @@ class TestTrendingNowCaching:
 
         assert await loanstats.get_trending_books(since_days=0, since_hours=0) == [work]
         add_availability.assert_awaited_once_with([edition])
+
+    @pytest.mark.asyncio
+    async def test_get_trending_books_forever_counts_all_logs_once(self, monkeypatch):
+        async def add_works(books, fields=None):
+            for book in books:
+                assert "work" not in book
+                book["work"] = {"key": f"/works/OL{book['work_id']}W"}
+
+        mock_most_logged = AsyncMock(return_value=[{"work_id": 201, "cnt": 5}])
+        monkeypatch.setattr(Bookshelves, "most_logged_books", mock_most_logged)
+        monkeypatch.setattr(Bookshelves, "add_solr_works_async", add_works)
+        monkeypatch.setattr(loanstats, "add_availability_async", AsyncMock())
+        await async_cache.cache.clear()
+
+        for _ in range(2):
+            works = await loanstats.get_trending_books(since_days=loanstats.SINCE_DAYS["forever"])
+            assert works == [{"key": "/works/OL201W"}]
+        mock_most_logged.assert_awaited_once()
+        assert mock_most_logged.await_args.kwargs.get("since") is None
+
+        await loanstats.get_trending_books(since_days=None, page=2)
+        assert mock_most_logged.await_count == 2
+        await async_cache.cache.clear()
