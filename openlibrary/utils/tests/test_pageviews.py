@@ -245,3 +245,22 @@ def test_fastapi_counts_its_own_pages_but_not_those_it_proxies(counting):
     client.get("/works/OL1W", headers={"User-Agent": BROWSER})
 
     assert counted(counting) == {"search||||u|0|n": 1}
+
+
+def test_webpy_counts_an_edition_view_under_the_work_its_page_sends(counting, monkeypatch):
+    monkeypatch.setattr(prometheus, "find_infogami_route", lambda: InfogamiRoute("<other>"))
+    monkeypatch.setattr(prometheus, "infogami_route_name", lambda route, requested_path: EDITION)
+
+    class edition:
+        def GET(self, olid):
+            web.header("Content-Type", "text/html; charset=utf-8")
+            web.header(pageviews.WORK_HEADER, {"OL1M": "OL1W", "OL2M": "/works/OL2W"}.get(olid, ""))
+            return "an edition"
+
+    app = web.application((r"/books/(OL\d+M)/.*", "edition"), {"edition": edition})
+    app.add_processor(prometheus.WebPyPrometheusProcessor(prometheus.request_metrics("webpy", registry=CollectorRegistry())))
+    for olid in ("OL1M", "OL2M", "OL3M"):
+        app.request(f"/books/{olid}/Title", env={"HTTP_USER_AGENT": BROWSER, "HTTP_X_OL_PROTOCOL": "HTTP/2.0"})
+
+    # A header that isn't a work's ID is ignored
+    assert counted(counting) == {"edition|OL1M|OL1W|OL1M|u|0|n": 1, "edition|OL2M||OL2M|u|0|n": 1, "edition|OL3M||OL3M|u|0|n": 1}

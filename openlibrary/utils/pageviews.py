@@ -7,7 +7,8 @@ under ``/static/``. Each adds one to a field of the hash for its 5-minute window
 * ``page_type``: ``work``, ``edition``, ``author``, ``list``, ``subject``, ``home``, ``search`` or ``other``.
 * ``page_key``: percent-encoded, e.g. ``OL1W`` or ``place:paris``; the kind of search for ``search`` (never the
   query); the route template for ``other``.
-* ``work_key``, ``edition_key``: the page's own key, and on a work page the edition ``?edition=`` names.
+* ``work_key``, ``edition_key``: the page's own key; on a work page, the edition ``?edition=`` names, and on an edition
+  page, its work, which the page sends in the ``X-OL-Work`` header.
 * The three keys are empty for spiders, which visit so many pages that keys would fill the windows.
 * ``agent``: ``u`` (user), ``a`` (automated: crawler trap or HTTP/1) or ``s`` (spider), as Wikimedia's ``agent_type``.
 * ``logged_in``: ``1`` or ``0``.
@@ -70,6 +71,8 @@ _PAGE_TYPES = {
     "/series/{list_id}/{title}": "list",
     "/subjects/{key}": "subject",
 }
+WORK_HEADER = "X-OL-Work"
+_WORK_KEY = re.compile(r"OL\d{1,12}W")
 _EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d{1,12}M)")
 _SEARCH_ENGINES = re.compile(
     r"(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z.]+|baidu\.com|ecosia\.org"
@@ -218,13 +221,16 @@ class _Buffer:
 _buffer = _Buffer()
 
 
-def count(request: Request, status: str, content_type: str, handler: str, logged_in: bool) -> None:
+def count(request: Request, status: str, content_type: str, handler: str, logged_in: bool, work_header: str = "") -> None:
+    """``work_header`` is the response's ``X-OL-Work`` header: an edition page's work, e.g. ``OL1W``."""
     path, headers = request.scope["path"], request.headers
     if not is_page_view(request.method, status, content_type, path, headers):
         return
     if not async_cache.is_redis_url(url := get_settings().async_cache_url):
         return
     page_type, *keys = page(path, request.scope.get("query_string", b"").decode("latin-1"), handler)
+    if page_type == "edition" and _WORK_KEY.fullmatch(work_header):
+        keys[1] = work_header
     agent_type = agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol"))
     visitor = None
     if agent_type == "s":

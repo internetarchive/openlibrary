@@ -54,6 +54,7 @@ if not config.get("coverstore_url"):
 
 import logging
 
+from openlibrary.utils import pageviews
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.plugins.upstream.code")
@@ -153,6 +154,9 @@ class view(core.view):
         except Exception:
             logger.exception("prepare_book_page failed for %r; falling back to core.view", path)
             return core.view.GET(self, path)
+        # For the page view count, which trending scores by work
+        if p.type.key == "/type/edition" and (works := p.get("works")) and (work := getattr(works[0], "key", None)):
+            web.header(pageviews.WORK_HEADER, work.removeprefix("/works/"))
         return render.viewpage(p, book_page_context)
 
 
