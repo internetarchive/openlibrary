@@ -81,7 +81,7 @@ class TestSearchFacetsPartial:
 
         assert mock_solr.call_args.kwargs["facet"] == ["author_facet"]
         assert "J.R.R. Tolkien" in body["activeFacets"]
-        assert "J.R.R. Tolkien" in body["title"]
+        assert body["title"] == "ring, J.R.R. Tolkien - Book search | Open Library"
 
     def test_rejects_an_unknown_facet(self, fastapi_client: TestClient, mock_solr):
         response = get_facets(fastapi_client, {"param": {"q": "tolkien"}, "path": "/search"}, facet="has_fulltext")
