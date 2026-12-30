@@ -332,19 +332,19 @@ class TestSearchEndpoint:
         assert 'author_key:"OL26320A"' in fqs
 
     @pytest.mark.parametrize(
-        ("q_value", "expected_status"),
+        ("q_value", "expected_status", "expected_message"),
         [
-            (None, 200),  # q is optional
-            ("python", 200),  # valid
-            ("lord", 200),  # valid
-            ("ab", 422),  # too short
-            ("a", 422),  # too short
-            ("the", 422),  # blocked word
-            ("THE", 422),  # blocked word (case-insensitive)
-            ("the hobbit", 200),  # "the" allowed when not alone
+            (None, 200, None),  # q is optional
+            ("python", 200, None),  # valid
+            ("lord", 200, None),  # valid
+            ("ab", 422, "Query too short, must be at least 3 characters"),  # too short
+            ("a", 422, "Query too short, must be at least 3 characters"),  # too short
+            ("the", 422, "Invalid query; the following queries are not allowed: the"),  # blocked word
+            ("THE", 422, "Invalid query; the following queries are not allowed: the"),  # blocked word (case-insensitive)
+            ("the hobbit", 200, None),  # "the" allowed when not alone
         ],
     )
-    def test_q_param_validation(self, client, mock_work_search, q_value, expected_status):
+    def test_q_param_validation(self, client, mock_work_search, q_value, expected_status, expected_message):
         """Test that the 'q' parameter is optional, ≥3 chars when present, and not exactly 'the'."""
         params = {} if q_value is None else {"q": q_value}
         response = search(client, **params)
@@ -355,6 +355,15 @@ class TestSearchEndpoint:
             mock_work_search.assert_called_once()
         else:
             mock_work_search.assert_not_called()
+            assert response.json()["detail"] == [
+                {
+                    "type": "value_error",
+                    "loc": ["query", "q"],
+                    "msg": expected_message,
+                    "input": q_value,
+                    "ctx": {"message": expected_message},
+                }
+            ]
 
     @pytest.mark.parametrize(
         ("params", "expected_fields"),

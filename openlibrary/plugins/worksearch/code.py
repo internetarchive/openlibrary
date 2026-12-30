@@ -1261,7 +1261,7 @@ def validate_search_json_query(q: str | None) -> str | None:
 
     BLOCKED_QUERIES = {"the"}
     if q and q.lower() in BLOCKED_QUERIES:
-        return (f"Invalid query; the following queries are not allowed: {', '.join(sorted(BLOCKED_QUERIES))}",)
+        return f"Invalid query; the following queries are not allowed: {', '.join(sorted(BLOCKED_QUERIES))}"
 
     return None
 
