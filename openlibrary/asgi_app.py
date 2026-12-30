@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 from contextlib import asynccontextmanager
 from importlib import import_module
@@ -22,7 +23,7 @@ from openlibrary.fastapi.bucket_files import TrendingCORSMiddleware
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
-from openlibrary.i18n.locale import negotiate_ui_locale, parse_preferred_lang
+from openlibrary.i18n import load_translations
 from openlibrary.settings import get_settings
 from openlibrary.utils import csp, prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
@@ -103,39 +104,34 @@ def _setup_models_and_infobase() -> None:
 # ---- FastAPI app -----------------------------------------------------------
 
 
+_ACCEPT_LANGUAGE_ENTRY = re.compile(r"\s*([a-z]{2,3})(?:-[a-z0-9-]+)?\s*(?:;\s*q=([01](?:\.\d*)?)\s*)?", re.IGNORECASE)
+
+
+def parse_accept_language(header: str) -> list[str]:
+    """Language codes from an Accept-Language header, without regions, most wanted first."""
+    matches = [match for entry in header.split(",") if (match := _ACCEPT_LANGUAGE_ENTRY.fullmatch(entry))]
+    matches.sort(key=lambda match: float(match[2] or 1), reverse=True)
+    codes = [match[1].lower() for match in matches if float(match[2] or 1) > 0]
+    # Chrome sends "fil" for Filipino, which we translate as "tl".
+    return ["tl" if code == "fil" else code for code in codes]
+
+
 def setup_i18n(app: FastAPI):
-    """Sets up i18n middleware for FastAPI.
-
-    Sets ``request.state.lang`` to the negotiated UI locale (via Babel against
-    ``SUPPORTED_UI_LOCALES``) and ``request.state.preferred_lang`` to the reader's
-    first language choice (used for picking books and editions), with ``?lang=``
-    and the ``HTTP_LANG`` cookie taking precedence over ``Accept-Language``.
+    """Sets ``request.state.preferred_lang`` to the language the reader asked for first, for
+    choosing content such as editions, and ``request.state.lang`` to the first one the site is
+    translated into, for the interface.
     """
-
-    def parse_lang_cookie(request: Request) -> str | None:
-        """Parses HTTP_LANG cookie."""
-        return request.cookies.get("HTTP_LANG")
-
-    def parse_query_string(request: Request) -> str | None:
-        """Parses lang query parameter."""
-        return request.query_params.get("lang")
 
     @app.middleware("http")
     async def i18n_middleware(request: Request, call_next):
-        """Middleware to set request.state.lang and request.state.preferred_lang."""
-        explicit_lang = parse_query_string(request) or parse_lang_cookie(request)
-        if explicit_lang:
-            request.state.lang = explicit_lang
-            request.state.preferred_lang = explicit_lang
-        elif accept_language := request.headers.get("accept-language", ""):
-            request.state.lang = negotiate_ui_locale(accept_language)
-            request.state.preferred_lang = parse_preferred_lang(accept_language)
+        if chosen := request.query_params.get("lang") or request.cookies.get("HTTP_LANG"):
+            request.state.lang = request.state.preferred_lang = chosen
         else:
-            request.state.lang = None
-            request.state.preferred_lang = None
+            langs = parse_accept_language(request.headers.get("accept-language", ""))
+            request.state.lang = next((lang for lang in langs if lang == "en" or load_translations(lang)), None)
+            request.state.preferred_lang = next(iter(langs), None)
 
-        response = await call_next(request)
-        return response
+        return await call_next(request)
 
 
 def setup_debugpy():

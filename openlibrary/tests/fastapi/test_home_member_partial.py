@@ -265,7 +265,7 @@ def test_shelves_available_offers_only_copies_the_reader_could_read(request_cont
 
 
 def test_readable_editions_asks_for_the_readers_language(request_context_fixture: Callable[..., None], no_search):
-    request_context_fixture(lang="fr")
+    request_context_fixture(lang="en", preferred_lang="fr")
     asked = {}
 
     class Solr:
@@ -289,7 +289,7 @@ def test_readable_editions_asks_for_the_readers_language(request_context_fixture
         async def raw_request(self, path, payload, _timeout=None):
             return SimpleNamespace(json=lambda: {"responseHeader": {"partialResults": True}, "response": {"docs": []}})
 
-    with patch("openlibrary.plugins.upstream.utils.convert_iso_to_marc", return_value="fre"):
+    with patch("openlibrary.plugins.upstream.utils.convert_iso_to_marc", side_effect={"fr": "fre"}.get):
         with patch("openlibrary.plugins.worksearch.search.get_solr", return_value=Solr()):
             assert real(docs) == {"/works/OL1W": [french, unrecorded], "/works/OL2W": []}
         assert asked["q"] == ["{!terms f=key}/works/OL1W,/works/OL2W"]
@@ -300,29 +300,12 @@ def test_readable_editions_asks_for_the_readers_language(request_context_fixture
                 assert real(docs) is None
 
 
-def test_readable_editions_uses_preferred_lang_when_ui_falls_back(request_context_fixture: Callable[..., None], no_search):
-    request_context_fixture(lang="en", preferred_lang="el")
-    asked = {}
-
-    class Solr:
-        async def raw_request(self, path, payload, _timeout=None):
-            from urllib.parse import parse_qs  # noqa: PLC0415
-
-            asked.update(parse_qs(payload))
-            return SimpleNamespace(json=lambda: {"response": {"docs": [{"key": "/works/OL1W"}]}})
-
-    with (
-        patch("openlibrary.plugins.upstream.utils.convert_iso_to_marc", side_effect={"el": "gre", "en": "eng"}.get),
-        patch("openlibrary.plugins.worksearch.search.get_solr", return_value=Solr()),
-    ):
-        assert no_search.real([web.storage(key="/works/OL1W")]) == {"/works/OL1W": []}
-
-    assert "language:gre^40" in asked["copies.q"][0]
+def test_cached_shelves_are_kept_apart_by_preferred_language(request_context_fixture: Callable[..., None]):
     with patch.object(_home_member().Bookshelves, "reading_log_version", return_value="v1"):
-        greek_variant = _home_member().cache_variant("reader")
-        request_context_fixture(lang="en", preferred_lang="en")
-        english_variant = _home_member().cache_variant("reader")
-    assert greek_variant != english_variant
+        request_context_fixture(lang="en", preferred_lang="el")
+        greek = _home_member().cache_variant("reader")
+        request_context_fixture(lang="en", preferred_lang="fi")
+        assert _home_member().cache_variant("reader") != greek
 
 
 def test_want_brief_links_to_the_copy_that_was_checked(request_context_fixture: Callable[..., None]):

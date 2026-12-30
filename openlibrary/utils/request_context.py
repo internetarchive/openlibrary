@@ -340,7 +340,7 @@ def set_context_from_fastapi(request: Request) -> None:
             is_recognized_bot=is_recognized_bot,
             is_bot=is_bot,
             provider_pref=provider_pref,
-            preferred_lang=getattr(request.state, "preferred_lang", None) or request.state.lang or "en",
+            preferred_lang=getattr(request.state, "preferred_lang", None),
         )
     )
 
@@ -424,12 +424,7 @@ def get_request_lang() -> str:
 
 
 def get_preferred_lang() -> str:
-    """The reader's first language choice (for picking books and editions),
-    even when the site UI is not translated into it. Falls back to the
-    request UI language (for legacy web.py and tests that only set `lang`),
-    then 'en'."""
-    try:
-        ctx = req_context.get()
-        return ctx.preferred_lang or ctx.lang or "en"
-    except LookupError:
-        return "en"
+    """The language the reader asked for first, for choosing content such as editions.
+    Unlike get_request_lang(), the site may not be translated into it."""
+    ctx = req_context.get(None)
+    return (ctx and ctx.preferred_lang) or get_request_lang()

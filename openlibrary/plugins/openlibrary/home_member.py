@@ -458,10 +458,7 @@ def _cache_key(username: str, part: str) -> str:
 
 def cache_variant(username: str) -> str:
     """Read once before a half is built and stored under, so a shelf change during the build leaves it stale."""
-    ui_lang = get_request_lang() or ""
-    book_lang = get_preferred_lang() or ""
-    lang_part = ui_lang if book_lang == ui_lang else f"{ui_lang}/{book_lang}"
-    return ":".join([Bookshelves.reading_log_version(username), lang_part, "pd" if req_context.get().print_disabled else ""])
+    return ":".join([Bookshelves.reading_log_version(username), get_request_lang(), get_preferred_lang(), "pd" if req_context.get().print_disabled else ""])
 
 
 def get_cached_html(username: str, part: str, variant: str) -> str | None:

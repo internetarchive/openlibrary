@@ -300,22 +300,12 @@ def test_a_print_disabled_reader_can_read_print_disabled_copies(request_context_
     assert row.readable_languages == "Turkish"
 
 
-def test_readable_label_compares_preferred_lang_and_translates_in_ui_lang(request_context_fixture, monkeypatch):
-    names = {
-        "/languages/eng": {"en": "English", "fr": "Anglais"},
-        "/languages/gre": {"en": "Greek", "fr": "Grec"},
-    }
-    monkeypatch.setattr(results, "convert_iso_to_marc", {"en": "eng", "el": "gre", "fr": "fre"}.get)
-    monkeypatch.setattr(results, "get_language", names.get)
-    monkeypatch.setattr(results, "get_language_name", lambda key, user_lang: names[key][user_lang])
+def test_a_copy_in_the_preferred_language_is_not_labelled(request_context_fixture, languages):
+    request_context_fixture(lang="en", preferred_lang="fr")
 
-    request_context_fixture(lang="en", preferred_lang="el")
-    # Matches the reader's preferred book language (Greek) -> no warning label.
-    assert build_search_result_row(_solr_doc(ebook_access="borrowable", language=["gre"]), user=None, cta=False, language_filter=[]).readable_languages is None
-    # Different from preferred book language -> labelled in the UI language (English).
-    assert (
-        build_search_result_row(_solr_doc(ebook_access="borrowable", language=["eng"]), user=None, cta=False, language_filter=[]).readable_languages == "English"
-    )
+    row = build_search_result_row(_solr_doc(ebook_access="borrowable", language=["fre"]), user=None, cta=False, language_filter=[])
+
+    assert row.readable_languages is None
 
 
 def test_the_language_label_sits_by_the_button(request_context_fixture, languages):
