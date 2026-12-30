@@ -381,14 +381,6 @@ class assetlinks(delegate.page):
         return web.ok(open("static/.well-known/assetlinks.json").read())
 
 
-class opensearchxml(delegate.page):
-    path = "/opensearch.xml"
-
-    def GET(self):
-        web.header("Content-Type", "text/plain")
-        return web.ok(open("static/opensearch.xml").read())
-
-
 class health(delegate.page):
     path = "/health"
 

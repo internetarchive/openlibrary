@@ -33,6 +33,7 @@ GET /lists
 GET /merges
 GET /observations.json
 GET /openapi.json
+GET /opensearch.xml
 GET /partials/AffiliateLinks.json
 GET /partials/BPListsSection.json
 GET /partials/CarouselLoadMore.json
@@ -107,6 +108,7 @@ HEAD /languages
 HEAD /lists
 HEAD /merges
 HEAD /openapi.json
+HEAD /opensearch.xml
 HEAD /publishers
 HEAD /query.json
 HEAD /random
