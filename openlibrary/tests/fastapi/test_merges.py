@@ -172,7 +172,21 @@ def test_filters_reach_the_queries(client, merge_queries):
     assert counts.call_args_list[1].kwargs == {"mode": "closed", "submitter": "alice", "reviewer": "bob"}
 
 
-@pytest.mark.parametrize("query", ["mode=other", "mode=CLOSED", "order=sideways", "page=abc", "page=0", "limit=abc"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "mode=other",
+        "mode=CLOSED",
+        "order=sideways",
+        "page=abc",
+        "page=0",
+        "page=100001",
+        "limit=abc",
+        "limit=1001",
+        "status=abc",
+        "status=99",
+    ],
+)
 def test_invalid_inputs_are_422(client, merge_queries, query):
     response = client.get("/merges?" + query)
 
