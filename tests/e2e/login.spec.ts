@@ -22,7 +22,7 @@ test.describe('Login page @smoke', () => {
 
     test('wrong password shows an error and stays on the login page', async ({ page }) => {
         // The dev mock IA auth accepts any non-empty password except the
-        // sentinel "bad_password" (docker/mockservices/main.py), so this is
+        // sentinel "bad_password" (docker/mockservices/accounts.go), so this is
         // the only wrong password that fails in both dev and production.
         await page.goto('/account/login');
         await page.fill('input[name="username"]', 'nobody@example.com');
@@ -36,7 +36,7 @@ test.describe('Login page @smoke', () => {
     });
 
     test('form login with valid credentials lands on My Books', async ({ page }) => {
-        // The form authenticates against IA by email, unlike login.json.
+        // The form authenticates against IA by email.
         test.skip(!E2E_EMAIL, 'No credentials for this environment — set OL_E2E_EMAIL / OL_E2E_PASSWORD');
         const errors = collectConsoleErrors(page);
         await page.goto('/account/login');

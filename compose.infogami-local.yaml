@@ -13,9 +13,6 @@ services:
   covers:
     volumes:
       - ./vendor/infogami:/openlibrary/vendor/infogami
-  infobase:
-    volumes:
-      - ./vendor/infogami:/openlibrary/vendor/infogami
   home:
     volumes:
       - ./vendor/infogami:/openlibrary/vendor/infogami

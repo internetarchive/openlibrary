@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from openlibrary.utils import saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
 
 logger = logging.getLogger("openlibrary.coverstore.asgi_app")
@@ -45,6 +46,7 @@ def create_app(configfile: str | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None,
         strict_content_type=False,  # See: https://fastapi.tiangolo.com/advanced/strict-content-type/
+        lifespan=lambda app: saturation_metrics.sampling(),
     )
 
     @app.middleware("http")
@@ -84,6 +86,9 @@ def create_app(configfile: str | None = None) -> FastAPI:
         excluded_handlers=["/health", "/metrics"],
     ).instrument(app)
     prometheus_multiprocess.expose(app)
+    app.add_middleware(saturation_metrics.InFlightMiddleware)
+    server_timing.set_server("covers")
+    server_timing.install_legacy_bridge()  # times the web.py database queries
 
     @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
     def health() -> dict[str, str]:

@@ -194,30 +194,3 @@ button.larger {
   clear: both;
   visibility: hidden;
 }
-
-.ui-helper-hidden {
-  display: none;
-}
-.ui-helper-hidden-accessible {
-  position: absolute;
-  left: -99999999px;
-}
-.ui-helper-reset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  text-decoration: none;
-  font-size: inherit;
-  list-style: none;
-}
-.ui-helper-clearfix {
-  display: block;
-}
-.ui-helper-clearfix:after {
-  content: ".";
-  display: block;
-  height: 0;
-  clear: both;
-  visibility: hidden;
-}

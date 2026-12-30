@@ -12,16 +12,7 @@ The runtime machinery of Open Library: how the app starts, how requests are rout
 
 Open Library runs on **Infogami**, a wiki-style application framework built on web.py. The app loads via `openlibrary/code.py`, which initialises Infogami and loads plugins from `openlibrary/plugins/`. Each plugin's `code.py` registers its own routes and handlers.
 
-A second ASGI application layer — FastAPI — runs alongside the legacy app. The ASGI app in `openlibrary/asgi_app.py` mounts FastAPI on specific path prefixes and falls back to the legacy WSGI app for everything else.
-
-```
-HTTP request
-  → nginx/haproxy (see [[infrastructure]])
-  → ASGI app (openlibrary/asgi_app.py)
-      → FastAPI router  (if path matches a FastAPI route)
-      → Infogami/web.py (everything else)
-            → plugin code.py route handlers
-```
+FastAPI runs alongside web.py. In local development, FastAPI answers on `localhost:8080` and proxies unmatched requests to web.py. In production, the gateway sends the method and path pairs in the generated route lists to FastAPI and other requests to web.py. There is no production fallback once the gateway has selected FastAPI.
 
 ## Why It Exists
 
@@ -59,6 +50,12 @@ async def my_feature(): ...
 
 **Rule of thumb:** New public API, async, Pydantic models → FastAPI. Full HTML pages can move too: render a Jinja template inside the shared site shell. See [Serving HTML pages from FastAPI](fastapi-pages.md); `/advancedsearch` is the reference port. Pages that touch Infogami object types directly → web.py for now.
 
+#### Migrating a JSON endpoint from web.py
+
+1. Before replacing the handler, record what clients can send (method, path, query parameters, body and credentials) and what web.py returns. Include a successful request, invalid input and, for protected endpoints, an unauthorized request.
+2. Implement the route in the domain's FastAPI router. Run the same requests against the new route and keep regression tests for the JSON shape, status codes, errors and authentication behavior. If you intentionally change behavior, put that change in its own commit and explain it in the PR.
+3. In the same PR, run `uv run python -m scripts.generate_fastapi_routes` and commit the changed Kubernetes and HAProxy route lists. Delete the web.py methods the gateway will no longer send traffic to. If only `POST` moves, keep any `GET` handler and helpers it still uses. [The migration of `POST /account/login.json`](https://github.com/internetarchive/openlibrary/pull/15278) shows the route, tests, routing files and removal together.
+
 ## Subcomponents and Architecture
 
 ### Infogami
@@ -83,7 +80,7 @@ OL types (Work, Edition, Author) are registered on Infogami via `openlibrary/cor
 `openlibrary/fastapi/` — 20 files, active migration. Covers: account, lists, books, search, importapi, checkins, reading goals, partials, merge_authors, internal APIs. Most traffic still flows through web.py.
 
 ### Background jobs
-No async job queue. All background work is cron scripts in `scripts/`, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic; a failed cron fails silently unless cron_wrapper catches it. See [[infrastructure]].
+No async job queue. Background work is scheduled scripts: Kubernetes CronJobs, plus some left in ol-home0's crontab, wrapped by `scripts/cron_wrapper.py` (Sentry-monitored). No retry logic. See [scheduled-jobs.md](scheduled-jobs.md) for how to write one, and [[infrastructure]].
 
 ### Bots
 `internetarchive/openlibrary-bots` — separate repo of cleanup bots built on [[ol-client]].
@@ -94,8 +91,8 @@ No async job queue. All background work is cron scripts in `scripts/`, wrapped b
 
 **What it does:**
 1. Receives `GET /isbn/{identifier}` (ISBN-10, ISBN-13, or B* ASIN) from the main OL app
-2. Checks Memcache for `amazon_product_{isbn_13}` — returns `{"status": "success", "hit": {...}}` if found
-3. On cache miss: enqueues the identifier in a `PriorityQueue`; background `AmazonLookupWorker` thread batches up to 10 items, calls `AmazonCreatorsAPI.get_products()`, stores results in Memcache (1-week TTL)
+2. Checks its on-disk product cache (in-memory if the disk path can't be opened) for `amazon_product_{isbn_13}` — returns `{"status": "success", "hit": {...}}` if found
+3. On cache miss: enqueues the identifier in a `PriorityQueue`; background `AmazonLookupWorker` thread batches up to 10 items, calls `AmazonCreatorsAPI.get_products()`, stores results in that cache (1-week TTL)
 4. Falls back to Google Books API for ISBN-13-only identifiers that Amazon misses
 5. Also stages found books for import via `Batch.add_items(name="amz")`
 
@@ -107,14 +104,14 @@ No async job queue. All background work is cron scripts in `scripts/`, wrapped b
 
 **How the main app calls it:**
 ```python
-# vendors.py::get_amazon_metadata_from_affiliate_server()
+# vendors.py::get_amazon_metadata_async()
 r = requests.get(
-    f"http://{affiliate_server_url}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
+    f"http://{affiliate_server}/isbn/{id_}?high_priority={priority}&stage_import={stage}",
     timeout=timeout,
 )
 data = r.json().get("hit")  # returns cleaned Amazon metadata, or None
 ```
-`affiliate_server_url` comes from `config.get("affiliate_server")` in openlibrary.yml.
+`affiliate_server` comes from `get_settings().affiliate_server` (env var `OL_AFFILIATE_SERVER`, or `affiliate_server` in openlibrary.yml). When it is unset, the vendors functions return `None` without making a request.
 
 **Other endpoints:**
 - `GET /status` — JSON: thread alive?, queue size, queue contents
@@ -163,7 +160,7 @@ make test                # All tests
 
 ## Performance
 
-Infogami object reads go through `openlibrary/core/cache.py` (Memcache). FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
+Infobase document reads use the Valkey document cache when `async_cache_url` is Valkey, unless `infobase_cache_to_valkey` is turned off. They read from Postgres on a cache miss or when document caching is off. FastAPI endpoints are async; web.py handlers are synchronous. Most page-load cost is in [search](../search/README.md) (Solr) and [lending](../lending/README.md) (IA availability checks).
 
 ## Related Processes
 
@@ -185,7 +182,7 @@ Infogami object reads go through `openlibrary/core/cache.py` (Memcache). FastAPI
 
 ## Dependencies
 
-**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Memcache — see [[infrastructure]]
+**Depends on:** Infogami (`vendor/infogami/`), PostgreSQL, Valkey — see [[infrastructure]]
 **Depended on by:** all other domains — they all sit on top of this routing and type system.
 
 ## Provisioning / Services

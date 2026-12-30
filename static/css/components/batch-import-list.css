@@ -5,6 +5,14 @@
  * batch_import_progress.html
  */
 
+.batch-name-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-inline-md);
+  align-items: center;
+  margin-block: var(--spacing-stack-md);
+}
+
 /* Each status's colour: the filter's legend swatch and its progress-bar segment. */
 .batch-status--staged {
   --batch-status-color: var(--color-import-staged);
@@ -155,6 +163,10 @@
   .batch-progress__segment:hover {
     filter: brightness(1.1);
   }
+}
+
+.batch-table__sorted {
+  font-weight: var(--font-weight-bold);
 }
 
 .batch-table__progress {

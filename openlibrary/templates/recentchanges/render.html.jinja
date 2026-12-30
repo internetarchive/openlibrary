@@ -1,0 +1,63 @@
+{# One table of changes and the page links under it. Takes `changes` and `hash`, the tab it sits in. #}
+{% if ip and is_admin %}
+    <div class="adminOnly">
+        <a href="/admin/ip/{{ ip }}">{{ _("Admin view") }}</a>
+    </div>
+{% endif %}
+<table class="changeHistory">
+    <thead>
+        <tr>
+            <th>{{ _("When") }}</th>
+            <th>{{ _("What") }}</th>
+            <th>{{ _("Who") }}</th>
+            <th>{{ _("Comment") }}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for change in changes %}
+            {% set kind = "merge" if change.kind.startswith("merge-") else change.kind %}
+            {% if not change.get_changes()[0].key.endswith("/preferences") and change.kind != "new-account" %}
+                <tr>
+                    <td class="time">{{ datestr(change.timestamp) }}</td>
+                    <td class="path">
+                        {% include ["recentchanges/" ~ kind ~ "/path.html.jinja", "recentchanges/default/path.html.jinja"] %}
+                    </td>
+                    {% if change.author %}
+                        <td class="displayname"><a rel="nofollow" href="{{ change.author.key }}">{{ change.author.displayname }}</a></td>
+                    {% elif change.ip and change.ip != '127.0.0.1' %}
+                        {% if is_admin %}
+                            <td class="history"><a rel="nofollow"
+   href="/admin/ip/{{ change.ip }}"
+   class="{{ 'red' if change.ip in blocked_ips else '' }}"
+   title="{{ _('When you see numbers here, that\'s the IP address of the anonymous editor') }}">{{ change.ip }}</a></td>
+                        {% else %}
+                            <td class="history"><a rel="nofollow"
+   href="{{ url_with(ip=change.ip) }}"
+   title="{{ _('When you see numbers here, that\'s the IP address of the anonymous editor') }}">{{ change.ip }}</a></td>
+                        {% endif %}
+                    {% else %}
+                        <td class="history">{{ change.ip }}</td>
+                    {% endif %}
+                    <td class="comment">
+                        {% if change.kind == 'add-cover' %}
+                            {% set cover_url %}{% include ["recentchanges/" ~ kind ~ "/comment.html.jinja", "recentchanges/default/comment.html.jinja"] %}{% endset %}
+                                Added new cover
+                                <img class="comment__cover" src="{{ cover_url }}" alt="" />
+                            {% else %}
+                                {% include ["recentchanges/" ~ kind ~ "/comment.html.jinja", "recentchanges/default/comment.html.jinja"] %}
+                            {% endif %}
+                            </td>
+                            </tr>
+                    {% endif %}
+            {% endfor %}
+            </tbody>
+            </table>
+        {# TODO: Migrate to OlPaginationArrows once ol-pagination supports hash fragments,
+   or update this page to follow the same URL convention as other pagination (#12159). #}
+        {% set has_older = changes | length == page_size %}
+        {% if has_older or page_number > 1 %}
+            <div class="historyPager small sansserif gray">
+                {% if has_older %}<a href="{{ url_with(page=page_number + 1) }}{{ hash }}" rel="nofollow">← {{ _("Older") }}</a>{% endif %}
+                {% if page_number > 1 %}&nbsp;|&nbsp;<a href="{{ url_with(page=page_number - 1) }}{{ hash }}" rel="nofollow">{{ _("Newer") }} →</a>{% endif %}
+            </div>
+        {% endif %}

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
-"""Pre-commit hook: fail if any given file assigns httpx.AsyncClient() directly.
+"""Pre-commit hook: fail if any given file assigns httpx2.AsyncClient() directly.
 
-A directly-assigned httpx.AsyncClient() (as opposed to a scoped
-`async with httpx.AsyncClient() as client:`, which closes before it could
+A directly-assigned httpx2.AsyncClient() (as opposed to a scoped
+`async with httpx2.AsyncClient() as client:`, which closes before it could
 ever be reused from another loop) is unsafe to share across this codebase's
 event loops -- AsyncBridge's persistent background-thread loop vs. a caller's
 own loop (e.g. FastAPI's). See cache_per_event_loop in
@@ -13,7 +13,7 @@ instead.
 import re
 import sys
 
-PATTERN = re.compile(r"=\s*httpx\.AsyncClient\(")
+PATTERN = re.compile(r"=\s*httpx2\.AsyncClient\(")
 
 
 def main(files: list[str]) -> int:
@@ -27,10 +27,10 @@ def main(files: list[str]) -> int:
 
     if found:
         sys.stderr.write(
-            "\nhttpx.AsyncClient() assigned directly is unsafe to share across "
+            "\nhttpx2.AsyncClient() assigned directly is unsafe to share across "
             "this codebase's event loops (AsyncBridge's background loop vs. a "
             "caller's own loop). Wrap it with cache_per_event_loop instead, e.g.:\n"
-            "    get_async_session = cache_per_event_loop(httpx.AsyncClient)\n"
+            "    get_async_session = cache_per_event_loop(httpx2.AsyncClient)\n"
         )
         return 1
 

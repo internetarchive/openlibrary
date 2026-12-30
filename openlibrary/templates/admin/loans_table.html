@@ -76,7 +76,7 @@ $else:
                 <td class="expires">
                     $if 'expiry' in loan:
                         $ expiry_dt = datetime_from_isoformat(loan['expiry'])
-                        $:render_jinja_template("FormatExpiry.html.jinja", expiry_utc=datetimestr_utc(expiry_dt), expiry_display=datestr(expiry_dt))
+                        $:render_jinja_macro("FormatExpiry.html.jinja", "format_expiry", expiry_utc=datetimestr_utc(expiry_dt), expiry_display=datestr(expiry_dt))
                     $else:
                         -
                 </td>

@@ -58,6 +58,7 @@ async def update_keys(
     output_file=None,
     skip_id_check=False,
     update: Literal["update", "print", "pprint", "quiet"] = "update",
+    raise_on_solr_failure: bool = False,
 ) -> SolrUpdateRequest:
     """
     Insert/update the documents with the provided keys in Solr.
@@ -67,12 +68,13 @@ async def update_keys(
     :param str output_file: If specified, will save all update actions to output_file **instead** of sending to Solr.
         Each line will be JSON object.
         FIXME Updates to editions/subjects ignore output_file and will be sent (only) to Solr regardless.
+    :param bool raise_on_solr_failure: Raise ``MaxRetriesExceeded`` if Solr won't accept the update, instead of logging it and carrying on.
     """
     logger.debug("BEGIN update_keys")
 
     async def _solr_update(update_state: SolrUpdateRequest):
         if update == "update":
-            return await solr_update(update_state, skip_id_check)
+            return await solr_update(update_state, skip_id_check, raise_on_failure=raise_on_solr_failure)
         elif update == "pprint":
             print(update_state.to_solr_requests_json(sep="\n", indent=4))
         elif update == "print":

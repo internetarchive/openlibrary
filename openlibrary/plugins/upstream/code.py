@@ -1,6 +1,5 @@
 """Upstream customizations."""
 
-import datetime as dt
 import functools
 import hashlib
 import json
@@ -26,6 +25,8 @@ from infogami.utils.view import (
     safeint,
 )
 from openlibrary import accounts  # noqa: F401 side effects may be needed
+from openlibrary.contribute import book_page
+from openlibrary.contribute.field_guides import get_field_guides
 from openlibrary.core import lending
 from openlibrary.plugins.upstream import (
     addbook,
@@ -33,7 +34,6 @@ from openlibrary.plugins.upstream import (
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
-    edits,
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
     merge_authors,
@@ -43,7 +43,11 @@ from openlibrary.plugins.upstream import (
     utils,
     yearly_reading_goals,
 )  # TODO: unused imports?
-from openlibrary.plugins.upstream.utils import render_component
+from openlibrary.plugins.upstream.utils import (
+    has_unsafe_url_scheme,
+    is_safe_redirect,
+    render_component,
+)
 
 if not config.get("coverstore_url"):
     config.coverstore_url = "https://covers.openlibrary.org"  # type: ignore[attr-defined]
@@ -72,6 +76,10 @@ class history(delegate.mode):
         return json.dumps(history)
 
 
+# The ?m=edit form fields that are rendered as links: website#0, wikipedia, links#0.url.
+LINK_FIELD_RE = re.compile(r"(website|wikipedia)(#[^.]*)?|links#[^.]*\.url")
+
+
 class edit(core.edit):
     """Overwrite ?m=edit behaviour for author, book, work, and people pages."""
 
@@ -88,6 +96,11 @@ class edit(core.edit):
 
     def POST(self, key):
         # A direct POST to ?m=edit saves any page, skipping the checks on the /edit forms.
+        if any(LINK_FIELD_RE.fullmatch(k) and has_unsafe_url_scheme(v) for k, v in web.input(_method="post").items()):
+            raise web.badrequest()
+        # core.edit.POST redirects to this parameter after saving.
+        if (redirect := web.input(_method="GET").get("redirect")) and not is_safe_redirect(redirect):
+            raise web.badrequest()
         is_profile = re.match("/people/[^/]+", key)
         if spamcheck.is_spam(web.input(), allow_privileged_edits=not is_profile):
             return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
@@ -170,13 +183,6 @@ class components_test(delegate.page):
         return render_component("HelloWorld") + render_component("HelloWorld")
 
 
-class library_explorer(delegate.page):
-    path = "/explore"
-
-    def GET(self):
-        return render_template("library_explorer")
-
-
 class merge_work(delegate.page):
     path = "/works/merge"
 
@@ -208,100 +214,6 @@ def static_url(path):
     return f"/static/{path}?v={digest}"
 
 
-class DynamicDocument:
-    """Dynamic document is created by concatenating various rawtext documents in the DB.
-    Used to generate combined js/css using multiple js/css files in the system.
-    """
-
-    def __init__(self, root):
-        self.root = root.removesuffix("/")
-        self.docs = None
-        self._text = None
-        self.last_modified = None
-
-    def update(self):
-        keys = site.get().things({"type": "/type/rawtext", "key~": self.root + "/*"})
-        docs = sorted(site.get().get_many(keys), key=lambda doc: doc.key)
-        if docs:
-            self.last_modified = min(doc.last_modified for doc in docs)
-            self._text = "\n\n".join(doc.get("body", "") for doc in docs)
-        else:
-            self.last_modified = dt.datetime.now(dt.UTC).replace(tzinfo=None)
-            self._text = ""
-
-    def get_text(self):
-        """Returns text of the combined documents"""
-        if self._text is None:
-            self.update()
-        return self._text
-
-    def md5(self):
-        """Returns md5 checksum of the combined documents"""
-        return hashlib.md5(self.get_text().encode("utf-8")).hexdigest()
-
-
-def create_dynamic_document(url, prefix):
-    """Creates a handler for `url` for servering combined js/css for `prefix/*` pages"""
-    doc = DynamicDocument(prefix)
-
-    if url.endswith(".js"):
-        content_type = "text/javascript"
-    elif url.endswith(".css"):
-        content_type = "text/css"
-    else:
-        content_type = "text/plain"
-
-    class page(delegate.page):
-        """Handler for serving the combined content."""
-
-        path = "__registered_later_without_using_this__"
-
-        def GET(self):
-            i = web.input(v=None)
-            v = doc.md5()
-            if v != i.v:
-                raise web.seeother(web.changequery(v=v))
-
-            if web.modified(etag=v):
-                oneyear = 365 * 24 * 3600
-                web.header("Content-Type", content_type)
-                web.header("Cache-Control", "Public, max-age=%d" % oneyear)
-                web.lastmodified(doc.last_modified)
-                web.expires(oneyear)
-                return delegate.RawText(doc.get_text())
-
-        def url(self):
-            return url + "?v=" + doc.md5()
-
-        def reload(self):
-            doc.update()
-
-    class hook(client.hook):
-        """Hook to update the DynamicDocument when any of the source pages is updated."""
-
-        def on_new_version(self, page):
-            if page.key.startswith(doc.root):
-                doc.update()
-
-    # register the special page
-    delegate.pages[url] = {}
-    delegate.pages[url][None] = page
-    return page
-
-
-all_js = create_dynamic_document("/js/all.js", config.get("js_root", "/js"))
-web.template.Template.globals["all_js"] = all_js()
-
-all_css = create_dynamic_document("/css/all.css", config.get("css_root", "/css"))
-web.template.Template.globals["all_css"] = all_css()
-
-
-def reload():
-    """Reload all.css and all.js"""
-    all_css().reload()
-    all_js().reload()
-
-
 @public
 def get_document(key, limit_redirs=5):
     doc = None
@@ -331,6 +243,9 @@ class BookPageContext:
     previews: list
     show_observations: bool
     lending_state: str
+    # The empty fields this page offers the reader to fill in, each with its "Add" button's name. See contribute/book_page.py.
+    fill_slots: dict[str, str]
+    fill_url: str = book_page.URL
 
 
 def _resolve_work(page):
@@ -369,8 +284,7 @@ def _resolve_edition_request(page, query_params):
 def _fetch_editions(work, requested, provider, selected_id, mode):
     """Fetch a work's editions, applying the ebooks-only / edition-limit rules.
 
-    Book availability of the fetched editions is injected by the bulk
-    get_availability API inside get_sorted_editions().
+    get_sorted_editions() sets each edition's availability.
     """
     edition_count = work.edition_count if work and work.edition_count else 1
     ebooks_only = (mode == "ebooks") or (mode != "all" and edition_count > 10)
@@ -412,13 +326,14 @@ def _select_edition(editions, requested, provider, selected_id, page):
 
 def _attach_availability(edition, availabilities):
     """Seed the selected edition's availability from the bulk map, falling
-    back to the ground-truth API for that edition only when bulk errored
-    (the one outbound call left on book pages)."""
+    back to the ground-truth API for that edition only when bulk errored."""
     if not edition.get("availability"):
         edition["availability"] = (edition.get("ocaid") and availabilities.get(edition["ocaid"])) or {}
 
     ocaid = edition.get("ocaid")
-    if edition.get("availability", {}).get("status") == "error" and ocaid:
+    availability = edition.get("availability", {})
+    # Solr reports "error" for books nobody can borrow or read, which needs no second opinion
+    if availability.get("status") == "error" and not availability.get("from_ebook_access") and ocaid:
         try:
             if gt := lending.get_cached_groundtruth_availability(ocaid):
                 # Copy, not mutate: the bulk dict may be shared with availabilities/editions
@@ -461,11 +376,8 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
     edition, provider = _select_edition(editions, requested, provider, selected_id, page)
     _attach_availability(edition, availabilities)
 
-    lending_state = lending.get_lending_state(
-        edition or work,
-        user=user,
-        check_loan_status=bool(user),
-    )
+    # The reader's own loan and place in line come later, from my-loan.js, so the page never waits on archive.org for them.
+    lending_state = lending.get_lending_state(edition or work, user=user)
 
     return BookPageContext(
         work=work,
@@ -475,7 +387,19 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
         previews=previews,
         show_observations=show_observations,
         lending_state=lending_state,
+        fill_slots=_fill_slots(page, edition, query_params, user),
     )
+
+
+def _fill_slots(page, edition, query_params, user) -> dict[str, str]:
+    """The fields a signed-in reader is asked to fill in, on an edition's own page at its latest revision.
+
+    A work page shows an edition the reader didn't choose, and an answer from their own copy would be wrong on it.
+    """
+    if not user or page.type.key != "/type/edition" or not edition or edition.key != page.key or page.is_fake_record() or query_params.get("v"):
+        return {}
+    field_guides = get_field_guides()
+    return {fld: field_guides[fld].action for fld in book_page.open_fields(edition, site.get(), user.key)}
 
 
 class revert(delegate.mode):
@@ -553,13 +477,8 @@ def setup():
     covers.setup()
     merge_authors.setup()
     # merge_works.setup() # ILE code
-    edits.setup()
     checkins.setup()
     yearly_reading_goals.setup()
-
-    from openlibrary.plugins.upstream import data, jsdef
-
-    data.setup()
 
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext
@@ -577,8 +496,6 @@ def setup():
             "locals": locals,
         }
     )
-
-    web.template.STATEMENT_NODES["jsdef"] = jsdef.JSDefNode
 
 
 setup()

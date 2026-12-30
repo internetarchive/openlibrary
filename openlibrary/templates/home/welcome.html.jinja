@@ -1,0 +1,49 @@
+{# Signed in, these introductory cards are hidden (home-member.css). #}
+{% from "home/onboarding_card.html.jinja" import onboarding_card %}
+<div class="carousel-section home-welcome">
+    <div class="carousel-section-header">
+        <h2 class="home-h2 home-h2--lead">{{ _("Welcome to Open Library") }}</h2>
+    </div>
+    <div class="carousel-container">
+        <ol-carousel class="carousel--native" breakpoints="[[600, 1], [1024, 2], [null, 3]]" label="{{ _('Welcome to Open Library') }}" data-config="{{ {'carouselKey': 'welcome'} | tojson | forceescape }}">
+            {{ onboarding_card(_("Read Free Library Books Online"),
+                _("Millions of books available through Controlled Digital Lending"),
+                "/static/images/onboarding/read.png",
+                "/help/faq/borrow",
+                track="OnboardingCarouselClick|Read",) }}
+            {{ onboarding_card(_("Set a Yearly Reading Goal"),
+                _("Learn how to set a yearly reading goal and track what you read"),
+                "/static/images/onboarding/reading_goal.svg",
+                "/help/faq/yearly-reading-goals",
+                track="OnboardingCarouselClick|YearlyReadingGoals",
+                attribution="Calendar by Oksana Latysheva from the Noun Project",) }}
+            {{ onboarding_card(_("Keep Track of your Favorite Books"),
+                _("Organize your Books using Lists & the Reading Log"),
+                "/static/images/onboarding/track.png",
+                "/help/faq/reading-log",
+                track="OnboardingCarouselClick|Organize",) }}
+            {{ onboarding_card(_("Try the virtual Library Explorer"),
+                _("Digital shelves organized like a physical library"),
+                "/static/images/onboarding/library_explorer.png",
+                "/explore",
+                track="OnboardingCarouselClick|Explore",) }}
+            {{ onboarding_card(_("Try Fulltext Search"),
+                _("Find matching results within the text of millions of books"),
+                "/static/images/onboarding/fulltext.png",
+                "/search/inside",
+                track="OnboardingCarouselClick|FulltextSearch",) }}
+            {{ onboarding_card(_("Volunteer at Open Library"),
+                _("Discover opportunities to improve the library"),
+                "/static/images/onboarding/volunteer.png",
+                "/volunteer",
+                track="OnboardingCarouselClick|Volunteer",
+                attribution="Volunteer by Candy Design from the Noun Project",) }}
+            {{ onboarding_card(_("Send us feedback"),
+                _("Your feedback will help us improve these cards"),
+                "/static/images/onboarding/feedback.png",
+                "https://forms.gle/enM9rGoPBGB89kd4A",
+                track="OnboardingCarouselClick|Feedback",
+                attribution="Reading by Chattapat from the Noun Project",) }}
+        </ol-carousel>
+    </div>
+</div>

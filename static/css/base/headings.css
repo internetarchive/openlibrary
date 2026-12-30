@@ -101,12 +101,18 @@ h6 {
   font-size: var(--font-size-label-medium);
 }
 
-.head h2 a {
+.head h2 a,
+.head h2 .text-button {
   color: inherit !important;
   text-decoration: none;
 }
 .head h2 a:hover {
   text-decoration: underline;
+}
+@media (hover: hover) and (pointer: fine) {
+  .head h2 .text-button:hover {
+    text-decoration: underline;
+  }
 }
 
 div.head h1,

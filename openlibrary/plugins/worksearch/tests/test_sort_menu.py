@@ -91,3 +91,14 @@ def test_exclude_leaves_out_options():
     assert "relevance" not in [i.value for i in build(None, exclude=["relevance"], default_sort="editions").items]
     menu = build(None, scheme="reading_log", default_sort="desc", exclude=["rating", "want_to_read"])
     assert [i.value for i in menu.items] == ["desc", "asc", "title", "old"]
+
+
+def test_param_menu_sets_its_own_query_key():
+    menu = build(
+        "series", path="/search/lists", params={"q": "dogs", "sort": "last_modified", "page": "2"}, scheme="list_types", param="type", default_sort="all"
+    )
+    assert (menu.selected_value, menu.selected_label) == ("series", "Series")
+    urls = {item.value: item.url for item in menu.items}
+    # The sort is kept; the default type carries no type param
+    assert urls["all"] == "/search/lists?q=dogs&sort=last_modified"
+    assert urls["user_list"] == "/search/lists?q=dogs&sort=last_modified&type=user_list"

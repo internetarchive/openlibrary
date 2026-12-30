@@ -1,0 +1,25 @@
+{% import "design/_example.html.jinja" as ex %}
+{% macro demos() %}
+    {# Same server-rendered opening state as the shelf-button demos — it is the
+       same work, and the sync script only keeps them in step after a change. #}
+    {% set garden = reading_state.get('OL69612W') or {} %}
+    <p class="ds-lead">
+        A highlighted page shared from a book, as the <a href="/snippets">snippets</a> feed shows it. The page image links to where it was shared from. Once the book is known, a bar under the image names it, with the cover rising out of the bar over the bottom of the page. The card knows nothing about shelves: the shelf button goes in its <code>actions</code> slot, where it stays in the page's DOM and is hydrated like any other.
+    </p>
+    {% call ex.example("Page only", "Before the book is resolved, or when it can't be: just the page, in a fixed 1.91:1 box so a grid doesn't reflow as images load.", output_style="width: 420px;") %}
+        <ol-snippet-card src="https://archive.org/download/secretgarden00burn/page/n20_w600.jpg" href="https://archive.org/details/secretgarden00burn/page/n20">
+        </ol-snippet-card>
+    {% endcall %}
+    {% call ex.example("With the book", "The cover, title and authors link to the book. Signed in, the shelf button opens on your real state for The Secret Garden and saves every change to your account.",
+        code="<ol-snippet-card src=\"https://archive.org/download/secretgarden00burn/page/n20_w600.jpg\"\n                 href=\"https://archive.org/details/secretgarden00burn/page/n20\"\n                 book-title=\"The Secret Garden\"\n                 book-href=\"/books/OL7096476M/The_Secret_Garden\"\n                 cover-src=\"https://covers.openlibrary.org/b/id/8236879-M.jpg\"\n                 authors='[{\"name\": \"Frances Hodgson Burnett\", \"href\": \"/authors/OL23767A/Frances_Hodgson_Burnett\"}]'>\n  <ol-shelf-button slot=\"actions\" variant=\"outline\"\n                   user-key=\"/people/you\"\n                   work-key=\"/works/OL69612W\"\n                   book-title=\"The Secret Garden\">\n  </ol-shelf-button>\n</ol-snippet-card>",
+        output_style="width: 420px; padding-top: 16px;") %}
+        <ol-snippet-card src="https://archive.org/download/secretgarden00burn/page/n20_w600.jpg" href="https://archive.org/details/secretgarden00burn/page/n20" book-title="The Secret Garden" book-href="/books/OL7096476M/The_Secret_Garden" cover-src="https://covers.openlibrary.org/b/id/8236879-M.jpg" authors='[{"name": "Frances Hodgson Burnett", "href": "/authors/OL23767A/Frances_Hodgson_Burnett"}]'>
+            <ol-shelf-button class="demo-secret-garden" slot="actions" variant="outline" user-key="{{ user_key }}" work-key="/works/OL69612W" book-title="The Secret Garden" {% if garden.get('shelf') %}shelf="{{ garden['shelf'] }}"{% endif %} {% if garden.get('rating') %}rating="{{ garden['rating'] }}"{% endif %}>
+            </ol-shelf-button>
+        </ol-snippet-card>
+    {% endcall %}
+    {% call ex.example("Deletable", "For whoever moderates the feed. The × fires ol-snippet-card-delete and leaves the card in place; the listener confirms, deletes, and removes it.", output_style="width: 420px;") %}
+        <ol-snippet-card deletable src="https://archive.org/download/secretgarden00burn/page/n20_w600.jpg" href="https://archive.org/details/secretgarden00burn/page/n20">
+        </ol-snippet-card>
+    {% endcall %}
+{% endmacro %}

@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Run tests against a local Docker instance:
- *   OL_MOUNT_DIR="$(pwd)" docker compose up -d web infobase db memcached home covers
+ *   OL_MOUNT_DIR="$(pwd)" docker compose up -d web fast_web db valkey home covers
  *   npx playwright install chromium chromium-headless-shell
  *   npm run test:e2e
  *

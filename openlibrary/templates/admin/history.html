@@ -16,7 +16,8 @@ $def with (history)
             <td class="displayname">
                 $if v.author:
                     <a href="/admin$v.author.key">$v.author.displayname</a>
-                @<a href="/admin/ip/$v.ip">$v.ip</a>
+                $else:
+                    <a href="/admin/ip/$v.ip">$v.ip</a>
             </td>
             <td class="path"><a href="$v.key">$v.key</a></td>
             <td class="comment">$v.comment</td>

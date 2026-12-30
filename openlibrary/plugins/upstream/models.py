@@ -17,11 +17,19 @@ from openlibrary.core.models import Image
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.table_of_contents import TableOfContents
 from openlibrary.plugins.upstream.utils import MultiDict, get_identifier_config
-from openlibrary.plugins.worksearch.code import works_by_author, works_by_author_async
+from openlibrary.plugins.worksearch.code import (
+    get_solr_edition_access,
+    get_solr_edition_access_for_work,
+    works_by_author,
+    works_by_author_async,
+)
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.solr.solr_types import SolrDocument
-from openlibrary.utils import dateutil  # noqa: F401 side effects may be needed
+from openlibrary.utils import (
+    dateutil,  # noqa: F401 side effects may be needed
+    uniq,
+)
 from openlibrary.utils.isbn import (
     isbn_10_to_isbn_13,
     isbn_13_to_isbn_10,
@@ -29,6 +37,8 @@ from openlibrary.utils.isbn import (
 )
 from openlibrary.utils.lccn import normalize_lccn
 from openlibrary.utils.request_context import site
+
+logger = logging.getLogger("openlibrary.upstream")
 
 
 def follow_redirect(doc):
@@ -365,18 +375,32 @@ class Edition(models.Edition):
         w = self.weight
         return w and UnitParser(["value"]).parse(w)
 
+    def get_weight_display(self) -> str | None:
+        """The weight as stored, with its unit translated, e.g. "270 grams"."""
+        return translate_units(self.weight)
+
     def set_weight(self, w):
-        self.weight = w and UnitParser(["value"]).format(w)
+        if w:
+            self.weight = UnitParser(["value"]).format(w)
+        elif (self.get_weight() or {}).get("value"):
+            # Only clear a weight the edit form displayed; one it can't parse renders as empty.
+            self.weight = None
 
     def get_physical_dimensions(self):
         d = self.physical_dimensions
         return d and UnitParser(["height", "width", "depth"]).parse(d)
 
+    def get_physical_dimensions_display(self) -> str | None:
+        """The dimensions as stored, with their unit translated, e.g. "21 x 14 x 2 centimeters"."""
+        return translate_units(self.physical_dimensions)
+
     def set_physical_dimensions(self, d):
-        # don't overwrite physical dimensions if nothing was passed in - there
-        # may be dimensions in the database that don't conform to the d x d x d format
+        fields = ["height", "width", "depth"]
         if d:
-            self.physical_dimensions = UnitParser(["height", "width", "depth"]).format(d)
+            self.physical_dimensions = UnitParser(fields).format(d)
+        elif any((self.get_physical_dimensions() or {}).get(f) for f in fields):
+            # Only clear dimensions the edit form displayed; ones like "24 cm" render as empty.
+            self.physical_dimensions = None
 
     def get_toc_text(self) -> str:
         if toc := self.get_table_of_contents():
@@ -523,7 +547,7 @@ class Author(models.Author):
     async def get_work_count(self):
         """Returns the number of works by this author."""
         # TODO: avoid duplicate works_by_author calls
-        result = await works_by_author_async(self.get_olid(), rows=0)
+        result = await works_by_author_async(self.get_olid(), rows=0, request_label="AUTHOR_WORK_COUNT")
         return result.num_found
 
     def as_fake_solr_record(self):
@@ -702,49 +726,98 @@ class Work(models.Work):
         limit: int | None = None,
         keys: list[str] | None = None,
     ) -> list[Edition]:
+        """Get this work's editions sorted by publication year.
+
+        Uses Solr to filter and sort edition keys when the work is indexed,
+        then hydrates full Edition records via a single DB get_many lookup,
+        falling back to Infogami DB queries if the work is not in Solr or Solr fails.
+
+        :param bool ebooks_only: filter to editions with readable/borrowable ebooks
+        :param int | None limit: max editions to return (None returns all up to 10,000)
+        :param list[str] keys: ensure specific edition keys are included
         """
-        Get this work's editions sorted by publication year
-        :param list[str] keys: ensure keys included in fetched editions
-        """
+        edition_keys: list[str] = []
+        ebook_access: dict[str, str | None] = {}
+        query_db = False
+        try:
+            if self._solr_data:  # Confirms the record is in solr
+                ebook_access = get_solr_edition_access_for_work(
+                    work_key=self.key,
+                    ebooks_only=ebooks_only,
+                    limit=limit,
+                )
+                edition_keys = list(ebook_access)
+            else:
+                query_db = True
+        except Exception:
+            logger.exception("Failed to fetch Solr edition keys for work %s, falling back to DB", self.key)
+            query_db = True
+
+        if query_db:
+            edition_keys = self._get_sorted_edition_keys_db(ebooks_only=ebooks_only, limit=limit)
+
+        edition_keys.extend(keys or [])
+        editions = site.get().get_many(uniq(edition_keys))
+        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+
+        from openlibrary.book_providers import EbookAccess
+
+        # Availability comes from Solr's ebook_access, so a page never waits on archive.org for it;
+        # load-availability.js checks in the browser whether borrowable copies are free.
+        if not query_db and (missing := [ed.key for ed in editions if ed.ocaid and ed.key not in ebook_access]):
+            try:
+                ebook_access |= get_solr_edition_access(missing)
+            except Exception:
+                logger.exception("Failed to fetch ebook_access for %s", missing)
+
+        # Only editions Solr can't answer for are asked about here
+        availability = lending.get_availability("identifier", [ed.ocaid for ed in editions if ed.ocaid and not ebook_access.get(ed.key)])
+        for ed in editions:
+            if ed.ocaid and (access := ebook_access.get(ed.key)):
+                ed.availability = lending.get_ebook_access_availability(ed.ocaid, EbookAccess.from_solr_str(access))
+            else:
+                ed.availability = availability.get(ed.ocaid) or {"status": "error"}
+
+        return editions
+
+    def _get_sorted_edition_keys_db(
+        self,
+        ebooks_only: bool = False,
+        limit: int | None = None,
+    ) -> list[str]:
+        """Legacy Infogami DB fallback for fetching a work's edition keys."""
         db_query = {"type": "/type/edition", "works": self.key}
         db_query["limit"] = limit or 10000  # type: ignore[assignment]
 
-        edition_keys = []
+        try:
+            solr_data = self._solr_data
+        except Exception:
+            solr_data = None
+
+        edition_keys: list[str] = []
         if ebooks_only:
-            if self._solr_data:
+            if solr_data:
                 from openlibrary.book_providers import get_book_providers
 
                 # Always use solr data whether it's up to date or not
                 # to determine which providers this book has
                 # We only make additional queries when a
                 # trusted book provider identifier is present
-                for provider in get_book_providers(self._solr_data):
+                for provider in get_book_providers(solr_data):
                     query = {**db_query, **provider.editions_query}
                     edition_keys += site.get().things(query)
             else:
                 db_query["ocaid~"] = "*"
 
         if not edition_keys:
-            solr_is_up_to_date = self._solr_data and self._solr_data.get("edition_key") and len(self._solr_data.get("edition_key")) == self.edition_count
+            solr_is_up_to_date = solr_data and solr_data.get("edition_key") and len(solr_data.get("edition_key")) == self.edition_count
             if solr_is_up_to_date:
-                edition_keys += ["/books/" + olid for olid in self._solr_data.get("edition_key")]
+                edition_keys += ["/books/" + olid for olid in solr_data.get("edition_key")]
             else:
                 # given librarians are probably doing this, show all editions
                 edition_keys += site.get().things(db_query)
 
-        edition_keys.extend(keys or [])
-        editions = site.get().get_many(list(set(edition_keys)))
-        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
-
-        # 2022-03 Once we know the availability-type of editions (e.g. open)
-        # via editions-search, we can sidestep get_availability to only
-        # check availability for borrowable editions
-        ocaids = [ed.ocaid for ed in editions if ed.ocaid]
-        availability = lending.get_availability("identifier", ocaids)
-        for ed in editions:
-            ed.availability = availability.get(ed.ocaid) or {"status": "error"}
-
-        return editions
+        return edition_keys
 
     def has_ebook(self):
         w = self._solr_data or {}
@@ -752,11 +825,16 @@ class Work(models.Work):
 
     first_publish_year = property(lambda self: self._solr_data.get("first_publish_year"))
 
-    def get_edition_covers(self):
+    def get_edition_covers(self) -> list[tuple[Edition, Image]]:
+        """Each edition's cover that the work doesn't have itself, with the edition it came from."""
         editions = site.get().get_many(site.get().things({"type": "/type/edition", "works": self.key, "limit": 1000}))
-        existing = {int(c.id) for c in self.get_covers()}
-        covers = [e.get_cover() for e in editions]
-        return [c for c in covers if c and int(c.id) not in existing]
+        seen = {int(c.id) for c in self.get_covers(use_solr=False)}
+        found = []
+        for edition in editions:
+            if (cover := edition.get_cover()) and int(cover.id) not in seen:
+                seen.add(int(cover.id))
+                found.append((edition, cover))
+        return found
 
     def as_fake_solr_record(self):
         record = {
@@ -850,11 +928,6 @@ class User(models.User):
     def get_users_settings(self):
         return self.preferences()
 
-    def get_creation_info(self):
-        if web.ctx.path.startswith("/admin"):
-            d = site.get().versions({"key": self.key, "sort": "-created", "limit": 1})[0]
-            return web.storage({"ip": d.ip, "member_since": d.created})
-
     def get_edit_count(self) -> int:
         if web.ctx.path.startswith("/admin"):
             return site.get()._request("/count_edits_by_user", data={"key": self.key})
@@ -896,6 +969,24 @@ class UnitParser:
         rx = re.compile(pattern)
         m = rx.match(s)
         return m and web.storage(zip(self.fields + ["units"], m.groups()))
+
+
+def translate_units(value: str | None) -> str | None:
+    """A stored weight or dimensions value with its unit translated, e.g. "270 grams"."""
+    if not value:
+        return value
+    head, sep, unit = value.rpartition(" ")
+    labels = {
+        # NOTE: A dimensions unit, shown after the numbers, e.g. "21 x 14 x 2 centimeters".
+        "centimeters": _("centimeters"),
+        "inches": _("inches"),
+        # NOTE: A weight unit, shown after the number, e.g. "270 grams".
+        "grams": _("grams"),
+        "kilos": _("kilos"),
+        "ounces": _("ounces"),
+        "pounds": _("pounds"),
+    }
+    return head + sep + labels.get(unit, unit)
 
 
 class Changeset(client.Changeset):

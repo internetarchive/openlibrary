@@ -20,7 +20,7 @@ from pydantic import BaseModel, BeforeValidator, Field
 from starlette.responses import RedirectResponse
 
 from openlibrary import accounts
-from openlibrary.core import lending
+from openlibrary.core import ia, lending
 from openlibrary.core.admin import get_unique_logins_since
 from openlibrary.core.bestbook import Bestbook
 from openlibrary.core.env import get_ol_env
@@ -34,9 +34,11 @@ from openlibrary.fastapi.auth import (
     require_authenticated_user,
 )
 from openlibrary.fastapi.models import (
+    PageParams,
     Pagination,
     parse_comma_separated_list,
 )
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.plugins.openlibrary.api import (
     bestbook_award,
     get_bookshelves_summary,
@@ -127,8 +129,31 @@ async def post_book_availability(
     return await lending.get_availability_async(id_type, request.ids)
 
 
-class TrendingRequestParams(Pagination):
-    limit: int | None = Field(None, ge=0, le=1000, description="Maximum number of results per page.")  # type: ignore[assignment]
+class DownloadFormats(BaseModel):
+    pdf: str | None = None
+    txt: str | None = None
+    epub: str | None = None
+    mobi: str | None = None
+
+
+class DownloadOptionsResponse(BaseModel):
+    restricted: bool = Field(description="Whether the public can't download the item's files")
+    formats: DownloadFormats = Field(description="Download URLs; null where the item has no such file, or is restricted")
+
+
+@nonblocking
+@router.get("/download_options/ia/{ocaid}.json", include_in_schema=False)
+async def download_options(
+    ocaid: Annotated[str, Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$", max_length=100, description="Internet Archive identifier")],
+) -> DownloadOptionsResponse:
+    options = await ia.get_download_options(ocaid)
+    if options is None:
+        raise HTTPException(status_code=503, detail="No metadata from archive.org", headers={"Cache-Control": "no-store"})
+    return DownloadOptionsResponse(**options)
+
+
+class TrendingRequestParams(PageParams):
+    limit: int | None = Field(None, ge=0, le=1000, description="Maximum number of results per page.")
     hours: int = Field(0, ge=0, description="Custom number of hours to look back.")
     days: int = Field(0, ge=0, description="Custom number of days to look back.")
     sort_by_count: bool = Field(True, description="Sort results by total log count (most-logged first).")
@@ -226,12 +251,20 @@ class RatingsResponse(BaseModel):
     def from_work_summary(cls, stats: WorkRatingsSummary | None) -> RatingsResponse:
         if not stats:
             return cls(summary=RatingsSummary(), counts={str(star): 0 for star in range(1, 6)})
+        rating_counts = (
+            stats["ratings_count_1"],
+            stats["ratings_count_2"],
+            stats["ratings_count_3"],
+            stats["ratings_count_4"],
+            stats["ratings_count_5"],
+        )
         return cls(
             summary=RatingsSummary(average=stats["ratings_average"], count=stats["ratings_count"], sortable=stats["ratings_sortable"]),
-            counts={str(star): stats[f"ratings_count_{star}"] for star in range(1, 6)},  # type: ignore[literal-required]
+            counts={str(star): count for star, count in enumerate(rating_counts, 1)},
         )
 
 
+@nonblocking
 @router.get("/works/OL{work_id}W/ratings.json")
 async def get_ratings(work_id: Annotated[int, Path()]) -> RatingsResponse:
     """Get ratings summary for a work."""
@@ -243,7 +276,7 @@ async def post_ratings(
     work_id: Annotated[int, Path(gt=0)],
     user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
     rating: Annotated[int | None, Form(ge=1, le=5)] = None,
-    edition_id: Annotated[str | None, Form()] = None,
+    edition_id: Annotated[str | None, Form(pattern=r"^(/books/)?OL\d+M$")] = None,
 ) -> dict[str, str]:
     """Register or remove a rating for a work.
 
@@ -269,6 +302,7 @@ class BooknoteResponse(BaseModel):
     success: str = Field(..., description="Status message")
 
 
+@nonblocking
 @router.post("/works/OL{work_id}W/notes", response_model=BooknoteResponse)
 @router.post("/works/OL{work_id}W/notes.json", response_model=BooknoteResponse)
 async def booknotes_post(
@@ -300,6 +334,7 @@ async def booknotes_post(
     return BooknoteResponse(success="note added")
 
 
+@nonblocking
 @router.get("/works/OL{work_id}W/bookshelves.json")
 async def get_work_bookshelves(work_id: Annotated[int, Path(gt=0)]) -> dict:
     """Get reading-log shelf counts for a work."""
@@ -460,6 +495,7 @@ class FollowEntry(BaseModel):
     created: datetime | None = None
 
 
+@nonblocking
 @router.get("/people/{username}/follows.json", response_model=list[FollowEntry])
 async def get_patron_follows(
     username: Annotated[str, Path(pattern=r"^[^/]+$")],
@@ -494,6 +530,7 @@ async def patrons_observations():
     pass
 
 
+@nonblocking
 @router.get(
     "/observations.json",
     description="Returns anonymized community reviews for a list of works.",
@@ -522,6 +559,7 @@ class BestbookCountResponse(BaseModel):
 BestbookAwardOp = Literal["add", "remove", "update"]
 
 
+@nonblocking
 @router.post(
     "/works/OL{work_id}W/awards.json",
     response_model=BestbookAwardResponse,
@@ -555,6 +593,7 @@ async def post_bestbook_award(
     )
 
 
+@nonblocking
 @router.get("/awards/count.json", response_model=BestbookCountResponse)
 async def get_bestbook_count(
     work_id: Annotated[str | None, Query(pattern=r"^(?:/works/)?(?:OL)?[0-9]+W?$", description="Numeric work ID or work OLID, e.g. 123 or OL123W")] = None,

@@ -1,11 +1,19 @@
 """Tests for POST /authors/merge.json (FastAPI merge_authors_json endpoint)."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from infogami.infobase.client import ClientException
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from openlibrary.fastapi.auth import AuthenticatedUser
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +32,7 @@ def _setup_request_context():
 
 
 @pytest.fixture
-def mock_user_factory(monkeypatch):
+def mock_user_factory(monkeypatch: pytest.MonkeyPatch):
     """Factory fixture to create and mock users with configurable roles.
 
     Usage:
@@ -38,6 +46,8 @@ def mock_user_factory(monkeypatch):
     ):
         user = MagicMock()
         user.is_librarian_or_higher.return_value = is_admin or is_librarian or is_super_librarian
+        # Super-librarian gate (admins are super-librarian-or-higher too).
+        user.is_super_librarian_or_higher.return_value = is_admin or is_super_librarian
         monkeypatch.setattr(
             "openlibrary.fastapi.auth.get_current_user",
             lambda: user,
@@ -74,8 +84,8 @@ def mock_merge_queue_update():
 class TestMergeAuthorsJson:
     def test_merge_success(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -103,8 +113,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_success_with_mrid(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -126,8 +136,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_invalid_mrid_returns_422_before_merging(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -145,8 +155,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_success_without_mrid_creates_request(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -165,7 +175,7 @@ class TestMergeAuthorsJson:
         assert response.status_code == 200
         mock_merge_queue_update.assert_awaited_once_with(username="testuser", mrid=None, olids="/authors/OL1A,/authors/OL2A", comment=None)
 
-    def test_merge_unauthenticated(self, fastapi_client):
+    def test_merge_unauthenticated(self, fastapi_client: TestClient):
         """Unauthenticated request returns 401 (from require_authenticated_user)."""
         response = fastapi_client.post(
             "/authors/merge.json",
@@ -178,8 +188,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_forbidden_non_librarian(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
     ):
         """Regular user without librarian/admin role cannot merge authors."""
@@ -198,15 +208,21 @@ class TestMergeAuthorsJson:
         )
         assert response.status_code == 403
 
-    def test_merge_allowed_for_librarian(
+    def test_merge_forbidden_for_plain_librarian(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
     ):
-        """Librarian (not admin) can merge authors."""
+        """A plain librarian (not super-librarian/admin) cannot execute author merges.
+
+        Regression test for GHSA-76ph-mjgc-3wrf (CWE-862): author merge execution
+        must be gated on super-librarian-or-higher, mirroring the edition merge
+        path. Plain librarians only *request* merges; they must not execute them.
+        The call is rejected with 403 before the merge engine runs.
+        """
         mock_user_factory(
             is_admin=False,
             is_librarian=True,
@@ -220,12 +236,14 @@ class TestMergeAuthorsJson:
                 "duplicates": ["/authors/OL2A"],
             },
         )
-        assert response.status_code == 200
+        assert response.status_code == 403
+        mock_merge_engine.merge.assert_not_called()
+        mock_merge_queue_update.assert_not_called()
 
     def test_merge_allowed_for_super_librarian(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -248,8 +266,8 @@ class TestMergeAuthorsJson:
 
     def test_merge_raises_400_on_client_exception(
         self,
-        fastapi_client,
-        mock_authenticated_user,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
         mock_user_factory,
         mock_merge_engine,
         mock_merge_queue_update,
@@ -267,3 +285,30 @@ class TestMergeAuthorsJson:
         )
         assert response.status_code == 400
         assert response.json() == {"detail": {"error": "not_found", "message": "internal error"}}
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param({"master": "/authors/OL1A", "duplicates": ["/authors/"]}, id="empty-duplicate-key"),
+            pytest.param({"master": "/authors/OL1A", "duplicates": ["/works/OL1W"]}, id="non-author-duplicate"),
+            pytest.param({"master": "/authors/", "duplicates": ["/authors/OL2A"]}, id="empty-master-key"),
+            pytest.param({"master": "/authors/OL1A", "duplicates": []}, id="no-duplicates"),
+            pytest.param({"master": "/authors/OL1A", "duplicates": ["/authors/OL1A"]}, id="master-in-duplicates"),
+        ],
+    )
+    def test_merge_rejects_bad_keys(
+        self,
+        fastapi_client: TestClient,
+        mock_authenticated_user: AuthenticatedUser,
+        mock_user_factory,
+        mock_merge_engine,
+        mock_merge_queue_update,
+        body,
+    ):
+        """Bad keys are rejected before any redirect is saved, so a merge can't create /authors/."""
+        mock_user_factory(is_admin=True)
+
+        response = fastapi_client.post("/authors/merge.json", json=body)
+        assert response.status_code == 422
+        mock_merge_engine.merge.assert_not_called()
+        mock_merge_queue_update.assert_not_called()

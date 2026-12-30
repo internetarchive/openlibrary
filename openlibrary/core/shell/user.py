@@ -23,6 +23,7 @@ class ShellUser:
     """What the shell shows about the logged-in user."""
 
     key: str
+    displayname: str
     created: datetime | None
     ia_id: str | None
     is_librarian: bool  # librarian, super-librarian or admin
@@ -38,7 +39,7 @@ def load_shell_user() -> ShellUser | None:
     in a worker thread.
     """
     # TODO: Make this async so FastAPI pages need no worker thread. It blocks on infobase
-    # (the session's user, the usergroup lookups, the account store) and memcache. The
+    # (the session's user, the usergroup lookups, the account store) and Valkey. The
     # usergroup lookups can use openlibrary.core.infobase_async.things() today; the user
     # and the account store need async readers there, plus checking the session cookie
     # locally. Then SitePageRoute awaits it and web.py calls it through async_bridge.run.
@@ -48,6 +49,7 @@ def load_shell_user() -> ShellUser | None:
     is_super_librarian = _safe(lambda: bool(user.is_super_librarian_or_higher()), False)
     return ShellUser(
         key=key,
+        displayname=_safe(lambda: user.displayname or key.rsplit("/", maxsplit=1)[-1], key.rsplit("/", maxsplit=1)[-1]),
         created=getattr(user, "created", None),
         ia_id=_safe(lambda: get_internet_archive_id(key), None),
         # Also records the librarian flag for the request metrics (User.is_librarian_or_higher).

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?><?xml-stylesheet type="text/xsl" href="static/style.xsl"?><OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd"><responseDate>2026-12-13T04:32:17Z</responseDate><request verb="GetRecord" identifier="oai:directory.doabooks.org:20.500.12854/84645" metadataPrefix="xoai">https://directory.doabooks.org/oai/request</request><GetRecord><record><header><identifier>oai:directory.doabooks.org:20.500.12854/84645</identifier><datestamp>2022-06-22T10:45:29Z</datestamp><setSpec>com_20.500.12854_5</setSpec><setSpec>col_20.500.12854_6</setSpec></header><metadata><metadata xmlns="http://www.lyncode.com/xoai" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lyncode.com/xoai http://www.lyncode.com/xsd/xoai.xsd">
+<element name="dc">
+<element name="contributor">
+<element name="author">
+<element name="none">
+<field name="value">Wunner, Katharina</field>
+<field name="authority">9de64ae3-c704-45b8-ad2d-53f181549bb3</field>
+</element>
+</element>
+</element>
+<element name="date">
+<element name="accessioned">
+<element name="none">
+<field name="value">2022-06-22T10:45:26Z</field>
+</element>
+</element>
+<element name="available">
+<element name="none">
+<field name="value">2022-06-22T10:45:26Z</field>
+</element>
+</element>
+<element name="issued">
+<element name="none">
+<field name="value">2022-06-15</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="uri">
+<element name="none">
+<field name="value">https://directory.doabooks.org/handle/20.500.12854/84645</field>
+</element>
+</element>
+</element>
+<element name="description">
+<element name="abstract">
+<element name="en_US">
+<field name="value">How can access to machine-generated, non-personal industry data be improved? The author addresses this question on the basis of an economically justified need for regulation in the digital economy. With a view to the deficits of previous approaches under intellectual property and competition law, she presents a data access regime under contract law. This operates on the basis of an alternative understanding of contract theory and the idea of a modern private law that is not only dedicated to the freedom of the individual, but is also a means of controlling behaviour. Contractual data access rights are therefore based on a "regulative contract law for the data economy".</field>
+</element>
+</element>
+<element name="version">
+<element name="en_US">
+<field name="value">Published</field>
+</element>
+</element>
+</element>
+<element name="language">
+<element name="en_US">
+<field name="value">ger</field>
+</element>
+</element>
+<element name="relation">
+<element name="ispartofseries">
+<element name="en_US">
+<field name="value">Recht und Digitalisierung | Digitization and the Law</field>
+</element>
+</element>
+</element>
+<element name="subject">
+<element name="classification">
+<element name="en_US">
+<field name="value">LNB</field>
+</element>
+</element>
+<element name="other">
+<element name="en_US">
+<field name="value">Data Act,   Datennutzungsrecht,   Datenportabilität,   Datenwirtschaft,   Digitalisierung,   DS-GVO,   Industriedaten,   Daten,   immaterielle/unkörperliche Güter,   smart factory,   Industrie 4.0,   Data Economy,   Zugangsregeln,   Datenzugang,   Europäische Datenwirtschaft</field>
+</element>
+</element>
+</element>
+<element name="title">
+<element name="en_US">
+<field name="value">Ein regulatives Vertragsrecht für die Datenwirtschaft</field>
+</element>
+<element name="alternative">
+<element name="en_US">
+<field name="value">Vertragsrechtliche Optionen zur Vermeidung von Effizienzverlusten bei der (Weiter-)Verwertung maschinengenerierter Daten in der Industrie 4.0</field>
+</element>
+</element>
+</element>
+<element name="type">
+<element name="none">
+<field name="value">book</field>
+</element>
+</element>
+</element>
+<element name="oapen">
+<element name="abstract">
+<element name="otherlanguage">
+<element name="en_US">
+<field name="value">Wie lässt sich der Zugang zu maschinengenerierten, nicht-personenbezogenen Industriedaten verbessern? Dieser Frage geht die Autorin aufbauend auf einem ökonomisch begründeten Regulierungsbedürfnis in der Digitalwirtschaft nach. Mit Blick auf die Defizite bisheriger immaterialgüter- und wettbewerbsrechtlichen Ansätze stellt sie ein vertragsrechtliches Datenzugangsregime vor. Dieses operiert aufbauend auf einem alternativen vertragstheoretischen Vorverständnis und der Vorstellung von einem modernen Privatrecht, das sich nicht nur der Freiheit des Einzelnen verschrieben hat, sondern auch ein Mittel zur Verhaltenssteuerung ist. Vertragliche Datenzugangsrechte basieren daher auf einem „regulativen Vertragsrecht für die Datenwirtschaft“.</field>
+</element>
+</element>
+</element>
+<element name="identifier">
+<element name="doi">
+<element name="en_US">
+<field name="value">10.5771/9783748934134</field>
+</element>
+</element>
+</element>
+<element name="relation">
+<element name="isbn">
+<element name="en_US">
+<field name="value">978-3-7489-3413-4</field>
+</element>
+</element>
+</element>
+<element name="series">
+<element name="number">
+<element name="en_US">
+<field name="value">Band 6</field>
+</element>
+</element>
+</element>
+<element name="pages">
+<element name="en_US">
+<field name="value">475</field>
+</element>
+</element>
+<element name="place">
+<element name="publication">
+<element name="en_US">
+<field name="value">Baden-Baden</field>
+</element>
+</element>
+</element>
+</element>
+<element name="bundles">
+<element name="bundle">
+<field name="name">THUMBNAIL</field>
+<element name="bitstreams">
+<element name="bitstream">
+<field name="name">01.png</field>
+<field name="originalName">01.png</field>
+<field name="description"/>
+<field name="format">image/png</field>
+<field name="size">4078</field>
+<field name="url">https://directory.doabooks.org/bitstream/20.500.12854/84645/1/01.png</field>
+<field name="checksum">c1374c45c11535ec5ce733134fd3d251</field>
+<field name="checksumAlgorithm">MD5</field>
+<field name="sid">1</field>
+<field name="oapenidentifierdownloadUrl">https://doi.org/10.5771/9783748934134</field>
+<field name="oapenrelationisbn">978-3-7489-3413-4</field>
+<field name="dcidentifierurlwebshop">https://www.nomos-shop.de/nomos/titel/ein-regulatives-vertragsrecht-fuer-die-datenwirtschaft-id-105923/</field>
+<field name="rightsuri">https://creativecommons.org/licenses/by/4.0/</field>
+<field name="rights">CC-BY</field>
+</element>
+</element>
+</element>
+<element name="bundle">
+<field name="name">EXPORT</field>
+<element name="bitstreams"/>
+</element>
+</element>
+<element name="others">
+<field name="uuid">346b4dce-5a64-479a-a13a-18728990e288</field>
+<field name="handle">20.500.12854/84645</field>
+<field name="identifier">oai:directory.doabooks.org:20.500.12854/84645</field>
+<field name="lastModifyDate">2022-06-22 10:45:29.318</field>
+</element>
+<element name="repository">
+<field name="name">DOAB PROD Instance</field>
+<field name="mail">info@oapen.org</field>
+</element>
+<element name="linkedItemsMetadata"/>
+</metadata></metadata></record></GetRecord></OAI-PMH>

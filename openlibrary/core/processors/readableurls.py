@@ -106,13 +106,6 @@ def _get_object(site, key):
     if obj is None and basename.startswith("OL") and basename.endswith("A"):
         key = "/authors/" + basename
         obj = site.get(key)
-
-    # Disabled temporarily as the index is not ready the db
-
-    # if obj is None and re.compile(r"/.*/OL\d+[A-Z]"):
-    #    olid = web.safestr(key).split("/")[-1]
-    #    key = site._request("/olid_to_key", data={"olid": olid}).key
-    #    obj = key and site.get(key)
     return obj
 
 
@@ -163,7 +156,12 @@ def get_readable_path(site, path, patterns, encoding=None):
 
     if thing and thing.type.key == _type:
         title = thing.get(_property) or default_title
-        middle = "/" + quote_plus(h.urlsafe(title.strip()))
+        title_slug = quote_plus(h.urlsafe(title.strip()))
+        # Keep a bare list action as the suffix, unless it is the canonical title.
+        # "editions" is not listed: its only route is /editions.yml, which returns early above.
+        if _type in ("/type/list", "/type/series") and not suffix and middle in ("export", "embed", "edit", "preview.png") and middle != title_slug:
+            suffix = "/" + middle
+        middle = "/" + title_slug
     else:
         middle = ""
 

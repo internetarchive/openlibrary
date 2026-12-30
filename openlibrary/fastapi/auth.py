@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import logging
 from typing import Annotated
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, Field
 
-from infogami import config
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_secret_key, verify_hash
+from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core.shell.user import ShellUser
+from openlibrary.fastapi.shared.dependencies import get_fullpath
+from openlibrary.fastapi.shared.site_page import CurrentUserDep  # noqa: TC001
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +48,7 @@ class AuthenticatedUser(BaseModel):
 # Define the session cookie as a FastAPI security scheme so it appears
 # in the auto-generated OpenAPI/Swagger documentation.
 session_cookie = APIKeyCookie(
-    name=config.get("login_cookie_name", "session"),
+    name=LOGIN_COOKIE_NAME,
     auto_error=False,
 )
 
@@ -167,10 +170,13 @@ def is_librarian(
     return _is_librarian_from_authenticated_user(user)
 
 
-async def require_librarian(
+def require_librarian(
     _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
 ) -> AuthenticatedUser:
     """FastAPI dependency that requires librarian-level access.
+
+    A plain ``def``, so FastAPI runs it in the threadpool: ``get_current_user``
+    blocks on infobase.
 
     Checks that the authenticated user has admin, librarian, or super-librarian role.
     Returns 403 if the user lacks sufficient permissions.
@@ -193,6 +199,49 @@ async def require_librarian(
 
 
 LibrarianDep = Annotated[AuthenticatedUser, Depends(require_librarian)]
+
+
+def require_login_or_redirect(user: CurrentUserDep, fullpath: Annotated[str, Depends(get_fullpath)]) -> ShellUser:
+    """For HTML pages: the logged-in user, or a 303 to the login page that returns here afterwards."""
+    if user is None:
+        raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": "/account/login?" + urlencode({"redirect": fullpath})})
+    return user
+
+
+LoginOrRedirectDep = Annotated[ShellUser, Depends(require_login_or_redirect)]
+
+
+def require_super_librarian_or_higher(
+    _: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
+) -> AuthenticatedUser:
+    """FastAPI dependency that requires super-librarian-level access.
+
+    A plain ``def``, so FastAPI runs it in the threadpool: ``get_current_user``
+    blocks on infobase.
+
+    Checks that the authenticated user is an admin or super-librarian
+    (``is_super_librarian_or_higher``). Returns 403 if the user lacks
+    sufficient permissions. Narrower than ``require_librarian``, which also
+    admits ordinary librarians.
+
+    Usage:
+        @router.delete("/protected")
+        async def protected_route(
+            _: Annotated[AuthenticatedUser, Depends(require_super_librarian_or_higher)],
+        ):
+            return {"message": "You have super-librarian access!"}
+    """
+    user = get_current_user()
+    if not (user and user.is_super_librarian_or_higher()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions",
+        )
+
+    return _
+
+
+SuperLibrarianOrHigherDep = Annotated[AuthenticatedUser, Depends(require_super_librarian_or_higher)]
 
 
 async def require_maintainer(
@@ -221,3 +270,21 @@ async def require_maintainer(
 
 
 MaintainerDep = Annotated[AuthenticatedUser, Depends(require_maintainer)]
+
+
+def require_admin() -> None:
+    """Require membership in the /usergroup/admin group, as web.py's /admin pages do.
+
+    ``require_super_librarian_or_higher`` admits super-librarians; the admin
+    pages are narrower and check the admin usergroup itself. Anonymous and
+    signed-in non-admins both get 403, as ``render.permission_denied`` did.
+    """
+    user = get_current_user()
+    if not (user and user.is_admin()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions",
+        )
+
+
+AdminDep = Annotated[None, Depends(require_admin)]

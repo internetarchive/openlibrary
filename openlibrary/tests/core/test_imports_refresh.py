@@ -348,7 +348,7 @@ class TestBatchInserts:
         monkeypatch.setattr(batch_insert_db, "query", unexpected_query)
         result = getattr(batch, method)([])
         if method == "add_items":
-            assert result is None
+            assert result == 0
         else:
             assert result == {"added": 0, "refreshed": 0, "unchanged": 0, "skipped_in_flight": 0}
 
@@ -357,8 +357,8 @@ class TestLegacyBatchInserts:
     def test_legacy_and_dict_items_can_share_one_insert(self, batch_insert_db):
         batch = Batch.new("mixed-input")
         record = {"ia_id": "partner:1", "status": "needs_review", "submitter": "patron", "data": {"title": "A Book"}}
-        assert batch.add_items(["ocaid_1", record, "ocaid_1"]) is None
-        batch.add_items(["ocaid_1", "ocaid_2"])
+        assert batch.add_items(["ocaid_1", record, "ocaid_1"]) == 2
+        assert batch.add_items(["ocaid_1", "ocaid_2"]) == 1
 
         stored = rows(batch_insert_db)
         assert len(stored) == 3

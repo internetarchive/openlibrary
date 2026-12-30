@@ -8,13 +8,13 @@ header data.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from markupsafe import Markup
 
 from openlibrary.core.shell._util import _safe
+from openlibrary.utils import ia_host_for_dev
 
 if TYPE_CHECKING:
     from openlibrary.contribute.pitch import EditSaved
@@ -69,18 +69,17 @@ def _extract_body_classes(page: PageMeta, path: str, user: ShellUser | None) -> 
 
 def _extract_body_attrs(page: PageMeta, user: ShellUser | None) -> list[str]:
     bodyattrs = list(page.bodyattrs)
-    # For book-state.js: carousel shelf buttons are rendered without a reader.
+    # For book-state.js (carousel shelf buttons are rendered without a reader)
+    # and recent-values-boot.js.
     if user:
         bodyattrs.append(Markup('data-user-key="{}"').format(user.key))
     return bodyattrs
 
 
 def _extract_donate_script_url(params: dict[str, str]) -> str:
-    """Pure twin of ``get_ia_host(allow_dev=True)``: a valid ``?dev_host=`` points at that IA host."""
-    dev_host = params.get("dev_host", "")
-    if dev_host and re.match("^[a-zA-Z0-9-.]+$", dev_host):
-        return f"https://{dev_host}.archive.org/includes/donate.js"
-    return "/cdn/archive.org/donate.js"
+    """The donate.js URL, from a valid ``?dev_host=`` ``*.archive.org`` host or the CDN."""
+    host = ia_host_for_dev(params.get("dev_host", ""))
+    return f"https://{host}/includes/donate.js" if host != "archive.org" else "/cdn/archive.org/donate.js"
 
 
 @dataclass(frozen=True)

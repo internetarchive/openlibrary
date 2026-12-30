@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 import pytest
 
 from infogami import config
@@ -19,11 +19,19 @@ class Test_fulltext_search_api:
     async def test_query_exception(self, httpx_mock, monkeypatch):
         url = "http://mock"
         monkeypatch.setattr(config, "plugin_inside", {"search_endpoint": url}, raising=False)
-        request = httpx.Request("GET", "http://mock")
-        response = httpx.Response(500, request=request)
-        error = httpx.HTTPStatusError("Unable to Connect", request=request, response=response)
+        request = httpx2.Request("GET", "http://mock")
+        response = httpx2.Response(500, request=request)
+        error = httpx2.HTTPStatusError("Unable to Connect", request=request, response=response)
 
         httpx_mock.add_exception(error)
+
+        response = await fulltext.fulltext_search_api({"q": "hello"})
+        assert response == {"error": "Unable to query search engine"}
+
+    @pytest.mark.asyncio
+    async def test_timeout(self, httpx_mock, monkeypatch):
+        monkeypatch.setattr(config, "plugin_inside", {"search_endpoint": "http://mock"}, raising=False)
+        httpx_mock.add_exception(httpx2.ReadTimeout("timed out"))
 
         response = await fulltext.fulltext_search_api({"q": "hello"})
         assert response == {"error": "Unable to query search engine"}
@@ -93,6 +101,27 @@ class Test_fulltext_search_api:
         hits = results["hits"]["hits"]
         assert [hit.get("edition") for hit in hits] == [edition, edition]
         assert [hit.get("availability") for hit in hits] == [{"status": "open"}, {"status": "open"}]
+
+
+def test_the_editions_works_and_authors_load_in_one_batch_each(monkeypatch):
+    work_author = SimpleNamespace(author=SimpleNamespace(key="/authors/OL1A"))
+    work = SimpleNamespace(key="/works/OL1W", authors=[work_author])
+    editions = [
+        SimpleNamespace(key="/books/OL1M", works=[SimpleNamespace(key="/works/OL1W")], authors=[]),
+        SimpleNamespace(key="/books/OL2M", works=[SimpleNamespace(key="/works/OL1W")], authors=[SimpleNamespace(key="/authors/OL2A")]),
+        SimpleNamespace(key="/books/OL3M"),
+    ]
+    batches = []
+
+    def get_many(keys):
+        batches.append(keys)
+        return [work] if keys == ["/works/OL1W"] else []
+
+    monkeypatch.setattr(fulltext, "site", SimpleNamespace(get=lambda: SimpleNamespace(get_many=get_many)))
+
+    fulltext.preload_works_and_authors(editions)
+
+    assert batches == [["/works/OL1W"], ["/authors/OL1A", "/authors/OL2A"]]
 
 
 class Test_phrase_query:

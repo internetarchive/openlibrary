@@ -1,6 +1,7 @@
 import asyncio
 from unittest.mock import patch
 
+import httpx2
 import pytest
 import web
 
@@ -8,6 +9,7 @@ from openlibrary.plugins.worksearch import code
 from openlibrary.plugins.worksearch.code import (
     SearchResponse,
     _prepare_solr_query_params,
+    _process_solr_response_and_enrich,
     get_doc,
     process_facet,
 )
@@ -35,6 +37,7 @@ def test_get_doc():
             "edition_count": 14,
             "first_publish_year": 1981,
             "has_fulltext": True,
+            "ebook_access": "borrowable",
             "ia": ["computerglossary00free"],
             "key": "/works/OL1820355W",
             "lending_edition_s": "OL1111795M",
@@ -54,6 +57,7 @@ def test_get_doc():
             "ia": ["computerglossary00free"],
             "collections": [],
             "has_fulltext": True,
+            "ebook_access": "borrowable",
             "public_scan": False,
             "lending_edition": "OL1111795M",
             "lending_identifier": None,
@@ -180,22 +184,40 @@ def test_prepare_solr_query_params_language_mirrored_into_editions_fq():
     assert 'language:("eng" OR "spa")' in editions_fq
 
 
-def _with_req_context(fn):
-    """Run `fn` with a req_context set (the readable-count query reads
-    solr_editions off it)."""
-    token = req_context.set(
-        RequestContextVars(
-            x_forwarded_for=None,
-            user_agent=None,
-            lang="en",
-            solr_editions=True,
-            print_disabled=False,
-        )
-    )
-    try:
-        return fn()
-    finally:
-        req_context.reset(token)
+@pytest.mark.parametrize(
+    "param",
+    [
+        # /search passes only the params in the URL, and web.input gives a lone value as a string.
+        {"q": "tolkien", "author_facet": "OL26320A"},
+        # /search.json passes every field, so author_key is present too, as an empty list.
+        {"q": "tolkien", "author_key": [], "author_facet": ["OL26320A"]},
+    ],
+    ids=["search-page", "search-json"],
+)
+def test_prepare_solr_query_params_author_facet_filters_by_author_key(param):
+    """author_facet is an alias for author_key. Reading the value after renaming the
+    field raised a KeyError on /search and silently dropped the filter on /search.json."""
+    params, _ = _prepare_solr_query_params(WorkSearchScheme(), param)
+    fqs = [v for k, v in params if k == "fq"]
+    assert 'author_key:"OL26320A"' in fqs
+
+
+@pytest.mark.parametrize(
+    ("work_keys", "fq"),
+    [
+        (["/works/OL1W", "/works/OL2W"], "{!terms f=key}/works/OL1W,/works/OL2W"),
+        ([], "-key:*"),
+    ],
+)
+def test_rewrite_list_query(monkeypatch, work_keys, fq):
+    async def get_work_keys_async(key, offset, limit):
+        assert (key, offset, limit) == ("/people/a/lists/OL1L", 20, 10)
+        return work_keys
+
+    monkeypatch.setattr("openlibrary.core.lists.model.get_work_keys_async", get_work_keys_async)
+    params = {"fq": "ebook_access:public"}
+    assert asyncio.run(code.rewrite_list_query("/people/a/lists/OL1L", page=3, offset=20, limit=10, params=params)) == ("*:*", 1, 0, 10)
+    assert params["fq"] == ["ebook_access:public", fq]
 
 
 class TestRunWorkSearch:
@@ -203,7 +225,7 @@ class TestRunWorkSearch:
     the main search, and the count matches what the old sequential code gave."""
 
     @staticmethod
-    def _fake_solr(num_found: int, readable_num_found: int, calls: list):
+    def _fake_solr(num_found: int, readable_num_found: int | None, calls: list):
         both_started = asyncio.Event()
 
         async def fake_run_solr_query_async(scheme, param, **kwargs):
@@ -224,7 +246,6 @@ class TestRunWorkSearch:
         try:
             with (
                 patch.object(code, "run_solr_query_async", side_effect=fake_solr),
-                patch.object(code, "add_availability_async", side_effect=lambda items: items),
             ):
                 return await code._run_work_search_async(param, rows=20, page=1, sort=None, solr_internals_params=None)
         finally:
@@ -257,76 +278,45 @@ class TestRunWorkSearch:
         _, _, readable_count = await self._run({"q": "zzzz"}, self._fake_solr(0, 0, []))
         assert readable_count is None
 
-
-def _stub_search_web_input(monkeypatch):
-    """search.GET() makes two web.input() calls: one just for q/q2, then the
-    real one with a q="hello" query and no other params set."""
-
-    def fake_input(**defaults):
-        if "q2" in defaults:
-            return web.storage(q="", q2="")
-        values = dict(defaults)
-        values["q"] = "hello"
-        return web.storage(**values)
-
-    monkeypatch.setattr(code.web, "input", fake_input)
+    @pytest.mark.asyncio
+    async def test_no_readable_count_when_count_query_fails(self):
+        _, _, readable_count = await self._run({"q": "harry potter"}, self._fake_solr(100, None, []))
+        assert readable_count is None
 
 
-class TestSearchAvailabilityPreparedInPython:
-    """Regression coverage for openlibrary#13419 subtask 5: work_search.html
-    used to call add_availability() itself, mid-render, for every search
-    results page -- an outbound network call from template rendering (the
-    same class of bug the LoanStatus groundtruth fallback removal fixes for
-    /works and /books). search.GET() must batch-augment availability in
-    Python before the template renders, and hand the template an
-    already-prepared `works` list instead of the raw `get_doc` function."""
+class TestWorksByAuthor:
+    @pytest.mark.asyncio
+    async def test_availability_comes_from_solr_without_asking_archive_org(self):
+        docs = [
+            {
+                "key": "/works/OL1W",
+                "title": "Edition match",
+                "edition_count": 1,
+                "ia": ["work-ia"],
+                "ebook_access": "borrowable",
+                "editions": {"docs": [{"key": "/books/OL1M", "ia": ["ed-ia"], "ebook_access": "public"}]},
+            },
+            {"key": "/works/OL2W", "title": "Work only", "edition_count": 1, "ia": ["other-ia"], "ebook_access": "borrowable"},
+            {"key": "/works/OL3W", "title": "Not scanned", "edition_count": 1},
+        ]
+        solr_response = SearchResponse(facet_counts=None, sort="", docs=docs, num_found=3, solr_select="")
+        with (
+            patch.object(code, "run_solr_query_async", return_value=solr_response),
+            patch("openlibrary.core.lending.get_availability_async", side_effect=AssertionError("asked the availability service")),
+        ):
+            result = await code.works_by_author_async("OL1A")
 
-    def test_add_availability_runs_in_python_before_render_with_prepared_works(self, monkeypatch):
-        _stub_search_web_input(monkeypatch)
-        solr_doc = {
-            "key": "/works/OL1W",
-            "title": "Test Book",
-            "edition_count": 1,
-            "ia": ["testbook"],
-        }
-        search_response = SearchResponse(facet_counts={}, sort="", docs=[solr_doc], num_found=0, solr_select="")
+        with_edition, work_only, unscanned = result.docs
+        edition_availability = with_edition["editions"][0]["availability"]
+        assert edition_availability["status"] == "open"
+        assert edition_availability["from_ebook_access"]
+        assert work_only["availability"]["status"] == "borrow_available"
+        assert work_only["availability"]["from_ebook_access"]
+        assert "availability" not in unscanned
 
-        call_order = []
-        render_calls = []
 
-        def fake_add_availability(items):
-            call_order.append("add_availability")
-            return items
-
-        def fake_render_work_search(*a, **kw):
-            call_order.append("render")
-            render_calls.append(a)
-            return "rendered"
-
-        def run():
-            with (
-                patch.object(code, "run_solr_query_async", return_value=search_response),
-                patch.object(code, "add_availability_async", side_effect=fake_add_availability) as mock_add_availability,
-            ):
-                monkeypatch.setattr(code.render, "work_search", fake_render_work_search, raising=False)
-                return code.search().GET(), mock_add_availability
-
-        result, mock_add_availability = _with_req_context(run)
-
-        assert result == "rendered"
-        # add_availability ran exactly once, before render.work_search --
-        # not per-item inside the template's own render pass.
-        assert call_order == ["add_availability", "render"]
-        mock_add_availability.assert_called_once()
-
-        (availability_items,) = mock_add_availability.call_args[0]
-        assert len(availability_items) == 1
-        assert availability_items[0]["key"] == "/works/OL1W"
-
-        # work_search.html no longer takes the raw `get_doc` function as its
-        # 3rd positional arg -- it takes the already-get_doc()-mapped,
-        # already-availability-augmented `works` list.
-        (render_args,) = render_calls
-        works_arg = render_args[2]
-        assert works_arg == [get_doc(solr_doc)]
-        assert works_arg is not get_doc
+@pytest.mark.parametrize(("headers", "engine"), [({"Server": "minisolr/0.1.0"}, "minisolr/0.1.0"), ({}, "solr")])
+def test_search_response_names_the_engine_that_answered(headers, engine):
+    response = httpx2.Response(200, headers=headers, json={"response": {"numFound": 0, "docs": []}})
+    result = _process_solr_response_and_enrich(response, WorkSearchScheme(), [], None, "http://solr/select", 0.1)
+    assert result.engine == engine

@@ -1,0 +1,16 @@
+{# One card of home/welcome.html.jinja. `track` is its analytics event and `attribution` credits the image. #}
+{% macro onboarding_card(title, body, img_src, href, track=None, attribution=None) %}
+    <div class="carousel__item tutorial__item">
+        <a href="{{ href }}"
+           tabindex="0"
+           {{ {"data-ol-link-track": track} | xmlattr }}>
+            <img src="{{ img_src }}"
+                 alt=""
+                 {{ {"data-attribution": attribution} | xmlattr }}>
+            <div class="card__text">
+                <p>{{ title }}</p>
+                <p class="small">{{ body }}</p>
+            </div>
+        </a>
+    </div>
+{% endmacro %}

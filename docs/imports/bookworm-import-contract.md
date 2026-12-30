@@ -749,7 +749,7 @@ So the pattern for a second database in this repo is: **ship `schema.sql`
 inside the package, and add two lines to `ol-db-init.sh`.** The nginx route
 has a precedent too — `docker/covers_nginx.conf`. `openlibrary/coverstore/`
 is the shape: a package inside `openlibrary/` with its own `code.py`,
-`server.py`, `asgi_app.py`, `db.py`, `config.py`, `schema.py`, `schema.sql`,
+`server.py`, `asgi_app.py`, `db.py`, `config.py`, `schema.sql`,
 `README.md` and `tests/`, deployed with the app via `compose.yaml`,
 `compose.production.yaml` and `docker/ol-covers-start.sh`.
 

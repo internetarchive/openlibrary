@@ -137,6 +137,24 @@ log_recent_bot_statuses() {
 }
 export -f log_recent_bot_statuses
 
+log_recent_nginx_accept_errors() {
+    BUCKET="$1"
+
+    # accept4() failures (eg EMFILE) never reach access.log, so count them from
+    # error.log. Only the tail is read since error.log can be very large.
+    # grep -c exits 1 on a zero count, hence `|| true` under set -e.
+    PREV_MIN_PREFIX=$(date -d "1 minute ago" +"%Y/%m/%d %H:%M")
+    ACCEPT_ERROR_COUNT=$(
+        obfi_in_docker "tail -n 200000 /var/log/nginx/error.log" | \
+        grep -c "^$PREV_MIN_PREFIX.*accept4() failed" || true
+    )
+
+    graphite_event="$BUCKET.accept4_failed ${ACCEPT_ERROR_COUNT:-0} $(date +%s)"
+    echo $graphite_event
+    echo $graphite_event | nc -q0 graphite.us.archive.org 2003
+}
+export -f log_recent_nginx_accept_errors
+
 log_recent_http_statuses() {
     BUCKET="$1"
 

@@ -8,14 +8,16 @@ name: Code Review Action
 #
 # Jobs:
 #   analyze  runs the model on the untrusted PR. It has no write permission and no PAT.
-#   post     re-checks the analysis and posts the review. It holds the review PAT and runs no model.
+#   post     re-checks the analysis, posts the review and updates the summary comment. It holds the
+#            review and PR PATs and runs no model.
 #   resolve  resolves the bot's threads `post` lists as fixed or dismissed, and does nothing else.
 #   pending  marks the head `code-review=pending` while the review runs.
 #   status   posts the `code-review` commit status.
 #   decline  replies to an @openlibrary-bot comment from someone who can't ask for a review.
 #   skipped  replies to an @openlibrary-bot comment when there's nothing to review.
-#   stacked  replies to a review request on a PR stacked on another branch, which starts no review.
-#   decline, skipped and stacked post fixed text with a PAT and run no model.
+#   stacked  on a review request for a PR stacked on another branch, dispatches this workflow on the
+#            default branch to review it.
+#   decline and skipped post fixed text with a PAT and run no model.
 # A prompt injection in a PR can change what the review says, but the job that read it has nothing
 # to write with. Keep `analyze` and `post` separate, and keep write scopes and PATs out of `analyze`.
 #
@@ -23,7 +25,7 @@ name: Code Review Action
 # is held back, along with anything else whose text reads as security-related, and the rest of the
 # review is posted. gate.cjs decides: `analyze` runs it before uploading the analysis and `post`
 # runs it again before posting. What is held back is never logged, because logs and artifacts on a
-# public repo are public.
+# public repo are public. It is uploaded only encrypted, for staff (held_back.cjs).
 #
 # Forks: the status is required, so fork PRs must be able to earn it, and posting it needs secrets.
 # So the trigger is pull_request_target, which runs this file as it is on the base branch, with
@@ -60,6 +62,8 @@ on:
         type: boolean
         default: false
 
+permissions: {}
+
 concurrency:
   # One group per PR, and runs are never cancelled. A run cancelled after posting its review but
   # before `status` would leave the head without a status. A second trigger waits instead, and on
@@ -72,20 +76,19 @@ jobs:
   analyze:
     runs-on: ubuntu-latest
     # Runs on:
-    #   - a non-draft PR's review request for the team or the bot. A PR can't request its own author
+    #   - a review request for the team or the bot. A PR can't request its own author
     #     but can request a team, so the team path also reviews the bot's own PRs. Only for PRs into
     #     the default branch: pull_request_target runs this file and its scripts as they are on the
     #     PR's base branch, so for a PR stacked on another PR's branch it would run that branch's
-    #     unmerged copy of the bot. `stacked` says how to ask instead.
+    #     unmerged copy of the bot. `stacked` dispatches master's copy instead.
     #   - an @openlibrary-bot comment on a PR, from staff or the PR's author. The author is allowed
     #     because a fork contributor may not see the re-request button but can always comment.
-    #   - workflow_dispatch, which needs write access and also reviews drafts.
+    #   - workflow_dispatch, which needs write access.
     if: >
       github.event_name == 'workflow_dispatch' ||
       (
         github.event_name == 'pull_request_target' &&
         github.event.action == 'review_requested' &&
-        !github.event.pull_request.draft &&
         github.event.pull_request.base.ref == github.event.repository.default_branch &&
         (
           github.event.requested_team.slug == 'openlibrary-agentic-code-reviewer' ||
@@ -117,7 +120,7 @@ jobs:
       base_sha: ${{ steps.range.outputs.base_sha }}
       incremental: ${{ steps.range.outputs.incremental }}
       skip: ${{ steps.range.outputs.skip }}
-      # Why a run skipped (draft, closed or reviewed), and the commit already reviewed, for `skipped`.
+      # Why a run skipped (closed or reviewed), and the commit already reviewed, for `skipped`.
       skip_reason: ${{ steps.range.outputs.skip_reason }}
       skip_sha: ${{ steps.range.outputs.skip_sha }}
       # From .pr_agent.toml, read before the model ran.
@@ -134,6 +137,8 @@ jobs:
       # whether what wasn't published blocks. One bit each, never a count or content.
       withheld: ${{ steps['analyze-gate'].outputs.withheld }}
       held_back: ${{ steps['analyze-gate'].outputs.held_back }}
+      # Whether the held-back part was kept, encrypted, for staff to read.
+      held_back_kept: ${{ steps['analyze-gate'].outputs.held_back_kept }}
       withheld_blocking: ${{ steps['analyze-gate'].outputs.withheld_blocking }}
       # Blocking findings in the published review. Bracket form because `-` would parse as minus.
       public_findings_count: ${{ steps['analyze-gate'].outputs.public_findings_count }}
@@ -168,9 +173,10 @@ jobs:
             const { resolveRange } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/range.cjs`);
             await resolveRange({ github, context, core, require, process });
 
-      # Ticket context, after PR-Agent's `require_ticket_analysis_review`: the issues the PR links
-      # to, for the model to check the PR against. Issue text is untrusted, so anything the model
-      # writes about it still goes through the gate. A failure here leaves the list empty.
+      # The PR's title and description (pr-description.json), for the model to check against the
+      # diff, and ticket context after PR-Agent's `require_ticket_analysis_review`: the issues the PR
+      # links to (linked-issues.json). Both are untrusted text, so anything the model writes about
+      # them still goes through the gate. A failure here leaves the files empty.
       - name: Fetch linked issues (ticket context)
         if: steps.range.outputs.skip == 'false' && steps.range.outputs.repost != 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -238,6 +244,8 @@ jobs:
           # public run log or step summary, past the gate.
           show_full_output: false
           display_report: false
+          # The action also rejects bots, and `stacked` dispatches this workflow as github-actions[bot].
+          allowed_bots: ${{ github.event_name == 'workflow_dispatch' && 'github-actions[bot]' || '' }}
           # The action rejects anyone without write access, but a PR's author can re-run the review in
           # two ways, and fork authors only have read access: by commenting (the `if` above vets the
           # commenter), or with GitHub's re-request button next to openlibrary-bot, which GitHub lets
@@ -275,6 +283,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           show_full_output: false
           display_report: false
+          allowed_bots: ${{ github.event_name == 'workflow_dispatch' && 'github-actions[bot]' || '' }}
           allowed_non_write_users: ${{ (github.event_name == 'issue_comment' && github.event.comment.user.login) || (github.event_name == 'pull_request_target' && github.event.requested_reviewer.login == 'openlibrary-bot' && github.event.sender.login == github.event.pull_request.user.login && github.event.sender.login) || '' }}
 
       - name: Gate the analysis before upload
@@ -284,10 +293,12 @@ jobs:
         env:
           OFF_DIMENSIONS: ${{ steps.range.outputs.off_dimensions }}
           INLINE_KEY_ISSUES: ${{ steps.range.outputs.inline_key_issues }}
+          PR: ${{ steps.range.outputs.pr }}
+          HEAD_SHA: ${{ steps.range.outputs.head_sha }}
         with:
           script: |
             const { gateAnalysis } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/analyze_gate.cjs`);
-            await gateAnalysis({ core, require, process });
+            await gateAnalysis({ github, context, core, require, process });
 
       - name: Upload analysis
         if: steps.range.outputs.skip == 'false' && steps.range.outputs.repost != 'true'
@@ -299,6 +310,18 @@ jobs:
           path: review.json
           if-no-files-found: error
           retention-days: 7
+
+      # What the gate held back, encrypted with the staff public key (held_back.cjs). Anyone can
+      # download it; only staff can read it, with scripts/show_held_back_findings.mjs.
+      - name: Upload the encrypted held-back part
+        if: steps['analyze-gate'].outputs.held_back_kept == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: code-review-held-back-${{ steps.range.outputs.pr }}
+          path: held-back/held-back.json
+          if-no-files-found: ignore
+          retention-days: 90
 
   post:
     needs: analyze
@@ -346,6 +369,7 @@ jobs:
           INLINE_KEY_ISSUES: ${{ needs.analyze.outputs.inline_key_issues }}
           PUSH_REVIEW_MINUTES: ${{ needs.analyze.outputs.push_review_minutes }}
           HELD_BACK: ${{ needs.analyze.outputs.held_back }}
+          HELD_BACK_KEPT: ${{ needs.analyze.outputs.held_back_kept }}
           WITHHELD_BLOCKING: ${{ needs.analyze.outputs.withheld_blocking }}
         with:
           # Fine-grained PAT with only Pull requests: read and write, on this repo.
@@ -353,6 +377,21 @@ jobs:
           script: |
             const { validateAndPost } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/post.cjs`);
             await validateAndPost({ github, context, core, require, process });
+
+      # The one summary comment the bot keeps on the PR, edited on every review. The previous step
+      # rendered it from the gate's clean copy into summary-comment.json; this one only writes it.
+      - name: Update the summary comment
+        if: steps.post.outputs.summary_comment == 'true'
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR: ${{ needs.analyze.outputs.pr }}
+        with:
+          # Commenting on a PR needs Issues: write, which OL_BOT_PR_PAT has (see `pending`).
+          github-token: ${{ secrets.OL_BOT_PR_PAT }}
+          script: |
+            const { upsertSummaryComment } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/summary_comment.cjs`);
+            await upsertSummaryComment({ github, context, core, require, process });
 
   # Resolves the review threads `post` listed, and nothing else. resolveReviewThread needs
   # Contents: write, which we won't give the bot's long-lived PAT (#14533). This job's GITHUB_TOKEN
@@ -421,7 +460,7 @@ jobs:
             const { replyDecline } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/reply.cjs`);
             await replyDecline({ github, context, core, require, process });
 
-  # Replies once per commit when someone allowed to ask gets no review: a draft, a closed PR, or a
+  # Replies once per commit when someone allowed to ask gets no review: a closed PR, or a
   # commit already reviewed whose check is up to date. Without it, the 👀 reaction is all they see.
   skipped:
     needs: analyze
@@ -454,14 +493,13 @@ jobs:
             const { replySkipped } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/reply.cjs`);
             await replySkipped({ github, context, core, require, process });
 
-  # A review requested on a PR stacked on another branch starts nothing (see analyze), so say how to
-  # get one: an @openlibrary-bot comment runs the default branch's copy of this workflow. Replies
-  # once per PR, with fixed text and a PAT, and runs no model.
+  # A review requested on a PR stacked on another branch starts nothing here (see analyze). Instead it
+  # dispatches this workflow on the default branch, so the default branch's bot reviews the PR
+  # against its own base branch, as an @openlibrary-bot comment would. Runs no model.
   stacked:
     if: >
       github.event_name == 'pull_request_target' &&
       github.event.action == 'review_requested' &&
-      !github.event.pull_request.draft &&
       github.event.pull_request.base.ref != github.event.repository.default_branch &&
       (
         github.event.requested_team.slug == 'openlibrary-agentic-code-reviewer' ||
@@ -469,7 +507,9 @@ jobs:
       )
     runs-on: ubuntu-latest
     permissions:
-      contents: read        # the checkout below; the reply uses a bot PAT
+      contents: read        # the checkout below
+      # Dispatch is the one GITHUB_TOKEN event that starts a new workflow run.
+      actions: write
     steps:
       # Only the review scripts and settings, from the same commit as this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -481,15 +521,12 @@ jobs:
             /.pr_agent.toml
           sparse-checkout-cone-mode: false
 
-      - name: Say how to review a stacked PR
+      - name: Review the stacked PR with the default branch's copy of the bot
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
         with:
-          github-token: ${{ secrets.OL_BOT_PR_PAT }}
           script: |
-            const { replyStacked } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/reply.cjs`);
-            await replyStacked({ github, context, core, process });
+            const { dispatchStackedReview } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/awaiting.cjs`);
+            await dispatchStackedReview({ github, context, core });
 
   # Marks the head code-review=pending, unless it already has a status: analyze may then skip, and
   # nothing would replace the pending. Same `if` as analyze.
@@ -499,7 +536,6 @@ jobs:
       (
         github.event_name == 'pull_request_target' &&
         github.event.action == 'review_requested' &&
-        !github.event.pull_request.draft &&
         github.event.pull_request.base.ref == github.event.repository.default_branch &&
         (
           github.event.requested_team.slug == 'openlibrary-agentic-code-reviewer' ||
@@ -559,7 +595,8 @@ jobs:
   #   - nothing held back from it blocks;
   #   - its count of blocking findings is known to be 0. A missing or unparseable count fails.
   #     The count catches findings with no line in the diff to anchor to, which have no thread;
-  #   - no review thread is unresolved and not outdated (GitHub's own isResolved/isOutdated).
+  #   - no review thread is unresolved and not outdated (GitHub's own isResolved/isOutdated), apart
+  #     from the bot's own "Suggestion (won't block)" comments, which never block.
   # If the head moved since the review, it only marks the reviewed SHA superseded (pending): the new
   # head needs its own review.
   # On a repost it rebuilds the verdict from the existing review's marker and the live threads.
@@ -604,3 +641,17 @@ jobs:
           script: |
             const { postStatus } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/status.cjs`);
             await postStatus({ github, context, core, process });
+
+      # "Needs: Held-back Review" while a held-back part blocks, so maintainers can search for these PRs.
+      # Here because a dismissal ends with `@openlibrary-bot review`, which reaches this job but not `post`.
+      - name: Sync the held-back label
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR: ${{ needs.analyze.outputs.pr || needs.pending.outputs.pr }}
+        with:
+          # Labelling a PR needs Issues: write, which OL_BOT_PR_PAT has (see `pending`).
+          github-token: ${{ secrets.OL_BOT_PR_PAT }}
+          script: |
+            const { syncHeldBackLabel } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/code_review/held_back_label.cjs`);
+            await syncHeldBackLabel({ github, context, core, process });

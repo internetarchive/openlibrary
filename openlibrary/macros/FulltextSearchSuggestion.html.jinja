@@ -1,4 +1,5 @@
-{# Search Inside preview band at the foot of /search. #}
+{# Search Inside preview band at the foot of /search. `hits` are FulltextHits; `phrase` is what each quote's link searches for. #}
+{% from "FulltextHit.html.jinja" import fulltext_hit %}
 {% macro header() %}
     <h2 id="fulltext-suggestions-heading"
         class="search-results-section-label fulltext-suggestions__header">
@@ -14,12 +15,12 @@
         {{ icon("arrow-right", size="sm", slot="icon-end") }}
     </ol-button>
 {% endmacro %}
-{% if results %}
+{% if hits %}
     <section class="fulltext-suggestions"
              aria-labelledby="fulltext-suggestions-heading">
         {{ header() }}
         <ul class="list-books list-books--fulltext">
-            {% for result in results %}{{ result }}{% endfor %}
+            {% for hit in hits %}{{ fulltext_hit(hit, phrase) }}{% endfor %}
         </ul>
         <div class="fulltext-suggestions__footer">{{ see_all_button() }}</div>
     </section>

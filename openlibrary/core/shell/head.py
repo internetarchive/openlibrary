@@ -6,10 +6,12 @@ so it is grouped separately from the rest of ``LayoutContext``.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from openlibrary.core.shell._util import _safe
+from openlibrary.i18n import PAGE_CATALOG_SOURCES
 
 if TYPE_CHECKING:
     from openlibrary.core.shell.request import PageMeta, ShellRequest
@@ -54,13 +56,17 @@ class HeadContext:
     links: list[str]
     metatags: list[str]
     icon_sprite_url: str
-    days_registered_json: str
+    # The Matomo "Days Since Registration" dimension, e.g. "visitor" or "d90+".
+    days_registered: str
     sentry: SentryContext | None
+    # The script with the page language's translations for ``i18n.js``; None in English.
+    javascript_catalog_url: str | None
 
     @classmethod
     def build(cls, *, req: ShellRequest, page: PageMeta, user: ShellUser | None) -> HeadContext:
         from openlibrary.accounts import get_days_registered
         from openlibrary.plugins.upstream.utils import canonical_url, icon_sprite_url, json_encode
+        from openlibrary.utils.request_context import get_request_lang
 
         return cls(
             title=page.title,
@@ -75,6 +81,25 @@ class HeadContext:
             links=list(page.links),
             metatags=list(page.metatags),
             icon_sprite_url=_safe(icon_sprite_url, "/static/icons/sprite.svg"),
-            days_registered_json=_safe(lambda: json_encode(get_days_registered(user)), '"visitor"'),
+            days_registered=_safe(lambda: get_days_registered(user), "visitor"),
             sentry=SentryContext.build(),
+            javascript_catalog_url=_safe(lambda: javascript_catalog_url(get_request_lang()), None),
         )
+
+
+def javascript_catalog_url(lang: str, page: str | None = None) -> str | None:
+    """The URL of ``static/build/i18n/<lang>.js``, or of one page's ``<lang>.<page>.js``.
+
+    ``make i18n`` writes them. None when there's no such file.
+    """
+    from openlibrary.plugins.upstream.code import static_url
+
+    # The language comes from the client (``?lang=``), so it mustn't reach the filesystem as a path.
+    if lang == "en" or not re.fullmatch(r"[a-z]{2,3}", lang):
+        return None
+    if page and page not in PAGE_CATALOG_SOURCES:
+        return None
+    try:
+        return static_url(f"build/i18n/{lang}.{page}.js" if page else f"build/i18n/{lang}.js")
+    except OSError:
+        return None

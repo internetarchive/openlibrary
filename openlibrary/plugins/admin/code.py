@@ -1,43 +1,35 @@
 """Plugin to provide admin interface."""
 
-import functools
 import json
 import logging
-import os
 import re
-import socket
-import subprocess
 import sys
-import traceback
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
-import requests
 import web
 
-import openlibrary
-from infogami import config
 from infogami.plugins.api.code import jsonapi  # noqa: F401 side effects may be needed
 from infogami.utils import delegate
 from infogami.utils.context import context
 from infogami.utils.view import add_flash_message, public, render
 from openlibrary import accounts
-from openlibrary.accounts.model import Account, OpenLibraryAccount, clear_cookies
+from openlibrary.accounts.model import Account, OpenLibraryAccount
 from openlibrary.catalog.add_book import update_ia_metadata_for_ol_edition
 from openlibrary.core import (
     admin as admin_stats,
 )
 from openlibrary.core import (
-    cache,
     imports,
 )
+from openlibrary.core.env import get_ol_env
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.models import Work
 from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.plugins.admin import new_accounts
 from openlibrary.plugins.openlibrary.pd import get_pd_dashboard_data
-from openlibrary.plugins.upstream import forms, spamcheck
+from openlibrary.plugins.upstream import spamcheck
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.admin")
@@ -166,64 +158,6 @@ class admin_index:
         return web.seeother("/stats")
 
 
-class gitpull:
-    def GET(self):
-        root = os.path.join(os.path.dirname(openlibrary.__file__), os.path.pardir)
-        root = os.path.normpath(root)
-
-        p = subprocess.Popen(
-            "cd %s && git pull" % root,
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
-        out = p.stdout.read()
-        p.wait()
-        return "<pre>" + web.websafe(out) + "</pre>"
-
-
-class reload:
-    def GET(self):
-        if servers := config.get("plugin_admin", {}).get("webservers", []):
-            body = "".join(self.reload(servers))
-        else:
-            body = "No webservers specified in the configuration file."
-
-        return render_template("message", "Reload", body)
-
-    def reload(self, servers):
-        for s in servers:
-            s = s.removesuffix("/") + "/_reload"
-            yield "<h3>" + s + "</h3>"
-            try:
-                response = requests.get(s).text
-                yield "<p><pre>" + response[:100] + "</pre></p>"
-            except:
-                yield "<p><pre>%s</pre></p>" % traceback.format_exc()
-
-
-@functools.cache
-def local_ip():
-
-    return socket.gethostbyname(socket.gethostname())
-
-
-class _reload(delegate.page):
-    def GET(self):
-        # make sure the request is coming from the LAN.
-        if web.ctx.ip not in ["127.0.0.1", "0.0.0.0"] and web.ctx.ip.rsplit(".", 1)[0] != local_ip().rsplit(".", 1)[0]:
-            return render.permission_denied(web.ctx.fullpath, "Permission denied to reload templates/macros.")
-
-        from infogami.plugins.wikitemplates import code as wikitemplates
-
-        wikitemplates.load_all()
-
-        from openlibrary.plugins.upstream import code as upstream
-
-        upstream.reload()
-        return delegate.RawText("done")
-
-
 class any:
     def GET(self):
         pass
@@ -288,125 +222,6 @@ class people_view:
         else:
             raise web.notfound()
 
-    def POST(self, key):
-        user = accounts.find(username=key)
-        if not user:
-            raise web.notfound()
-
-        i = web.input(action=None, tag=None, bot=None, dry_run=None)
-        if i.action == "update_email":
-            return self.POST_update_email(user, i)
-        elif i.action == "update_password":
-            return self.POST_update_password(user, i)
-        elif i.action == "activate_account":
-            return self.POST_activate_account(user)
-        elif i.action == "block_account":
-            return self.POST_block_account(user)
-        elif i.action == "block_account_and_revert":
-            return self.POST_block_account_and_revert(user)
-        elif i.action == "unblock_account":
-            return self.POST_unblock_account(user)
-        elif i.action == "add_tag":
-            return self.POST_add_tag(user, i.tag)
-        elif i.action == "remove_tag":
-            return self.POST_remove_tag(user, i.tag)
-        elif i.action == "set_bot_flag":
-            return self.POST_set_bot_flag(user, i.bot)
-        elif i.action == "su":
-            return self.POST_su(user)
-        elif i.action == "anonymize_account":
-            test = bool(i.dry_run)
-            return self.POST_anonymize_account(user, test)
-        else:
-            raise web.seeother(web.ctx.path)
-
-    def POST_activate_account(self, user):
-        user.activate()
-        raise web.seeother(web.ctx.path)
-
-    def POST_block_account(self, account):
-        account.block()
-        raise web.seeother(web.ctx.path)
-
-    def POST_block_account_and_revert(self, account: Account):
-        account.block()
-        edit_count, deleted_count = revert_all_user_edits(account)
-        add_flash_message(
-            "info",
-            f"Blocked the account and reverted all {edit_count} edits. {deleted_count} records deleted.",
-        )
-        raise web.seeother(web.ctx.path)
-
-    def POST_unblock_account(self, account):
-        account.unblock()
-        raise web.seeother(web.ctx.path)
-
-    def POST_update_email(self, account, i):
-        user = account.get_user()
-        if not forms.vemail.valid(i.email):
-            return render_template("admin/people/view", user, i, {"email": forms.vemail.msg})
-
-        if not forms.email_not_already_used.valid(i.email):
-            return render_template(
-                "admin/people/view",
-                user,
-                i,
-                {"email": forms.email_not_already_used.msg},
-            )
-
-        account.update_email(i.email)
-
-        add_flash_message("info", "Email updated successfully!")
-        raise web.seeother(web.ctx.path)
-
-    def POST_update_password(self, account, i):
-        user = account.get_user()
-        if not forms.vpass.valid(i.password):
-            return render_template("admin/people/view", user, i, {"password": forms.vpass.msg})
-
-        account.update_password(i.password)
-
-        logger.info("updated password of %s", user.key)
-        add_flash_message("info", "Password updated successfully!")
-        raise web.seeother(web.ctx.path)
-
-    def POST_add_tag(self, account, tag):
-        account.add_tag(tag)
-        return delegate.RawText('{"ok": "true"}', content_type="application/json")
-
-    def POST_remove_tag(self, account, tag):
-        account.remove_tag(tag)
-        return delegate.RawText('{"ok": "true"}', content_type="application/json")
-
-    def POST_set_bot_flag(self, account, bot):
-        bot = (bot and bot.lower()) == "true"
-        account.set_bot_flag(bot)
-        raise web.seeother(web.ctx.path)
-
-    def POST_su(self, account):
-        code = account.generate_login_code()
-        # Clear all existing admin cookies before logging in as another user
-        clear_cookies()
-        # SameSite=Lax must match the login path (_set_login_cookies): without
-        # it the impersonated session is set without the CSRF protection the
-        # rest of the auth flow relies on. See GHSA-wq89-ph2h-pp44.
-        web.setcookie(config.login_cookie_name, code, expires="", samesite="Lax")
-
-        return web.seeother("/")
-
-    def POST_anonymize_account(self, account, test):
-        results = account.anonymize_sync(test=test)
-        msg = (
-            f"Account anonymized. New username: {results['new_username']}. "
-            f"Notes deleted: {results['booknotes_count']}. "
-            f"Ratings updated: {results['ratings_count']}. "
-            f"Observations updated: {results['observations_count']}. "
-            f"Bookshelves updated: {results['bookshelves_count']}."
-            f"Merge requests updated: {results['merge_request_count']}"
-        )
-        add_flash_message("info", msg)
-        raise web.seeother(web.ctx.path)
-
 
 class people_edits:
     def GET(self, username):
@@ -468,11 +283,6 @@ class new_accounts_view:
             add_flash_message("info", message)
         # fullpath keeps ?days= and ?show=
         raise web.seeother(web.ctx.fullpath)
-
-
-class ipaddress:
-    def GET(self):
-        return render_template("admin/ip/index")
 
 
 class ipaddress_view:
@@ -574,16 +384,8 @@ def get_counts():
 from openlibrary.plugins.upstream import borrow  # noqa: F401 side effects may be needed
 
 
-class inspect:
-    def GET(self, section):
-        if section == "/store":
-            return self.GET_store()
-        elif section == "/memcache":
-            return self.GET_memcache()
-        else:
-            raise web.notfound()
-
-    def GET_store(self):
+class inspect_store:
+    def GET(self):
         i = web.input(key=None, type=None, name=None, value=None)
 
         if i.key:
@@ -601,21 +403,6 @@ class inspect:
             )
 
         return render_template("admin/inspect/store", docs, input=i)
-
-    def GET_memcache(self):
-        i = web.input(action="read")
-        i.setdefault("keys", "")
-
-        mc = cache.get_memcache().memcache
-
-        keys = [k.strip() for k in i["keys"].split() if k.strip()]
-        if i.action == "delete":
-            mc.delete_multi(keys)
-            add_flash_message("info", "Deleted %s keys from memcache" % len(keys))
-            return render_template("admin/inspect/memcache", [], {})
-        else:
-            mapping = keys and mc.get_multi(keys)
-            return render_template("admin/inspect/memcache", keys, mapping)
 
 
 class spamwords:
@@ -691,6 +478,9 @@ class attach_debugger:
         return render_template("admin/attach_debugger", python_version)
 
     def POST(self):
+        if not get_ol_env().LOCAL_DEV:
+            raise web.forbidden()
+
         import debugpy  # noqa: T100
 
         # Allow other computers to attach to ptvsd at this IP address and port.
@@ -704,6 +494,30 @@ class attach_debugger:
         return self.GET()
 
 
+SOLR_FORCE_UPDATE_KEY = "solr-force-update"
+# How many recent requests the solr-force-update document keeps for the solr-updater.
+SOLR_FORCE_UPDATE_HISTORY = 100
+
+
+def add_solr_force_update(store, keys: list[str]) -> None:
+    """Ask the solr-updater to reindex ``keys``.
+
+    ``keys`` is the latest request, which the Infobase write-log source reads from
+    the log. ``requests`` keeps recent requests with an increasing ``seq`` for the
+    database source, so one that a later request overwrote isn't missed. ``_rev``
+    makes a simultaneous request fail with a conflict instead of dropping one.
+    """
+    doc = store.get(SOLR_FORCE_UPDATE_KEY) or {}
+    recent = doc.get("requests", [])
+    request = {"seq": recent[-1]["seq"] + 1 if recent else 1, "time": datetime.now(UTC).replace(tzinfo=None).isoformat(), "keys": keys}
+    store[SOLR_FORCE_UPDATE_KEY] = {
+        "type": SOLR_FORCE_UPDATE_KEY,
+        "keys": keys,
+        "requests": [*recent, request][-SOLR_FORCE_UPDATE_HISTORY:],
+        "_rev": doc.get("_rev"),
+    }
+
+
 class solr:
     def GET(self):
         return render_template("admin/solr")
@@ -711,11 +525,7 @@ class solr:
     def POST(self):
         i = web.input(keys="")
         keys = i["keys"].strip().split()
-        site.get().store["solr-force-update"] = {
-            "type": "solr-force-update",
-            "keys": keys,
-            "_rev": None,
-        }
+        add_solr_force_update(site.get().store, keys)
         add_flash_message("info", "Added the specified keys to solr update queue.!")
         return self.GET()
 
@@ -754,16 +564,6 @@ class imports_by_date:
         return render_template("admin/imports_by_date", date=date, summary=summary, items=items)
 
 
-class show_log:
-    def GET(self):
-        i = web.input(name="")
-        logname = i.name
-        filepath = config.get("errorlog", "errors") + "/" + logname + ".html"
-        if os.path.exists(filepath):
-            with open(filepath) as f:
-                return f.read()
-
-
 class pd_dashboard:
     def GET(self):
         dashboard_data = get_pd_dashboard_data()
@@ -772,20 +572,16 @@ class pd_dashboard:
 
 
 def setup():
-    register_admin_page("/admin/git-pull", gitpull, label="git-pull")
-    register_admin_page("/admin/reload", reload, label="Reload Templates")
     register_admin_page("/admin/people", people, label="People")
     register_admin_page("/admin/new-accounts", new_accounts_view, label="Spam review")
     register_admin_page("/admin/people/([^/]*)", people_view, label="View People")
     register_admin_page("/admin/people/([^/]*)/edits", people_edits, label="Edits")
-    register_admin_page("/admin/ip", ipaddress, label="IP")
     register_admin_page("/admin/ip/(.*)", ipaddress_view, label="View IP")
     register_admin_page(r"/admin/stats/(\d\d\d\d-\d\d-\d\d)", stats, label="Stats JSON")
     register_admin_page("/admin/block", block, label="")
     register_admin_page("/admin/attach_debugger", attach_debugger, label="Attach Debugger")
-    register_admin_page("/admin/inspect(?:(/.+))?", inspect, label="")
+    register_admin_page("/admin/inspect/store", inspect_store, label="")
     register_admin_page("/admin/graphs", _graphs, label="")
-    register_admin_page("/admin/logs", show_log, label="")
     register_admin_page("/admin/permissions", permissions, label="")
     register_admin_page("/admin/solr", solr, label="", librarians=True)
     register_admin_page("/admin/sync", sync_ol_ia, label="", librarians=True)

@@ -113,6 +113,28 @@ class TestShelfButtonFor:
         assert 'rating="4"' in html
         assert 'read-date="2026-08" event-id="7"' in html
 
+    def test_a_page_that_has_the_reader_and_their_states_looks_neither_up(self):
+        with patch("openlibrary.plugins.upstream.mybooks.accounts.get_current_user", side_effect=AssertionError("looked the reader up")):
+            html = shelf_button_for(
+                web.storage(key="/works/OL1W", title="Dune"), reading_states={"/works/OL1W": {}}, user=web.storage(key="/people/reader"), user_known=True
+            )
+        assert 'user-key="/people/reader"' in html
+
+    def test_a_passed_reader_is_kept_when_the_button_looks_up_their_states(self):
+        html, get_state = self.render(web.storage(key="/works/OL1W", title="Dune"), user=web.storage(key="/people/reader"), user_known=True)
+        assert 'user-key="/people/reader"' in html
+        get_state.assert_called_once()
+
+    def test_a_passed_reader_is_not_looked_up_again(self):
+        with patch("openlibrary.plugins.upstream.mybooks.accounts.get_current_user", side_effect=AssertionError("looked the reader up")):
+            html = shelf_button_for(web.storage(key="/works/OL1W", title="Dune"), reading_states={"/works/OL1W": {}}, user=web.storage(key="/people/reader"))
+        assert 'user-key="/people/reader"' in html
+
+    def test_a_visitor_looks_nothing_up(self):
+        with patch("openlibrary.plugins.upstream.mybooks.accounts.get_current_user", side_effect=AssertionError("looked the reader up")):
+            html = shelf_button_for(web.storage(key="/works/OL1W", title="Dune"), user=None, user_known=True)
+        assert "user-key" not in html
+
     def test_an_orphaned_edition_from_search_can_only_join_a_list(self):
         html, get_state = self.render(web.storage(key="/works/OL7M", title="An orphan", edition_key=["OL7M"]))
         assert 'work-key="/books/OL7M"' in html
@@ -406,16 +428,18 @@ async def test_reading_log_passes_sort_to_shelf_query(sort_order, expected):
     assert get_users_logged_books.await_args.kwargs["sort"] == expected
 
 
-def _render_reading_log(monkeypatch, requested: str, owners_page: bool, shelf_count: int = 0, used: str | None = "created desc") -> MagicMock:
+def _render_reading_log(
+    monkeypatch, requested: str, owners_page: bool, shelf_count: int = 0, used: str | None = "created desc", year: int | None = None, **params
+) -> MagicMock:
     """Renders a shelf where `requested` is the sort asked for and `used` the one the shelf came back in."""
-    monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults, sort=requested))
-    monkeypatch.setattr(mybooks, "add_availability", lambda docs, mode: docs)
+    monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults | params, sort=requested))
+    monkeypatch.setattr(mybooks, "add_shelf_availability", lambda docs: docs)
     monkeypatch.setattr(mybooks, "get_internet_archive_id", lambda key: "")
     monkeypatch.setattr(mybooks, "render", MagicMock())
     mb = MagicMock(key="want-to-read", is_my_page=owners_page, counts={"want-to-read": shelf_count})
     mb.readlog.get_works.return_value = MagicMock(docs=[], total_results=0, ratings=[], sort=used)
 
-    mybooks.mybooks_readinglog().render_template(mb)
+    mybooks.mybooks_readinglog().render_template(mb, year=year)
     return mb
 
 
@@ -450,3 +474,153 @@ def test_reading_log_menu_leaves_out_unavailable_sorts(monkeypatch, requested, o
 
     assert mb.readlog.get_works.call_args.kwargs["sort_order"] == asked_for
     assert mybooks.render["account/reading_log"].call_args.kwargs["unavailable_sorts"] == unavailable
+
+
+@pytest.mark.parametrize(("requested", "used", "shown"), [("asc", "created asc", "asc"), ("desc", "created desc", "desc"), ("title", "created desc", "desc")])
+def test_year_page_only_sorts_by_date_added(monkeypatch, requested, used, shown):
+    monkeypatch.setattr(mybooks, "get_fulltext_min", lambda: "borrowable")
+    mb = _render_reading_log(monkeypatch, requested, owners_page=True, used=used, year=2026, q="tolkien", mode="ebooks")
+
+    asked_for = mb.readlog.get_works.call_args.kwargs
+    assert asked_for["sort_order"] == shown
+    assert asked_for["year"] == 2026
+    assert asked_for["q"] == "tolkien"
+    assert asked_for["fq"]
+    rendered = mybooks.render["account/reading_log"].call_args.kwargs
+    assert rendered["sort_order"] == shown
+    assert set(rendered["unavailable_sorts"]) == {"title", "old", "rating", "want_to_read"}
+
+
+@pytest.mark.parametrize(
+    ("selected_year", "value", "label"),
+    [(None, "all", "All Time"), ("2026", "2026", "2026 (3)"), ("1999", "1999", "1999")],
+)
+def test_year_menu(selected_year, value, label):
+    mb = mybooks.MyBooksTemplate.__new__(mybooks.MyBooksTemplate)
+    mb.username = "alice"
+    mb.yearly_reads = [(2026, 3), (2024, 1)]
+    mb.selected_year = selected_year
+
+    menu = mb.get_year_menu()
+
+    assert (menu.selected_value, menu.selected_label) == (value, label)
+    assert [(item.label, item.url) for item in menu.items] == [
+        ("All Time", "/people/alice/books/already-read"),
+        ("2026 (3)", "/people/alice/books/already-read/year/2026"),
+        ("2024 (1)", "/people/alice/books/already-read/year/2024"),
+    ]
+
+
+class TestPendingActionBanner:
+    def test_the_continue_link_is_tracked(self, request_context_fixture):
+        request_context_fixture(lang="en")
+        cookie = '{"action": "Want to Read", "name": "Dune", "url": "/works/OL1W"}'
+        # __new__ skips __init__, which loads the member from infobase; the banner doesn't need it.
+        html = object.__new__(mybooks.MyBooksTemplate).get_pending_action_banner(cookie)
+
+        assert '<a href="/works/OL1W" class="pending-action-link"' in html
+        assert 'data-ol-link-track="PreserveIntent|Continue"' in html
+
+
+class TestMyBooksTemplateUnknownUser:
+    def test_username_is_escaped_in_the_404_body(self, mock_site, monkeypatch):
+        monkeypatch.setattr(web.ctx, "headers", [], raising=False)
+        with pytest.raises(web.HTTPError) as exc_info:
+            mybooks.MyBooksTemplate('<img src=x onerror="alert(1)">', "books")
+        assert exc_info.value.data == "User &lt;img src=x onerror=&quot;alert(1)&quot;&gt;"
+
+
+class TestReadinglogYearly:
+    class Redirect(Exception):
+        pass
+
+    @pytest.fixture
+    def page(self, monkeypatch):
+        def make(is_my_page, is_public):
+            mb = MagicMock(is_my_page=is_my_page, is_public=is_public, yearly_reads=None)
+            mb.user.key = "/people/someone"
+            mb.render.return_value = "rendered"
+            monkeypatch.setattr(mybooks, "MyBooksTemplate", lambda username, key: mb)
+            monkeypatch.setattr(mybooks.mybooks_readinglog, "render_template", lambda self, mb, **kw: "template")
+
+            def seeother(url):
+                return self.Redirect(url)
+
+            monkeypatch.setattr(mybooks.web, "seeother", seeother)
+            return mb
+
+        return make
+
+    def test_a_visitor_to_a_private_log_is_sent_to_the_profile(self, page):
+        mb = page(is_my_page=False, is_public=False)
+        with pytest.raises(self.Redirect, match="/people/someone"):
+            mybooks.readinglog_yearly().GET("someone", "2024")
+        mb.render.assert_not_called()
+
+    def test_a_visitor_to_a_public_log_sees_the_page(self, page):
+        page(is_my_page=False, is_public=True)
+        assert mybooks.readinglog_yearly().GET("someone", "2024") == "rendered"
+
+    def test_the_owner_of_a_private_log_sees_the_page(self, page):
+        page(is_my_page=True, is_public=False)
+        assert mybooks.readinglog_yearly().GET("someone", "2024") == "rendered"
+
+
+class TestAvailabilityComesFromSolr:
+    """My Books pages never wait on archive.org for availability; load-availability.js checks in the browser."""
+
+    @pytest.fixture(autouse=True)
+    def no_archive_org(self, monkeypatch):
+        for name in ("get_availability", "get_availability_async"):
+            monkeypatch.setattr(f"openlibrary.core.lending.{name}", MagicMock(side_effect=AssertionError("asked archive.org")))
+        monkeypatch.setattr(mybooks, "render", MagicMock())
+        monkeypatch.setattr("openlibrary.plugins.worksearch.code.get_solr_scan_access", lambda ocaids: {"openscan": "public", "lentscan": "borrowable"})
+
+    def test_a_work_public_through_another_edition_offers_its_scan_as_what_it_is(self):
+        """The Bell Jar: public through an edition with no scan, but its scans can only be borrowed."""
+        work = web.storage(key="/works/OL1W", ia=["lentscan"], ebook_access="public")
+
+        mybooks.add_shelf_availability([work])
+
+        assert work.availability["status"] == "borrow_available"
+        assert work.availability["from_ebook_access"]
+
+    def test_a_shelf_offers_the_works_best_scan(self, monkeypatch):
+        monkeypatch.setattr(web, "input", lambda **defaults: web.storage(defaults))
+        monkeypatch.setattr(mybooks, "get_internet_archive_id", lambda key: "")
+        shelved = web.storage(key="/books/OL2M", ia=["printdisabledscan"], ebook_access="printdisabled")
+        work = web.storage(key="/works/OL1W", title="Lent", ia=["bestscan", "printdisabledscan"], ebook_access="borrowable", editions=[shelved])
+        mb = MagicMock(key="want-to-read", is_my_page=False, counts={"want-to-read": 1})
+        mb.readlog.get_works.return_value = MagicMock(docs=[work], total_results=1, ratings=[], sort="created desc")
+
+        mybooks.mybooks_readinglog().render_template(mb)
+
+        assert work.availability["identifier"] == "bestscan"
+        assert work.availability["status"] == "borrow_available"
+        assert work.availability["from_ebook_access"]
+        assert work.availability["openlibrary_work"] == "OL1W"
+        assert "availability" not in shelved
+
+    def test_the_overview_carousels_take_availability_from_ebook_access(self):
+        edition = web.storage(key="/books/OL1M", ia=["editionscan"], ebook_access="borrowable")
+        with_edition = web.storage(key="/works/OL1W", title="Lent", editions=[edition])
+        without = web.storage(key="/works/OL2W", title="Open", ia=["openscan"], ebook_access="public")
+        mb = MagicMock(me=None, is_public=True)
+        mb.readlog.get_works.side_effect = lambda shelf, limit: MagicMock(docs=[with_edition, without] if shelf == "want-to-read" else [])
+
+        mybooks.mybooks_home().render_template(mb)
+
+        assert edition.availability["identifier"] == "editionscan"
+        assert without.availability["status"] == "open"
+
+
+def test_my_books_renders_without_loans_when_archive_org_fails(monkeypatch):
+    monkeypatch.setattr(mybooks, "get_loans_of_user", MagicMock(side_effect=TimeoutError("archive.org")))
+    monkeypatch.setattr(mybooks, "render", MagicMock())
+    mb = MagicMock(is_my_page=False)
+    mb.readlog.get_works.return_value = MagicMock(docs=[])
+
+    mybooks.mybooks_home().render_template(mb)
+
+    (_, docs), _ = mybooks.render["account/mybooks"].call_args
+    assert docs["loans"].docs == []

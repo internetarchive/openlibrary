@@ -4,11 +4,11 @@
 ``LOANS_DEADLINE_SECONDS`` budget is acceptable. The book page cannot afford
 that: it is a hot render path, and one slow node must not delay it.
 
-So the book page never fetches inline. It reads memcache, and when there is
+So the book page never fetches inline. It reads Valkey, and when there is
 nothing cached -- or what is cached has gone stale -- it starts the fetch on
 another thread and answers with what it has. Note that calling the memoized
 function itself would *not* be enough:
-:meth:`cache.memcache_memoize.__call__` fetches synchronously on a miss and
+:meth:`cache.background_memoize.__call__` fetches synchronously on a miss and
 only refreshes in the background for a value that is already cached, so a cold
 cache would put the provider's full deadline in front of the render.
 
@@ -52,7 +52,7 @@ def _fetch_provider_loans(username: str) -> list[dict[str, Any]]:
     """Every provider loan this patron holds, or ``[]`` if the lookup failed.
 
     Returns a plain list rather than the ``ProviderLoans`` tuple because
-    :class:`cache.memcache_memoize` round-trips values through JSON.
+    :class:`cache.background_memoize` round-trips values through JSON.
 
     ``unreachable`` and ``unauthorized`` are dropped on purpose: the loans page
     reports them to the patron, but the book page has nowhere to say it and
@@ -73,7 +73,7 @@ def _fetch_provider_loans(username: str) -> list[dict[str, Any]]:
         return []
 
 
-get_cached_provider_loans = cache.memcache_memoize(
+get_cached_provider_loans = cache.background_memoize(
     _fetch_provider_loans,
     key_prefix="lending.provider_loans",
     timeout=PROVIDER_LOANS_TTL,
@@ -89,9 +89,9 @@ def _refresh_in_background(username: str) -> None:
 
 
 def _cached_loans(username: str) -> list[dict[str, Any]]:
-    """This patron's loans as memcache currently has them -- no inline fetch."""
+    """This patron's loans as Valkey currently has them -- no inline fetch."""
     try:
-        cached = get_cached_provider_loans.memcache_get((username,), {})
+        cached = get_cached_provider_loans.cache_get((username,), {})
     except Exception:
         logger.exception("provider loan cache read failed for %s; treating it as no loans", username)
         return []
@@ -114,7 +114,7 @@ def invalidate_provider_loans(username: str) -> None:
     render. Use :func:`prime_provider_loans` there.
     """
     try:
-        get_cached_provider_loans.memcache_delete_by_args(username)
+        get_cached_provider_loans.cache_delete_by_args(username)
     except Exception:
         logger.exception("could not invalidate cached provider loans for %s", username)
 
@@ -134,11 +134,11 @@ def prime_provider_loans(username: str, loan: dict[str, Any]) -> None:
         logger.info("not priming a provider loan with no usable read_url for %s", username)
         return
     try:
-        cached = get_cached_provider_loans.memcache_get((username,), {})
+        cached = get_cached_provider_loans.cache_get((username,), {})
         existing = (cached[0] if cached else None) or []
         loans = [held for held in existing if not (isinstance(held, dict) and held.get("book") == loan["book"])]
         loans.append(loan)
-        get_cached_provider_loans.memcache_set((username,), {}, loans, PRIMED_AT)
+        get_cached_provider_loans.cache_set((username,), {}, loans, PRIMED_AT)
     except Exception:
         # The loan already exists at the node; raising would turn a successful
         # borrow into an error page.

@@ -9,11 +9,11 @@ if [[ -z "$1" || "$1" == "--help" ]]; then
     echo "Usage: $0 <pr_number>"
     echo ""
     echo "Environment variables:"
-    echo "  SERVERS=ol-web0 ol-web2 ol-web3  List of servers to apply the patch to."
+    echo "  SERVERS='ol-home0 ol-www1'     Required. Servers to apply the patch to."
     echo "  PATCH_ON=host|container          Whether to apply the patch on the host or inside"
     echo "                                   the container."
     echo "                                   Default: container unless patching www nginx changes"
-    echo "  SERVICE=container_name           Default: web for ol-web hosts, web_nginx for ol-www1"
+    echo "  SERVICE=container_name           Default: web_nginx on ol-www1; required on other hosts"
     echo "  APPLY_OPTIONS=''                 Options to pass to git apply. E.g. use -R to"
     echo "                                   un-apply a patch. See 'git apply --help' for options."
     echo "  RESET=''                         If 'true', resets the container before applying the patch."
@@ -28,8 +28,11 @@ fi
 echo "Note: Patch Deploys cannot rebuild js/css"
 echo
 
-# Iterate over hosts
-SERVERS=${SERVERS:-"ol-web0 ol-web2 ol-web3"}
+# openlibrary.org's web and fast_web run in Kubernetes, so a patch deploy can't reach them.
+if [[ -z "$SERVERS" ]]; then
+    echo "Set SERVERS, e.g. SERVERS=ol-home0 SERVICE=cron-jobs $0 $1" >&2
+    exit 1
+fi
 PROXY="http://http-proxy.us.archive.org:8080"
 APPLY_OPTIONS=${APPLY_OPTIONS:-""}
 
@@ -47,7 +50,10 @@ for host in $SERVERS; do
         fi
     else
         PATCH_ON=${PATCH_ON:-container}
-        SERVICE=${SERVICE:-"web"}
+        if [[ "$PATCH_ON" == "container" && -z "$SERVICE" ]]; then
+            echo "Set SERVICE for $host, e.g. SERVICE=cron-jobs" >&2
+            exit 1
+        fi
     fi
 
     TMP_OUTPUT_FILE=$(mktemp)

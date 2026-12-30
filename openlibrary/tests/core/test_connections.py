@@ -125,3 +125,15 @@ class TestMigrationMiddleware:
         add(OL2W)
 
         assert get("/works/OL2W") == OL2W
+
+
+class TestOLConnection:
+    def test_connects_in_process(self, monkeypatch):
+        monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
+        monkeypatch.setattr(connections, "update_infobase_config", lambda: None)
+        calls = []
+        monkeypatch.setattr(connections.client, "connect", lambda **kwargs: calls.append(kwargs) or object())
+
+        connections.OLConnection()
+
+        assert [call["type"] for call in calls] == ["local"]

@@ -146,3 +146,39 @@ def test_a_project_past_its_goal_is_completed(cards):
     assert (done["reached"], done["completed"], done["help_needed"]) == (True, True, False)
     running = cards(docs=[{"initiatives": {ACTIVE.slug: {"people": 60}}}])[ACTIVE.slug]
     assert (running["completed"], running["people"]) == (False, "60 people helping")
+
+
+REACHED = {"reached": {"at": "2026-10-20T00:00:00+00:00", "goal": 90}}
+
+
+def test_a_reached_project_shows_the_day_it_got_there_and_stays_reached(cards, monkeypatch):
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: [ENDED | REACHED])
+    # Its percent has slipped back below the goal since.
+    card = cards()[ENDED["slug"]]
+    assert (card["reached"], card["completed"], card["reached_label"]) == (True, True, "Goal reached · Oct 20, 2026")
+    running = {k: v for k, v in ENDED.items() if k != "ends_at"}
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: [running | REACHED])
+    assert cards()[ENDED["slug"]]["reached_label"] == "Goal reached · Oct 20, 2026"
+
+
+def test_a_project_just_past_its_goal_says_so_before_the_day_is_kept(cards):
+    assert cards(gaps=[["/books/OL1M", 9, [], []]])[ACTIVE.slug]["reached_label"] == "Goal reached"
+
+
+def test_the_list_keeps_the_five_most_recently_completed(cards, monkeypatch):
+    sprints = [ENDED | {"slug": f"sprint-{day}", "ends_at": f"2026-10-{day:02d}"} for day in range(2, 9)]
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: sprints)
+    monkeypatch.setattr(contribute.initiatives, "BUILTIN", [ACTIVE])
+    completed = [slug for slug, card in cards().items() if card["completed"]]
+    assert completed == ["sprint-8", "sprint-7", "sprint-6", "sprint-5", "sprint-4"]
+
+
+def test_an_older_completed_project_stays_listed_while_it_is_open(cards, monkeypatch):
+    sprints = [ENDED | {"slug": f"sprint-{day}", "ends_at": f"2026-10-{day:02d}"} for day in range(2, 9)]
+    monkeypatch.setattr(contribute.initiatives, "cached_definitions", lambda: sprints)
+    monkeypatch.setattr(contribute.initiatives, "BUILTIN", [ACTIVE])
+    oldest = next(i for i in contribute.initiatives.listed() if i.slug == "sprint-2")
+    monkeypatch.setattr(contribute.admin, "get_count_docs", lambda ndays: [])
+    monkeypatch.setattr(contribute.initiatives, "get_gaps", lambda initiative: GAPS)
+    completed = [c["slug"] for c in contribute.build_initiative_cards(oldest) if c["completed"]]
+    assert completed == ["sprint-8", "sprint-7", "sprint-6", "sprint-5", "sprint-4", "sprint-2"]

@@ -26,8 +26,8 @@
         <ol-toggle size="small" label="Readable Only" sublabel="4.6M">
         </ol-toggle>
     {% endcall %}
-    {% call ex.example("Custom label content", "Put content in the default slot instead of using label / sublabel. Supply accessible-label so the switch still has an accessible name.") %}
-        <ol-toggle accessible-label="Dark mode">
+    {% call ex.example("Custom label content", "Put content in the default slot instead of using label / sublabel. Its text is the switch's accessible name, so leave accessible-label off: it would replace the text, not add to it.") %}
+        <ol-toggle>
             <strong>Dark mode</strong> — easier on the eyes
         </ol-toggle>
     {% endcall %}

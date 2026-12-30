@@ -1,8 +1,4 @@
 /**
- * These methods are separate from utils.js because that file assumes a globel jQuery object.
- */
-
-/**
  * Debounces func
  * i.e. Returns a function, that, as long as it continues to be invoked, will not
  * be triggered until it stops being called for `threshold` milliseconds. If
@@ -67,4 +63,17 @@ export function maxBy(items, keyFn) {
         }
     });
     return best;
+}
+
+/**
+ * Checks whether the string can be parsed as an absolute URL.
+ * @param {string} url
+ */
+export function isValidURL(url) {
+    try {
+        new URL(url);
+        return true;
+    } catch {
+        return false;
+    }
 }

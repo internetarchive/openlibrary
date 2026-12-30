@@ -55,6 +55,26 @@ async def test_feed_uses_async_solr_enrichment():
     add_solr_works_async.assert_awaited_once_with(result)
 
 
+@pytest.mark.asyncio
+async def test_feed_takes_availability_from_solr_without_asking_archive_org():
+    edition = {"key": "/books/OL1M", "ia": ["borrowme"], "ebook_access": "borrowable"}
+
+    async def add_solr_works(books):
+        books[0]["work"] = {"key": "/works/OL42W", "ebook_access": "borrowable", "editions": {"docs": [edition]}}
+
+    feed_row = {"username": "bob", "work_id": 42, "bookshelf_id": 1}
+    with (
+        patch.object(PubSub, "get_following", new_callable=AsyncMock, return_value=[{"publisher": "bob"}]),
+        patch("openlibrary.core.follows.fetch_all", new_callable=AsyncMock, return_value=[feed_row]),
+        patch.object(Bookshelves, "add_solr_works_async", side_effect=add_solr_works),
+        patch("openlibrary.core.lending.get_availability_async", side_effect=AssertionError("the feed asked archive.org")),
+    ):
+        await PubSub.get_feed("alice")
+
+    assert edition["availability"]["identifier"] == "borrowme"
+    assert edition["availability"]["from_ebook_access"]
+
+
 @pytest.mark.integration
 class TestPubSubIntegration:
     @pytest.mark.asyncio
@@ -135,8 +155,6 @@ class TestPubSubIntegration:
         assert await PubSub.is_subscribed("nobody", "bob") is False
         assert await PubSub.count_following("alice") == 2
         assert await PubSub.count_followers("bob") == 2
-        assert await PubSub.is_following("alice") is True
-        assert await PubSub.is_following("nobody") is False
         assert (await PubSub.summary())["total_following_count"] == {"total": 2, "month": 2, "week": 2}
 
     @pytest.mark.asyncio

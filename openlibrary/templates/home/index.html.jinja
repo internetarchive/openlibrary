@@ -1,0 +1,10 @@
+{# The home page. Takes `reader_name` ("" for a visitor), `genres` (home.get_genre_tiles()), `stats` (home.get_library_stats()) and `blog_posts`. #}
+<div id="contentBody">
+    {% include "BookPreviewFloater.html.jinja" %}
+    {# A signed-in reader's own books (home/member.html.jinja), which are slow to look up, so home-member.js fetches them. #}
+    <div class="home-member-slot">{% include "home/member_skeleton.html.jinja" %}</div>
+    {% include "home/welcome.html.jinja" %}
+    {% include "home/browse_stacks.html.jinja" %}
+    {% include "home/library_row.html.jinja" %}
+    {% include "home/about.html.jinja" %}
+</div>

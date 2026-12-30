@@ -1,12 +1,12 @@
 """`/search/lists` HTML page on FastAPI.
 
-It renders `search/lists.html.jinja`; the web.py handler still renders the
-Templetor `search/lists.html` until ops routes /search/lists to FastAPI in
-production. The shell around the page is tested in `test_site_page.py` and the
-JSON API in `test_search.py`; these test the page's own body.
+It renders `search/lists.html.jinja`. The shell around the page is tested in
+`test_site_page.py` and the JSON API in `test_search.py`; these test the page's
+own body.
 """
 
 from contextlib import ExitStack
+from html import unescape
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -59,15 +59,15 @@ def _solr_response(*keys, error: str = "", num_found: int | None = None) -> Sear
     )
 
 
-def patched_search(stack: ExitStack, response: SearchResponse, lists: list | None = None) -> MagicMock:
-    """Patch solr and the request-scoped site that resolves the list docs."""
+def patched_search(stack: ExitStack, response: SearchResponse, lists: list | None = None) -> tuple[MagicMock, MagicMock]:
+    """Patch solr and the request-scoped site that resolves the list docs; return both mocks."""
     current_site = MagicMock()
     current_site.get_many.return_value = lists if lists is not None else []
     solr_mock = stack.enter_context(patch("openlibrary.fastapi.search.run_solr_query_async", autospec=True))
     site_mock = stack.enter_context(patch("openlibrary.fastapi.search.site"))
     solr_mock.return_value = response
     site_mock.get.return_value = current_site
-    return current_site
+    return solr_mock, current_site
 
 
 def test_lists_page_without_query(client):
@@ -81,10 +81,29 @@ def test_lists_page_without_query(client):
     assert 'action="/search/lists"' in html
     # The search tabs
     assert 'data-ol-link-track="SearchNav|SearchLists"' in html
-    # Without a query there are no results, stats or pagination
-    assert "search-results-stats" not in html
+    # Without a query only the type menu shows: no results, sort or pagination
+    assert html.count('class="sort-options"') == 1
+    assert 'label="Type"' in html
     assert "listResults" not in html
     assert "ol-pagination-wrapper" not in html
+
+
+def test_lists_page_browses_a_type_without_query(client):
+    with ExitStack() as stack:
+        solr_mock, _ = patched_search(
+            stack,
+            _solr_response("/series/OL1L", "/series/OL2L", num_found=2),
+            lists=[FakeList("/series/OL1L", "Oz"), FakeList("/series/OL2L", "Narnia")],
+        )
+        response = client.get("/search/lists?type=series")
+
+    assert response.status_code == 200
+    assert solr_mock.call_args.args[1] == {"q": "*:*", "type": "series"}
+    html = response.text
+    assert html.count('class="searchResultItem"') == 2
+    assert html.count('class="sort-options"') == 2
+    # The search box stays empty rather than showing the match-all query
+    assert "*:*" not in html
 
 
 def test_lists_page_title_leads_with_the_query(client):
@@ -98,7 +117,7 @@ def test_lists_page_title_leads_with_the_query(client):
 
 def test_lists_page_results(client):
     with ExitStack() as stack:
-        current_site = patched_search(
+        _, current_site = patched_search(
             stack,
             _solr_response("/people/jane/lists/OL1L", "/people/jane/lists/OL2L", num_found=45),
             lists=[FakeList("/people/jane/lists/OL1L", "Dogs"), FakeList("/people/jane/lists/OL2L", "More dogs")],
@@ -142,7 +161,7 @@ def test_lists_page_clamps_page_below_one(client):
 
 
 def test_lists_page_rejects_a_non_numeric_page(client):
-    # Unlike web.py, which read it as page 1, FastAPI validates it: a clean 422, not a 500.
+    # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/lists?q=dogs&page=abc")
 
     assert response.status_code == 422
@@ -162,15 +181,27 @@ def test_lists_page_no_results(client):
 
 
 def test_lists_page_solr_error(client):
+    """Solr's error is a mapping; the page shows its msg and hides the trace."""
     with ExitStack() as stack:
-        patched_search(stack, _solr_response(error="first problem\nsecond problem"))
+        patched_search(stack, SearchResponse.from_solr_result({"error": {"msg": "first problem\nsecond problem", "trace": "at org.apache.solr"}}, "", "", 0.0))
         response = client.get("/search/lists?q=broken")
 
     assert response.status_code == 200
     html = response.text
     assert "first problem" in html
     assert "second problem" in html
+    assert "org.apache.solr" not in html
     assert "listResults" not in html
+
+
+def test_lists_page_is_unavailable_when_solr_times_out(client):
+    """A timeout has no error message, so the page must not report an empty result."""
+    with ExitStack() as stack:
+        patched_search(stack, SearchResponse.from_solr_result(None, "", "", 0.0))
+        response = client.get("/search/lists?q=broken")
+
+    assert response.status_code == 503
+    assert "directly matched your search" not in response.text
 
 
 def test_lists_page_escapes_query(client):
@@ -182,3 +213,58 @@ def test_lists_page_escapes_query(client):
     # The query is escaped inside the attribute (the shell's own <script> tags are unrelated)
     assert 'data-query="&#34;&gt;&lt;script&gt;"' in response.text
     assert 'data-query="\\"><' not in response.text
+
+
+def test_lists_page_menus_default_to_relevance_and_all_types(client):
+    with ExitStack() as stack:
+        solr_mock, _ = patched_search(stack, _solr_response(num_found=45))
+        response = client.get("/search/lists?q=dogs")
+
+    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "all"}
+    assert solr_mock.call_args.kwargs["sort"] == ""
+    html = unescape(response.text)
+    assert html.count('class="sort-options"') == 2
+    assert 'label="Type"' in html
+    assert 'value="all"' in html
+    assert 'value="relevance"' in html
+    assert '"url": "/search/lists?q=dogs&sort=last_modified"' in html
+    assert '"url": "/search/lists?q=dogs&type=series"' in html
+    # Nothing non-default for the search form to carry over
+    assert 'type="hidden"' not in html
+
+
+def test_lists_page_forwards_sort_and_type(client):
+    with ExitStack() as stack:
+        solr_mock, _ = patched_search(stack, _solr_response(num_found=45))
+        response = client.get("/search/lists?q=dogs&sort=last_modified&type=series")
+
+    assert response.status_code == 200
+    assert solr_mock.call_args.args[1] == {"q": "dogs", "type": "series"}
+    assert solr_mock.call_args.kwargs["sort"] == "last_modified"
+    html = unescape(response.text)
+    assert 'value="series"' in html
+    assert 'value="last_modified"' in html
+    # Switching type keeps the sort
+    assert '"url": "/search/lists?q=dogs&sort=last_modified&type=community_list"' in html
+    # A new query from the search form keeps both
+    assert '<input type="hidden" name="type" value="series">' in html
+    assert '<input type="hidden" name="sort" value="last_modified">' in html
+
+
+def test_lists_page_offers_type_menu_without_hits(client):
+    with ExitStack() as stack:
+        patched_search(stack, _solr_response())
+        response = client.get("/search/lists?q=dogs&type=series")
+
+    html = response.text
+    assert "No <strong>lists</strong> directly matched your search" in html
+    # The type can still be changed back, but there's nothing to sort
+    assert html.count('class="sort-options"') == 1
+    assert 'label="Type"' in html
+
+
+@pytest.mark.parametrize("query", ["type=bogus", "sort=bogus"])
+def test_lists_page_rejects_unknown_type_or_sort(client, query):
+    response = client.get(f"/search/lists?q=dogs&{query}")
+
+    assert response.status_code == 422

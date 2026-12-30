@@ -1,31 +1,34 @@
-"""`/search/subjects` HTML page on FastAPI, and its web.py handler while that still exists.
+"""`/search/subjects` HTML page on FastAPI.
 
 It renders `search/subjects.html.jinja`. The shell around the page (user, flash
 messages, language) is tested in `test_site_page.py` and the JSON API in
 `test_search.py`; these test the page's own body and inputs.
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable
 from contextlib import ExitStack
-from math import ceil
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-import web
 from fastapi.testclient import TestClient
 
-from openlibrary.core.helpers import commify
-from openlibrary.core.jinja import render_jinja_template
-from openlibrary.fastapi.search import SearchNav, pages
-from openlibrary.plugins.worksearch import code as worksearch_code
+from openlibrary.fastapi.search import pages
 from openlibrary.plugins.worksearch.code import SearchResponse
+
+if TYPE_CHECKING:
+    import httpx2
+    from fastapi import FastAPI
 
 
 @pytest.fixture
-def client(site_page_app) -> TestClient:
+def client(site_page_app: Callable[..., FastAPI]) -> TestClient:
     return TestClient(site_page_app(pages))
 
 
-def _solr_response(*docs: dict, error: str = "", num_found: int | None = None) -> SearchResponse:
+def _solr_response(*docs: dict[str, Any], error: str = "", num_found: int | None = None) -> SearchResponse:
     return SearchResponse(
         facet_counts={},
         sort="work_count desc",
@@ -43,7 +46,7 @@ def patched_search(stack: ExitStack, response: SearchResponse) -> MagicMock:
     return solr_mock
 
 
-def test_subjects_page_without_query(client):
+def test_subjects_page_without_query(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response())
         response = client.get("/search/subjects")
@@ -61,7 +64,7 @@ def test_subjects_page_without_query(client):
     assert "ol-pagination-wrapper" not in html
 
 
-def test_subjects_page_title_leads_with_the_query(client):
+def test_subjects_page_title_leads_with_the_query(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/subjects?q=pokemon+%3Cstuff%3E")
@@ -70,7 +73,7 @@ def test_subjects_page_title_leads_with_the_query(client):
     assert "<title>pokemon &lt;stuff&gt; - Subject search | Open Library</title>" in response.text
 
 
-def test_subjects_page_results(client):
+def test_subjects_page_results(client: TestClient):
     with ExitStack() as stack:
         patched_search(
             stack,
@@ -103,7 +106,7 @@ def test_subjects_page_results(client):
     assert 'current-page="1"' in html
 
 
-def test_subjects_page_respects_page_param(client):
+def test_subjects_page_respects_page_param(client: TestClient):
     with ExitStack() as stack:
         solr_mock = patched_search(stack, _solr_response(num_found=250))
         response = client.get("/search/subjects?q=dogs&page=3")
@@ -114,7 +117,7 @@ def test_subjects_page_respects_page_param(client):
     assert solr_mock.call_args.kwargs["rows"] == 100
 
 
-def test_subjects_page_clamps_page_below_one(client):
+def test_subjects_page_clamps_page_below_one(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response(num_found=250))
         response = client.get("/search/subjects?q=dogs&page=-3")
@@ -123,14 +126,14 @@ def test_subjects_page_clamps_page_below_one(client):
     assert 'current-page="1"' in response.text
 
 
-def test_subjects_page_rejects_a_non_numeric_page(client):
-    # web.py read it as page 1; FastAPI validates it: a clean 422, not a 500.
+def test_subjects_page_rejects_a_non_numeric_page(client: TestClient):
+    # FastAPI validates it: a clean 422, not a 500.
     response = client.get("/search/subjects?q=dogs&page=abc")
 
     assert response.status_code == 422
 
 
-def test_subjects_page_no_results(client):
+def test_subjects_page_no_results(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/subjects?q=zzzzz")
@@ -143,7 +146,7 @@ def test_subjects_page_no_results(client):
     assert "subjectList" not in html
 
 
-def test_subjects_page_solr_error(client):
+def test_subjects_page_solr_error(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response(error="first problem\nsecond problem"))
         response = client.get("/search/subjects?q=broken")
@@ -155,7 +158,7 @@ def test_subjects_page_solr_error(client):
     assert "subjectList" not in html
 
 
-def test_subjects_page_escapes_query(client):
+def test_subjects_page_escapes_query(client: TestClient):
     with ExitStack() as stack:
         patched_search(stack, _solr_response())
         response = client.get("/search/subjects?q=%22%3E%3Cscript%3E")
@@ -166,41 +169,9 @@ def test_subjects_page_escapes_query(client):
     assert 'data-query="\\"><' not in response.text
 
 
-def _webpy_get(monkeypatch, path: str, query: str) -> None:
-    for key, value in {"path": path, "env": {"QUERY_STRING": query, "REQUEST_METHOD": "GET"}}.items():
-        monkeypatch.setattr(web.ctx, key, value, raising=False)
-
-
-def test_webpy_handler_renders_the_fastapi_body(monkeypatch, request_context_fixture):
-    """Until web.py's handler is retired, both servers render the same page body."""
-    request_context_fixture(lang="en")
-    query = "q=dogs&page=2"
-    response = _solr_response(
-        {"name": "Dogs", "subject_type": "subject", "work_count": 1234},
-        num_found=250,
-    )
-    monkeypatch.setattr(worksearch_code, "run_solr_query", MagicMock(return_value=response))
-    _webpy_get(monkeypatch, "/search/subjects", query)
-
-    result = worksearch_code.subject_search().GET()
-
-    assert result.title == "dogs - Subject search"  # web.py's layout reads the title from here
-    webpy_body = str(result)
-    expected = render_jinja_template(
-        "search/subjects.html.jinja",
-        nav=SearchNav.from_query("/search/subjects", {"q": "dogs", "page": "2"}),
-        q="dogs",
-        search_response=response,
-        commified_num_found=commify(response.num_found),
-        page=2,
-        total_pages=ceil(response.num_found / 100),
-    )
-    assert webpy_body == expected
-    assert '<a href="/subjects/dogs">Dogs</a>' in webpy_body
-    assert "1234 books" in webpy_body
-
-
-def test_concurrent_requests_each_get_only_their_own_page(site_page_app, webpy_leftovers, fetch_concurrently):
+def test_concurrent_requests_each_get_only_their_own_page(
+    site_page_app: Callable[..., FastAPI], webpy_leftovers: str, fetch_concurrently: Callable[[FastAPI, list[tuple[str, dict[str, str]]]], list[httpx2.Response]]
+):
     """The query and search tabs come from this request: never another request's, or web.py's leftovers."""
     n = 12
     with patch("openlibrary.fastapi.search.run_solr_query_async", autospec=True) as solr_mock:

@@ -17,6 +17,7 @@ from openlibrary.fastapi.auth import (
 )
 from openlibrary.fastapi.models import parse_comma_separated_list
 from openlibrary.fastapi.shared.dependencies import get_fullpath
+from openlibrary.fastapi.shared.nonblocking import nonblocking
 from openlibrary.plugins.openlibrary.partials import (
     AffiliateLinksPartial,
     BookPageListsPartial,
@@ -45,14 +46,28 @@ router = APIRouter()
 SHOW_PARTIALS_IN_SCHEMA = get_ol_env().LOCAL_DEV
 
 
+# The facets of the search sidebar: the keys of SEARCH_FACET_TRACK_NAMES in worksearch/facets.py
+SidebarFacet = Literal[
+    "language",
+    "author_key",
+    "subject_facet",
+    "first_publish_year",
+    "publisher_facet",
+    "person_facet",
+    "place_facet",
+    "time_facet",
+]
+
+
 @router.get("/partials/SearchFacets.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
 async def search_facets_partial(
+    facet: Annotated[SidebarFacet, Query(description="The sidebar facet to render")],
     data: Annotated[str, Query(description="JSON-encoded data with search parameters")],
     sfw: Annotated[str | None, Cookie()] = None,
     is_librarian: Annotated[bool, Depends(is_librarian)] = False,
 ) -> dict:
     """
-    Get search facets sidebar and selected facets HTML.
+    Get the HTML of one search sidebar facet, and of the selected facets.
 
     The data parameter should contain:
     - param: dict with search parameters (q, author_key, subject_facet, etc.)
@@ -71,7 +86,7 @@ async def search_facets_partial(
     if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
         raise HTTPException(status_code=422, detail="data.path is required: the path of the page the facet links point at, e.g. '/search'")
 
-    return await SearchFacetsPartial.generate_async(data=parsed_data, sfw=sfw == "yes", show_merge_authors=is_librarian)
+    return await SearchFacetsPartial.generate_async(facet=facet, data=parsed_data, sfw=sfw == "yes", show_merge_authors=is_librarian)
 
 
 @router.get("/partials/SubjectPublishingHistory.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
@@ -227,6 +242,7 @@ class ReadingStateResponse(BaseModel):
     works: dict[str, ReadingStateEntry]
 
 
+@nonblocking
 @router.get("/partials/ReadingState.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)
 async def reading_state_partial(
     user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
@@ -268,12 +284,13 @@ async def home_genre_partial(params: Annotated[HomeGenreParams, Query()]) -> dic
 def home_member_partial(
     user: Annotated[AuthenticatedUser | None, Depends(get_authenticated_user)],
     part: Annotated[Literal["loans", "shelves"], Query(description="Which half of the section")] = "loans",
+    s3: Annotated[str | None, Cookie(include_in_schema=False)] = None,
 ) -> dict:
-    """One half of the signed-in reader's own top of the home page: `loans` is their loans and ready holds,
-    `shelves` their Currently Reading and Want to Read books with a copy free now. Empty when signed out."""
+    """One half of the signed-in reader's own top of the home page: `loans` is their loans and ready holds
+    and the books they borrowed lately, `shelves` their Currently Reading and Want to Read books with a copy free now. Empty when signed out."""
     if not user:
         return {"partials": ""}
-    return HomeMemberPartial.generate(user.username, part)
+    return HomeMemberPartial.generate(user.username, part, s3_cookie=s3)
 
 
 @router.get("/partials/NearbyBooks.json", include_in_schema=SHOW_PARTIALS_IN_SCHEMA)

@@ -130,8 +130,11 @@ class PubSub:
             rb["key"] = f"/works/OL{rb['work_id']}W"
 
         from openlibrary.core.bookshelves import Bookshelves
+        from openlibrary.core.lending import add_ebook_access_availability, edition_or_work
 
         await Bookshelves.add_solr_works_async(recent_books)
+        # From Solr, so the feed never waits on archive.org; load-availability.js checks borrowable copies in the browser.
+        add_ebook_access_availability([edition_or_work(book["work"]) for book in recent_books if book.get("work")])
 
         return recent_books
 
@@ -177,11 +180,3 @@ class PubSub:
     @classmethod
     def summary_sync(cls) -> dict:
         return async_bridge.run(cls.summary())
-
-    @classmethod
-    async def is_following(cls, username: str) -> bool:
-        return await fetch_val(f"SELECT EXISTS(SELECT 1 FROM {cls.TABLENAME} WHERE subscriber = %(subscriber)s)", {"subscriber": username})
-
-    @classmethod
-    def is_following_sync(cls, username: str) -> bool:
-        return async_bridge.run(cls.is_following(username))

@@ -36,6 +36,17 @@
     ],
     "no-console": "error",
     "no-redeclare": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^(?:jquery(?:-ui(?:-touch-punch)?)?(?:/|$)|datatables\\.net)",
+            "message": "Use native DOM APIs or existing components. See Open Library issue #14831."
+          }
+        ]
+      }
+    ],
     "no-undef": "error",
     "no-unused-vars": [
       "error",
@@ -112,24 +123,6 @@
       ],
       "env": {
         "node": true
-      }
-    },
-    {
-      "files": [
-        "openlibrary/plugins/openlibrary/js/edit.js"
-      ],
-      "globals": {
-        "render_author": "readonly",
-        "render_author_autocomplete_item": "readonly",
-        "render_series": "readonly",
-        "render_series_autocomplete_item": "readonly",
-        "render_subject_autocomplete_item": "readonly",
-        "render_seed_field": "readonly",
-        "render_language_field": "readonly",
-        "render_lazy_work_preview": "readonly",
-        "render_language_autocomplete_item": "readonly",
-        "render_work_field": "readonly",
-        "render_work_autocomplete_item": "readonly"
       }
     },
     {

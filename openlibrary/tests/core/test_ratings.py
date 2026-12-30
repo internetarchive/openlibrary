@@ -23,7 +23,7 @@ from openlibrary.utils.dateutil import DATE_ONE_MONTH_AGO, DATE_ONE_WEEK_AGO
 @pytest.fixture(autouse=True)
 def memcache():
     """A cache per test, so a reading log version set by one test can't leak into the next."""
-    with patch("openlibrary.core.cache.get_memcache", return_value=MemoryCache()):
+    with patch("openlibrary.core.cache.shared_cache", return_value=MemoryCache()):
         yield
 
 

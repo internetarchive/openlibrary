@@ -16,13 +16,14 @@ import types
 os.environ.pop("LOCAL_DEV", None)
 os.environ.pop("OL_DEPLOYMENT_NAME", None)
 
+import cashews
 import pytest
 import web
-from pymemcache.test.utils import MockMemcacheClient
 
 from infogami import config as infogami_config
 from infogami.infobase import config as infobase_config
 from openlibrary import config as openlibrary_config
+from openlibrary import settings as openlibrary_settings
 from openlibrary.core import cache, stats
 from openlibrary.coverstore import config as coverstore_config
 from openlibrary.solr import utils as solr_utils
@@ -74,13 +75,13 @@ def infobase_test_config():
 
 
 @pytest.fixture(autouse=True)
-def fresh_memcache(monkeypatch):
-    """Give each test an empty dummy memcache client.
-
-    The shared MemcacheCache builds its client the first time it's used and keeps it, so cached
-    values would otherwise carry over from one test to the next.
-    """
-    monkeypatch.setitem(vars(cache.memcache_cache), "memcache", MockMemcacheClient())
+def fresh_valkey_cache(monkeypatch):
+    """Give the Valkey clients an isolated backend per test."""
+    backend = cashews.Cache()
+    backend.setup("mem://", check_interval=0)  # no expiry task left running on async_bridge's loop per test
+    monkeypatch.setitem(vars(cache.valkey_cache), "backend", backend)
+    monkeypatch.setitem(vars(cache.valkey_cache), "serving_backend", backend)
+    monkeypatch.setattr(cache.valkey_cache, "skip_until", 0.0)
 
 
 def _global_config():
@@ -95,9 +96,9 @@ def _global_config():
         "web.config": web.config,
         "web": vars(web),  # scripts keep clients built from the config on it, e.g. web.amazon_api
         "openlibrary.config": vars(openlibrary_config),
+        "openlibrary.settings": vars(openlibrary_settings),
         "openlibrary.coverstore.config": vars(coverstore_config),
         "openlibrary.solr.utils": vars(solr_utils),  # caches the Solr URL from the config
-        "openlibrary.core.cache.memcache_cache": vars(cache.memcache_cache),  # caches a memcache client built from the config
         "openlibrary.core.stats": vars(stats),  # holds a statsd client built from the config
         "sys.path": dict.fromkeys(sys.path),  # infogami.load_config() appends the config's python_path; pytest reorders it
     }

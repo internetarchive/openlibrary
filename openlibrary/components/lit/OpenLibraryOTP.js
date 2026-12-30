@@ -81,7 +81,7 @@ export class OpenLibraryOTP extends LitElement {
                 display: flex;
             }
             .ol-otp-dialog {
-                background: #fff;
+                background: var(--color-surface);
                 border-radius: 8px;
                 padding: 2rem;
                 max-width: 400px;
@@ -122,7 +122,7 @@ export class OpenLibraryOTP extends LitElement {
             .ol-otp-email-form input[type='email'] {
                 padding: 8px;
                 font-size: var(--font-size-body-large);
-                border: 1px solid #ccc;
+                border: 1px solid var(--color-input-border);
                 border-radius: 4px;
                 width: 100%;
                 box-sizing: border-box;
@@ -143,17 +143,22 @@ export class OpenLibraryOTP extends LitElement {
                 cursor: not-allowed;
             }
             .ol-otp-error {
-                color: var(--color-danger);
+                color: var(--color-error-fg);
                 font-size: var(--font-size-body-medium);
                 margin: 0;
             }
             ia-otp-form {
-                --font-size-standard: 0.95rem;
+                --ia-theme-base-font-family: var(--font-family-body);
+                --ia-theme-font-size-standard: 0.95rem;
+                --ia-theme-link-color: var(--color-link);
+                --ia-theme-button-height: auto;
                 --font-size-lg: 1.5rem;
-                --color-success: #008000;
-                --color-danger: #c00;
-                --link-color: #4b4bdf;
+                --color-success: var(--color-success-fg);
+                --color-danger: var(--color-error-fg);
                 margin-top: 0.5rem;
+            }
+            ia-otp-form::part(new-code-button) {
+                margin-top: 10px;
             }
             .ol-otp-focus-sentinel {
                 position: absolute;
@@ -363,9 +368,10 @@ export class OpenLibraryOTP extends LitElement {
         h2.textContent = 'Enter your code';
 
         const p = document.createElement('p');
-        p.innerHTML = `We sent a 6-digit code to <strong>${this._email}</strong>.`;
+        p.innerHTML = `We sent a code to <strong>${this._email}</strong>.`;
 
         const otpForm = document.createElement('ia-otp-form');
+        otpForm.numericOnly = false;
         otpForm.validationStatus = this._validationStatus;
         otpForm.newCodeSending = this._newCodeSending;
         otpForm.addEventListener('codeSubmitted', this._boundHandleCodeSubmitted);

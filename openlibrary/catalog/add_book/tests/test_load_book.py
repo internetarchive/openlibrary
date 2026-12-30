@@ -89,8 +89,8 @@ class TestImportAuthor:
             }
             mock_site.save(existing_author)
 
-    def test_author_match_is_case_insensitive_for_names(self, mock_site):
-        """Ensure name searches for John Smith and JOHN SMITH return the same record."""
+    def test_author_match_is_case_sensitive_for_names(self, mock_site):
+        """Name searches use Infobase's case sensitive `~`, so JoHN SmITh doesn't match John Smith."""
         self.add_three_existing_authors(mock_site)
         existing_author = {
             "name": "John Smith",
@@ -100,12 +100,12 @@ class TestImportAuthor:
         mock_site.save(existing_author)
 
         author = {"name": "John Smith"}
-        case_sensitive_author = find_entity(author)
+        same_case_author = find_entity(author)
         author = {"name": "JoHN SmITh"}
-        case_insensitive_author = find_entity(author)
+        different_case_author = find_entity(author)
 
-        assert case_insensitive_author is not None
-        assert case_sensitive_author == case_insensitive_author
+        assert same_case_author is not None
+        assert different_case_author is None
 
     def test_author_wildcard_match_with_no_matches_creates_author_with_wildcard(self, mock_site):
         """This test helps ensure compatibility with production; we should not use this."""
@@ -222,6 +222,13 @@ class TestImportAuthor:
         }
         found = author_import_record_to_author(searched_author)
         assert found.key == author["key"]
+
+    def test_remote_identifier_tie_goes_to_the_lowest_olid(self, mock_site):
+        for olid in ("OL100A", "OL9A"):
+            mock_site.save({"name": "William H. Brewer", "key": f"/authors/{olid}", "type": {"key": "/type/author"}, "remote_ids": {"viaf": "12345678"}})
+
+        found = author_import_record_to_author({"name": "William H. Brewer", "remote_ids": {"viaf": "12345678"}})
+        assert found.key == "/authors/OL9A"
 
     def test_third_match_priority_name_and_dates(self, mock_site):
         """
@@ -393,7 +400,7 @@ class TestImportAuthor:
         mock_site.save(author)
 
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1910",
         }
@@ -402,7 +409,7 @@ class TestImportAuthor:
 
         # But non-exact birth/death date doesn't match.
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1911",
         }
@@ -410,7 +417,7 @@ class TestImportAuthor:
         # No match, so create a new author.
         assert found == {
             "type": {"key": "/type/author"},
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829",
             "death_date": "1911",
         }
@@ -455,7 +462,7 @@ class TestImportAuthor:
         mock_site.save(author)
 
         searched_author = {
-            "name": "Mr. William H. brewer",
+            "name": "Mr. William H. Brewer",
             "birth_date": "1829-09-14",
             "death_date": "November 1910",
         }

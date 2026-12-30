@@ -88,6 +88,9 @@ def write_image(data: bytes, prefix: str) -> Image.Image | None:
             f.write(data)
 
         img = Image.open(BytesIO(data))
+        # Pillow only warns up to twice its pixel limit, and a tiny file that size still takes hundreds of megabytes to decode.
+        if img.width * img.height > Image.MAX_IMAGE_PIXELS:
+            raise Image.DecompressionBombError("Image has too many pixels")
 
         try:
             # If the image EXIF contains a rotation, apply it so we get the correctly
@@ -103,14 +106,14 @@ def write_image(data: bytes, prefix: str) -> Image.Image | None:
             path = f"{path_prefix}-{name}.jpg"
             resize_image(img, size).save(path, quality=90)
         return img
-    except OSError:
+    except OSError, Image.DecompressionBombError:
         logger.exception("write_image() failed")
 
         # cleanup
-        rm_f(prefix + ".jpg")
-        rm_f(prefix + "-S.jpg")
-        rm_f(prefix + "-M.jpg")
-        rm_f(prefix + "-L.jpg")
+        rm_f(path_prefix + ".jpg")
+        rm_f(path_prefix + "-S.jpg")
+        rm_f(path_prefix + "-M.jpg")
+        rm_f(path_prefix + "-L.jpg")
 
         return None
 

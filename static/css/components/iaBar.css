@@ -33,16 +33,15 @@
 
 /* stylelint-disable selector-max-specificity */
 #topNotice {
-  font-size: var(--font-size-body-medium);
+  font-size: var(--font-size-label-medium);
 }
 
 /* @width-breakpoint-mobile: 450px */
 @media only screen and (max-width: 450px) {
-  #topNotice .iabar-mobile {
-    font-size: var(--font-size-body-small);
+  #topNotice .page-banner-black {
+    padding-block: var(--spacing-inset-xs);
   }
   #topNotice .ghost-btn.iabar-mobile {
-    padding: var(--spacing-inset-xs) var(--spacing-inset-sm);
     margin-right: var(--spacing-inline-lg);
     margin-left: var(--spacing-inline-lg);
   }

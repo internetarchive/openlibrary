@@ -16,27 +16,23 @@ See [analytics-events](events.md) for the mechanics of client-side event wiring,
 |---|---|---|---|
 | **Athena** | IA-wide pageview + custom event pings | `athena.archive.org/0.gif` | Blockable; **ignores DNT** |
 | **Matomo** (+ MTM) | OL's own analytics: visits, events, custom dimensions | `apollo.archive.org` (tracking + MTM), `matomo.archive.org` (Reporting API) | Blockable; **respects DNT** |
-| **statsd → Graphite** | Server-side counters and gauges | `stats.increment(...)` in Python | **No — server-side, lossless** |
-| **Sentry** | Frontend and backend errors | `window.OL_SENTRY` | Not an analytics system; don't use for counting |
+| **Prometheus** (VictoriaMetrics, Grafana) | Server-side counters and histograms | `openlibrary/core/app_metrics.py` and the request metrics | **No — server-side, lossless** |
+| **Sentry** | Frontend and backend errors | `#ol-sentry-config` JSON block in the page head | Not an analytics system; don't use for counting |
 
-**The rule of thumb:** if a number must be *correct* (funnel conversion, "did this feature work"), it has to come from **statsd**. Both client-side systems undercount by an unknown, variable factor. Use Matomo for behavioural shape and segmentation, not for ground truth.
+**The rule of thumb:** if a number must be *correct* (funnel conversion, "did this feature work"), it has to come from **Prometheus**. Both client-side systems undercount by an unknown, variable factor. Use Matomo for behavioural shape and segmentation, not for ground truth.
 
 ---
 
 ## Athena
 
-IA's shared, organisation-wide analytics. Loaded in the footer as a **blocking** script:
+IA's shared, organisation-wide analytics. The site shell loads `/cdn/archive.org/athena.js`
+asynchronously from `templates/shell/base.html.jinja`.
 
-```html
-<script src="/cdn/archive.org/athena.js"></script>   <!-- footer.html:23 -->
-<script src="/static/build/js/all.js"></script>       <!-- footer.html:25 -->
-```
+It exposes `window.archive_analytics`. Open Library wraps it in `js/ol.analytics.js`.
 
-It exposes `window.archive_analytics`. OL wraps it in `js/ol.analytics.js`:
-
-- `initAnalytics()` — guards on `if (window.archive_analytics)`, calls `set_up_event_tracking()`, defines
-  `ol_send_event_ping()`, sends the pageview, and registers the delegated click handler for
-  `[data-ol-link-track]`.
+- `initAnalytics()` initializes Athena immediately when available or waits for the script's
+  `load` event. It defines `ol_send_event_ping()`, sends the pageview, and registers a native
+  document click listener that calls `trackEvent()` for `[data-ol-link-track]` elements.
 - `ol_send_event_ping({category, action, label})` → `archive_analytics.send_ping({service:'ol', kind:'event', ec, ea, el, ev, ...})` → a `POST` to `athena.archive.org/0.gif`.
 
 Note the param names are Athena's: **`ec` / `ea` / `el`**. Matomo's are `e_c` / `e_a` / `e_n`. This is
@@ -95,21 +91,28 @@ machine use an allowlisted forward proxy (`HTTPS_PROXY`) — see [core-vitals](c
 
 ---
 
-## statsd → Graphite
+## Prometheus
 
-The only lossless counter. Plain Python:
+The lossless counters. The web servers serve them on `/metrics`; VictoriaMetrics keeps them for 30 days, and
+Grafana on us-west-1 charts them. Counters for what patrons do are in `openlibrary/core/app_metrics.py`, each
+with a helper whose labels take values from a fixed list:
 
 ```python
-from openlibrary.core import stats
+from openlibrary.core import app_metrics
 
-stats.increment("ol.account.verify.success")
+app_metrics.email_verification("ok")
 ```
 
-Existing counters worth knowing: `ol.account.xauth.login` (**every** xauth login — not scoped to any
-sub-flow), `ol.account.verify.success` / `.fail`, `ol.account.safe_mode`,
-`ol.verify_human.challenged` / `.verified`.
+Existing counters worth knowing: `ol_account_logins_total{via}` (**every** login — not scoped to any
+sub-flow), `ol_account_signups_total{outcome}`, `ol_account_email_verifications_total{outcome}`,
+`ol_account_safe_mode_changes_total{state}`, `ol_loan_requests_total{loan_type, outcome}`,
+`ol_human_check_invalid_cookies_total`. Every route's requests are in `http_requests_total{handler,
+status, visitor}`, so a page's views need no counter of their own (the human check's challenges are
+`handler="/verify_human"`, `method="GET"`).
 
-Core Vitals emits `stats.ol.retention.*`, `stats.ol.engagement.*`, `ol.stats.content_value_score`.
+Don't add statsd calls: the web servers run on Kubernetes, where there is no statsd server, and Graphite is
+being retired. Core Vitals still emits `stats.ol.retention.*`, `stats.ol.engagement.*` and
+`ol.stats.content_value_score` to statsd.
 
 **Reach for this whenever the question is "how often does X actually happen?"** No ad-blocker, no
 DNT, no script-load race. If a funnel matters, instrument both the numerator and the denominator
@@ -121,9 +124,9 @@ here — a success counter with no impression counter cannot produce a rate.
 
 | Question | Use | Why not the others |
 |---|---|---|
-| How many patrons did X? | **statsd** | Client-side undercounts unpredictably |
-| What's the conversion rate of a funnel? | **statsd** (both ends) | Needs a lossless denominator |
-| How do patrons move through the UI? | Matomo | statsd has no session/segment model |
+| How many patrons did X? | **Prometheus** | Client-side undercounts unpredictably |
+| What's the conversion rate of a funnel? | **Prometheus** (both ends) | Needs a lossless denominator |
+| How do patrons move through the UI? | Matomo | Prometheus has no session/segment model |
 | Behaviour split by patron tenure | Matomo (dimension 1) | Only Matomo has it |
 | Is an event firing at all, right now? | Browser Network tab | Reports lag; see the traps below |
 | Did a specific known visit do X? | Matomo Visits Log | Near-real-time, per-visit |
@@ -143,8 +146,8 @@ Every one of these has cost real investigation time.
   'object'` instead.
 - **A `_paq.push` spy can miss MTM-fired events.** MTM's tags may call the tracker directly rather
   than going through the queue, so wrapping `push` is not a reliable observer. Watch the network.
-- **MTM's container is `async`; Athena's script is blocking.** Athena's click handler is bound during
-  page load; MTM's may not be. A fast click on an above-the-fold CTA can reach Athena and miss Matomo.
+- **Athena and MTM load asynchronously.** Open Library registers its delegated click listener
+  when Athena initializes. MTM tags initialize independently.
 - **The MTM container config is not in the repo.** Tags, triggers, and variables live server-side and
   can only be read in the Matomo UI. Never infer them from code — see [analytics-events](events.md) for the
   confirmed contents.
@@ -160,7 +163,7 @@ Every one of these has cost real investigation time.
 
 ## Dependencies
 
-**Depends on:** IA's `athena.js` CDN script · the MTM container (@cdrini administers) · statsd/Graphite ·
+**Depends on:** IA's `athena.js` CDN script · the MTM container (@cdrini administers) · Prometheus (statsd/Graphite for Core Vitals) ·
 `get_days_registered()` for dimension 1.
 
 **Depended on by:** [core-vitals](core-vitals.md) (Retention, Engagement, Participation scores) · any Behaviour →

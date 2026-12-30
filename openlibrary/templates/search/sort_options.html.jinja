@@ -1,11 +1,12 @@
 {# Sort menu for search results. `menu` is a SortMenu (openlibrary/plugins/worksearch/sort_menu.py), which
    holds the options, their links and the selection, so this template reads nothing from the request.
-   Jinja callers import the macro; Templetor renders this file with `menu` from `sort_menu(...)`. #}
-{% macro sort_options(menu) %}
+   Jinja callers import the macro; Templetor renders this file with `menu` from `sort_menu(...)`.
+   `label` names a menu that picks something other than the sort, e.g. a filter. #}
+{% macro sort_options(menu, label=None) %}
     {# Trigger is slotted rather than left to the component's default so it's server-rendered — no
        layout shift on upgrade. sort_options.js navigates. #}
     <span class="sort">
-        <ol-menu-popover class="sort-options" label="{{ _('Sort by') }}" heading="{{ _('Sort by') }}" value="{{ menu.selected_value }}" items="{{ menu.items_json }}" aria-label="{{ _('Sort results') }}">
+        <ol-menu-popover class="sort-options" label="{{ label or _('Sort by') }}" heading="{{ label or _('Sort by') }}" value="{{ menu.selected_value }}" items="{{ menu.items_json }}" aria-label="{{ label or _('Sort results') }}">
             <ol-button slot="trigger">
                 {{ menu.selected_label }}
             </ol-button>
@@ -19,5 +20,5 @@
     </span>
 {% endmacro %}
 {% if menu is defined %}
-    {{ sort_options(menu) }}
+    {{ sort_options(menu, label | default(none)) }}
 {% endif %}
