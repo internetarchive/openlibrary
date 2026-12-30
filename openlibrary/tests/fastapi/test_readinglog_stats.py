@@ -17,7 +17,7 @@ from openlibrary.fastapi.readinglog_stats import pages
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-TODAY = dt.date.today()
+TODAY = dt.datetime.now(dt.UTC).date()
 SHELVED = {"want_to_read": 60, "currently_reading": 10, "already_read": 25, "stopped_reading": 5}
 TOTALS = {
     "shelves": {"want_to_read": 3000, "currently_reading": 400, "already_read": 1500, "stopped_reading": 100},

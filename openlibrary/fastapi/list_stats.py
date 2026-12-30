@@ -64,7 +64,7 @@ def growth_series(docs: dict[str, dict], dates: list[str]) -> dict[str, Counts]:
 
 
 def _dates(days: int, today: dt.date | None = None) -> list[str]:
-    today = today or dt.date.today()
+    today = today or dt.datetime.now(dt.UTC).date()
     return [(today - dt.timedelta(days=i)).isoformat() for i in reversed(range(days))]
 
 
@@ -244,7 +244,7 @@ class StatsWindow:
 
 
 async def _recent_count_docs() -> StatsWindow:
-    today = dt.date.today()
+    today = dt.datetime.now(dt.UTC).date()
     docs = await _count_docs_by_day()
     return StatsWindow(today, [docs[day] for day in _dates(WINDOW_DAYS, today) if day in docs])
 

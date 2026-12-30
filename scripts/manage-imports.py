@@ -117,7 +117,7 @@ def import_ocaids(*ocaids, **kwargs):
     servername = kwargs.get("servername")
     require_marc = not kwargs.get("no_marc", False)
 
-    date = dt.date.today()
+    date = dt.datetime.now(dt.UTC).date()
     if not ocaids:
         raise ValueError("Must provide at least one ocaid")
     batch_name = f"import-{ocaids[0]}-{date.year:04}{date.month:02}"

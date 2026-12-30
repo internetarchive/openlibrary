@@ -3,7 +3,7 @@
 import logging
 import random
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, TypedDict
 
 from openlibrary.core import cache
@@ -197,7 +197,7 @@ def _gated_cards(limit: int, exclude: frozenset[str] = frozenset()) -> list[List
         extra_params=[
             ("fq", f"seed_count:[{SHOWCASE_MIN_ITEMS} TO {SHOWCASE_MAX_ITEMS}]"),
             ("fq", "list_type:(user_list OR community_list)"),
-            ("sort", showcase_sort(date.today())),
+            ("sort", showcase_sort(datetime.now(UTC).date())),
         ],
         request_label="LIST_HOME",
     )
@@ -235,7 +235,7 @@ def pick_featured[T](pool: list[T], day: date) -> list[T]:
 @cache.memoize(key="lists.home.featured", expires=dateutil.HOUR_SECS)
 def get_featured_cards() -> list[ListCard]:
     pool = [lst for lst in site.get().get_many(list(FEATURED_LIST_KEYS)) if lst.type.key == "/type/list"]
-    lists = pick_featured(pool, date.today())
+    lists = pick_featured(pool, datetime.now(UTC).date())
     _preload(lists)
     return [build_card(lst) for lst in lists]
 

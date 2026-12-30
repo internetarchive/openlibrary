@@ -428,7 +428,7 @@ def get_batch_name(month: str | None = None, today: dt.date | None = None) -> st
         date = dt.datetime.strptime(month, "%Y-%m").date()
     else:
         # BWB sends its files around the 15th, so a run in a month's first half is for the month before.
-        date = (today or dt.date.today()) - dt.timedelta(days=15)
+        date = (today or dt.datetime.now(dt.UTC).date()) - dt.timedelta(days=15)
     return f"bwb-{date:%Y%m}"
 
 

@@ -85,7 +85,7 @@ def test_stats_page_renders_rows_and_pagination(client: RoleTestClient, stats_qu
 def test_filters_reach_the_queries(client: RoleTestClient, stats_queries, date_range: str, days: int):
     response = client.get(f"/stats/merges?group=submitters&range={date_range}&sort=rate&order=asc&page=2")
     assert response.status_code == 200
-    since = dt.date.today() - dt.timedelta(days=days)
+    since = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=days)
     get_stats, get_count = stats_queries
     get_stats.assert_awaited_once_with("submitter", since=since, sort="rate", order="asc", limit=25, page=2)
     get_count.assert_awaited_once_with("submitter", since=since)
