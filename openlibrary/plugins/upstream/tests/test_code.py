@@ -370,7 +370,7 @@ class TestViewModeRoutingIsolation:
     )
     def test_html_works_and_books_call_prepare_book_page(self, path, type_key, monkeypatch):
         self._mock_web_input(monkeypatch)
-        page = web.storage(key=path, type=web.storage(key=type_key))
+        page = web.storage(key=path, type=web.storage(key=type_key), works=[])
         fake_context = object()
         fake_user = Mock(name="context.user")
         mock_render = Mock(return_value="rendered")

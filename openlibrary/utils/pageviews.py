@@ -72,7 +72,6 @@ _PAGE_TYPES = {
     "/subjects/{key}": "subject",
 }
 WORK_HEADER = "X-OL-Work"
-_WORK_KEY = re.compile(r"OL\d{1,12}W")
 _EDITION_PARAM = re.compile(r"(?:key:)?/books/(OL\d{1,12}M)")
 _SEARCH_ENGINES = re.compile(
     r"(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z.]+|baidu\.com|ecosia\.org"
@@ -221,7 +220,7 @@ class _Buffer:
 _buffer = _Buffer()
 
 
-def count(request: Request, status: str, content_type: str, handler: str, logged_in: bool, work_header: str = "") -> None:
+def count(request: Request, status: str, content_type: str, handler: str, logged_in: bool, work_header: str) -> None:
     """``work_header`` is the response's ``X-OL-Work`` header: an edition page's work, e.g. ``OL1W``."""
     path, headers = request.scope["path"], request.headers
     if not is_page_view(request.method, status, content_type, path, headers):
@@ -229,7 +228,7 @@ def count(request: Request, status: str, content_type: str, handler: str, logged
     if not async_cache.is_redis_url(url := get_settings().async_cache_url):
         return
     page_type, *keys = page(path, request.scope.get("query_string", b"").decode("latin-1"), handler)
-    if page_type == "edition" and _WORK_KEY.fullmatch(work_header):
+    if page_type == "edition" and work_header:
         keys[1] = work_header
     agent_type = agent(headers.get("user-agent"), headers.get("x-hhcl"), headers.get("x-ol-protocol"))
     visitor = None
