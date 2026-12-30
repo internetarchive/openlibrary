@@ -337,7 +337,9 @@ class WorkSearchScheme(SearchScheme):
                     normalized = normalize_isbn(val)
                     q_list.append(f"isbn:({normalized or fully_escape_query(val)})")
                 else:
-                    q_list.append(f"{k}:({fully_escape_query(val)})")
+                    # Same aliases as `q`, so e.g. `title` also covers edition titles and subtitles
+                    field = self.field_name_map.get(k, k)
+                    q_list.append(f"{field}:({fully_escape_query(val)})")
 
         return " AND ".join(q_list)
 
