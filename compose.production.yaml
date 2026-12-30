@@ -124,6 +124,10 @@ services:
       - NGINX_DOMAIN=covers.openlibrary.org
     restart: unless-stopped
     hostname: "$HOSTNAME"
+    # Each connection to covers holds a local port for 60s after it closes; the
+    # default range has only 28k.
+    sysctls:
+      - net.ipv4.ip_local_port_range=1024 65535
     depends_on:
       - covers
     volumes:
