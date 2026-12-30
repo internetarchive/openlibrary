@@ -14998,13 +14998,18 @@ msgstr[1] ""
 msgid "Go to your Reading Log"
 msgstr ""
 
-#: goodreads_import.js
-msgid "Interest recorded, thank you!"
-msgstr ""
-
 #: history.js
 #, python-format
 msgid "Compare revisions %(a)s and %(b)s"
+msgstr ""
+
+#: import-interest.js
+msgid "Interest recorded"
+msgstr ""
+
+#: import-interest.js
+#, python-format
+msgid "Interest in %(service)s recorded"
 msgstr ""
 
 #: merge.js
