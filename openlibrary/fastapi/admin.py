@@ -22,8 +22,8 @@ pages = APIRouter(route_class=SitePageRoute)
 
 
 @pages.get("/admin")
-def admin_index(_: AdminDep) -> RedirectResponse:
-    """Send admins to the stats page, as web.py's /admin root did."""
+async def admin_index() -> RedirectResponse:
+    """Send everyone to the stats page, which is public, so there is no permission check."""
     return RedirectResponse("/stats", status_code=status.HTTP_303_SEE_OTHER)
 
 
