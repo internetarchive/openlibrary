@@ -17,18 +17,20 @@ from openlibrary.fastapi.shared.utils import PageQuery
 from openlibrary.plugins.upstream.edits import MergeRequestConflict, create_request, update_request
 
 PAGE_SIZE = 25
+MAX_LIMIT = 1000
+MAX_PAGE = 100_000
 
 
 class MergeRequestForm(PageQuery):
     PATH: ClassVar[str] = "/merges"
 
-    page: Annotated[int, Field(ge=1)] = 1
-    limit: Annotated[int, Field(ge=1)] = PAGE_SIZE
+    page: Annotated[int, Field(ge=1, le=MAX_PAGE)] = 1
+    limit: Annotated[int, Field(ge=1, le=MAX_LIMIT)] = PAGE_SIZE
     mode: ApiMode = "open"
     submitter: str | None = None
     reviewer: str | None = None
     order: Literal["asc", "desc"] = "desc"
-    status: str | None = None
+    status: Literal["0", "1", "2"] | None = None
 
 
 @dataclass(frozen=True)
