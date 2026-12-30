@@ -416,7 +416,9 @@ def get_request_lang() -> str:
     either the legacy web.py server or the FastAPI server. The Templetor
     global `get_lang()` reads `web.ctx.lang` directly, which isn't populated
     by FastAPI — partials rendered there would AttributeError. Reading from
-    the unified `req_context` works on both. Falls back to 'en'."""
+    the unified `req_context` works on both. Falls back to 'en'.
+
+    To choose content, such as which edition to show, use get_preferred_lang()."""
     try:
         return req_context.get().lang or "en"
     except LookupError:
@@ -424,7 +426,14 @@ def get_request_lang() -> str:
 
 
 def get_preferred_lang() -> str:
-    """The language the reader asked for first, for choosing content such as editions.
-    Unlike get_request_lang(), the site may not be translated into it."""
+    """The language the reader asked for first, whether or not the site is translated into it.
+
+    Use this to choose content, such as which edition to show, and get_request_lang() for the
+    interface: translated text, dates and numbers. They differ when we lack a translation: a
+    reader whose browser sends "el, fr" gets a French page (get_request_lang() is "fr"), but
+    should still be shown Greek books (get_preferred_lang() is "el").
+
+    On web.py pages this is the same as get_request_lang().
+    """
     ctx = req_context.get(None)
     return (ctx and ctx.preferred_lang) or get_request_lang()
