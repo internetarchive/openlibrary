@@ -21,10 +21,14 @@ Two-phase workflow (same pattern as scripts/migrations/fix_unicode_html_entities
   Phase 2 — Delete the listed records (deletes by default; pass --dry-run to preview):
       python3 scripts/cleanup_spam_lists.py --keys spam_keys.txt --config /olsystem/etc/openlibrary.yml --dry-run
       python3 scripts/cleanup_spam_lists.py --keys spam_keys.txt --config /olsystem/etc/openlibrary.yml
+
+Use a fresh download of the 2026-11-30 dump for Phase 1. Review a sample of
+the resulting keys before running Phase 2.
 """
 
 import argparse
 import gzip
+import json
 import re
 import sys
 
@@ -32,6 +36,8 @@ import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPA
 import web
 
 from openlibrary.accounts import RunAs
+from openlibrary.core import cache
+from openlibrary.plugins.openlibrary.lists import evict_user_lists
 from openlibrary.plugins.upstream.spamcheck import get_spam_words
 from openlibrary.setup import setup_for_script
 from openlibrary.utils.request_context import site
@@ -39,38 +45,46 @@ from openlibrary.utils.request_context import site
 DEFAULT_CONFIG_PATH = "/olsystem/etc/openlibrary.yml"
 
 
-def line_matches_spam(raw_line: str, spam_words: list[str]) -> bool:
-    """Return True if any spam-word regex matches anywhere in the raw dump line.
-
-    Each entry in spam_words is a regular expression matched case-insensitively,
-    mirroring the behaviour of is_spam() in openlibrary/plugins/upstream/spamcheck.py.
-    We avoid json.loads for performance — a substring match on the raw JSON
-    line is sufficient.
-    """
-    return any(re.search(w, raw_line, re.IGNORECASE) for w in spam_words)
-
-
 def process_dump(dump_path: str, spam_words: list[str]) -> None:
     """Phase 1: scan a gzipped OL list dump and print keys of spam entries.
 
     The dump format is tab-separated with the key in column 2 (index 1)
-    and the JSON body in column 5 (index 4).  We intentionally skip
-    json.loads and search the raw JSON string directly for speed.
+    and the JSON body in column 5 (index 4). Only spam matches with no seeds
+    are emitted.
 
     Args:
         dump_path: Path to the gzipped dump file (e.g. ol_dump_lists_latest.txt.gz).
         spam_words: List of regex patterns from the spamwords store.
     """
+    compiled_spam_words = []
+    for word in spam_words:
+        try:
+            compiled_spam_words.append(re.compile(word, re.IGNORECASE))
+        except re.error as error:
+            raise ValueError(f"Invalid spam-word regex {word!r}: {error}") from error
     with gzip.open(dump_path, "rt", encoding="utf-8") as f:
-        for line in f:
+        for line_number, line in enumerate(f, start=1):
             parts = line.strip().split("\t")
             if len(parts) < 5:
                 continue
 
             key = parts[1]
             raw_json = parts[4]
+            if not any(pattern.search(raw_json) for pattern in compiled_spam_words):
+                continue
 
-            if line_matches_spam(raw_json, spam_words):
+            try:
+                record = json.loads(raw_json)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"Invalid JSON in dump at line {line_number}") from error
+
+            if not isinstance(record, dict):
+                raise ValueError(f"Expected a list record in dump at line {line_number}")
+            seeds = record.get("seeds", [])
+            if not isinstance(seeds, list):
+                raise ValueError(f"Expected list seeds in dump at line {line_number}")
+
+            if not seeds:
                 print(key)
 
 
@@ -84,12 +98,14 @@ def delete_list(key: str) -> None:
     (/people/<username>/lists/OL<id>L), guarding against accidental deletion of
     non-list records caused by a hand-edited keys file or dump-parsing bug.
     """
-    if not LIST_KEY_PATTERN.match(key):
+    if not LIST_KEY_PATTERN.fullmatch(key):
         raise ValueError(f"Refusing to delete non-list key: {key!r}")
     doc = {"key": key, "type": {"key": "/type/delete"}}
     web.ctx.ip = web.ctx.ip or "127.0.0.1"
+    cache.memcache_cache.delete(f"core.patron_lists.{web.safestr(key)}")
     with RunAs("ImportBot"):
         site.get().save(doc, action="delete-list", comment="Delete suspected spam list")
+    evict_user_lists(key.rsplit("/lists/", 1)[0])
 
 
 def delete_spam_lists(keys_path: str, config_path: str, dry_run: bool = True) -> None:
