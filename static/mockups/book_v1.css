@@ -1,0 +1,2605 @@
+/* Client-side book page mockup (see static/mockups/book_v1.js). */
+
+.mk {
+  --mk-ink: #1d1d1f;
+  --mk-muted: #6b6b70;
+  --mk-line: #e4e2dc;
+  --mk-bg: #faf8f4;
+  --mk-accent: #b8422e;
+  --mk-blue: #0b62c4;
+  --mk-page-px: 24px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px var(--mk-page-px) 64px;
+  color: var(--mk-ink);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* Keep the site's paper colour behind the header, fading to a lighter canvas for the body */
+:root {
+  --mk-page-light: hsl(48, 30%, 95%);
+}
+body {
+  background:
+    linear-gradient(
+        to bottom,
+        var(--paper) 0,
+        var(--paper) 120px,
+        var(--mk-page-light) 520px
+      )
+      no-repeat,
+    var(--mk-page-light);
+}
+
+/* Drop the site's white card behind the page content */
+#test-body-mobile {
+  background: transparent;
+  border: 0;
+}
+
+.mk-hero {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 40px;
+  align-items: start;
+}
+
+.mk-cover-frame {
+  position: relative;
+  isolation: isolate;
+  /* room for the page block below the cover */
+  margin-bottom: calc(var(--mk-thickness, 0px) * 0.84);
+}
+/* The page block seen past the cover's right and bottom edges, as if the book were turned a
+   little: two strips skewed so tan(40deg) · tan(50deg) = 1, starting from the same point 1px
+   inside the cover's corner, so they share their diagonal edge */
+.mk-cover-pages {
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 1px;
+  left: calc(100% - 1px);
+  width: var(--mk-thickness);
+  transform-origin: left top;
+  transform: skewY(40deg);
+  background:
+    linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.12),
+      transparent 40%,
+      rgba(0, 0, 0, 0.18)
+    ),
+    repeating-linear-gradient(to right, #f4efe3 0 1px, #ddd5c3 1px 2px);
+  border-radius: 0 2px 0 0;
+}
+.mk-cover-pages--bottom {
+  inset: calc(100% - 1px) 1px auto 3px;
+  width: auto;
+  height: calc(var(--mk-thickness) * 0.84);
+  transform: skewX(50deg);
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.32)),
+    repeating-linear-gradient(to bottom, #f4efe3 0 1px, #ddd5c3 1px 2px);
+  border-radius: 0 0 0 2px;
+}
+.mk-cover-frame > img {
+  display: block;
+  width: 100%;
+  /* with the img's width/height attributes, keeps the cover's space before it loads */
+  height: auto;
+  border-radius: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+/* a book's shape while it loads, if search didn't know the cover's size */
+.mk-cover-frame > img.mk-skel:not([width]) {
+  aspect-ratio: 2/3;
+}
+.mk-nocover {
+  aspect-ratio: 2/3;
+  background: var(--mk-line);
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  color: var(--mk-muted);
+}
+
+/* Search inside */
+.mk-search-inside {
+  position: relative;
+  margin-top: 14px;
+}
+.mk-search-inside svg {
+  position: absolute;
+  z-index: 1;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: var(--mk-muted);
+  pointer-events: none;
+}
+.mk-search-inside input[type="search"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 12px 7px 33px;
+  font-size: 14px;
+  color: var(--mk-ink);
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  outline: none;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.mk-search-inside input[type="search"]::placeholder {
+  color: var(--mk-muted);
+}
+.mk-search-inside input[type="search"]:focus {
+  background: #fff;
+  border-color: rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.05);
+}
+
+/* Page peek: a strip of scanned pages under the cover, with a Preview button over it */
+.mk-peek {
+  position: relative;
+  margin-top: 10px;
+}
+.mk-peek-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 2px 8px;
+  /* Edges fade only on a side that has more to scroll to; JS sets --fade-l/--fade-r */
+  --fade-l: 0;
+  --fade-r: 0;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-l),
+    #000 calc(100% - var(--fade-r)),
+    transparent
+  );
+}
+.mk-peek-strip::-webkit-scrollbar {
+  display: none;
+}
+.mk-peek-strip a {
+  flex: none;
+}
+.mk-peek-strip img {
+  display: block;
+  height: 150px;
+  width: auto;
+  min-width: 90px;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: transform 0.2s ease;
+}
+.mk-peek-strip a:hover img {
+  transform: translateY(-3px);
+}
+/* Frosted-glass HUD pill near the bottom of the strip */
+.mk-peek-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+  color: rgba(29, 29, 31, 0.78) !important;
+  text-decoration: none !important;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+.mk-peek-btn:hover {
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--mk-ink) !important;
+}
+.mk-peek-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Title block */
+.mk-series {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mk-accent);
+  margin-bottom: 6px;
+}
+.mk-series a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk-series a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mk h1 {
+  font-size: 40px;
+  line-height: 1.1;
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+.mk-subtitle {
+  font-size: 20px;
+  color: var(--mk-muted);
+  margin: 0 0 12px;
+}
+.mk-byline {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+.mk-byline a {
+  color: inherit;
+}
+.mk-meta {
+  color: var(--mk-muted);
+  margin-bottom: 12px;
+}
+.mk-rankings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 4px;
+}
+.mk {
+  --mk-gold: linear-gradient(
+    135deg,
+    #fffaea 0%,
+    #f8ebc2 45%,
+    #efdaa0 60%,
+    #faf0d2 100%
+  );
+  --mk-gold-ink: #6b4c0c;
+  --mk-gold-edge: #e2c98a;
+  --mk-silver: linear-gradient(
+    135deg,
+    #ffffff 0%,
+    #eef0f3 45%,
+    #dde1e6 60%,
+    #f5f6f8 100%
+  );
+  --mk-silver-ink: #343a43;
+  --mk-silver-edge: #cdd2d9;
+  --mk-bronze: linear-gradient(
+    135deg,
+    #fdf3ec 0%,
+    #f2dccb 45%,
+    #e6c4a8 60%,
+    #f8e9de 100%
+  );
+  --mk-bronze-ink: #6b3f1d;
+  --mk-bronze-edge: #dbb597;
+  --mk-rising: linear-gradient(135deg, #f3fbf4 0%, #dcf1df 50%, #eef8ef 100%);
+  --mk-rising-ink: #1f5e2c;
+  --mk-rising-edge: #b5dcbc;
+  --mk-split: linear-gradient(135deg, #faf5fc 0%, #efe3f4 50%, #f7f0fa 100%);
+  --mk-split-ink: hsl(285, 35%, 34%);
+  --mk-split-edge: hsl(285, 35%, 85%);
+}
+.mk a.mk-ranking {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px 3px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  text-decoration: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: filter 0.15s;
+}
+.mk a.mk-ranking:hover {
+  filter: brightness(1.05) saturate(1.1);
+}
+.mk a.mk-ranking.mk-gold {
+  background: var(--mk-gold);
+  color: var(--mk-gold-ink);
+  border: 1px solid var(--mk-gold-edge);
+}
+.mk a.mk-ranking.mk-silver {
+  background: var(--mk-silver);
+  color: var(--mk-silver-ink);
+  border: 1px solid var(--mk-silver-edge);
+}
+.mk a.mk-ranking.mk-rising {
+  background: var(--mk-rising);
+  color: var(--mk-rising-ink);
+  border: 1px solid var(--mk-rising-edge);
+}
+.mk a.mk-ranking.mk-split {
+  background: var(--mk-split);
+  color: var(--mk-split-ink);
+  border: 1px solid var(--mk-split-edge);
+}
+.mk a.mk-ranking.mk-bronze {
+  background: var(--mk-bronze);
+  color: var(--mk-bronze-ink);
+  border: 1px solid var(--mk-bronze-edge);
+}
+.mk-ranking svg {
+  width: 14px;
+  height: 14px;
+}
+.mk-ranking b {
+  font-weight: 700;
+}
+.mk-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--mk-muted);
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.mk-stars {
+  color: #e3a008;
+  letter-spacing: 1px;
+}
+.mk-stars-avg {
+  color: var(--mk-ink);
+  font-weight: 600;
+}
+.mk-rating {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: help;
+}
+.mk-divisive {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: hsl(285, 35%, 38%);
+  background: hsl(285, 45%, 94%);
+  border: 1px solid hsl(285, 35%, 85%);
+}
+.mk-rating-tip {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 220px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--mk-ink);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15);
+  font-weight: 400;
+  cursor: auto;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s;
+}
+/* A bridge over the gap, so the pointer can move onto the tip without it closing */
+.mk-rating-tip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  height: 8px;
+}
+.mk-rating:hover .mk-rating-tip,
+.mk-rating:focus .mk-rating-tip {
+  opacity: 1;
+  visibility: visible;
+}
+.mk-rating-tip-title {
+  display: block;
+  font-size: 12px;
+  color: var(--mk-muted);
+  margin-bottom: 6px;
+}
+.mk-hist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.mk-hist li {
+  display: grid;
+  grid-template-columns: 24px 1fr 32px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.mk-hist-star {
+  color: var(--mk-muted);
+}
+.mk-hist-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+.mk-hist-bar span {
+  display: block;
+  height: 100%;
+  background: #e3a008;
+  border-radius: 4px;
+}
+.mk-rating--divisive .mk-hist-bar span {
+  background: hsl(285, 35%, 55%);
+}
+.mk-hist-pct {
+  text-align: right;
+  color: var(--mk-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Actions */
+.mk-actions {
+  margin: 20px 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 140px;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none !important;
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-family: inherit;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+.mk-btn--primary {
+  background: var(--mk-blue);
+  color: #fff !important;
+}
+.mk-btn--primary:hover {
+  background: #0952a5;
+}
+.mk-btn--secondary {
+  background: #fff;
+  color: var(--mk-ink) !important;
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.mk-btn--secondary:hover {
+  border-color: rgba(0, 0, 0, 0.25);
+}
+.mk-btn--muted {
+  background: transparent;
+  color: var(--mk-muted) !important;
+  border-color: rgba(0, 0, 0, 0.12);
+  cursor: default;
+}
+
+/* Description */
+.mk-blurb {
+  max-width: 65ch;
+}
+.mk ol-read-more::part(toggle-btn) {
+  background: none;
+}
+/* The toggle button is the bottom ~41px; fade the text just above it */
+.mk ol-read-more.mk-clamped {
+  -webkit-mask-image: linear-gradient(
+    #000 calc(100% - 100px),
+    transparent calc(100% - 41px),
+    #000 calc(100% - 41px)
+  );
+  mask-image: linear-gradient(
+    #000 calc(100% - 100px),
+    transparent calc(100% - 41px),
+    #000 calc(100% - 41px)
+  );
+}
+
+/* Lower sections */
+.mk-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.mk-rank-card {
+  min-width: 0;
+  border-radius: 12px;
+  color: var(--mk-ink);
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 4px 16px rgba(60, 40, 10, 0.05);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.mk-rank-card {
+  cursor: pointer;
+}
+/* Rankings not badged under the title wait for "Show more" */
+.mk-rank-grid:not(.mk-rank-all) > .mk-rank-extra {
+  display: none;
+}
+.mk-rank-more-wide {
+  display: none;
+}
+/* Three across (3 × 300px columns and their gaps): a row of three follows the top ranking, topped
+   up past the badged ones */
+.mk-rankings-section {
+  container: rankings / inline-size;
+}
+@container rankings (min-width: 924px) {
+  .mk-rank-grid:not(.mk-rank-all) > .mk-rank-fill {
+    display: block;
+  }
+  .mk-rank-more-narrow,
+  .mk-rank-show-more.mk-rank-narrow-only {
+    display: none;
+  }
+  .mk-rank-more-wide {
+    display: inline;
+  }
+}
+.mk-show-more {
+  all: unset;
+  display: block;
+  margin: 14px auto 0;
+  padding: 6px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mk-ink);
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+/* "Show less" stays in reach at the bottom of the screen while the long list is open */
+.mk-show-more[aria-expanded="true"] {
+  position: sticky;
+  bottom: 16px;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 4px 16px rgba(60, 40, 10, 0.12);
+}
+/* all: unset above drops the hidden attribute's display: none */
+.mk-show-more[hidden] {
+  display: none;
+}
+.mk-show-more:hover {
+  background: rgba(255, 255, 255, 0.9);
+}
+.mk-show-more:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.mk-rank-card:not(.mk-rank-open):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.06),
+    0 8px 20px rgba(60, 40, 10, 0.08);
+}
+/* A round medal holding the rank */
+.mk-rank-medal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  font:
+    700 18px/1 Georgia,
+    "Times New Roman",
+    serif;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.15);
+}
+.mk-gold .mk-rank-medal {
+  background: var(--mk-gold);
+  color: var(--mk-gold-ink);
+  border: 1px solid var(--mk-gold-edge);
+}
+.mk-silver .mk-rank-medal {
+  background: var(--mk-silver);
+  color: var(--mk-silver-ink);
+  border: 1px solid var(--mk-silver-edge);
+}
+.mk-rising .mk-rank-medal {
+  background: var(--mk-rising);
+  color: var(--mk-rising-ink);
+  border: 1px solid var(--mk-rising-edge);
+}
+.mk-split .mk-rank-medal {
+  background: var(--mk-split);
+  color: var(--mk-split-ink);
+  border: 1px solid var(--mk-split-edge);
+}
+.mk-bronze .mk-rank-medal {
+  background: var(--mk-bronze);
+  color: var(--mk-bronze-ink);
+  border: 1px solid var(--mk-bronze-edge);
+}
+.mk-rank-head {
+  display: flex;
+  align-items: center;
+}
+.mk-rank-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mk a.mk-rank-more {
+  display: none;
+  margin-right: 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* Opened: the full row, with the ranked books below */
+.mk-rank-open {
+  grid-column: 1 / -1;
+}
+.mk .mk-rank-open a.mk-rank-more {
+  display: block;
+}
+.mk-rank-books {
+  min-height: 160px;
+  padding: 10px 0 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 0 0 12px 12px;
+}
+.mk-rank-books ol-carousel {
+  --ol-carousel-inset: 16px;
+  --ol-carousel-viewport-padding: 8px;
+}
+.mk-rank-books ol-carousel > * {
+  align-self: flex-end;
+}
+/* A carousel cover with the site's reading-log badge over its top-right corner, which (on a fine
+   pointer) waits for hover or focus unless the book is already shelved, as in the site's carousels */
+.mk-carousel-book {
+  position: relative;
+}
+.mk-carousel-book > a {
+  display: block;
+}
+.mk-carousel-book > ol-shelf-button {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mk-carousel-book > ol-shelf-button:not([shelf]) {
+    opacity: 0;
+  }
+  .mk-carousel-book:hover > ol-shelf-button,
+  .mk-carousel-book > ol-shelf-button:focus-within,
+  .mk-carousel-book > ol-shelf-button[open] {
+    opacity: 1;
+  }
+}
+.mk-rank-book img,
+.mk-rank-book .mk-pseudo-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: transform 0.2s ease;
+}
+.mk-rank-book:hover img,
+.mk-rank-book:hover .mk-pseudo-cover {
+  transform: translateY(-3px);
+}
+.mk .mk-rank-book a {
+  display: block;
+  text-decoration: none;
+  text-align: center;
+  color: var(--mk-ink);
+}
+.mk-rank-pos {
+  display: block;
+  margin-top: 6px;
+  font:
+    700 15px/1.2 Georgia,
+    "Times New Roman",
+    serif;
+}
+.mk-rank-stat {
+  display: block;
+  min-height: 1.3em;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--mk-muted);
+  white-space: nowrap;
+}
+/* This work, ringed in its medal's colours */
+.mk-rank-current img,
+.mk-rank-current .mk-pseudo-cover {
+  outline: 3px solid var(--mk-rank-ring);
+  outline-offset: 2px;
+}
+.mk-rank-current .mk-rank-pos {
+  color: var(--mk-rank-ring);
+}
+.mk-gold {
+  --mk-rank-ring: var(--mk-gold-ink);
+}
+.mk-silver {
+  --mk-rank-ring: var(--mk-silver-ink);
+}
+.mk-bronze {
+  --mk-rank-ring: var(--mk-bronze-ink);
+}
+.mk-rising {
+  --mk-rank-ring: var(--mk-rising-ink);
+}
+.mk-split {
+  --mk-rank-ring: var(--mk-split-ink);
+}
+.mk-rank-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mk-rank-label {
+  font-weight: 600;
+  font-size: 15px;
+}
+.mk-rank-of {
+  font-size: 13px;
+  color: var(--mk-muted);
+}
+.mk-snippets-carousel {
+  --ol-carousel-fade-color: var(--mk-page-light);
+  --ol-carousel-viewport-padding: 6px;
+  --ol-carousel-inset: 4px;
+}
+.mk-snippet-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.mk-snippet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 22px 24px;
+  box-sizing: border-box;
+  background: #fffdf7;
+  border-radius: 4px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 6px 18px rgba(60, 40, 10, 0.06);
+}
+.mk-snippet blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #2a2a2d;
+  hyphens: auto;
+  /* Long passages are cut short to keep the section's height down */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 13;
+  overflow: hidden;
+}
+/* Highlighter stroke behind the text, wrapping across lines */
+.mk-snippet mark {
+  background: linear-gradient(
+    to bottom,
+    transparent 45%,
+    hsla(50, 100%, 62%, 0.45) 45%,
+    hsla(50, 100%, 62%, 0.45) 92%,
+    transparent 92%
+  );
+  color: inherit;
+  padding: 0 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.mk-snippet figcaption {
+  font-size: 13px;
+  color: var(--mk-muted);
+}
+.mk-snippet-find {
+  align-self: flex-start;
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mk-muted);
+  cursor: pointer;
+}
+.mk .mk-snippet-find {
+  text-decoration: none;
+}
+.mk .mk-snippet-find:hover {
+  color: var(--mk-ink);
+  text-decoration: underline;
+}
+.mk-snippet-find svg {
+  width: 14px;
+  height: 14px;
+}
+.mk-praise h2 i {
+  font-style: normal;
+}
+/* Below the header gradient, so the page is flat --mk-page-light here */
+.mk-praise-carousel {
+  --ol-carousel-fade-color: var(--mk-page-light);
+  --ol-carousel-viewport-padding: 6px;
+  --ol-carousel-inset: 4px;
+}
+.mk-praise-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 20px 22px 22px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 4px 16px rgba(60, 40, 10, 0.05);
+}
+/* Decorative opening quote mark in the corner */
+.mk-praise-card::after {
+  content: "“";
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  font:
+    700 64px/1 Georgia,
+    "Times New Roman",
+    serif;
+  color: var(--mk-accent);
+  opacity: 0.18;
+  pointer-events: none;
+}
+.mk-praise-card blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16.5px;
+  line-height: 1.55;
+  color: #2a2a2d;
+  hyphens: auto;
+}
+.mk-praise-card blockquote p {
+  margin: 0 0 0.5em;
+}
+.mk-praise-card blockquote p:last-child {
+  margin-bottom: 0;
+}
+.mk-praise-card blockquote p::before {
+  content: "“";
+}
+.mk-praise-card blockquote p::after {
+  content: "”";
+}
+.mk-praise-card figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 36px;
+}
+.mk-praise-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mk-praise-photo {
+  background: var(--mk-line);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  box-shadow: 0 0 0 2px #fff;
+}
+.mk-praise-who {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--mk-ink);
+}
+.mk-praise-who a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk-praise-who a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mk-praise-cred,
+.mk-praise-source {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--mk-muted);
+}
+.mk-praise-cred:empty {
+  display: none;
+}
+.mk-praise-source a {
+  color: inherit;
+}
+.mk-praise-link {
+  align-self: flex-start;
+  margin-top: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mk-blue);
+}
+
+.mk-section {
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--mk-line);
+}
+.mk-timeline-section mk-timeline,
+.mk-editions-timeline mk-timeline {
+  margin: 0 -8px;
+}
+.mk-timeline-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: -4px 0 8px;
+}
+.mk-timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: -3px -7px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--mk-muted);
+}
+.mk-timeline-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+  border-radius: 4px;
+  padding: 3px 7px;
+}
+.mk-timeline-legend li:hover,
+.mk-timeline-legend li:focus-visible {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--mk-ink);
+  outline: none;
+}
+.mk-swatch {
+  width: 7px;
+  height: 10px;
+  border-radius: 2px;
+  opacity: 0.75;
+}
+.mk-timeline-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--mk-muted);
+}
+.mk-section h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mk-muted);
+  margin: 0 0 16px;
+  font-weight: 600;
+}
+.mk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.mk-chips a {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--mk-bg);
+  border: 1px solid var(--mk-line);
+  color: inherit;
+  text-decoration: none;
+  font-size: 14px;
+}
+.mk-editions-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  justify-content: flex-start;
+  margin: -4px 0 16px;
+}
+.mk-editions-menus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.mk-editions-menu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--mk-muted);
+}
+.mk-editions-independent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.04);
+  font-size: 14px;
+  color: var(--mk-muted);
+}
+.mk-editions-independent[hidden] {
+  display: none;
+}
+.mk-editions-independent button {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--mk-ink);
+}
+.mk-editions-independent button:hover {
+  text-decoration: underline;
+}
+.mk-editions-independent button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.mk-editions-section[aria-busy="true"] .mk-editions-body {
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+.mk-sort-btn {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mk-sort-btn:hover {
+  color: var(--mk-ink);
+}
+.mk-sort-btn::after {
+  content: "↕";
+  opacity: 0.4;
+  font-size: 11px;
+}
+.mk-sort-btn[data-sort="new"]::after {
+  content: "↓";
+  opacity: 1;
+}
+.mk-sort-btn[data-sort="old"]::after {
+  content: "↑";
+  opacity: 1;
+}
+.mk-editions-section:not([data-view="list"]) .mk-editions-list-view,
+.mk-editions-section:not([data-view="grid"]) .mk-editions-grid-view,
+.mk-editions-section:not([data-view="timeline"]) .mk-editions-timeline,
+.mk-editions-section[data-view="timeline"] .mk-editions-menus {
+  display: none;
+}
+.mk-editions-pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
+/* Grouped editions: a collapsible heading per group, over a carousel or table rows */
+.mk-ed-group-head {
+  margin: 0;
+  font-size: 16px;
+}
+.mk-editions-grid-view .mk-ed-group + .mk-ed-group {
+  margin-top: 20px;
+}
+.mk-editions-grid-view .mk-ed-group-head {
+  margin-bottom: 10px;
+}
+.mk-ed-group-toggle {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--mk-ink);
+}
+.mk-ed-group-toggle:hover > span:first-of-type {
+  text-decoration: underline;
+}
+.mk-ed-group-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.mk-ed-group-toggle ol-icon {
+  transition: transform 0.15s;
+}
+.mk-ed-group-toggle[aria-expanded="false"] ol-icon {
+  transform: rotate(-90deg);
+}
+.mk-ed-group-count {
+  font-weight: 400;
+  color: var(--mk-muted);
+}
+.mk-ed-group.mk-collapsed > ol-carousel,
+.mk-ed-group.mk-collapsed > tr:not(.mk-ed-group-head) {
+  display: none;
+}
+.mk-editions-table tr.mk-ed-group-head th {
+  border-bottom: 0;
+  padding: 18px 4px 8px;
+  font-size: 15px;
+  color: var(--mk-ink);
+}
+.mk-editions-table tbody tr.mk-ed-group-head:hover,
+.mk-editions-table tbody tr.mk-ed-more-row:hover {
+  background: none;
+}
+.mk-ed-more-row td {
+  padding: 10px;
+  font-size: 13px;
+  color: var(--mk-muted);
+}
+.mk-ed-more {
+  all: unset;
+  cursor: pointer;
+  margin-right: 8px;
+  font-weight: 600;
+  color: var(--mk-ink);
+}
+.mk-ed-more:hover {
+  text-decoration: underline;
+}
+.mk-ed-more:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+/* Room for the current edition's outline */
+.mk-editions-carousel {
+  --ol-carousel-viewport-padding: 6px;
+}
+/* A carousel's row is as tall as its tallest card, so one long title would pad every card */
+.mk-editions-carousel .mk-ed-card a > div:not(.mk-ed-cover) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.mk-editions-carousel .mk-ed-card a > .mk-ed-meta {
+  -webkit-line-clamp: 2;
+}
+/* clip, not auto: a scroll container would keep the sticky headers from sticking to the page */
+.mk-editions-table-wrap {
+  overflow-x: clip;
+  --mk-thead-h: 30px;
+}
+/* The site's header bar sticks to the top at these widths (header-bar.css); stick below it */
+.mk-editions-section {
+  /* stylelint-disable-next-line length-zero-no-unit -- it's added to a length in calc(), where a bare 0 is invalid */
+  --mk-sticky-top: 0px;
+}
+@media (max-width: 960px) {
+  .mk-editions-section {
+    --mk-sticky-top: 53px;
+  }
+}
+/* Column headers, then group headings under them, stay in view while scrolling the editions */
+.mk-editions-table thead th,
+.mk-editions-table tr.mk-ed-group-head th {
+  position: sticky;
+  top: var(--mk-sticky-top);
+  z-index: 2;
+  background: color-mix(in srgb, var(--mk-bg) 94%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.mk-editions-table thead th {
+  height: var(--mk-thead-h);
+  box-sizing: border-box;
+  /* collapsed borders don't travel with a sticky cell */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--mk-line);
+}
+.mk-editions-table tr.mk-ed-group-head th {
+  top: calc(var(--mk-sticky-top) + var(--mk-thead-h));
+  z-index: 1;
+}
+
+.mk-editions-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.mk-editions-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mk-muted);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--mk-line);
+  white-space: nowrap;
+}
+.mk-editions-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--mk-line);
+  vertical-align: middle;
+}
+.mk-editions-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+.mk-editions-table tr.mk-current {
+  background: hsla(10, 60%, 50%, 0.07);
+}
+.mk-editions-table tr.mk-current .mk-ed-title a {
+  font-weight: 700;
+}
+.mk-ed-thumb {
+  width: 32px;
+  padding-right: 0 !important;
+}
+.mk-ed-thumb .mk-nocover {
+  width: 32px;
+  height: 48px;
+  border-radius: 2px;
+  background: var(--mk-line);
+}
+/* Whole cover within a 32×48 slot, sitting on its bottom */
+.mk-ed-thumb > div {
+  width: 32px;
+  height: 48px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.mk-ed-thumb img {
+  display: block;
+  max-width: 32px;
+  max-height: 48px;
+  width: auto;
+  height: auto;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.mk-ed-title {
+  min-width: 200px;
+}
+.mk-ed-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk-ed-title a:hover {
+  text-decoration: underline;
+}
+.mk-ed-summary {
+  display: none;
+}
+/* Narrow screens: each row becomes a card — thumbnail, title, one summary line, preview icon */
+@media (max-width: 700px) {
+  .mk-editions-table thead,
+  .mk-editions-table .mk-ed-col {
+    display: none;
+  }
+  /* Rows are blocks here, so a heading cell can't outlast its own row: stick the row instead,
+     with nothing above it, as the column headers are hidden */
+  .mk-editions-table tr.mk-ed-group-head {
+    position: sticky;
+    top: var(--mk-sticky-top);
+    z-index: 1;
+    background: color-mix(in srgb, var(--mk-bg) 94%, transparent);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .mk-editions-table tr.mk-ed-group-head th {
+    position: static;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .mk-editions-table,
+  .mk-editions-table tbody {
+    display: block;
+  }
+  .mk-editions-table tr {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--mk-line);
+  }
+  .mk-editions-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .mk-editions-table .mk-ed-title {
+    flex: 1;
+    min-width: 0;
+  }
+  .mk-ed-summary {
+    display: block;
+    font-size: 13px;
+    color: var(--mk-muted);
+    margin-top: 2px;
+  }
+  .mk-ed-action:empty {
+    display: none;
+  }
+}
+.mk-ed-isbn {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--mk-muted);
+  font-size: 13px;
+}
+.mk .mk-ed-scan {
+  display: inline-flex;
+  color: var(--mk-muted);
+}
+.mk .mk-ed-scan:hover {
+  color: var(--mk-ink);
+}
+.mk-ed-scan svg {
+  width: 16px;
+  height: 16px;
+}
+.mk-editions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 20px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+/* Each cover whole, standing on the bottom of a 2:3 box so titles line up */
+.mk-ed-cover {
+  aspect-ratio: 2/3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.mk-ed-cover img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+.mk-ed-cover .mk-nocover {
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--mk-line);
+}
+.mk-editions a,
+.mk-ed-card a {
+  color: inherit;
+  text-decoration: none;
+  font-size: 14px;
+}
+.mk-editions .mk-ed-meta,
+.mk-ed-card .mk-ed-meta {
+  color: var(--mk-muted);
+  font-size: 13px;
+}
+.mk-ed-card.mk-current img {
+  outline: 3px solid var(--mk-accent);
+  outline-offset: 2px;
+}
+
+/* Loading / error */
+.mk-loading {
+  color: var(--mk-muted);
+  padding: 80px 0;
+  text-align: center;
+}
+.mk-skel {
+  background: linear-gradient(90deg, var(--mk-line), #efede7, var(--mk-line));
+  background-size: 200% 100%;
+  animation: mk-shimmer 1.2s infinite;
+  border-radius: 4px;
+}
+@keyframes mk-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Shelf index (/mockup/) */
+.mk-shelf h1 {
+  font-size: 28px;
+  margin-bottom: 20px;
+}
+.mk-shelf .mk-editions {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+@media (max-width: 720px) {
+  .mk-hero {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  /* A set width, not a maximum: centred, the column would otherwise shrink to fit whatever has
+     loaded, and grow when the cover arrives */
+  .mk-cover {
+    width: min(300px, 100vw - 48px);
+    margin: 0 auto;
+  }
+  .mk h1 {
+    font-size: 30px;
+  }
+}
+
+.mk-blurb-source {
+  color: var(--mk-muted);
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.mk-blurb-source a {
+  color: inherit;
+}
+/* Inside this book (table of contents) */
+.mk-toc-source {
+  margin: -8px 0 14px;
+}
+/* The list and its "Show more", which centres under the list rather than the page */
+.mk-toc-body {
+  max-width: 720px;
+}
+.mk-toc {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 720px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.mk-toc-entry {
+  padding: 5px 0 5px calc(var(--depth) * 1.75em);
+}
+.mk-toc-part {
+  margin-top: 14px;
+}
+.mk-toc-part:first-child {
+  margin-top: 0;
+}
+/* Leader and page number sit on a wrapped title's last line, as in print */
+.mk-toc-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.mk-toc-label {
+  flex: none;
+  color: var(--mk-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mk-toc-numbered .mk-toc-label {
+  min-width: 2ch;
+  text-align: right;
+}
+.mk-toc-part > .mk-toc-line {
+  font-weight: 600;
+}
+.mk-toc-part > .mk-toc-line .mk-toc-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+.mk-toc-title {
+  min-width: 0;
+}
+.mk-toc-dots,
+.mk-toc-page {
+  align-self: last baseline;
+}
+.mk-toc-dots {
+  flex: 1 1 24px;
+  min-width: 24px;
+  border-bottom: 1px dotted color-mix(in srgb, var(--mk-muted) 55%, transparent);
+  transform: translateY(-4px);
+}
+.mk-toc-page {
+  flex: none;
+  color: var(--mk-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mk a.mk-toc-line {
+  color: inherit;
+  text-decoration: none;
+}
+.mk a.mk-toc-line:hover .mk-toc-title,
+.mk a.mk-toc-line:hover .mk-toc-page {
+  color: var(--mk-blue);
+  text-decoration: underline;
+}
+.mk-toc-subtitle,
+.mk-toc-authors,
+.mk-toc-desc {
+  font-size: 14px;
+  color: var(--mk-muted);
+}
+.mk-toc-subtitle {
+  font-style: italic;
+}
+.mk-toc-authors a {
+  color: inherit;
+}
+.mk-toc-desc {
+  margin: 2px 0 0;
+  max-width: 60ch;
+}
+.mk-toc-numbered > .mk-toc-subtitle,
+.mk-toc-numbered > .mk-toc-authors,
+.mk-toc-numbered > .mk-toc-desc {
+  padding-left: calc(2ch + 8px);
+}
+.mk-blurb-slot {
+  max-width: 65ch;
+}
+.mk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  max-width: 65ch;
+  font-size: 13px;
+}
+.mk-tag-form {
+  color: var(--mk-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+  margin-right: 4px;
+  cursor: default;
+}
+.mk a.mk-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(184, 66, 46, 0.08);
+  color: #8a3322;
+  text-decoration: none;
+  font-weight: 500;
+}
+.mk a.mk-tag:hover {
+  background: rgba(184, 66, 46, 0.16);
+}
+.mk a.mk-tag--class {
+  background: rgba(0, 0, 0, 0.04);
+  color: #3d3d42;
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.mk a.mk-tag--class:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+.mk-tag-class-code {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mk-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mk a.mk-tag--sub {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(184, 66, 46, 0.25);
+}
+.mk-skel-line {
+  height: 14px;
+  margin: 0 0 12px;
+}
+
+/* Preview pill on its own below the cover, when there's no page strip to sit on */
+.mk-preview-below {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.mk-preview-below .mk-peek-btn {
+  position: static;
+  transform: none;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 2px 4px;
+}
+.mk-preview-below .mk-peek-btn:hover {
+  background: none;
+  text-decoration: underline !important;
+}
+.mk-preview-below + .mk-search-inside {
+  margin-top: 10px;
+}
+
+/* About the author */
+.mk-author-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.mk-author-card {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  --mk-card-py: 14px;
+  --mk-card-px: 16px;
+  padding: var(--mk-card-py) var(--mk-card-px);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 6px 18px -10px rgba(60, 50, 20, 0.18);
+}
+.mk-author-photo {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  background: var(--mk-line);
+  box-shadow:
+    0 0 0 2px #fff,
+    0 3px 8px rgba(0, 0, 0, 0.14);
+}
+.mk-author-initials {
+  display: grid;
+  place-items: center;
+  color: var(--mk-muted);
+  font-weight: 600;
+  font-size: 20px;
+}
+.mk-author-body {
+  flex: 1;
+  min-width: 0;
+}
+.mk h3.mk-author-name {
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 700;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+.mk-author-name a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk-author-name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mk-author-flags {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 7px;
+  vertical-align: 1px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.mk-author-flag {
+  cursor: default;
+  line-height: 1;
+}
+.mk-author-dates {
+  color: var(--mk-muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.mk-author-byline {
+  color: #45454a;
+  font-size: 14px;
+  line-height: 1.4;
+  margin: 2px 0 0;
+}
+.mk-author-bio {
+  color: #45454a;
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 8px 0 4px;
+}
+.mk-author-bio p {
+  margin: 0 0 6px;
+}
+.mk-author-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.mk-author-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  color: var(--mk-ink);
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  text-decoration: none;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.mk-author-links a:hover {
+  transform: translateY(-1px);
+  border-color: rgba(0, 0, 0, 0.18);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+}
+.mk-author-links svg {
+  width: 14px;
+  height: 14px;
+}
+.mk-author-wiki {
+  gap: 4px;
+  padding: 0 10px 0 7px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.mk-author-wiki svg {
+  width: 15px;
+  height: 15px;
+}
+.mk-author-social {
+  width: 26px;
+  color: #3a3a3f !important;
+}
+/* Most read works: a carousel of covers on a line of its own below the author's info */
+.mk-author-card {
+  flex-wrap: wrap;
+}
+/* Runs to the card's sides, so the edge fades sit at the card's edge; the inset lines the first
+   cover up with the card's content at rest */
+.mk-author-works {
+  flex-basis: calc(100% + 2 * var(--mk-card-px));
+  min-width: 0;
+  margin: 0 calc(-1 * var(--mk-card-px));
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  --ol-carousel-inset: var(--mk-card-px);
+}
+/* Covers keep their own shapes, standing on a common bottom edge */
+.mk-author-works {
+  --ol-carousel-viewport-padding: 4px;
+}
+.mk-author-works > * {
+  align-self: flex-end;
+}
+.mk-author-works img,
+.mk-author-works .mk-nocover {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: transform 0.2s ease;
+}
+.mk-author-works .mk-nocover {
+  aspect-ratio: 2/3;
+}
+/* A loading cover without a known size holds a typical book's shape */
+.mk-author-works img.mk-skel:not([height]),
+.mk-rank-book img.mk-skel:not([height]) {
+  aspect-ratio: 2/3;
+}
+.mk-author-works a:hover img,
+.mk-author-works a:hover .mk-nocover {
+  transform: translateY(-3px);
+}
+/* A stand-in for a missing cover, after the Library Explorer's (FlatBookCover.vue) */
+.mk-pseudo-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  aspect-ratio: 2/3;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  background: linear-gradient(
+    to right,
+    hsl(var(--hue), 20%, 16%),
+    hsl(var(--hue), 20%, 10%) 6px,
+    hsl(var(--hue), 20%, 16%) 10px
+  );
+  color: #fff;
+  transition: transform 0.2s ease;
+}
+.mk-author-works a:hover .mk-pseudo-cover {
+  transform: translateY(-3px);
+}
+.mk-pseudo-title {
+  font-family: Georgia, serif;
+  font-style: oblique;
+  font-size: 13px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.mk-pseudo-cover hr {
+  width: 20%;
+  margin: 8px 0;
+  border: 0;
+  border-bottom: 2px dotted hsl(var(--hue), 80%, 60%);
+  opacity: 0.8;
+}
+.mk-pseudo-author {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(calc(var(--hue) + 30), 25%, 70%);
+}
+.mk-author-all {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2/3;
+  border-radius: 3px;
+  background: var(--mk-line);
+}
+.mk-author-all .mk-peek-btn {
+  position: static;
+  transform: none;
+}
+@media (max-width: 720px) {
+  .mk-author-card {
+    --mk-card-py: 12px;
+    --mk-card-px: 14px;
+    gap: 12px;
+  }
+  .mk-author-photo {
+    width: 52px;
+    height: 52px;
+  }
+}
+/* The X mark fills its whole box, so it reads larger than the line icons at the same size */
+.mk-author-links svg.mk-icon-x {
+  width: 12px;
+  height: 12px;
+}
+
+/* Preview dialog (lives on <body>, outside .mk): big, with the reader flush to the edges */
+.mk-preview-dialog {
+  --ol-dialog-padding: 0;
+  --ol-dialog-width-large: min(1400px, 90vw);
+  --ol-dialog-max-height: 94vh;
+  --ol-dialog-top-offset: 3vh;
+  --mk-preview-header: 60px;
+}
+.mk-preview-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--mk-preview-header);
+  padding: 0 12px 0 24px;
+  box-sizing: border-box;
+}
+.mk-preview-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  flex: 1;
+}
+.mk-preview-ia {
+  font-size: 14px;
+}
+.mk-preview-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.mk-preview-close:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.mk-preview-close svg {
+  width: 20px;
+  height: 20px;
+}
+.mk-preview-content {
+  display: flex;
+  flex-direction: column;
+  height: calc(var(--ol-dialog-max-height) - var(--mk-preview-header));
+}
+.mk-preview-content iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  display: block;
+}
+@media (max-width: 767px) {
+  .mk-preview-content {
+    height: calc(100dvh - var(--mk-preview-header));
+  }
+}
+.mk-preview-banner {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 16px 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: hsl(45, 90%, 94%);
+  border: 1px solid hsl(45, 70%, 80%);
+  color: #4a3a10;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.mk-preview-banner[hidden] {
+  display: none;
+}
+.mk-preview-banner svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.mk-preview-banner a {
+  color: inherit;
+  font-weight: 600;
+}
+.mk-praise-photo.mk-author-initials {
+  font-size: 13px;
+}
+
+.mk-page-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--mk-line);
+  font-size: 13px;
+  color: var(--mk-muted);
+}
+.mk-page-footer label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.mk-page-footer a {
+  color: inherit;
+}
+
+/* "Similar to this": a carousel per thing this book shares with others */
+.mk-similar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mk .mk-similar-head h2 {
+  margin: 0;
+}
+.mk-similar-row {
+  margin-top: 20px;
+}
+.mk-similar-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.mk-similar-row h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.mk-similar-kind {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mk-muted);
+}
+.mk-similar-row-head a {
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.mk-similar-books {
+  min-height: 160px;
+}
+.mk-similar-rows > .mk-similar-books {
+  margin-top: 20px;
+}
+.mk-similar-books ol-carousel {
+  --ol-carousel-viewport-padding: 8px;
+}
+/* On phones the rails run to the screen's edges so the edge fades do too; the inset lines the
+   first cover up with the page content at rest */
+@media (max-width: 767px) {
+  .mk-similar-books ol-carousel {
+    margin-inline: calc(-1 * var(--mk-page-px));
+    --ol-carousel-inset: var(--mk-page-px);
+    --ol-carousel-fade-color: var(--mk-page-light);
+  }
+}
+.mk-similar-books ol-carousel > * {
+  align-self: flex-end;
+}
+/* Debug panel: how the carousels were planned; while open, hidden carousels show faded with why */
+.mk-similar-debug {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.mk-similar-debug summary {
+  cursor: pointer;
+  color: var(--mk-muted);
+}
+.mk-similar-debug-body {
+  max-height: 520px;
+  overflow: auto;
+  padding: 8px 0;
+}
+.mk-similar-debug-body p {
+  margin: 4px 0;
+}
+.mk .mk-similar-debug h4 {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+.mk-similar-debug table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.mk-similar-debug th,
+.mk-similar-debug td {
+  padding: 2px 8px 2px 0;
+  border-bottom: 1px solid var(--mk-line);
+  text-align: left;
+  vertical-align: top;
+}
+.mk-similar-debug code {
+  font-size: 11px;
+  word-break: break-all;
+}
+.mk-similar-debugging .mk-similar-row[hidden] {
+  display: block;
+  opacity: 0.45;
+}
+.mk-similar-debugging .mk-similar-row[hidden] .mk-similar-books {
+  display: none;
+}
+.mk-similar-debugging .mk-similar-row-head[data-debug]::after {
+  content: attr(data-debug);
+  font-size: 12px;
+  color: var(--mk-muted);
+}
+.mk-similar-empty {
+  margin: 16px 0 0;
+  color: var(--mk-muted);
+}
+
+/* Floating "Analyzing book…" pill while Tocky reads the scan */
+.mk-analyzing {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border: 1px solid rgb(0 0 0 / 0.08);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.85);
+  backdrop-filter: blur(4px);
+  color: var(--mk-muted);
+  font-size: 12px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+  transition: opacity 0.5s;
+}
+.mk-analyzing[hidden] {
+  display: none;
+}
+.mk-analyzing--done {
+  opacity: 0;
+}
+.mk-analyzing-spinner {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid rgb(0 0 0 / 0.12);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: mk-spin 0.8s linear infinite;
+}
+@keyframes mk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.mk-analyzing-dots {
+  display: flex;
+  gap: 4px;
+}
+.mk-analyzing-dot {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  transition: background 0.3s;
+}
+.mk-analyzing-dot--done {
+  background: currentColor;
+}
+
+/* You & yours: cards styled as the author cards */
+/* As the rankings: as many columns as fit, so a card alone stays a column wide */
+.mk-you-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.mk-you {
+  container-type: inline-size;
+}
+/* Room for three columns: your reading takes two, the shelf beside it the third */
+@container (min-width: 924px) {
+  .mk-you-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mk-you-reading {
+    grid-column: span 2;
+  }
+}
+.mk-you-card {
+  --mk-card-py: 14px;
+  --mk-card-px: 16px;
+  --mk-rank-ring: #3b4252;
+  min-width: 0;
+  padding: var(--mk-card-py) var(--mk-card-px);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 6px 18px -10px rgba(60, 50, 20, 0.18);
+}
+/* Clips the table's full-width lines to the card's rounded edge */
+.mk-you-reading {
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-content: start;
+  gap: 14px;
+}
+/* As the ranking cards' heads: a title, then a line the card's full width */
+.mk-you-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--mk-card-px));
+  padding: 0 var(--mk-card-px) 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-card-head > span {
+  display: grid;
+}
+.mk-you-card-title {
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.mk a.mk-you-link,
+.mk-you-card-head .mk-you-link {
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* The covers run to the card's sides, under a line the full width */
+.mk-you-shelf-card {
+  padding-bottom: 0;
+  /* The card's translucent white over the page */
+  --ol-carousel-fade-color: rgb(251, 250, 247);
+}
+.mk-you-shelf-card .mk-rank-books {
+  margin: 0 calc(-1 * var(--mk-card-px));
+  border-top: 0;
+}
+.mk-you-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+/* As the shelf button under the title */
+.mk-you-shelf {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #ebf2fb;
+  border: 1px solid #c4d8f1;
+  color: #1c5aa6;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mk-you-shelf svg {
+  width: 12px;
+  height: 12px;
+}
+.mk-you-muted {
+  color: var(--mk-muted);
+  font-size: 14px;
+}
+.mk-you-stars {
+  display: inline-flex;
+  gap: 1px;
+  vertical-align: -2px;
+  white-space: nowrap;
+}
+.mk-you-star {
+  width: 16px;
+  height: 16px;
+  fill: #e3a008;
+}
+.mk-you-star--empty {
+  fill: #e6e1d6;
+}
+.mk-you-friend .mk-you-star {
+  width: 13px;
+  height: 13px;
+}
+/* Lines between rows run the card's full width */
+.mk-you-reads-wrap {
+  justify-self: stretch;
+  margin: 0 calc(-1 * var(--mk-card-px));
+}
+.mk-you-reads {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+/* Undo the site's striped, stacking tables */
+.mk-you-reads tr {
+  background: none;
+}
+.mk-you-reads th,
+.mk-you-reads td {
+  display: table-cell;
+  text-align: left;
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-reads th:first-child,
+.mk-you-reads td:first-child {
+  padding-left: var(--mk-card-px);
+}
+.mk-you-reads th:last-child,
+.mk-you-reads td:last-child {
+  padding-right: var(--mk-card-px);
+}
+.mk-you-reads thead th {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mk-muted);
+  padding-top: 5px;
+  padding-bottom: 5px;
+  background: rgba(0, 0, 0, 0.035);
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--mk-blue);
+  cursor: pointer;
+}
+.mk-you-link:hover {
+  text-decoration: underline;
+}
+/* The add links sit close under what they add to */
+.mk-you-add,
+.mk-you-add + .mk-you-note-slot {
+  margin-top: -6px;
+}
+.mk-you-note-slot,
+.mk-you-list-note {
+  justify-self: stretch;
+}
+.mk-you-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid #e8d9b8;
+  background: rgba(253, 248, 236, 0.8);
+  border-radius: 0 8px 8px 0;
+}
+.mk-you-note figcaption {
+  font-size: 12px;
+  color: var(--mk-muted);
+  display: flex;
+  gap: 12px;
+}
+.mk-you-note figcaption .mk-you-link {
+  font-size: 12px;
+}
+.mk-you-note p {
+  margin: 2px 0 0;
+}
+.mk-you-note-form {
+  display: grid;
+  gap: 8px;
+}
+.mk-you-note-form textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--mk-line);
+  border-radius: 8px;
+  resize: vertical;
+}
+/* Friends read as a feed, a line between each */
+.mk-you-friends ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mk-you-friends li {
+  margin: 0 calc(-1 * var(--mk-card-px));
+  padding: 12px var(--mk-card-px);
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.mk-you-friends li:first-child {
+  border-top: 0;
+}
+.mk-you-friends li:last-child {
+  padding-bottom: 0;
+}
+
+.mk-you-note--bare {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mk-muted);
+  font-size: 14px;
+}
+.mk-you-note--bare p {
+  margin: 0;
+}
+/* The note icon's column hugs it; the note opens in a row of its own */
+.mk-you-reads .mk-you-read-note-cell {
+  width: 1px;
+  padding-top: 0;
+  padding-bottom: 0;
+  vertical-align: middle;
+}
+.mk-you-note-toggle.mk-you-note-toggle--inline {
+  position: static;
+  width: 28px;
+  height: 28px;
+  background: none;
+  box-shadow: none;
+}
+.mk-you-note-toggle.mk-you-note-toggle--inline:hover,
+.mk-you-note-toggle.mk-you-note-toggle--inline[aria-expanded="true"] {
+  background: rgba(0, 0, 0, 0.05);
+}
+.mk a.mk-you-card-title,
+.mk-you-friend a {
+  font-weight: 600;
+  color: var(--mk-ink);
+  text-decoration: none;
+}
+.mk a.mk-you-card-title:hover,
+.mk-you-friend a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A list's note opens under its head, from the note icon */
+.mk-you-list-note {
+  padding-top: 12px;
+}
+/* Over the cover's bottom-left corner, clear of the shelf badge */
+.mk-you-note-toggle {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  color: #8a8270;
+  cursor: pointer;
+}
+.mk-you-note-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+.mk-you-note-toggle:hover,
+.mk-you-note-toggle[aria-expanded="true"] {
+  background: #fff;
+}
+/* A note there: the icon in the note's own colours */
+.mk-you-note-toggle--has {
+  color: #a0782c;
+}
+.mk-you-note-toggle--has svg {
+  fill: #f6e7c1;
+}
+.mk-you-friend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: #45454a;
+}
+.mk-you-friend > span:last-child {
+  line-height: 1.5;
+}
+.mk-you-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--mk-line);
+  font-size: 13px;
+  flex: none;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 2px 6px rgba(0, 0, 0, 0.12);
+}
+/* No place number above the date, so it clears the current book's ring itself */
+.mk-you-shelf-card .mk-rank-stat {
+  margin-top: 8px;
+}
+.mk-you-shelf-card .mk-rank-current .mk-rank-stat {
+  color: var(--mk-ink);
+  font-weight: 600;
+}
+
+/* The shelf card opens the full row, to every book read */
+.mk-you-shelf-card.mk-you-open {
+  grid-column: 1 / -1;
+  padding-bottom: var(--mk-card-py);
+}
+.mk-you-timeline {
+  padding-top: 12px;
+}
+.mk-you-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mk-you-expand {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--mk-muted);
+  cursor: pointer;
+}
+.mk-you-expand:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+.mk-you-expand svg {
+  width: 16px;
+  height: 16px;
+}

@@ -1,0 +1,13 @@
+$def with (key, name, bust)
+
+$# Shell for the client-side book page mockups: site chrome plus an empty root that
+$# static/mockups/book_<name>.js fills from openlibrary.org / archive.org APIs.
+
+$var title: Book page mockup
+
+<link rel="stylesheet" href="/static/mockups/book_${name}.css?_=$bust">
+<div class="mk" id="mk-root" data-key="$(key or '')" data-username="$(ctx.user and ctx.user.key.split('/')[-1] or '')"></div>
+$# The site only starts its shelf-button state handling (book-state.js) when a shelf button exists
+$# at load; the mockup's is rendered later, so this inert one turns it on.
+<ol-shelf-button hidden aria-hidden="true" style="display: none"></ol-shelf-button>
+<script type="module" src="/static/mockups/book_${name}.js?_=$bust"></script>

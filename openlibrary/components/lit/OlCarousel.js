@@ -25,6 +25,10 @@ import { _ } from '../../plugins/openlibrary/js/i18n.js';
  * @prop {Array} breakpoints - Items per page by component width, as `[maxWidth, columns]`
  *                             pairs in ascending order; `null` for the last width means
  *                             "and wider". Default: [[480, 3], [600, 4], [768, 5], [1024, 7], [null, 8]]
+ * @prop {Boolean} noDrag - When present, mouse pointers don't grab the rail, so text in the items
+ *                         can be selected; arrows, indicators, wheel, touch and trackpad still scroll
+ * @prop {Boolean} noSnap - When present, the rail rests wherever it's scrolled or thrown to instead of
+ *                         snapping to a page; the arrows and indicators still move a page at a time
  * @prop {String} label - Accessible label for the carousel region (default: "Carousel")
  * @prop {String} labelPrevious - Aria-label for previous arrow (default: "Previous page")
  * @prop {String} labelNext - Aria-label for next arrow (default: "Next page")
@@ -93,6 +97,8 @@ export class OlCarousel extends LitElement {
         peek: { type: Number },
         gap: { type: Number },
         breakpoints: { type: Array },
+        noDrag: { type: Boolean, attribute: 'no-drag', reflect: true },
+        noSnap: { type: Boolean, attribute: 'no-snap', reflect: true },
         label: { type: String },
         labelPrevious: { type: String, attribute: 'label-previous' },
         labelNext: { type: String, attribute: 'label-next' },
@@ -196,6 +202,14 @@ export class OlCarousel extends LitElement {
             scrollbar-width: none;
             /* Mouse pointers can grab the rail; links keep their own cursor. */
             cursor: grab;
+        }
+
+        :host([no-drag]) .viewport {
+            cursor: auto;
+        }
+
+        :host([no-snap]) .viewport {
+            scroll-snap-type: none;
         }
 
         /* Mid-drag: we drive scrollLeft per pointer frame, so the browser
@@ -400,6 +414,9 @@ export class OlCarousel extends LitElement {
     /** Release speed (px/ms) separating a plain drop from a flick. */
     static _dragFlickVelocity = 0.1;
 
+    /** With no-snap, how far a throw carries: release speed (px/ms) times this. */
+    static _glideMs = 300;
+
     /** Cumulative drag (px) beyond which the release click is swallowed. */
     static _dragClickThreshold = 10;
 
@@ -414,6 +431,8 @@ export class OlCarousel extends LitElement {
         this.peek = 0.03;
         this.gap = 8;
         this.breakpoints = OlCarousel._breakpoints;
+        this.noDrag = false;
+        this.noSnap = false;
         this.label = _('Carousel');
         this.labelPrevious = _('Previous page');
         this.labelNext = _('Next page');
@@ -458,6 +477,8 @@ export class OlCarousel extends LitElement {
         this._dragStartPage = 0;
         this._suppressClick = false;
         this._dragFromMotion = false;
+        // When the viewport last scrolled (performance.now()), to tell a moving no-snap rail from one at rest
+        this._lastScrollAt = -Infinity;
         this._dragLastX = 0;
         this._dragDistance = 0;
         /** @type {{t: Number, x: Number}[]} recent pointer samples */
@@ -818,6 +839,7 @@ export class OlCarousel extends LitElement {
     // ── Scroll tracking ──
 
     _onScroll() {
+        this._lastScrollAt = performance.now();
         // Keeps indicators, arrows and fades in step mid-scroll.
         this._syncFromScroll();
 
@@ -887,7 +909,7 @@ export class OlCarousel extends LitElement {
     // for mouse pointers by driving scrollLeft from pointer deltas.
 
     _onDragPointerDown(e) {
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        if (this.noDrag || e.pointerType !== 'mouse' || e.button !== 0) return;
         if (this._totalPages <= 1) return;
         const scroller = this._scroller;
         if (!scroller) return;
@@ -898,9 +920,13 @@ export class OlCarousel extends LitElement {
         this._dragLastX = e.clientX;
         this._dragDistance = 0;
         this._dragSamples = [{ t: performance.now(), x: e.clientX }];
-        // Off a resting offset means the rail was still moving: this grab is
-        // a stop, and stopping is not clicking, however little it moves.
-        this._dragFromMotion = Math.abs(scroller.scrollLeft - (this._pageOffsets[this._pageFromScroll()] ?? 0)) > 1;
+        // A rail that was still moving makes this grab a stop, and stopping is
+        // not clicking, however little it moves. A snapping rail is moving when
+        // it's off a resting offset; a no-snap one rests anywhere, so only a
+        // recent scroll says it's moving.
+        this._dragFromMotion = this.noSnap
+            ? performance.now() - this._lastScrollAt < OlCarousel._scrollEndFallbackDelay
+            : Math.abs(scroller.scrollLeft - (this._pageOffsets[this._pageFromScroll()] ?? 0)) > 1;
         clearTimeout(this._scrollEndTimer);
 
         scroller.addEventListener('pointermove', this._onDragPointerMove);
@@ -1008,6 +1034,15 @@ export class OlCarousel extends LitElement {
         if (!this._dragging) return;
         this._suppressClick = this._dragDistance > OlCarousel._dragClickThreshold || this._dragFromMotion;
         this._endDrag();
+
+        if (this.noSnap) {
+            // Glide on with the throw, then rest wherever that lands
+            const scroller = this._scroller;
+            const glide = velocity * OlCarousel._glideMs;
+            if (scroller && Math.abs(glide) >= 1) scroller.scrollBy({ left: glide, behavior: 'smooth' });
+            else this._onScrollEnd();
+            return;
+        }
 
         const nearest = this._pageFromScroll();
         let target = nearest;
