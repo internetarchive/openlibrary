@@ -5541,10 +5541,6 @@ msgstr ""
 msgid "That merge didn't work. It's our fault, and we've made a note of it."
 msgstr ""
 
-#: merge/works.html
-msgid "Merge Works"
-msgstr ""
-
 #: merge_request_table/merge_request_stats.html.jinja
 msgid "All time"
 msgstr ""
@@ -16802,6 +16798,10 @@ msgstr ""
 
 #: openlibrary/fastapi/list_stats.py
 msgid "People who changed a series, or which works are in one. Week and month views show the daily average."
+msgstr ""
+
+#: openlibrary/fastapi/merge_works.py
+msgid "Merge Works"
 msgstr ""
 
 #: openlibrary/fastapi/publishers.py

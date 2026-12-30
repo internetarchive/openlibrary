@@ -58,6 +58,7 @@ fastapiRoutes:
     - GET HEAD /trending
     - GET HEAD /trending/{period}
     - GET HEAD /verify_human
+    - GET HEAD /works/merge
     # JSON / API
     - POST /account/anonymize.json
     - POST /account/audit

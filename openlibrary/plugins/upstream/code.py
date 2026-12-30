@@ -187,26 +187,6 @@ class components_test(delegate.page):
         return render_component("HelloWorld") + render_component("HelloWorld")
 
 
-class merge_work(delegate.page):
-    path = "/works/merge"
-
-    def GET(self):
-        i = web.input(records="", mrid=None, primary=None)
-        user = site.get().get_user()
-
-        if user is None:
-            raise web.unauthorized()
-        has_access = user and user.is_librarian_or_higher()
-        if not has_access:
-            raise web.forbidden()
-
-        optional_kwargs = {}
-        if not user.is_super_librarian_or_higher():
-            optional_kwargs["can_merge"] = "false"
-
-        return render_template("merge/works", mrid=i.mrid, primary=i.primary, **optional_kwargs)
-
-
 @functools.cache
 @public
 def static_url(path):
