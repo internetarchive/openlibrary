@@ -220,3 +220,15 @@ test('keeps quoted commas and deduplicates CSV values', async () => {
     press(input, 'Enter');
     expect(new FormData(input.form).get(`work--${facet}`)).toBe('"Carroll, Lewis", "Charles, Prince", ');
 });
+
+test.each([
+    ['李', 1],
+    ['li', 1],
+    ['l', 0]
+])('typing %s in an author field requests suggestions %i time(s)', async (value, times) => {
+    const fetchMock = results();
+    mount('author', row('author', 'author_key'));
+    initAuthorMultiInputAutocomplete();
+    await type(document.querySelector('.ac-input__visible'), value);
+    expect(fetchMock).toHaveBeenCalledTimes(times);
+});

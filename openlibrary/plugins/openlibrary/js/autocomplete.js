@@ -1,6 +1,7 @@
 import { initCatalogCombobox } from './catalog-combobox.js';
 import { initEditorRowReorder } from './editor-row-reorder.js';
 import { _, fmt } from './i18n.js';
+import { queryWidth } from './query-width.js';
 
 /**
  * Port of code in vendor/js/jquery-autocomplete removed in e91119b
@@ -137,7 +138,7 @@ function setupAutocomplete(
                     formatItem
                 );
             }
-            if (term.length < 2) return [];
+            if (queryWidth(term) < 2) return [];
             const url = new URL(endpoint, location.href);
             url.searchParams.set('q', term);
             url.searchParams.set('limit', max);

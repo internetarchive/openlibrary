@@ -218,6 +218,7 @@ class SearchRequestParams(PublicQueryOptions, Pagination):
         default_spellcheck_count,
         description="The number of spellcheck suggestions.",
     )
+    suggest: bool = Field(False, description="For search-as-you-type: allow results up to 10 minutes old.")
 
     editions_sort: EditionSortOption | None = Field(
         None,
@@ -321,6 +322,7 @@ async def search_json(
         request_label="BOOK_SEARCH_API",
         lang=request.state.preferred_lang,
         solr_internals_params=solr_internals_params,
+        suggest=params.suggest,
     )
 
     raw_response["q"] = params.q

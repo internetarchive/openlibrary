@@ -274,19 +274,22 @@ export function initSearchFilterBar(container) {
                 // here; pass currentParams straight through.
                 const [options, counts] = await Promise.all([
                     fetchLanguageOptions(),
-                    hasQuery && field && surface.facetCounts ? fetchFacetCounts(field, currentParams) : Promise.resolve([])
+                    hasQuery && field && surface.facetCounts
+                        ? fetchFacetCounts(field, currentParams).catch(err => {
+                              // Filtering must never break (spec requirement): without
+                              // counts (Solr down, query too short), still list every language.
+                              // eslint-disable-next-line no-console
+                              console.warn('SearchFilterBar: facet counts fetch failed, falling back to uncounted list', err);
+                              // Allow a retry on the next open (e.g. flaky mobile network)
+                              // instead of leaving the popover on the uncounted list for
+                              // the rest of the page's life.
+                              loaded = false;
+                              return [];
+                          })
+                        : Promise.resolve([])
                 ]);
 
                 languageEl.items = hasQuery && counts.length > 0 ? mergeFacetCounts(options, counts, languageEl.selected || []) : options;
-            } catch (err) {
-                // Graceful degradation: keep DEFAULT_LANGUAGE_OPTIONS seeded at
-                // init. Filtering must never break (spec requirement).
-                // eslint-disable-next-line no-console
-                console.warn('SearchFilterBar: facet counts fetch failed, falling back to uncounted list', err);
-                // Allow a retry on the next open (e.g. flaky mobile network)
-                // instead of leaving the popover permanently stuck on the
-                // uncounted default list for the rest of the page's life.
-                loaded = false;
             } finally {
                 languageEl.loading = false;
             }

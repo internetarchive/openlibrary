@@ -1,4 +1,10 @@
-import { SURFACES, selectionFor, stickyFilterParams, syncSessionStorageFromUrl } from '../../../openlibrary/plugins/openlibrary/js/SearchFilterBar';
+import {
+    SURFACES,
+    initSearchFilterBar,
+    selectionFor,
+    stickyFilterParams,
+    syncSessionStorageFromUrl
+} from '../../../openlibrary/plugins/openlibrary/js/SearchFilterBar';
 import { SS_AVAILABILITY_KEY, SS_LANGUAGES_KEY } from '../../../openlibrary/plugins/openlibrary/js/search-modal/constants';
 
 const MULTI = { singleLanguage: false };
@@ -128,4 +134,28 @@ describe('sticky filter round-trip', () => {
         expect(storedAvailability()).toBe('open');
         expect(storedLanguages()).toEqual(['eng', 'fre']);
     });
+});
+
+test('the language list still loads when the query is too short for the server to count', async () => {
+    sessionStorage.clear();
+    history.replaceState({}, '', '/search?q=Li');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async url =>
+            url.startsWith('/search/facets.json') ? { ok: false, status: 422 } : { ok: true, json: async () => [{ marc_code: 'vie', name: 'Vietnamese' }] }
+        )
+    );
+    const bar = document.createElement('div');
+    const popover = document.createElement('ol-select-popover');
+    popover.show = vi.fn();
+    bar.append(popover);
+    initSearchFilterBar(bar);
+
+    popover.dispatchEvent(new CustomEvent('ol-select-popover-request-open', { cancelable: true, detail: { focusFirst: false } }));
+
+    await vi.waitFor(() => expect(popover.items).toEqual([{ value: 'vie', label: 'Vietnamese' }]));
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    history.replaceState({}, '', '/');
 });

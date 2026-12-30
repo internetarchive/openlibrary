@@ -660,7 +660,7 @@ class WorkSearchScheme(SearchScheme):
                 )
             )
             new_params.append(("editions.rows", "1"))
-            new_params.append(("editions.fl", ",".join(edition_fields)))
+            new_params.append(("editions.fl", ",".join(sorted(edition_fields))))
         return new_params
 
     def add_non_solr_fields(

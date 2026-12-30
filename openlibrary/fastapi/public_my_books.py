@@ -17,6 +17,7 @@ from openlibrary.fastapi.auth import (
 from openlibrary.fastapi.models import Pagination  # noqa: TC001
 from openlibrary.plugins.upstream.mybooks import ReadingLog
 from openlibrary.plugins.worksearch.schemes.works import get_fulltext_min
+from openlibrary.solr.query_utils import is_too_short_to_search
 from openlibrary.utils.request_context import site
 
 router = APIRouter()
@@ -77,7 +78,7 @@ async def get_public_my_books_json(
     Otherwise returns an error.
     """
 
-    if len(q) < 3:
+    if is_too_short_to_search(q):
         q = ""
 
     current_site = site.get()
