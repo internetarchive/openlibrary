@@ -16,10 +16,6 @@ from openlibrary.core.helpers import commify
 from openlibrary.core.infobase_async import latest_data_of_type
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import home_genres
-from openlibrary.plugins.upstream.utils import (
-    convert_iso_to_marc,
-    get_populated_languages,
-)
 from openlibrary.plugins.worksearch import search, subjects
 from openlibrary.plugins.worksearch.code import work_search_async
 from openlibrary.utils import dateutil, server_timing
@@ -203,23 +199,6 @@ def get_random_borrowable_ebook_keys(count: int, language: str | None = None) ->
         request_label="RANDOM_BOOK",
     )["docs"]
     return [doc["key"] for doc in docs]
-
-
-class random_book(delegate.page):
-    path = "/random"
-
-    def GET(self):
-        # Get user's language preference
-        user_lang = None
-        web_lang = web.ctx.lang or "en"
-        marc_lang = convert_iso_to_marc(web_lang)
-
-        # Only filter by language if it's a populated language
-        if marc_lang and marc_lang in get_populated_languages():
-            user_lang = marc_lang
-
-        keys = get_random_borrowable_ebook_keys(1000, language=user_lang)
-        raise web.seeother(random.choice(keys))
 
 
 def get_featured_subjects():
