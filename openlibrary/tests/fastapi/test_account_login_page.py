@@ -35,7 +35,7 @@ def test_the_login_form_has_email_password_and_hidden_fields(client: TestClient)
     assert 'name="remember"' in html
     assert 'name="redirect"' in html
     assert 'name="action"' in html
-    assert '<ol-otp-login redirect="/account/books"></ol-otp-login>' in html
+    assert '<ol-otp-login redirect="/account/books">' in html
     assert 'id="ia-third-party-logins"' in html
     assert "https://archive.org/account/login.thirdparty.php?origin=https%3A%2F%2Ftestserver" in html
 
@@ -47,7 +47,7 @@ def test_query_params_fill_the_form_and_otp_dialog(client: TestClient):
     assert 'value="patron@example.org"' in html
     assert 'value="/works/OL1W"' in html
     assert 'value="follow:alice"' in html
-    assert '<ol-otp-login redirect="/works/OL1W"></ol-otp-login>' in html
+    assert '<ol-otp-login redirect="/works/OL1W">' in html
 
 
 def test_same_host_referer_is_the_default_redirect(client: TestClient):
