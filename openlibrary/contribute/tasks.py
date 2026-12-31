@@ -1,7 +1,7 @@
-"""A task is derived, never stored: one edition, one empty field.
+"""A task is derived, never stored: one record, one empty field.
 
-A work field (the literary form, the genres) is still keyed by the edition, so the initiative list and the task
-URLs stay one shape; its answer saves to the edition's work.
+The record is an edition, or for an author field (the photo) an author. A work field (the literary form, the genres) is
+still keyed by the edition, so the initiative list and the task URLs stay one shape; its answer saves to the edition's work.
 """
 
 import re
@@ -18,9 +18,11 @@ from openlibrary.core.tags import GENRES, LITERARY_FORMS, is_nonfiction, work_ta
 # attributes spread across section classes, under their own names.
 # The work tags have no scorecard counterpart either; they sit with the page count as quick, useful answers.
 # isbn == ``isbn`` (15); the publish date has no check, and sits with the page count too.
+# An author's photo is to their page what a cover is to a book's, so it carries the cover's weight.
 
 POINTS = {
     "covers": 35,
+    "photos": 35,
     "lccn": 25,
     "oclc_numbers": 25,
     "isbn": 15,
@@ -33,16 +35,38 @@ POINTS = {
 }
 # Fields that live on the work rather than the edition.
 WORK_FIELDS = frozenset({LITERARY_FORMS, GENRES})
+# Fields that live on an author. A project asks about authors or about books, never both, so its list holds one kind of record.
+AUTHOR_FIELDS = frozenset({"photos"})
+# Fields answered with an image rather than text.
+IMAGE_FIELDS = frozenset({"covers", "photos"})
+# The record types a project's list can hold; a merged or deleted record has another type and no task.
+RECORD_TYPES = ("/type/edition", "/type/author")
 # ISBNs began in 1970; an edition published before then has none to find.
 FIRST_ISBN_YEAR = 1970
 # A field asked on another field's page when both are open: the form is the lead, the genres follow a "fiction".
 COMPANIONS = {LITERARY_FORMS: GENRES}
 
 
+def is_author(record) -> bool:
+    return str(getattr(record, "key", "") or "").startswith("/authors/")
+
+
 def work_of(edition):
-    """The edition's work as a lazy reference, or None for an orphan."""
+    """The edition's work as a lazy reference, or None for an orphan. An author has none: on one, ``works`` is a lazy back-reference, not a list."""
+    if is_author(edition):
+        return None
     works = edition.get("works") or []
     return works[0] if works else None
+
+
+def key_of(olid: str) -> str:
+    """The record a task's ID names: ``OL…A`` is an author, ``OL…M`` an edition."""
+    return f"/authors/{olid}" if olid.endswith("A") else f"/books/{olid}"
+
+
+def about_authors(fields) -> bool:
+    """Whether a project asking for ``fields`` lists authors rather than books."""
+    return bool(fields) and AUTHOR_FIELDS.issuperset(fields)
 
 
 @dataclass(frozen=True)
@@ -57,6 +81,11 @@ class Task:
 
 def is_missing(edition, fld: str, work=None) -> bool:
     """``work`` is the edition's work when the caller has it loaded; otherwise it is fetched when a work field asks."""
+    # An edition has no ``photos`` key and an author no ``publishers``: empty there isn't a gap.
+    if (fld in AUTHOR_FIELDS) != is_author(edition):
+        return False
+    if fld == "photos":
+        return not any(p and p != -1 for p in edition.get("photos") or [])
     if fld == "covers":
         # -1 marks a deleted cover. A scanned book shows its first page as the cover, so it isn't missing one.
         return not edition.get("ocaid") and not any(c and c != -1 for c in edition.get("covers") or [])
@@ -91,14 +120,14 @@ def is_audio(edition) -> bool:
     return fmt == "cd" or any(word in fmt for word in AUDIO_FORMAT_WORDS)
 
 
-def tasks_for_edition(edition, work=None) -> list[Task]:
-    """The fields this edition leaves empty, most valuable first."""
-    olid = edition.key.split("/")[-1]
-    return [Task(olid, fld) for fld in POINTS if is_missing(edition, fld, work)]
+def tasks_for(record, work=None) -> list[Task]:
+    """The fields this edition or author leaves empty, most valuable first."""
+    olid = record.key.split("/")[-1]
+    return [Task(olid, fld) for fld in POINTS if is_missing(record, fld, work)]
 
 
-def task_for(edition, fld: str) -> Task | None:
-    return next((t for t in tasks_for_edition(edition) if t.field == fld), None)
+def task_for(record, fld: str) -> Task | None:
+    return next((t for t in tasks_for(record) if t.field == fld), None)
 
 
 def impact(readers: int | None, task: Task) -> int:

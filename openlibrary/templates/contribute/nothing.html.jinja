@@ -4,7 +4,9 @@
     {{ parts.task_book(data.book) }}
     <section class="contrib-section">
         <h1 class="contrib-question__text">
-            {% if data.on_work %}
+            {% if data.book.kind == "author" %}
+                {{ _("%(field)s is already filled in for this author", field=data.field_label) }}
+            {% elif data.on_work %}
                 {{ _("%(field)s is already filled in for this book", field=data.field_label) }}
             {% else %}
                 {{ _("%(field)s is already filled in on this edition", field=data.field_label) }}

@@ -13,6 +13,7 @@ BUILD = "openlibrary.fastapi.tasks.contribute.build_task_rows"
 
 ROW = {
     "book": {
+        "kind": "book",
         "key": "/books/OL1M",
         "olid": "OL1M",
         "edit_url": "/books/OL1M/edit",

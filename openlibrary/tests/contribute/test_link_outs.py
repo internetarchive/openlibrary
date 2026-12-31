@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from openlibrary.contribute.field_guides import book_tip, build_link_outs, get_field_guides, is_speculative, scan_access, scan_tip
+from openlibrary.contribute.field_guides import book_tip, build_author_link_outs, build_link_outs, get_field_guides, is_speculative, scan_access, scan_tip
 from openlibrary.plugins.openlibrary import contribute
 
 ISBN = "9780441172719"
@@ -113,3 +113,11 @@ def test_contributors_show_with_their_roles():
     }
     assert contribute.format_contributors(edition) == "Ken Liu (Translator), Jane Doe, Stephan Martiniere (Cover artist)"
     assert contribute.format_contributors({}) == ""
+
+
+def test_an_author_s_photo_is_looked_up_by_name_and_on_their_wikidata_item_when_linked():
+    links = build_author_link_outs("Ursula K. Le Guin")
+    assert labels(links) == ["Wikimedia Commons", "Wikipedia"]
+    assert all("Ursula+K.+Le+Guin" in link.url for link in links)
+    linked = build_author_link_outs("Ursula K. Le Guin", "Q181659")
+    assert (labels(linked)[0], linked[0].url) == ("Wikidata", "https://www.wikidata.org/wiki/Q181659")

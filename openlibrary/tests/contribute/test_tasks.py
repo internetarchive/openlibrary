@@ -15,6 +15,10 @@ class FakeWork(dict):
     key = "/works/OL1W"
 
 
+class FakeAuthor(dict):
+    key = "/authors/OL1A"
+
+
 @pytest.fixture(autouse=True)
 def nonfiction_by_key(monkeypatch):
     """Spare the tests a site: a work is nonfiction when its literary form is the NONFICTION key."""
@@ -23,9 +27,31 @@ def nonfiction_by_key(monkeypatch):
 
 def test_tasks_are_the_empty_fields_most_valuable_first():
     ed = FakeEdition(covers=[1], publishers=[], languages=None, lccn=["75425165"], number_of_pages=320, isbn_13=["9780140449266"], publish_date="2003")
-    assert [t.field for t in tasks.tasks_for_edition(ed)] == ["oclc_numbers", "languages", "publishers"]
+    assert [t.field for t in tasks.tasks_for(ed)] == ["oclc_numbers", "languages", "publishers"]
     ed["covers"] = []
-    assert tasks.tasks_for_edition(ed)[0].field == "covers"
+    assert tasks.tasks_for(ed)[0].field == "covers"
+
+
+def test_an_author_s_only_task_is_a_photo_and_a_book_never_has_one():
+    assert [t.key for t in tasks.tasks_for(FakeAuthor(name="An Author"))] == ["OL1A/photos"]
+    # A removed photo leaves -1 behind.
+    assert tasks.is_missing(FakeAuthor(photos=[-1]), "photos")
+    assert tasks.tasks_for(FakeAuthor(photos=[-1, 5543033])) == []
+    assert "photos" not in [t.field for t in tasks.tasks_for(FakeEdition())]
+
+
+def test_an_author_has_no_work_whatever_their_record_answers_for_works():
+    assert tasks.work_of(FakeAuthor(works=object())) is None
+
+
+def test_a_task_s_id_names_an_author_or_an_edition():
+    assert (tasks.key_of("OL1A"), tasks.key_of("OL1M")) == ("/authors/OL1A", "/books/OL1M")
+
+
+def test_a_project_is_about_authors_only_when_every_detail_is_an_author_s():
+    assert tasks.about_authors(("photos",))
+    assert not tasks.about_authors(("photos", "covers"))
+    assert not tasks.about_authors(())
 
 
 def test_the_literary_form_is_a_task_on_the_edition_when_its_work_has_none():

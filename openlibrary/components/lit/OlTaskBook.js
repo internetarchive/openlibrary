@@ -7,7 +7,8 @@ import { _, fmt } from '../../plugins/openlibrary/js/i18n.js';
 
 /**
  * A book on the Tasks pages: cover, title, byline and edition line, and
- * under it the book's open tasks as menu-style links.
+ * under it the book's open tasks as menu-style links. An author (`book.kind`
+ * of "author") takes the same card: photo, name and dates.
  *
  * Renders into the **light DOM**: `contribute.css` styles it, the site-wide
  * `data-ol-link-track` listener has to see its links, and contribute.js hides
@@ -17,7 +18,7 @@ import { _, fmt } from '../../plugins/openlibrary/js/i18n.js';
  *
  * @element ol-task-book
  *
- * @prop {Object} book - The book, as `build_book_header` returns it.
+ * @prop {Object} book - The book or author, as `build_header` returns it.
  * @prop {Array} tasks - Its open tasks, as `build_task_summary` returns them.
  * @prop {Boolean} compact - The small cover, for lists.
  * @prop {String} href - Where the cover and title lead. Default: the book page.
@@ -61,11 +62,12 @@ export class OlTaskBook extends LitElement {
         if (this.book.cover_url) {
             return html`<img class="contrib-book__cover" src=${this.book.cover_url} alt="" width="60" height="90" loading="lazy" />`;
         }
-        return html`<div class="contrib-book__cover contrib-book__cover--empty" aria-hidden="true"><ol-icon name="book-open"></ol-icon></div>`;
+        const empty = this.book.kind === 'author' ? 'user' : 'book-open';
+        return html`<div class="contrib-book__cover contrib-book__cover--empty" aria-hidden="true"><ol-icon name=${empty}></ol-icon></div>`;
     }
 
     _actions() {
-        const viewBook = _('Go to book page');
+        const viewBook = this.book.kind === 'author' ? _('Go to author page') : _('Go to book page');
         const editBook = _('Go to edit page');
         return html`<div class="contrib-book__actions">
             <ol-tooltip content=${viewBook}>

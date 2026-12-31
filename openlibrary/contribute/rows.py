@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
 class TaskBook(BaseModel):
+    # An author is shown in a book's card: the name as the title, their dates as the byline, the photo as the cover.
+    kind: Literal["book", "author"] = "book"
     key: str
     olid: str
     edit_url: str

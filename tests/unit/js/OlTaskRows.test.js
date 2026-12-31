@@ -85,6 +85,26 @@ describe('ol-task-book', () => {
         expect(buttons[0].getAttribute('aria-label')).toBe('Voir le livre');
         expect(buttons[1].getAttribute('aria-label')).toBe('Go to edit page');
     });
+
+    test('an author takes the card with a person in the empty photo slot and a button to their page', async () => {
+        const author = {
+            ...BOOK,
+            kind: 'author',
+            key: '/authors/OL1A',
+            olid: 'OL1A',
+            edit_url: '/authors/OL1A/edit',
+            title: 'An Author',
+            authors: '1903 - 1950'
+        };
+        const el = document.createElement('ol-task-book');
+        Object.assign(el, { book: author, href: '/tasks/task/OL1A/photos' });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.querySelector('.contrib-book__cover--empty ol-icon').getAttribute('name')).toBe('user');
+        expect(el.querySelector('.contrib-book__authors').textContent).toBe('1903 - 1950');
+        const [view] = el.querySelectorAll('.contrib-book__actions ol-button');
+        expect([view.getAttribute('href'), view.getAttribute('aria-label')]).toEqual(['/authors/OL1A', 'Go to author page']);
+    });
 });
 
 describe('ol-task-rows', () => {

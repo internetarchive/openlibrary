@@ -50,7 +50,7 @@
                     <form method="post"
                           action="{{ page.urls.delete }}"
                           data-confirm="contrib-admin-delete">
-                        <ol-tooltip placement="bottom-end" content="{{ _('Remove the project and its book list for good. Only a project that has not started can be deleted.') }}">
+                        <ol-tooltip placement="bottom-end" content="{{ _('Remove the project and its author list for good. Only a project that has not started can be deleted.') if project.authors else _('Remove the project and its book list for good. Only a project that has not started can be deleted.') }}">
                             <ol-button type="submit" variant="secondary" tone="danger" size="small">
                                 {{ _("Delete") }}
                             </ol-button>
@@ -77,7 +77,11 @@
         {{ _("It will hand out no more tasks. It stays on the Tasks page as finished, with its final numbers. To run it again, change its end date.") }}
     </template>
     <template id="contrib-admin-delete">
-        {{ _("The project and its book list are removed. This can't be undone.") }}
+        {% if project.authors %}
+            {{ _("The project and its author list are removed. This can't be undone.") }}
+        {% else %}
+            {{ _("The project and its book list are removed. This can't be undone.") }}
+        {% endif %}
     </template>
     <template id="contrib-admin-headline" data-destructive="false">
         {{ _("Links to the Tasks page that don't name a project will open this one from now on, in place of the current featured project.") }}
@@ -98,7 +102,7 @@
             </dd>
         </div>
         <div>
-            <dt>{{ _("Books") }}</dt>
+            <dt>{{ _("Authors") if project.authors else _("Books") }}</dt>
             <dd>
                 {{ project.books }}
                 {% if page.picked %}
@@ -145,7 +149,13 @@
                 </li>
                 <li>
                     <span class="contrib-admin__tile-value">{{ page.done }}</span>
-                    <span class="contrib-admin__tile-label">{{ _("Editions complete, of %(count)s", count=project.books) }}</span>
+                    <span class="contrib-admin__tile-label">
+                        {%- if project.authors -%}
+                            {{ _("Authors complete, of %(count)s", count=project.books) }}
+                        {%- else -%}
+                            {{ _("Editions complete, of %(count)s", count=project.books) }}
+                        {%- endif -%}
+                    </span>
                 </li>
                 <li>
                     <span class="contrib-admin__tile-value">{{ project.tasks_left }}</span>
@@ -208,7 +218,7 @@
     {% endif %}
     {% if page.skipped.count %}
         <section class="contrib-admin__section">
-            <h2 class="contrib-overline">{{ _("Left out of the book list") }}</h2>
+            <h2 class="contrib-overline">{{ _("Left out of the author list") if project.authors else _("Left out of the book list") }}</h2>
             <div class="contrib-admin__scroll">
                 <table class="contrib-admin__table no-table-collapse">
                     <thead>

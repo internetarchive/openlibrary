@@ -1,11 +1,12 @@
-{#- /tasks/task/OL…M/<field>/done — the receipt, and what happens next. -#}
+{#- /tasks/task/OL…M/<field>/done — the receipt, and what happens next. The record is a book or, at OL…A, an author. -#}
+{% set on_author = data.book.kind == "author" %}
 {% import "contribute/parts.html.jinja" as parts %}
 <div class="contrib-page" data-contribute-done>
     <section class="contrib-receipt">
         {% if data.cover_url %}
             <img class="contrib-receipt__cover"
                  src="{{ data.cover_url }}"
-                 alt="{{ _('The cover you added') }}"
+                 alt="{{ _('The photo you added') if on_author else _('The cover you added') }}"
                  width="96"
                  height="144" />
         {% else %}
@@ -43,7 +44,7 @@
     </section>
     {% if data.same_book %}
         <section class="contrib-section contrib-next" data-same-book>
-            <span class="contrib-h">{{ _("While you're on this book") }}</span>
+            <span class="contrib-h">{{ _("While you're on this author") if on_author else _("While you're on this book") }}</span>
             {{ parts.task_book(data.book, tasks=data.same_book, compact=True, track="TaskDone|SameBookTask") }}
         </section>
     {% endif %}
@@ -52,7 +53,7 @@
             {{ _("Next task") }}
         </ol-button>
         <ol-button href="{{ data.list_url }}" data-ol-link-track="TaskDone|PickDifferent">
-            {{ _("Pick a different book") }}
+            {{ _("Pick a different author") if on_author else _("Pick a different book") }}
         </ol-button>
     </div>
 </div>

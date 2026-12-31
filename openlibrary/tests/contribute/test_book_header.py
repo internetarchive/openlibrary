@@ -2,7 +2,7 @@ import json
 
 from openlibrary.contribute import initiatives, supply
 from openlibrary.contribute.rows import dump_book, dump_rows
-from openlibrary.plugins.openlibrary.contribute import build_book_header, build_task_rows
+from openlibrary.plugins.openlibrary.contribute import build_author_header, build_book_header, build_task_rows
 
 
 def test_a_book_missing_its_isbn_title_and_work_still_serializes(mock_site):
@@ -34,6 +34,22 @@ def test_the_built_header_fits_the_card_model(mock_site):
     dumped = dump_book(header)
     assert dumped == {k: header[k] for k in dumped}
     assert (dumped["title"], dumped["authors"], dumped["isbn13"], dumped["readers"]) == ("A Book", "An Author", "9780140328721", 120)
+
+
+def test_an_author_fits_the_card_model_with_their_dates_as_the_byline(mock_site):
+    mock_site.save({"key": "/authors/OL1A", "type": {"key": "/type/author"}, "name": "An Author", "birth_date": "1903", "death_date": "1950"})
+    mock_site.save({"key": "/authors/OL2A", "type": {"key": "/type/author"}, "birth_date": "12 May 1820"})
+    header = build_author_header(mock_site.get("/authors/OL1A"), readers=40)
+    dumped = dump_book(header)
+    assert dumped == {k: header[k] for k in dumped}
+    assert (dumped["kind"], dumped["title"], dumped["authors"], dumped["cover_url"], dumped["edit_url"]) == (
+        "author",
+        "An Author",
+        "1903 - 1950",
+        None,
+        "/authors/OL1A/An_Author/edit",
+    )
+    assert build_author_header(mock_site.get("/authors/OL2A"))["authors"] == "Born 12 May 1820"
 
 
 def test_the_built_rows_fit_the_card_models_without_their_weights(mock_site, monkeypatch):
