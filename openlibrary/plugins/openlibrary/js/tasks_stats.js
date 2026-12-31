@@ -95,6 +95,7 @@ export function pointRadii(values) {
  * @property {Bucket[]} total the stack's height, which the cards and tooltips show
  * @property {'count' | 'percent' | 'decimal'} format
  * @property {(number | null)[][]} [complete] daily series a card needs every day of, or its sum would read as a drop
+ * @property {boolean} [additive] whether its days add up to an all-time total
  */
 
 /**
@@ -160,15 +161,21 @@ export async function init(root) {
      */
     function buildMetrics(n) {
         const trimmedSeries = (/** @type {string} */ key) => fullSeries(key).slice(0, n);
-        // Edits to editions and works, split by where they were saved. A day with edits but no Tasks count had none.
+        // Edits to editions and works, and the Tasks counts, which began before the edit totals did.
         const edits = trimmedSeries('book_edits');
-        const orZero = (/** @type {(number | null)[]} */ values) => values.map((v, i) => (edits[i] === null ? null : (v ?? 0)));
-        const tasksSaves = orZero(trimmedSeries('tasks_saves_1d'));
-        // By door. A day before the book page's drawer existed had no saves there.
+        const rawSaves = trimmedSeries('tasks_saves_1d');
+        // A gathered day without a count for a door had no saves there, as before the book page's drawer existed.
+        const orZero = (/** @type {(number | null)[]} */ values) => values.map((v, i) => (edits[i] === null && rawSaves[i] === null ? null : (v ?? 0)));
+        const tasksSaves = orZero(rawSaves);
         const bookPageSaves = orZero(trimmedSeries('book_page_saves_1d'));
         const tasksPageSaves = subtract(tasksSaves, bookPageSaves);
+        // For the edits stack, whose Tasks parts mean nothing on a day without the whole.
+        const withEdits = (/** @type {(number | null)[]} */ values) => values.map((v, i) => (edits[i] === null ? null : v));
         const notFound = { tasks_page: orZero(trimmedSeries('tasks_page_not_found_1d')), book_page: orZero(trimmedSeries('book_page_not_found_1d')) };
-        const doorSaves = () => (state.door === 'book_page' ? bookPageSaves : state.door === 'tasks_page' ? tasksPageSaves : tasksSaves);
+        // The stored 28-day save counts, which the daily counts fall a little short of.
+        const allRolling = trimmedSeries('tasks_saves_28d');
+        const bookPageRolling = trimmedSeries('book_page_saves_28d').map((v, i) => (allRolling[i] === null ? null : (v ?? 0)));
+        const rolling = { all: allRolling, book_page: bookPageRolling, tasks_page: subtract(allRolling, bookPageRolling) };
         const doorEditors = () => (state.door === 'all' ? 'tasks_editors' : `${state.door}_editors`);
 
         /**
@@ -180,6 +187,16 @@ export async function init(root) {
         const people = (prefix, size) =>
             bucketize(trimmedSeries(`${prefix}_1d`), size, size === 1 ? undefined : trimmedSeries(`${prefix}_${size === 7 ? 7 : 28}d`));
         const sum = (/** @type {(number | null)[]} */ daily, /** @type {number} */ size) => bucketize(daily, size);
+        /**
+         * Saves through a door: 28-day periods take the stored count ending that day where there is one, like the server's card.
+         * @param {'all' | 'tasks_page' | 'book_page'} door
+         * @param {number} size
+         */
+        const savesFor = (door, size) => {
+            const daily = door === 'book_page' ? bookPageSaves : door === 'tasks_page' ? tasksPageSaves : tasksSaves;
+            const buckets = sum(daily, size);
+            return size === 28 ? buckets.map(b => ({ ...b, value: rolling[door][b.end] ?? b.value })) : buckets;
+        };
         /** @param {Part[]} parts */
         const stackTotal = parts =>
             parts[0].buckets.map((b, i) => {
@@ -189,18 +206,16 @@ export async function init(root) {
 
         /**
          * A Tasks count for the chosen door: both doors stacked, or the one chosen.
-         * @param {(number | null)[]} tasksPage
-         * @param {(number | null)[]} bookPage
-         * @param {number} size
+         * @param {(door: 'tasks_page' | 'book_page') => Bucket[]} bucketsFor the count's periods through one door
          * @returns {Metric}
          */
-        const byDoor = (tasksPage, bookPage, size) => {
-            if (state.door !== 'all') return single(sum(state.door === 'book_page' ? bookPage : tasksPage, size), 'count');
+        const byDoor = bucketsFor => {
+            if (state.door !== 'all') return { ...single(bucketsFor(state.door), 'count'), additive: true };
             const parts = [
-                { label: _('Tasks page'), color: colors.bar, buckets: sum(tasksPage, size) },
-                { label: _('Book page'), color: colors.accent, buckets: sum(bookPage, size) }
+                { label: _('Tasks page'), color: colors.bar, buckets: bucketsFor('tasks_page') },
+                { label: _('Book page'), color: colors.accent, buckets: bucketsFor('book_page') }
             ];
-            return { parts, total: stackTotal(parts), format: 'count' };
+            return { parts, total: stackTotal(parts), format: 'count', additive: true };
         };
 
         /** @type {Record<string, (size: number) => Metric>} */
@@ -224,23 +239,36 @@ export async function init(root) {
             edits: size => {
                 const parts = [
                     { label: _('Outside Tasks'), color: colors.bar, buckets: sum(subtract(edits, tasksSaves), size) },
-                    { label: _('Tasks page'), color: colors.accent, buckets: sum(tasksPageSaves, size) },
-                    { label: _('Book page'), color: colors.previous, buckets: sum(bookPageSaves, size) }
+                    { label: _('Tasks page'), color: colors.accent, buckets: sum(withEdits(tasksPageSaves), size) },
+                    { label: _('Book page'), color: colors.previous, buckets: sum(withEdits(bookPageSaves), size) }
                 ];
-                return { parts, total: stackTotal(parts), format: 'count', complete: [edits] };
+                return { parts, total: stackTotal(parts), format: 'count', complete: [edits], additive: true };
             },
             new_editors: size => single(people('new_book_editors', size), 'count', colors.accent),
-            tasks_share: size => ({ ...single(ratio(sum(tasksSaves, size), sum(edits, size), 100), 'percent'), complete: [edits] }),
-            saves: size => byDoor(tasksPageSaves, bookPageSaves, size),
+            tasks_share: size => ({
+                ...single(ratio(size === 28 ? savesFor('all', size) : sum(tasksSaves, size), sum(edits, size), 100), 'percent'),
+                complete: [edits]
+            }),
+            saves: size => byDoor(door => savesFor(door, size)),
             tasks_editors: size => single(people(doorEditors(), size), 'count'),
-            saves_per_editor: size => single(ratio(sum(doorSaves(), size), people(doorEditors(), size), 1), 'decimal'),
-            not_found: size => byDoor(notFound.tasks_page, notFound.book_page, size)
+            saves_per_editor: size => single(ratio(savesFor(state.door, size), people(doorEditors(), size), 1), 'decimal'),
+            not_found: size => byDoor(door => sum(notFound[door], size))
         };
-        return { METRICS, edits, tasksSaves };
+        /**
+         * The Through Tasks share of edits over every day both were counted, and the first such day.
+         * @returns {{value: number | null, since: number}}
+         */
+        const allTimeShare = () => {
+            const known = edits.map((v, i) => v !== null && tasksSaves[i] !== null);
+            const total = (/** @type {(number | null)[]} */ values) => values.reduce((a, v, i) => a + (known[i] ? /** @type {number} */ (v) : 0), 0);
+            const all = total(edits);
+            return { value: all ? (total(tasksSaves) / all) * 100 : null, since: known.indexOf(true) };
+        };
+        return { METRICS, edits, tasksSaves, allTimeShare };
     }
     const { METRICS, edits, tasksSaves } = buildMetrics(dates.length);
     const gathered = Math.max(...['book_editors_1d', 'book_edits', 'tasks_saves_1d'].map(key => fullSeries(key).findLastIndex(v => v !== null)));
-    const CARD_METRICS = gathered >= 0 ? buildMetrics(gathered + 1).METRICS : METRICS;
+    const { METRICS: CARD_METRICS, allTimeShare } = gathered >= 0 ? buildMetrics(gathered + 1) : buildMetrics(dates.length);
 
     /**
      * @param {Bucket[]} buckets
@@ -255,12 +283,12 @@ export async function init(root) {
     const state = {
         scope: root.dataset.scope || 'all',
         // Which way into Tasks the Through Tasks view counts: `all`, `tasks_page` or `book_page`
-        door: root.dataset.door || 'all',
+        door: /** @type {'all' | 'tasks_page' | 'book_page'} */ (root.dataset.door || 'all'),
         days: 90,
         granularity: 'day',
         metric: '',
-        // The cards' window
-        window: 28
+        // The cards' window: 7 or 28 days, or `all`
+        window: /** @type {number | 'all'} */ (28)
     };
 
     /** @param {Bucket} bucket */
@@ -644,7 +672,8 @@ export async function init(root) {
         drawMain();
     });
     root.querySelector('.tasks-stats__window')?.addEventListener('ol-segmented-control-change', event => {
-        state.window = Number(/** @type {CustomEvent} */ (event).detail.value);
+        const value = /** @type {CustomEvent} */ (event).detail.value;
+        state.window = value === 'all' ? 'all' : Number(value);
         updateCards();
         drawMain();
     });
@@ -654,10 +683,26 @@ export async function init(root) {
      * @param {string} name
      */
     function cardValues(name) {
+        if (state.window === 'all') return allTimeValues(name);
         const metric = CARD_METRICS[name](state.window);
         const now = metric.total.at(-1);
         const covered = now && (metric.complete || []).every(daily => daily.slice(now.start, now.end + 1).every(v => v !== null));
-        return { metric, value: covered ? (now?.value ?? null) : null };
+        return { metric, value: covered ? (now?.value ?? null) : null, since: -1 };
+    }
+
+    /**
+     * A card's value over every day it was counted, and the first of them. People can't be added up across days, so a
+     * count of people, or a figure over one, has none. Nor do first-time editors, whose daily counts began after their 28-day ones.
+     * @param {string} name
+     */
+    function allTimeValues(name) {
+        const metric = CARD_METRICS[name](1);
+        if (name === 'tasks_share') return { metric, ...allTimeShare() };
+        const daily = metric.total.map(b => b.value);
+        // Counts were stored as zeros for a while before Tasks opened.
+        const since = daily.some(v => v) ? daily.findIndex(v => v) : daily.findIndex(v => v !== null);
+        if (!metric.additive || since < 0) return { metric, value: null, since: -1 };
+        return { metric, value: daily.reduce((a, v) => /** @type {number} */ (a) + (v ?? 0), 0), since };
     }
 
     // Card figures match the server's: whole numbers, and percentages to one decimal.
@@ -689,12 +734,19 @@ export async function init(root) {
         };
         cards.forEach(card => {
             const name = card.dataset.metric || '';
-            const { metric, value: now } = cardValues(name);
+            const { metric, value: now, since } = cardValues(name);
             const field = (/** @type {string} */ part) => /** @type {HTMLElement | null} */ (card.querySelector(`.tasks-stats__card-${part}`));
             const valueEl = field('value');
             if (valueEl) valueEl.textContent = now === null ? '—' : cardFormats[metric.format](now);
             const detailEl = field('detail');
-            if (name === 'editors') {
+            const splitBar = /** @type {HTMLElement | null} */ (card.querySelector('.tasks-stats__split'));
+            if (splitBar) splitBar.hidden = state.window === 'all';
+            if (state.window === 'all') {
+                if (detailEl) {
+                    detailEl.textContent =
+                        since >= 0 ? fmt(_('Since %(date)s'), { date: fullFormat.format(dates[since]) }) : _('Counted for 7 or 28 days at a time only');
+                }
+            } else if (name === 'editors') {
                 const [returning, firstTime] = metric.parts.map(part => part.buckets.at(-1)?.value ?? null);
                 const split = /** @type {HTMLElement | null} */ (card.querySelector('.tasks-stats__split-first'));
                 if (split && now) split.style.width = `${((firstTime ?? 0) / now) * 100}%`;

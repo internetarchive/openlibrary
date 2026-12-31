@@ -65,7 +65,8 @@
 
 .tasks-stats__cards[hidden],
 .tasks-stats__panels[hidden],
-.tasks-stats__door[hidden] {
+.tasks-stats__door[hidden],
+.tasks-stats__split[hidden] {
   display: none;
 }
 
