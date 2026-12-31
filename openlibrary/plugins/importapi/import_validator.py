@@ -5,6 +5,8 @@ from pydantic import BaseModel, ValidationError, model_validator
 
 from openlibrary.catalog.add_book import (
     SUSPECT_AUTHOR_NAMES,
+    SUSPECT_AUTHOR_ROLE_EXCEPTION_PATTERN,
+    SUSPECT_AUTHOR_ROLE_PATTERN,
     SUSPECT_DATE_EXEMPT_SOURCES,
     SUSPECT_PUBLICATION_DATES,
 )
@@ -15,6 +17,18 @@ NonEmptyList = Annotated[list[T], MinLen(1)]
 NonEmptyStr = Annotated[str, MinLen(1)]
 
 STRONG_IDENTIFIERS: Final = {"isbn_10", "isbn_13", "lccn"}
+
+
+def is_suspect_author_name(name: str) -> bool:
+    """
+    Return True if `name` is a known bad author name ("N/A") or carries a
+    contributor role rather than just a name ("Jane Doe (Illustrator)").
+    """
+    if name.lower() in SUSPECT_AUTHOR_NAMES:
+        return True
+    if SUSPECT_AUTHOR_ROLE_EXCEPTION_PATTERN.search(name):
+        return False
+    return bool(SUSPECT_AUTHOR_ROLE_PATTERN.search(name))
 
 
 class Author(BaseModel):
@@ -51,14 +65,15 @@ class CompleteBook(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def remove_invalid_authors(cls, values):
-        """Remove known bad authors (e.g. an author of "N/A") prior to validation."""
+        """
+        Remove known bad authors (e.g. an author of "N/A", or a role such as
+        "Jane Doe (Illustrator)") prior to validation.
+        """
         authors = values.get("authors", [])
 
         # Only examine facially valid records. Other rules will handle validating the schema.
         maybe_valid_authors = [
-            author
-            for author in authors
-            if isinstance(author, dict) and isinstance(author.get("name"), str) and author["name"].lower() not in SUSPECT_AUTHOR_NAMES
+            author for author in authors if isinstance(author, dict) and isinstance(author.get("name"), str) and not is_suspect_author_name(author["name"])
         ]
         values["authors"] = maybe_valid_authors
 

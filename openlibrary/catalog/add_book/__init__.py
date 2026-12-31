@@ -83,6 +83,29 @@ SUSPECT_PUBLICATION_DATES: Final = [
 ]
 SUSPECT_DATE_EXEMPT_SOURCES: Final = ["wikisource"]
 SUSPECT_AUTHOR_NAMES: Final = ["unknown", "n/a"]
+# Matches author "names" that carry a contributor role, e.g. "Jane Doe (Illustrator)",
+# "edited by Jane Doe" or "Doe, Jane, trans.". Abbreviations ("ed.", "tr.") only count
+# in brackets, after a trailing comma (with a period) or before "by", so real names
+# such as "Ed Sheeran" or "Smith, Ed" don't match.
+_ROLE_NOUNS = (
+    r"editors?|translators?|illustrators?|compilers?|narrators?|adapt[eo]rs?|"
+    r"introduction|foreword|preface|afterword|annotations|commentary"
+)
+_ROLE_PARTICIPLES = r"edited|translated|illustrated|compiled|adapted|retold|abridged|annotated|introduced|selected|narrated"
+_ROLE_ABBREVIATIONS = r"eds?|trans|tr|illus|ill|comp|introd?"
+SUSPECT_AUTHOR_ROLE_PATTERN: Final = re.compile(
+    rf"""
+    \b(?:{_ROLE_NOUNS})\b                                   # Jane Doe (Illustrator) / Editor Jane Doe
+    | \b(?:{_ROLE_PARTICIPLES})\b(?:\s+and\s+\w+)?\s+by\b   # edited by / edited and translated by
+    | \b(?:notes|text|pictures)\s+by\b                      # notes by Jane Doe
+    | [(\[]\s*(?:{_ROLE_ABBREVIATIONS})\.?\s*[)\]]          # Doe, Jane (ed.)
+    | ,\s*(?:{_ROLE_ABBREVIATIONS})\.\s*$                   # Doe, Jane, trans.
+    | \b(?:{_ROLE_ABBREVIATIONS})\.\s+by\b                  # ed. by Jane Doe
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+# Legitimate corporate names that contain a role noun, e.g. "Editors of Reader's Digest".
+SUSPECT_AUTHOR_ROLE_EXCEPTION_PATTERN: Final = re.compile(r"^(?:the\s+)?editors\s+of\b", re.IGNORECASE)
 SOURCE_RECORDS_REQUIRING_DATE_SCRUTINY: Final = ["amazon", "bwb", "promise"]
 # source_records prefix -> identifiers key. These sources' records are
 # separate e-editions identified by the source's own id, so an import from one

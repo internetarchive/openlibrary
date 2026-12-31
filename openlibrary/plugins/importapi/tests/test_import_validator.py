@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from openlibrary.plugins.importapi.import_validator import import_validator
+from openlibrary.plugins.importapi.import_validator import import_validator, is_suspect_author_name
 
 # To import, records must be complete, or they must have a title and strong identifier.
 # They must also have a source_records field.
@@ -373,3 +373,86 @@ def test_records_with_substantively_bad_authors_should_not_validate(authors: dic
             validator.validate(record)
     else:
         assert validator.validate(record) is True
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Jane Doe (Illustrator)",
+        "Jane Doe [translator]",
+        "Jane Doe - Editor",
+        "Editor, Jane Doe",
+        "Jane Doe, Translator",
+        "Jane Doe (ed.)",
+        "Doe, Jane (Eds.)",
+        "Doe, Jane, ed.",
+        "Doe, Jane, trans.",
+        "Jane Doe, illus.",
+        "edited by Jane Doe",
+        "Edited and translated by Jane Doe",
+        "ed. by Jane Doe",
+        "retold by Jane Doe",
+        "Adapted by Jane Doe",
+        "with an introduction by Jane Doe",
+        "Jane Doe (Introduction)",
+        "Foreword by Jane Doe",
+        "notes by Jane Doe",
+        "Jane Doe (Narrator)",
+    ],
+)
+def test_role_strings_are_suspect_author_names(name: str) -> None:
+    assert is_suspect_author_name(name) is True
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Jane Doe",
+        "Doe, Jane",
+        "Ed Sheeran",
+        "Sheeran, Ed",
+        "Edward Ed Smith",
+        "Trans, Mary",
+        "Tran, Mai",
+        "Illes, Judith",
+        "Comparetti, Domenico",
+        "Edith Wharton",
+        "Introna, Lucas",
+        "Editors of Reader's Digest",
+        "The Editors of Time-Life Books",
+        "Fred Translateur",
+    ],
+)
+def test_real_names_are_not_suspect_author_names(name: str) -> None:
+    assert is_suspect_author_name(name) is False
+
+
+def test_role_authors_are_removed_and_real_authors_kept() -> None:
+    record = {
+        "title": "Word and Object",
+        "publishers": ["MIT Press"],
+        "publish_date": "1960",
+        "source_records": ["bwb:0123456789012"],
+        "authors": [{"name": "Willard Van Orman Quine"}, {"name": "Jane Doe (Illustrator)"}],
+    }
+
+    assert validator.validate(record) is True
+    assert record["authors"] == [{"name": "Willard Van Orman Quine"}]
+
+
+def test_record_with_only_role_authors_needs_a_strong_identifier() -> None:
+    """With every author removed the record is not complete, but an ISBN is still enough."""
+    record = {
+        "title": "Word and Object",
+        "publishers": ["MIT Press"],
+        "publish_date": "1960",
+        "source_records": ["bwb:0123456789012"],
+        "authors": [{"name": "edited by Jane Doe"}],
+    }
+
+    with pytest.raises(ValidationError):
+        validator.validate(record.copy())
+
+    record_with_isbn = record | {"isbn_13": ["0123456789012"]}
+    assert validator.validate(record_with_isbn) is True
+    assert record_with_isbn["authors"] == []
