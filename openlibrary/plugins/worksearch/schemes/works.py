@@ -45,6 +45,30 @@ logger = logging.getLogger("openlibrary.worksearch")
 re_author_key = re.compile(r"(OL\d+A)")
 
 
+# Share of 1..5 star ratings across works with at least 20 ratings (Dec 2026)
+RATINGS_PRIOR = (0.052, 0.045, 0.15, 0.294, 0.459)
+# How many site-average ratings to blend into each work's own, so a handful can't look divisive
+RATINGS_PRIOR_WEIGHT = 10
+
+
+def build_divisiveness_expr() -> str:
+    """
+    Solr function for how split a work's ratings are between love and hate: the variance of its
+    star ratings after smoothing them towards the site-wide distribution. It is lowest when readers
+    agree (all 3 stars or all 5 alike) and highest for half 1-star, half 5-star.
+
+    >>> build_divisiveness_expr().startswith('sub(div(sum(mul(1,def(ratings_count_1,0)),')
+    True
+    """
+
+    def build_smoothed_moment(power: int) -> str:
+        counts = ",".join(f"mul({star**power},def(ratings_count_{star},0))" for star in range(1, 6))
+        prior = RATINGS_PRIOR_WEIGHT * sum(star**power * share for star, share in enumerate(RATINGS_PRIOR, start=1))
+        return f"div(sum({counts},{prior:.6g}),sum(def(ratings_count,0),{RATINGS_PRIOR_WEIGHT}))"
+
+    return f"sub({build_smoothed_moment(2)},pow({build_smoothed_moment(1)},2))"
+
+
 class WorkSearchScheme(SearchScheme):
     universe = frozenset(["type:work"])
     all_fields = frozenset(
@@ -182,6 +206,10 @@ class WorkSearchScheme(SearchScheme):
             "rating": "ratings_sortable desc",
             "rating asc": "ratings_sortable asc",
             "rating desc": "ratings_sortable desc",
+            # Pair with a minimum like q=ratings_count:[20 TO *]; few ratings still rank fairly high
+            "divisive": f"{build_divisiveness_expr()} desc",
+            "divisive asc": f"{build_divisiveness_expr()} asc",
+            "divisive desc": f"{build_divisiveness_expr()} desc",
             "readinglog": "readinglog_count desc",
             "want_to_read": "want_to_read_count desc",
             "currently_reading": "currently_reading_count desc",
