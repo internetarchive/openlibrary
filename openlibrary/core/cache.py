@@ -372,8 +372,9 @@ class ValkeyCache(Cache):
         return miss
 
     def get(self, key: str) -> Any:
+        """Returns the JSON-decoded value for key, or None on a miss."""
         value = self._run(lambda c: c.get(key), None)
-        return value and json.loads(value)
+        return json.loads(value) if value else None
 
     async def get_async(self, key: str) -> Any:
         value = await self._run_async(lambda c: c.get(key), None)
