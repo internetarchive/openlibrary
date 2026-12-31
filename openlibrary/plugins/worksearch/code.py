@@ -1000,7 +1000,6 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
         render_selected_search_facets,
     )
 
-    selected_facets = render_selected_search_facets(data.param, data.search_response, data.q_param, path="/search", query=data.param)
     return render_jinja_template(
         "work_search.html.jinja",
         q=data.q,
@@ -1035,7 +1034,7 @@ def render_work_search_body(data: WorkSearchPageData) -> str:
             debug=data.debug,
             series_totals=data.series_totals,
         ),
-        selected_facets_html=Markup(selected_facets.html),
+        selected_facets_html=Markup(render_selected_search_facets(data.param, data.search_response, path="/search", query=data.param)),
         # has_fulltext and public_scan_b are owned by the filter row, not the sidebar.
         sidebar_facets=[(header, label) for header, label in get_facet_map() if header in SEARCH_FACET_TRACK_NAMES],
         facets_config_json=json_encode(SEARCH_FACETS_CONFIG),

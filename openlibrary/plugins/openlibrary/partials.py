@@ -601,6 +601,7 @@ class SearchFacetsPartial:
         from openlibrary.plugins.worksearch.facets import (
             render_search_facet,
             render_selected_search_facets,
+            work_search_title,
         )
 
         path = data["path"]
@@ -645,11 +646,11 @@ class SearchFacetsPartial:
         if param.get("author_key") and facet != "author_key":
             return {"facet": html}
 
-        active_facets = render_selected_search_facets(param, search_response, param.get("q", ""), path=path, query=parsed_qs)
         return {
             "facet": html,
-            "title": active_facets.title,
-            "activeFacets": active_facets.html.strip(),
+            # search.js assigns it to document.title, so it carries the suffix the shell adds.
+            "title": f"{work_search_title(param, facet_counts)} | {_('Open Library')}",
+            "activeFacets": render_selected_search_facets(param, search_response, path=path, query=parsed_qs).strip(),
         }
 
 

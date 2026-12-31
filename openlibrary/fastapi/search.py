@@ -319,7 +319,7 @@ async def search_json(
         facet=False,
         spellcheck_count=params.spellcheck_count,
         request_label="BOOK_SEARCH_API",
-        lang=request.state.lang,
+        lang=request.state.preferred_lang,
         solr_internals_params=solr_internals_params,
     )
 
@@ -786,7 +786,7 @@ async def search_facets_json(
     Example: GET /search/facets.json?field=language&field=subject_facet&q=lord+of+the+rings
     """
     search_response = await run_solr_query_async(
-        WorkSearchScheme(lang=request.state.lang, solr_editions=req_context.get().solr_editions),
+        WorkSearchScheme(lang=request.state.preferred_lang, solr_editions=req_context.get().solr_editions),
         params.model_dump(exclude={"field"}, exclude_none=True),
         rows=0,
         page=1,
