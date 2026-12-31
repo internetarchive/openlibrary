@@ -4,6 +4,11 @@ identifiers:
     notes: Should be something like B000AQ0842
     url: https://www.amazon.com/-/e/@@@
     website: https://www.amazon.com
+-   label: Bluesky
+    name: bluesky
+    notes: Handle without the leading @, e.g. nasa.gov or someone.bsky.social
+    url: https://bsky.app/profile/@@@
+    website: https://bsky.app
 -   label: BookBrainz
     name: bookbrainz
     url: https://bookbrainz.org/author/@@@
@@ -27,6 +32,11 @@ identifiers:
     notes: Should be something like nm0393654
     url: https://www.imdb.com/name/@@@
     website: https://www.imdb.com/
+-   label: Instagram
+    name: instagram
+    notes: Username without the leading @, e.g. nasa (1-30 letters, digits, periods or underscores)
+    url: https://www.instagram.com/@@@/
+    website: https://www.instagram.com/
 -   label: Internet Speculative Fiction Database
     name: isfdb
     notes: Should be a number
@@ -89,6 +99,11 @@ identifiers:
     notes: ''
     url: https://www.wikidata.org/wiki/@@@
     website: https://wikidata.org
+-   label: X (Twitter)
+    name: twitter
+    notes: Username without the leading @, e.g. NASA
+    url: https://x.com/@@@
+    website: https://x.com
 -   label: YouTube
     name: youtube
     notes: Link to the author's official YouTube channel
