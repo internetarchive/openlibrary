@@ -3,10 +3,12 @@
 {% if field is defined %}
     <div class="edition-omniline-item edition-omniline-item--empty"
          data-book-fill-slot="{{ field }}">
-        <div>{{ label }}</div>
-        <ol-button variant="ghost" size="small" type="button" aria-label="{{ action }}" data-book-fill="{{ field }}" data-ol-link-track="BookFill|Open|{{ field }}">
-            {{ icon("plus", size="sm", slot="icon-start") }}
-            {{ _("Add") }}
-        </ol-button>
+        <div class="edition-omniline-item__label">{{ label }}</div>
+        <div class="edition-omniline-item__contents">
+            <ol-button variant="ghost" size="small" type="button" aria-label="{{ action }}" data-book-fill="{{ field }}" data-ol-link-track="BookFill|Open|{{ field }}">
+                {{ icon("plus", size="sm", slot="icon-start") }}
+                {{ _("Add") }}
+            </ol-button>
+        </div>
     </div>
 {% endif %}
