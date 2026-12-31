@@ -7,6 +7,7 @@ import web
 from infogami.utils import delegate
 from infogami.utils.view import safeint
 from openlibrary.plugins.upstream import utils
+from openlibrary.plugins.worksearch.schemes import InvalidSearchQueryError
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.utils import (
     find_olid_in_string,
@@ -136,16 +137,19 @@ class works_autocomplete(autocomplete):
         # Deferred: code.py imports this module during its setup()
         from openlibrary.plugins.worksearch.code import work_search_async
 
-        resp = async_bridge.run(
-            work_search_async(
-                {"q": i.q},
-                limit=safeint(i.limit, 5),
-                fields=self.fl,
-                facet=False,
-                spellcheck_count=0,
-                request_label="WORK_AUTOCOMPLETE",
+        try:
+            resp = async_bridge.run(
+                work_search_async(
+                    {"q": i.q},
+                    limit=safeint(i.limit, 5),
+                    fields=self.fl,
+                    facet=False,
+                    spellcheck_count=0,
+                    request_label="WORK_AUTOCOMPLETE",
+                )
             )
-        )
+        except InvalidSearchQueryError:
+            return to_json([])
         docs = [d for d in resp["docs"] if self.doc_filter(d)]
         for d in docs:
             self.doc_wrap(d)

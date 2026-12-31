@@ -3,6 +3,7 @@ from unittest.mock import patch
 import pytest
 import web
 
+from openlibrary.plugins.worksearch.schemes import InvalidSearchQueryError
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.solr.query_utils import luqum_parser
 
@@ -101,6 +102,20 @@ QUERY_PARSER_TESTS = {
         "lcc:[NC1 TO NC1000]",
         "lcc:[NC-0001.00000000 TO NC-1000.00000000]",
     ),
+    "LCC: range, open end": ("lcc:[NC1 TO *]", "lcc:[NC-0001.00000000 TO *]"),
+    "LCC: range, quoted bounds": ('lcc:["NC1" TO "NC5"]', "lcc:[NC-0001.00000000 TO NC-0005.00000000]"),
+    "LCC: range, bound with a space": (
+        'lcc:["TN760 .E98 2001" TO TN761]',
+        'lcc:["TN-0760.00000000.E98 2001" TO TN-0761.00000000]',
+    ),
+    "LCC: range, apostrophes as separators": (
+        "lcc_sort:TN* AND lcc_sort:[* TO TN'760'E98'2000zzzzz]",
+        'lcc_sort:TN* AND lcc_sort:[* TO "TN-0760.00000000.E98 2000zzzzz"]',
+    ),
+    "LCC: apostrophes as separators": ("lcc:TN'760'E98'2001", 'lcc:"TN-0760.00000000.E98 2001"'),
+    "LCC: escaped paren": ("lcc:NC1\\(a", 'lcc:"NC-0001.00000000 (a"'),
+    "LCC: escaped quote in a phrase": ('lcc:"NC1 \\"a"', 'lcc:"NC-0001.00000000 \\"a"'),
+    "LCC: prefix, apostrophes as separators": ("lcc:TN'760'E98'19*", "lcc:TN-0760.00000000.E98\\ 19*"),
     "LCC: prefix": (
         "lcc:NC76.B2813*",
         "lcc:NC-0076.00000000.B2813*",
@@ -168,6 +183,23 @@ QUERY_PARSER_TESTS = {
 def test_process_user_query(query, parsed_query):
     s = WorkSearchScheme()
     assert s.process_user_query(query) == parsed_query
+    # q_to_solr_params() parses the processed query again
+    luqum_parser(parsed_query)
+
+
+@pytest.mark.parametrize(
+    ("query", "bad_bound"),
+    [
+        ("lcc:[1 TO 5]", "1"),
+        ("lcc:[NC1 TO 5]", "5"),
+        ("lcc_sort:[A TO 5]", "5"),
+        ("-lcc:[* TO 5]", "5"),
+        ("title:foo AND LCC:{1 TO NC5}", "1"),
+    ],
+)
+def test_process_user_query_rejects_invalid_lcc_range(query: str, bad_bound: str):
+    with pytest.raises(InvalidSearchQueryError, match=f": {bad_bound}$"):
+        WorkSearchScheme().process_user_query(query)
 
 
 EDITION_KEY_TESTS = {

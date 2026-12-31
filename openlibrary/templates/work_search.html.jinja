@@ -143,7 +143,11 @@
                 </div>
             {% endif %}
         {% endif %}
-        {% if param and not search_response.docs %}
+        {% if search_response.invalid_query %}
+            <div class="flash-messages">
+                <div class="error"><span>{{ search_response.invalid_query }}</span></div>
+            </div>
+        {% elif param and not search_response.docs %}
             <div class="search-no-direct-match">
                 <p class="search-no-direct-match__message">{{ _("No matching books or authors") }}</p>
                 <ol-button variant="secondary" href="/books/add">

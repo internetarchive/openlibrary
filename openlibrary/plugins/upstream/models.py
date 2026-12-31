@@ -18,11 +18,13 @@ from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.table_of_contents import TableOfContents
 from openlibrary.plugins.upstream.utils import MultiDict, get_identifier_config
 from openlibrary.plugins.worksearch.code import (
+    SearchResponse,
     get_solr_edition_access,
     get_solr_edition_access_for_work,
     works_by_author,
     works_by_author_async,
 )
+from openlibrary.plugins.worksearch.schemes import InvalidSearchQueryError
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
 from openlibrary.solr.solr_types import SolrDocument
@@ -518,16 +520,19 @@ class Author(models.Author):
             page = max(1, int(page))
         except ValueError, TypeError:
             page = 1
-        return works_by_author(
-            self.get_olid(),
-            sort=sort,
-            page=page,
-            rows=rows,
-            has_fulltext=mode == "ebooks",
-            query=q,
-            facet=True,
-            request_label="AUTHOR_BOOKS_PAGE",
-        )
+        try:
+            return works_by_author(
+                self.get_olid(),
+                sort=sort,
+                page=page,
+                rows=rows,
+                has_fulltext=mode == "ebooks",
+                query=q,
+                facet=True,
+                request_label="AUTHOR_BOOKS_PAGE",
+            )
+        except InvalidSearchQueryError as e:
+            return SearchResponse(facet_counts=None, sort=sort, docs=[], num_found=0, solr_select="", invalid_query=str(e))
 
     def get_readable_book_count(self, q="") -> int:
         """Number of this author's works readable in-browser, for the sublabel on

@@ -5,6 +5,7 @@ import web
 
 from openlibrary.core.lists import model as lists_model
 from openlibrary.plugins.worksearch.autocomplete import autocomplete, series_autocomplete, works_autocomplete
+from openlibrary.plugins.worksearch.schemes import InvalidSearchQueryError
 from openlibrary.utils.solr import Solr
 
 
@@ -26,6 +27,15 @@ def test_autocomplete():
         assert mock_solr_select.call_args.kwargs["fq"] == ("-type:edition",)
         assert mock_solr_select.call_args.kwargs["q_op"] == "AND"
         assert mock_solr_select.call_args.kwargs["rows"] == 5
+
+
+def test_works_autocomplete_is_empty_for_an_invalid_query():
+    with (
+        patch("web.input", return_value=web.storage(q="lcc:[1 TO 5]", limit=5)),
+        patch("web.header"),
+        patch("openlibrary.plugins.worksearch.code.work_search_async", side_effect=InvalidSearchQueryError),
+    ):
+        assert json.loads(works_autocomplete().GET().rawtext) == []
 
 
 def test_works_autocomplete():

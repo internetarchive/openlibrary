@@ -587,6 +587,8 @@ class SearchResponse:
     raw_resp: dict = None
     highlighting: dict[str, dict[str, list[str]]] | None = None
     error: str | None = None
+    invalid_query: str | None = None
+    """Why the user's query was rejected before reaching Solr; shown to the user."""
     time: float | None = None
     """Seconds to execute the query"""
     engine: str = "solr"
