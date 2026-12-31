@@ -1,0 +1,3 @@
+{# Renders lazily loaded rows for /partials/WorkEditionsTable.json. Takes `rows` (list[EditionRow]). #}
+{% from "EditionSortRow.html.jinja" import edition_sort_row %}
+{% for row in rows | default([]) %}{{ edition_sort_row(row) }}{% endfor %}
