@@ -526,6 +526,36 @@ class TestIntegratedBookPageRendering:
         assert 'id="editions-controls"' not in html
 
     @pytest.mark.parametrize(
+        "by_statement",
+        [
+            "Retold by Mary Blackwell Sterling from the original stories",
+            "by Thomas Malory",
+        ],
+    )
+    def test_edition_page_shows_by_statement_in_book_details(self, monkeypatch, mock_site, render_template, request_context_fixture, by_statement):
+        request_context_fixture(lang="en")
+        mock_site.quicksave("/authors/OL777A", "/type/author", name="Thomas Malory")
+        mock_site.quicksave("/works/OL777W", "/type/work", title="The Story of Sir Galahad", edition_count=1)
+        mock_site.quicksave(
+            "/books/OL777M",
+            "/type/edition",
+            title="The Story of Sir Galahad",
+            works=[{"key": "/works/OL777W"}],
+            authors=[{"key": "/authors/OL777A"}],
+            by_statement=by_statement,
+        )
+        monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {})
+        monkeypatch.setattr(lending, "get_cached_groundtruth_availability", lambda ocaid: {})
+
+        self._load_fake_request("/books/OL777M", mock_site, monkeypatch)
+        monkeypatch.setattr(code.context, "user", None, raising=False)
+
+        html = str(code.view().GET("/books/OL777M"))
+
+        assert "<dt>By Statement</dt>" in html
+        assert by_statement in html
+
+    @pytest.mark.parametrize(
         ("work_fields", "edition_fields", "expected_title", "expected_description"),
         [
             # Blurb wins, markdown flattened; author falls back to the edition's own
