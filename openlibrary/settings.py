@@ -54,16 +54,29 @@ class Settings(YamlFileSettings):
     http_request_timeout: int = 30
 
     bookreader_host: str = "archive.org"
+    # Where patrons go to read a book they've borrowed, if not https://<bookreader_host>
+    bookreader_url: str | None = None
     # Dev and tests point these at the mock services.
     ia_xauth_api_url: str = "https://archive.org/services/xauthn/"
     ia_s3_auth_url: str = "https://s3.us.archive.org?check_auth=1"
     ia_loan_api_url: str = "https://archive.org/services/openlibrary.php"
     ia_availability_api_v2_url: str = "https://archive.org/services/availability/"
     recaptcha_url: str = "https://www.google.com/recaptcha/api/siteverify"
+    recaptcha_script_url: str = "https://www.recaptcha.net/recaptcha/api.js"
 
     # The async cache (openlibrary/core/async_cache.py) that FastAPI code uses, as a cashews URL. "mem://"
     # keeps a small cache in each process; production points this at Valkey, e.g. "redis://ol-valkey:6379/".
     async_cache_url: str = "mem://"
+    # Files served by openlibrary/fastapi/bucket_files.py, as s3://bucket or file:///folder. S3 reads the standard AWS_* env vars.
+    files_url: str | None = None
+    # The page view store (scripts/drain_pageviews.py), and its keys if they aren't the AWS_* ones
+    pageviews_url: str | None = None
+    pageviews_access_key_id: SecretStr | None = None
+    pageviews_secret_access_key: SecretStr | None = None
+    # The folder of test Parquet search files. Its bucket also holds private database exports, so keep the folder in the URL.
+    search_test_url: str | None = None
+    search_test_access_key_id: SecretStr | None = None
+    search_test_secret_access_key: SecretStr | None = None
     # Cache Infobase documents when async_cache_url is Valkey. Turn off where some writers can't invalidate
     # that Valkey.
     infobase_cache_to_valkey: bool = True

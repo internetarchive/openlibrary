@@ -130,7 +130,7 @@ class TestMigrationMiddleware:
 class TestOLConnection:
     def test_connects_in_process(self, monkeypatch):
         monkeypatch.setattr(connections.web.config, "db_parameters", {}, raising=False)
-        monkeypatch.setattr(connections, "_update_infobase_config", lambda: None)
+        monkeypatch.setattr(connections, "update_infobase_config", lambda: None)
         calls = []
         monkeypatch.setattr(connections.client, "connect", lambda **kwargs: calls.append(kwargs) or object())
 

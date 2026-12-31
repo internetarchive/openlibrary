@@ -3,7 +3,7 @@
 
    Besides q/q_param/search_response/param/page/rows/readable_count/author_suggestions,
    the render call must pass the request-derived values the page shows: layout, nav, sort_menu,
-   quality_criteria, result_rows (a list of SearchResultRow), facets_html, selected_facets_html, total_pages and the user's
+   quality_criteria, result_rows (a list of SearchResultRow), sidebar_facets, facets_config_json, param_json, selected_facets_html, total_pages and the user's
    is_librarian/is_admin, plus has_solr_editions_enabled, debug, debug_fulltext, search_status (None for non-librarians),
    passage_query and fulltext_exclude. The env is StrictUndefined, so a render call missing one
    of them raises.
@@ -178,7 +178,7 @@
                 </div>
                 <!-- /results -->
                 <!-- facets -->
-                {{ facets_html }}
+                {% include "search/work_search_facets.html.jinja" %}
                 <!-- /facets -->
             </div>
             {% if search_response.time and is_admin %}
@@ -186,7 +186,7 @@
                     <a class="adminOnly"
                        href="{{ search_response.solr_select }}"
                        target="_blank"
-                       rel="noopener noreferrer">{{ _('Searching solr took %(count)s seconds', count="%.2f" % search_response.time) }}</a>
+                       rel="noopener noreferrer">{{ _('Searching %(engine)s took %(count)s seconds', engine=search_response.engine, count="%.2f" % search_response.time) }}</a>
                 </div>
             {% endif %}
         {% endif %}

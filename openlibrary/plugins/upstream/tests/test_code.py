@@ -277,13 +277,16 @@ class TestPrepareBookPageLendingState:
         mock_gt.assert_not_called()
         assert context.lending_state == "open"
 
-    def test_active_loan_returns_borrowed(self):
+    def test_the_readers_own_loan_is_left_to_the_browser(self):
+        """my-loan.js shows a held loan after the page renders, so the page never waits on archive.org for it."""
         page = make_direct_page({"status": "borrow_available", "is_lendable": True, "available_to_borrow": True})
         user = logged_in_user(loan={"expiry": "2030-01-01", "resource_type": "bookreader"})
         context, mock_gt, mock_get_user = self._run(page, user=user)
         mock_gt.assert_not_called()
         mock_get_user.assert_not_called()
-        assert context.lending_state == "borrowed"
+        user.get_loan_for.assert_not_called()
+        user.get_user_waiting_loans.assert_not_called()
+        assert context.lending_state == "borrowable"
 
     def test_printdisabled_user_returns_printdisabled(self):
         context, mock_gt, mock_get_user = self._run(
@@ -295,20 +298,14 @@ class TestPrepareBookPageLendingState:
         mock_get_user.assert_not_called()
         assert context.lending_state == "printdisabled"
 
-    @pytest.mark.parametrize(
-        ("user", "expect_check"),
-        [
-            (object(), True),
-            (None, False),
-        ],
-    )
-    def test_resolved_user_is_passed_to_get_lending_state(self, user, expect_check):
+    @pytest.mark.parametrize("user", [object(), None])
+    def test_resolved_user_is_passed_to_get_lending_state(self, user):
         page = make_direct_page({"status": "open", "is_readable": True})
         with patch.object(lending, "get_lending_state", return_value="open") as mock_gls, patch.object(code, "_fill_slots", return_value={}):
             code.prepare_book_page(page, {}, user=user)
         mock_gls.assert_called_once()
         assert mock_gls.call_args.kwargs["user"] is user
-        assert mock_gls.call_args.kwargs["check_loan_status"] is expect_check
+        assert "check_loan_status" not in mock_gls.call_args.kwargs
 
 
 class TestLoanStatusNoLongerDoesNetworkIO:
@@ -373,7 +370,7 @@ class TestViewModeRoutingIsolation:
     )
     def test_html_works_and_books_call_prepare_book_page(self, path, type_key, monkeypatch):
         self._mock_web_input(monkeypatch)
-        page = web.storage(key=path, type=web.storage(key=type_key))
+        page = web.storage(key=path, type=web.storage(key=type_key), works=[])
         fake_context = Mock(moved_to=None)
         fake_user = Mock(name="context.user")
         mock_render = Mock(return_value="rendered")
@@ -753,12 +750,15 @@ class TestEditLinkFields:
         [
             {"website#0": "javascript:alert(1)"},
             {"website": "data:text/html,x"},
+            {"website#0": "example.com"},
+            {"website#0": "https://"},
+            {"website#0": "https://example.com/", "website#1": "example.com"},
             {"wikipedia": "JavaScript:alert(1)"},
             {"links#0.title": "Site", "links#0.url": " javascript:alert(1)"},
             {"links#[row_links].url": "vbscript:x"},
         ],
     )
-    def test_unsafe_link_is_rejected_before_saving(self, monkeypatch, core_post, fields):
+    def test_link_that_is_not_an_http_url_is_rejected_before_saving(self, monkeypatch, core_post, fields):
         with pytest.raises(web.badrequest):
             self._post(monkeypatch, **fields)
         core_post.assert_not_called()
@@ -767,7 +767,9 @@ class TestEditLinkFields:
         "fields",
         [
             {"website#0": "https://example.com/"},
-            {"website#0": "example.com"},
+            {"website#0": " https://example.com/ "},
+            {"website#0": ""},
+            {"website#0": " "},
             {"wikipedia": "https://en.wikipedia.org/wiki/Kabita"},
             {"links#0.url": "http://example.com/"},
             {"description": "javascript: the good parts"},

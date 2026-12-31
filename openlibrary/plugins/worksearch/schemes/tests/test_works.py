@@ -268,6 +268,24 @@ def test_build_q_from_params_skips_blank_values():
     assert WorkSearchScheme().build_q_from_params({"title": "", "isbn": " ", "subject": ["", "Fiction"]}) == "subject:(Fiction)"
 
 
+@pytest.mark.parametrize("param", sorted(WorkSearchScheme.public_api_params - {"author", "isbn"}))
+def test_build_q_from_params_searches_same_field_as_q(param):
+    """`/search.json?title=foo` and `/search.json?q=title:(foo)` must run the same query."""
+    s = WorkSearchScheme()
+    assert s.build_q_from_params({param: "foo: bar's"}) == s.process_user_query(f"{param}:(foo\\: bar\\'s)")
+
+
+def test_title_param_searches_edition_titles():
+    web.ctx.lang = "en"
+    s = WorkSearchScheme()
+    q = s.build_q_from_params({"title": "Sapiens: A Brief History"})
+    with patch("openlibrary.plugins.worksearch.schemes.works.convert_iso_to_marc") as mock_fn:
+        mock_fn.return_value = "eng"
+        params = dict(s.q_to_solr_params(q, {"editions:[subquery]"}, []))
+    assert params["userWorkQuery"] == "alternative_title:(Sapiens\\: A Brief History)"
+    assert params["userEdFilterQuery"] == "+alternative_title:(Sapiens\\: A Brief History)"
+
+
 @pytest.mark.parametrize("query", ["   ", "\t\n "])
 def test_process_user_query_blank(query):
     assert WorkSearchScheme().process_user_query(query) == ""

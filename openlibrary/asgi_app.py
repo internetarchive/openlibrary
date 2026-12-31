@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import sys
 from contextlib import asynccontextmanager
+from importlib import import_module
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -17,10 +17,12 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 import infogami
 from openlibrary.core import async_cache
 from openlibrary.core.env import get_deployment_name, get_ol_env
-from openlibrary.fastapi import proxy
+from openlibrary.fastapi import proxy, webpy_in_process
+from openlibrary.fastapi.bucket_files import TrendingCORSMiddleware
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
 from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
+from openlibrary.i18n import load_translations
 from openlibrary.settings import get_settings
 from openlibrary.utils import csp, prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
@@ -50,11 +52,11 @@ def _https_middleware(app):
 
 
 def _load_legacy_wsgi():
-    """Initialize legacy configuration and side-effects as in scripts/openlibrary-server.
+    """Initialize the parts of the legacy app that FastAPI uses.
 
     This function does not return a WSGI callable; it is called for its side effects only.
     """
-    from infogami import config  # type: ignore
+    from infogami import config
 
     # match scripts/openlibrary-server behavior
     from infogami.utils import delegate as _delegate  # noqa: F401 - side-effects
@@ -67,56 +69,70 @@ def _load_legacy_wsgi():
 
     config.middleware.append(_https_middleware)
 
-    # Finish infogami setup and build WSGI app with middleware + static handler
-    infogami._setup()
+    if get_ol_env().WEBPY_IN_PROCESS:
+        infogami._setup()
+    else:
+        _setup_models_and_infobase()
+
+
+def _setup_models_and_infobase() -> None:
+    """What FastAPI needs from infogami._setup(), which also loads the Templetor templates.
+
+    FastAPI renders with Jinja only: a Templetor template rendered in this process fails.
+    """
+    from openlibrary.core.lists import model as list_models
+    from openlibrary.plugins.upstream import models
+
+    # Registers the model and changeset classes that Infobase returns objects as
+    models.setup()
+    list_models.register_models()
+
+    from openlibrary.plugins.openlibrary.connection import update_infobase_config
+
+    # Loads the database settings and sets up Infobase now, so the startup pool has them.
+    # Otherwise the first request would do it. This also configures logging.
+    update_infobase_config()
+
+    from infogami.utils import delegate
+
+    # Code on this thread, where async routes run, still reads web.ctx: without a fake web.py request,
+    # register_exception() raises. It also turns off Infobase permission checks on this thread.
+    delegate.fakeload()
 
 
 # ---- FastAPI app -----------------------------------------------------------
 
 
+def parse_accept_language(header: str) -> list[str]:
+    """Language codes from an Accept-Language header, without regions. Browsers list them most wanted first, so ``q`` is ignored."""
+    codes = [entry.split(";")[0].split("-")[0].strip().lower() for entry in header.split(",")]
+    # Chrome sends "fil" for Filipino, which we translate as "tl".
+    return ["tl" if code == "fil" else code for code in codes if code.isalpha()]
+
+
 def setup_i18n(app: FastAPI):
-    """Sets up i18n middleware for FastAPI to set request.state.lang based on language preferences.
-    Keep in sync with
-    https://github.com/internetarchive/infogami/blob/58be1edd4cd2c834cf8272993f377afd4777ed8b/infogami/utils/i18n.py#L130-L164
+    """Sets ``request.state.preferred_lang`` to the language the reader asked for first, for
+    choosing content such as editions, and ``request.state.lang`` to the first one the site is
+    translated into, for the interface.
     """
-
-    def parse_lang_header(request: Request) -> str | None:
-        """Parses HTTP Accept-Language header."""
-        accept_language = request.headers.get("accept-language", "")
-        if not accept_language:
-            return None
-
-        # Split by comma and optional whitespace
-        re_accept_language = re.compile(r",\s*")
-        tokens = re_accept_language.split(accept_language)
-
-        # Take just the language part (e.g., 'en' from 'en-gb;q=0.8')
-        langs = [t[:2] for t in tokens if t and not t.startswith("*")]
-        return langs[0] if langs else None
-
-    def parse_lang_cookie(request: Request) -> str | None:
-        """Parses HTTP_LANG cookie."""
-        return request.cookies.get("HTTP_LANG")
-
-    def parse_query_string(request: Request) -> str | None:
-        """Parses lang query parameter."""
-        return request.query_params.get("lang")
 
     @app.middleware("http")
     async def i18n_middleware(request: Request, call_next):
-        """Middleware to set request.state.lang based on language preferences."""
-        lang = parse_query_string(request) or parse_lang_cookie(request) or parse_lang_header(request) or None
-        request.state.lang = lang
+        if chosen := request.query_params.get("lang") or request.cookies.get("HTTP_LANG"):
+            request.state.lang = request.state.preferred_lang = chosen
+        else:
+            langs = parse_accept_language(request.headers.get("accept-language", ""))
+            request.state.lang = next((lang for lang in langs if lang == "en" or load_translations(lang)), None)
+            request.state.preferred_lang = next(iter(langs), None)
 
-        response = await call_next(request)
-        return response
+        return await call_next(request)
 
 
 def setup_debugpy():
-    import debugpy  # noqa: T100
+    debugpy = import_module("debugpy")
 
     # Start listening for debugger connections
-    debugpy.listen(("0.0.0.0", 3000))  # noqa: T100
+    debugpy.listen(("0.0.0.0", 3000))
     logger.info("🐛 Debugger ready to attach from VS Code! Select 'OL: Attach to FastAPI Container'.")
 
 
@@ -129,6 +145,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.about import pages as about_pages
     from openlibrary.fastapi.account import pages as account_pages
     from openlibrary.fastapi.account import router as account_router
+    from openlibrary.fastapi.admin import pages as admin_pages
     from openlibrary.fastapi.admin import router as admin_router
     from openlibrary.fastapi.authors import pages as authors_pages
     from openlibrary.fastapi.barcodescanner import pages as barcodescanner_pages
@@ -138,6 +155,9 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.cdn import router as cdn_router
     from openlibrary.fastapi.checkins import router as checkins_router
     from openlibrary.fastapi.covers import router as covers_router
+    from openlibrary.fastapi.data_dumps import router as data_dumps_router
+    from openlibrary.fastapi.documents import router as documents_router
+    from openlibrary.fastapi.home import pages as home_pages
     from openlibrary.fastapi.importapi import router as importapi_router
     from openlibrary.fastapi.internal.api import router as internal_router
     from openlibrary.fastapi.library_explorer import pages as library_explorer_pages
@@ -148,6 +168,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     from openlibrary.fastapi.lists import router as lists_router
     from openlibrary.fastapi.merge_authors import router as merge_authors_router
     from openlibrary.fastapi.merge_stats import pages as merge_stats_pages
+    from openlibrary.fastapi.merges import pages as merges_pages
+    from openlibrary.fastapi.merges import router as merges_router
     from openlibrary.fastapi.partials import router as partials_router
     from openlibrary.fastapi.public_my_books import router as public_my_books_router
     from openlibrary.fastapi.publishers import pages as publishers_pages
@@ -182,6 +204,8 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(cdn_router)
     app.include_router(checkins_router)
     app.include_router(covers_router)
+    app.include_router(data_dumps_router)
+    app.include_router(documents_router)
     app.include_router(importapi_router)
     app.include_router(internal_router)
     app.include_router(admin_router)
@@ -190,6 +214,7 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     app.include_router(list_stats_router)
     app.include_router(lists_router)
     app.include_router(merge_authors_router)
+    app.include_router(merges_router)
     app.include_router(partials_router)
     app.include_router(public_my_books_router)
     app.include_router(publishers_router)
@@ -207,14 +232,17 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
     # HTML pages, wrapped in the site shell (SitePageRoute).
     app.include_router(about_pages)
     app.include_router(account_pages)
+    app.include_router(admin_pages)
     app.include_router(authors_pages)
     app.include_router(barcodescanner_pages)
     app.include_router(borrow_pages)
+    app.include_router(home_pages)
     app.include_router(languages.pages)
     app.include_router(library_explorer_pages)
     app.include_router(list_stats_pages)
     app.include_router(lists_pages)
     app.include_router(merge_stats_pages)
+    app.include_router(merges_pages)
     app.include_router(publishers_pages)
     app.include_router(readinglog_stats_pages)
     app.include_router(recentchanges_pages)
@@ -233,7 +261,10 @@ def _include_routers(app: FastAPI) -> None:  # noqa: PLR0915 - one import and on
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     if get_ol_env().LOCAL_DEV:
-        setup_debugpy()
+        if os.environ.get("OL_DEBUGPY") == "1":
+            setup_debugpy()
+        else:
+            logger.info("Debugger is off. To attach from VS Code, restart with: OL_DEBUGPY=1 docker compose up -d fast_web")
     from openlibrary.core.async_db import close_pool, init_pool
 
     await init_pool()
@@ -246,7 +277,7 @@ async def lifespan(app: FastAPI):
         await close_pool()
 
 
-def create_app() -> FastAPI | None:
+def create_app() -> FastAPI:
     install_connection_recovery()
     if "pytest" not in sys.modules:
         _setup_env()
@@ -261,13 +292,12 @@ def create_app() -> FastAPI | None:
             _load_legacy_wsgi()
 
             global sentry
-            if sentry is not None:
-                return None
-            sentry = init_sentry(getattr(infogami.config, "sentry", {}))
-            # Temporary, to compare the frameworks during the migration. Once web.py is gone, drop the
-            # `fastapi` and `framework` tags here and webpy_framework_tag_processor in openlibrary/utils/sentry.py.
-            set_tag("fastapi", True)
-            set_tag("framework", "fastapi")
+            if sentry is None:
+                sentry = init_sentry(getattr(infogami.config, "sentry", {}))
+                # Temporary, to compare the frameworks during the migration. Once web.py is gone, drop the
+                # `fastapi` and `framework` tags here and webpy_framework_tag_processor in openlibrary/utils/sentry.py.
+                set_tag("fastapi", True)
+                set_tag("framework", "fastapi")
 
         except Exception:
             logger.exception("Failed to initialize legacy WSGI app")
@@ -294,11 +324,15 @@ def create_app() -> FastAPI | None:
         CORSMiddleware,
         allow_origins=["*"],  # Allows all origins
         allow_credentials=False,  # We don't want to allow cookies because then we have to limit origins.
-        allow_methods=["GET", "OPTIONS"],
+        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_headers=["Range"],
+        expose_headers=["Accept-Ranges", "Content-Range", "ETag"],
         max_age=3600 * 24,  # Cache preflight response for 24 hours
         # Keep in sync with
         # https://github.com/internetarchive/openlibrary/blob/1606a0d27d16f1fe64991884002a86d3597d9ecb/openlibrary/plugins/openlibrary/processors.py#L70-L89
     )
+    # Added after CORSMiddleware so that it wraps it, and its headers win.
+    app.add_middleware(TrendingCORSMiddleware)
 
     # Needed for the staging nginx proxy
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
@@ -343,6 +377,11 @@ def create_app() -> FastAPI | None:
         server_timing.install_legacy_bridge()
         add_server_timing(app)
 
+    # Before the /static mount, which would otherwise answer /static/sitemaps/.
+    from openlibrary.fastapi.bucket_files import router as bucket_files_router
+
+    app.include_router(bucket_files_router)
+
     # Serve static assets directly from the project static directory.
     # This mirrors legacy /static/* behavior while we migrate endpoints to FastAPI.
     app.mount("/static", StaticFiles(directory=STATIC_ROOT), name="static")
@@ -368,6 +407,8 @@ def create_app() -> FastAPI | None:
                 raise HTTPException(status_code=404)
             if request.headers.get("X-Proxied-By") == "FastAPI":
                 raise HTTPException(status_code=404)
+            if get_ol_env().WEBPY_IN_PROCESS:
+                return await webpy_in_process.serve_webpy(request)
             return await proxy.proxy_to_webpy(request)
 
     return app

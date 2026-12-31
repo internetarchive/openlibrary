@@ -118,3 +118,12 @@ def test_progress_does_nothing_outside_a_workflow(monkeypatch, tmp_path):
 def test_progress_survives_an_unwritable_file(monkeypatch, tmp_path):
     monkeypatch.setenv("ARGO_PROGRESS_FILE", str(tmp_path / "missing" / "progress"))
     make().progress(1, 2)
+
+
+def test_timed_sets_seconds_only_when_the_block_finishes():
+    m = make()
+    with patch("openlibrary.utils.job_metrics.time.monotonic", side_effect=[10.0, 12.34]), m.timed("seconds", step="read"):
+        pass
+    with pytest.raises(RuntimeError), m.timed("seconds", step="write"):
+        raise RuntimeError
+    assert m.render() == 'ol_job_value{cronjob="my-job",name="seconds",step="read"} 2.3\n'

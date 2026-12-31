@@ -1,4 +1,4 @@
-"""What the /tasks pages fetch after load (the "happening now" feed and the dashboard's list, both polled by contribute.js),
+"""What the /tasks pages fetch after load (the "happening now" feed, and the dashboard's rows that <ol-task-rows> polls for),
 and the /tasks/admin pages, where the community projects are run."""
 
 from __future__ import annotations
@@ -14,17 +14,17 @@ from pydantic import BaseModel
 
 from openlibrary.contribute import book_page, feed, initiatives, manage, save, tasks
 from openlibrary.contribute.field_guides import get_field_guides
+from openlibrary.contribute.rows import TaskRowsResponse
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.core.shell.user import ShellUser
 from openlibrary.fastapi.auth import AuthenticatedUser, require_authenticated_user
-from openlibrary.fastapi.shared.dependencies import ClientIpDep  # noqa: TC001
 from openlibrary.fastapi.shared.site_page import CurrentUserDep, SitePage, SitePageRoute
 from openlibrary.fastapi.shared.utils import FlashType, set_flash_cookie
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.openlibrary import contribute
 from openlibrary.plugins.upstream import spamcheck
-from openlibrary.utils.request_context import site, web_ctx_ip
+from openlibrary.utils.request_context import site
 
 router = APIRouter()
 
@@ -84,16 +84,19 @@ def tasks_feed(
 
 
 # Plain def: the Valkey read and the edition loads are blocking I/O, so they run in the threadpool.
-@router.get("/tasks/rows", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/tasks/rows.json", response_model=TaskRowsResponse, include_in_schema=False)
 def tasks_rows(
     _user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
     task: Annotated[str, Query(description="The dashboard filter; unknown values mean all tasks.")] = "",
     initiative: Annotated[str, Query(description="The initiative's slug; unknown values mean the headline one.")] = "",
-) -> Response:
-    """The dashboard's list on its own, for a page that rendered placeholders: 202 while the pool is still being built."""
+) -> TaskRowsResponse | Response:
+    """The dashboard's rows for <ol-task-rows>: 202 with no body while the pool is still being built.
+
+    Internal: the shape follows the component and can change without notice.
+    """
     if (rows := contribute.build_task_rows(contribute.normalize_filter(task), contribute.get_initiative(initiative))) is None:
         return Response(status_code=202)
-    return HTMLResponse(render_jinja_template("contribute/rows.html.jinja", rows=rows))
+    return TaskRowsResponse.model_validate({"rows": rows})
 
 
 SignedInDep = Annotated[AuthenticatedUser, Depends(require_authenticated_user)]
@@ -162,7 +165,7 @@ class FillAnswer(BaseModel):
 
 
 @router.post(f"{book_page.URL}/{{olid}}/{{field}}", response_class=HTMLResponse, include_in_schema=False)
-def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAnswer, Form()], user: SignedInDep, client_ip: ClientIpDep) -> HTMLResponse:
+def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAnswer, Form()], user: SignedInDep) -> HTMLResponse:
     """Save the drawer's answer as a normal edit, the way a task page does, and move on. 422 hands the form back with what was wrong."""
     # Same check as the edit form and the task page; it also stops read-only and blocked accounts.
     if spamcheck.is_spam(web.storage(form.model_dump()), allow_privileged_edits=True):
@@ -175,10 +178,9 @@ def tasks_fill_save(field: str, edition: FillEditionDep, form: Annotated[FillAns
         return fill_next(edition, field, "notfound", user, run)
     initiative = initiatives.listing(edition.key, field)
     try:
-        with web_ctx_ip(client_ip):
-            save.save_answer(
-                edition, field, form.value, get_field_guides()[field].label, form.note, initiative=initiative.slug if initiative else "", door=book_page.DOOR
-            )
+        save.save_answer(
+            edition, field, form.value, get_field_guides()[field].label, form.note, initiative=initiative.slug if initiative else "", door=book_page.DOOR
+        )
     except save.InvalidAnswer as e:
         return fill_form(edition, field, user, run, error=str(e), value=form.value, note=form.note)
     return fill_next(edition, field, "saved", user, run, value=contribute.format_answer(field, form.value))
@@ -192,13 +194,12 @@ class FillUndo(BaseModel):
 
 
 @router.post(f"{book_page.URL}/{{olid}}/{{field}}/undo", response_class=HTMLResponse, include_in_schema=False)
-def tasks_fill_undo(field: str, edition: FillEditionDep, form: Annotated[FillUndo, Form()], user: SignedInDep, client_ip: ClientIpDep) -> HTMLResponse:
+def tasks_fill_undo(field: str, edition: FillEditionDep, form: Annotated[FillUndo, Form()], user: SignedInDep) -> HTMLResponse:
     """Take back the answer just saved for ``field`` and ask for it again, holding the old answer. 409 when someone
     edited the edition since, or the record no longer holds that answer; nothing changes then."""
     run = book_page.parse_trail(form.trail)
     run.pop(field, None)
-    with web_ctx_ip(client_ip):
-        undone = save.undo_answer(edition, field, form.value, get_field_guides()[field].label, user.user_key)
+    undone = save.undo_answer(edition, field, form.value, get_field_guides()[field].label, user.user_key)
     if not undone:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Not undone")
     # Read again: the question's scope line describes the edition, and the one above still holds the answer.

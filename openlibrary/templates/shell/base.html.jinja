@@ -3,7 +3,7 @@
    shell/head.html.jinja. djLint lints each file in isolation, so it can't see
    them here. #}
 <!DOCTYPE html>
-<html lang="{{ layout.lang }}">
+<html lang="{{ layout.active_ui_lang['code'] }}">
     {% include "shell/head.html.jinja" %}
     <body class="{{ layout.body_class }}"
           {% for attr in layout.body_attrs %} {{ attr }}{% endfor %}>

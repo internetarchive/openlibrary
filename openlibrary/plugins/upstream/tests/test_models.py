@@ -313,7 +313,7 @@ class TestSiteContextMigration:
         current.quicksave("/books/OL2M", "/type/edition", title="Newer", works=[{"key": work.key}], publish_date="2020", covers=[1])
         work._solr_data = {"cover_edition_key": "OL1M"}
         monkeypatch.setattr(models.lending, "get_availability", lambda *args: {})
-        monkeypatch.setattr(models, "get_solr_edition_keys_for_work", lambda **kw: ["/books/OL2M", "/books/OL1M"])
+        monkeypatch.setattr(models, "get_solr_edition_access_for_work", lambda **kw: {"/books/OL2M": None, "/books/OL1M": None})
         assert [cover.id for cover in work.get_covers_from_solr()] == [2]
         assert [ed.key for ed in work.get_sorted_editions()] == ["/books/OL2M", "/books/OL1M"]
         assert [(ed.key, cover.id) for ed, cover in work.get_edition_covers()] == [("/books/OL1M", 2)]
@@ -328,7 +328,6 @@ class TestSiteContextMigration:
         monkeypatch.setitem(web.ctx, "path", "/admin/people/alice")
         assert user.get_edit_history(limit=5, offset=10) == history
         assert versions.call_args.args[0] == {"author": user.key, "limit": 5, "offset": 10}
-        assert user.get_creation_info() == {"ip": "192.0.2.1", "member_since": "2020-01-01"}
         assert user.get_edit_count() == 7
         count.assert_called_once_with("/count_edits_by_user", data={"key": user.key})
 

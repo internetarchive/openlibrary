@@ -314,7 +314,7 @@ async def fulltext_search_api(params):
         response = await ia.get_async_session().get(search_select, headers=headers, timeout=30, extensions={"server_timing": "ia-fts"})
         response.raise_for_status()
         return response.json()
-    except httpx2.HTTPStatusError, httpx2.TimeoutException:
+    except httpx2.HTTPError:
         return {"error": "Unable to query search engine"}
     except json.decoder.JSONDecodeError:
         return {"error": "Error converting search engine data to JSON"}

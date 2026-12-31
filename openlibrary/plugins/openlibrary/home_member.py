@@ -2,7 +2,7 @@
 ready to borrow, then the ones they borrowed lately, and the books on their Currently Reading and Want to Read
 shelves they could open today.
 
-The home page itself is cached and the same for everyone, so this is fetched after load by
+These lookups are slow, so this is fetched after the home page loads by
 HomeMemberPartial (partials.py) and rendered with home/member.html.jinja, in two halves.
 """
 
@@ -19,7 +19,7 @@ from openlibrary.i18n import gettext as _
 from openlibrary.i18n import ungettext
 from openlibrary.utils import dateutil
 from openlibrary.utils.async_utils import async_bridge
-from openlibrary.utils.request_context import get_request_lang, req_context, site
+from openlibrary.utils.request_context import get_preferred_lang, get_request_lang, req_context, site
 
 logger = logging.getLogger("openlibrary.home")
 
@@ -294,7 +294,7 @@ def readable_editions(docs: list) -> dict[str, list[dict]] | None:
     from openlibrary.plugins.worksearch.search import get_solr
 
     try:
-        lang = convert_iso_to_marc(get_request_lang() or "en") or "eng"
+        lang = convert_iso_to_marc(get_preferred_lang()) or "eng"
         params = [
             ("q", "{!terms f=key}" + ",".join(doc["key"] for doc in docs)),
             ("fl", "key,copies:[subquery]"),
@@ -458,7 +458,7 @@ def _cache_key(username: str, part: str) -> str:
 
 def cache_variant(username: str) -> str:
     """Read once before a half is built and stored under, so a shelf change during the build leaves it stale."""
-    return ":".join([Bookshelves.reading_log_version(username), get_request_lang() or "", "pd" if req_context.get().print_disabled else ""])
+    return ":".join([Bookshelves.reading_log_version(username), get_request_lang(), get_preferred_lang(), "pd" if req_context.get().print_disabled else ""])
 
 
 def get_cached_html(username: str, part: str, variant: str) -> str | None:

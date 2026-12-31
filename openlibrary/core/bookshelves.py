@@ -13,6 +13,7 @@ import web
 from infogami.infobase.utils import flatten
 from openlibrary.core import cache
 from openlibrary.core.async_db import connection, fetch_all, fetch_val
+from openlibrary.core.bookshelves_events import BookshelfEvent
 from openlibrary.i18n import gettext as _
 from openlibrary.plugins.worksearch.schemes.works import WorkSearchScheme
 from openlibrary.plugins.worksearch.search import get_solr
@@ -30,8 +31,9 @@ YEAR_SHELF_QUERIES: MappingProxyType[ReadingLogSort, str] = MappingProxyType(
     {
         sort: (
             "SELECT b.work_id, b.created, b.edition_id FROM bookshelves_books b "
-            "INNER JOIN bookshelves_events e ON b.work_id = e.work_id AND b.username = e.username "
-            "WHERE b.username = %(username)s AND e.event_date LIKE %(checkin_year)s "
+            "WHERE b.username = %(username)s AND EXISTS ("
+            "SELECT 1 FROM bookshelves_events e WHERE e.username = b.username AND e.work_id = b.work_id "
+            f"AND e.event_type = {BookshelfEvent.FINISH:d} AND e.event_date LIKE %(checkin_year)s) "
             f"ORDER BY b.created {direction}, b.work_id {direction}"
         )
         for sort, direction in cast(list[tuple[ReadingLogSort, str]], [("created asc", "ASC"), ("created desc", "DESC")])
@@ -193,10 +195,9 @@ class Bookshelves(db.CommonExtras):
     async def add_solr_works_async(readinglog_items, fields: Iterable[str] | None = None) -> None:
         """Given a list of readinglog_items, such as those returned by
         Bookshelves.most_logged_books, fetch the corresponding Open Library
-        book records from solr with availability. This will add a 'work' key
-        to each item in readinglog_items.
+        book records from solr. This will add a 'work' key to each item in
+        readinglog_items; callers add the availability they need.
         """
-        from openlibrary.core.lending import add_availability_async
         from openlibrary.plugins.worksearch.code import get_solr_works_async
 
         # This gives us a dict of all the works representing
@@ -207,8 +208,6 @@ class Bookshelves(db.CommonExtras):
             editions=True,
             request_label="MOST_LOGGED_WORKS",
         )
-
-        await add_availability_async([((w.get("editions") or {}).get("docs") or [None])[0] or w for w in work_index.values()])
 
         # Attach items from the work_index in the order
         # they are represented by the trending logged books
@@ -383,6 +382,33 @@ class Bookshelves(db.CommonExtras):
                         }
                     )
                 )
+
+    @classmethod
+    def update_work_id(cls, current_work_id, new_work_id, _test=False):
+        """
+        Move a merged work's rows to `new_work_id`. A patron who already has the new
+        work on a preset shelf keeps that shelf. The primary key includes the shelf,
+        so rows on different shelves would not conflict and both would be kept.
+        """
+        oldb = db.get_db()
+        with oldb.transaction() as t:
+            rows_deleted = oldb.delete(
+                cls.TABLENAME,
+                where=(
+                    "work_id=$current_work_id AND bookshelf_id IN $shelf_ids AND username IN "
+                    f"(SELECT username FROM {cls.TABLENAME} WHERE work_id=$new_work_id AND bookshelf_id IN $shelf_ids)"
+                ),
+                vars={
+                    "current_work_id": current_work_id,
+                    "new_work_id": new_work_id,
+                    "shelf_ids": list(cls.PRESET_BOOKSHELVES.values()),
+                },
+            )
+            summary = super().update_work_id(current_work_id, new_work_id, _test=_test)
+            if _test:
+                t.rollback()
+        summary["rows_deleted"] += rows_deleted
+        return summary
 
     @staticmethod
     def _reading_log_version_key(username: str) -> str:
@@ -607,7 +633,7 @@ class Bookshelves(db.CommonExtras):
                 ],
                 request_label="READING_LOG_SEARCH",
             )
-            total_results = solr_resp.num_found
+            total_results = solr_resp.num_found or 0
             solr_docs = solr_resp.docs
             edition_data = await get_solr().get_many_async(
                 [work_to_edition_keys[work["key"]] for work in solr_resp.docs],
@@ -797,18 +823,33 @@ class Bookshelves(db.CommonExtras):
         `bookshelf_id`"""
         work_id = int(work_id)  # type: ignore
         bookshelf_id = int(bookshelf_id)  # type: ignore
-        params = {"work_id": work_id, "username": username, "bookshelf_id": bookshelf_id, "edition_id": edition_id}
+        params = {
+            "work_id": work_id,
+            "username": username,
+            "bookshelf_id": bookshelf_id,
+            "edition_id": edition_id,
+            "preset_bookshelf_ids": list(cls.PRESET_BOOKSHELVES.values()),
+        }
         async with connection() as conn:
             # Serialize first-time adds too: row locks alone cannot protect a missing row.
             await conn.execute(
                 "SELECT pg_advisory_xact_lock(hashtext(%(username)s), %(work_id)s)",
                 {"username": username, "work_id": work_id},
             )
+            # Past work merges left some patrons with a work on several preset shelves. Moving
+            # them all to one shelf would break the primary key, so keep only the oldest.
+            await conn.execute(
+                f"DELETE FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s "
+                "AND bookshelf_id = ANY(%(preset_bookshelf_ids)s) AND bookshelf_id != ("
+                f"SELECT bookshelf_id FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s "
+                "AND bookshelf_id = ANY(%(preset_bookshelf_ids)s) ORDER BY created, bookshelf_id LIMIT 1)",
+                params,
+            )
             update = await conn.execute(
                 f"UPDATE {cls.TABLENAME} SET bookshelf_id = %(bookshelf_id)s, edition_id = %(edition_id)s "
                 "WHERE work_id = %(work_id)s AND username = %(username)s "
                 "AND bookshelf_id = ANY(%(preset_bookshelf_ids)s)",
-                {**params, "preset_bookshelf_ids": list(cls.PRESET_BOOKSHELVES.values())},
+                params,
             )
             if not (rowcount := update.rowcount):
                 insert = await conn.execute(
@@ -826,8 +867,10 @@ class Bookshelves(db.CommonExtras):
         params: dict[str, Any] = {"username": username, "work_id": int(work_id)}
         shelf_filter = ""
         if bookshelf_id:
-            shelf_filter = " AND bookshelf_id = %(bookshelf_id)s"
-            params["bookshelf_id"] = int(bookshelf_id)
+            # A work belongs on one preset shelf, but past work merges left some on several: clear them all.
+            preset_ids = list(cls.PRESET_BOOKSHELVES.values())
+            shelf_filter = " AND bookshelf_id = ANY(%(bookshelf_ids)s)"
+            params["bookshelf_ids"] = preset_ids if int(bookshelf_id) in preset_ids else [int(bookshelf_id)]
         async with connection() as conn:
             deleted = await conn.execute(
                 f"DELETE FROM {cls.TABLENAME} WHERE work_id = %(work_id)s AND username = %(username)s{shelf_filter}",

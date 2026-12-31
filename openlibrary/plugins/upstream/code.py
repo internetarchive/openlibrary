@@ -34,7 +34,6 @@ from openlibrary.plugins.upstream import (
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
-    edits,
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
     merge_authors,
@@ -45,7 +44,7 @@ from openlibrary.plugins.upstream import (
     yearly_reading_goals,
 )  # TODO: unused imports?
 from openlibrary.plugins.upstream.utils import (
-    has_unsafe_url_scheme,
+    is_http_url,
     is_safe_redirect,
     render_component,
 )
@@ -55,7 +54,7 @@ if not config.get("coverstore_url"):
 
 import logging
 
-from openlibrary.utils import uniq
+from openlibrary.utils import pageviews, uniq
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.plugins.upstream.code")
@@ -98,7 +97,8 @@ class edit(core.edit):
 
     def POST(self, key):
         # A direct POST to ?m=edit saves any page, skipping the checks on the /edit forms.
-        if any(LINK_FIELD_RE.fullmatch(k) and has_unsafe_url_scheme(v) for k, v in web.input(_method="post").items()):
+        # The forms send a blank link field when there's no link; core.edit drops those.
+        if any(LINK_FIELD_RE.fullmatch(k) and (url := v.strip()) and not is_http_url(url) for k, v in web.input(_method="post").items()):
             raise web.badrequest()
         # core.edit.POST redirects to this parameter after saving.
         if (redirect := web.input(_method="GET").get("redirect")) and not is_safe_redirect(redirect):
@@ -158,6 +158,9 @@ class view(core.view):
         if book_page_context.moved_to:
             # Not a 301: browsers cache those, and a later move back would leave them looping between the two works.
             raise web.seeother(book_page_context.moved_to + web.ctx.query)
+        # For the page view count, which trending scores by work
+        if p.type.key == "/type/edition" and p.works:
+            web.header(pageviews.WORK_HEADER, p.works[0].key.removeprefix("/works/"))
         return render.viewpage(p, book_page_context)
 
 
@@ -291,8 +294,7 @@ def _resolve_edition_request(page, query_params):
 def _fetch_editions(work, requested, provider, selected_id, mode):
     """Fetch a work's editions, applying the ebooks-only / edition-limit rules.
 
-    Book availability of the fetched editions is injected by the bulk
-    get_availability API inside get_sorted_editions().
+    get_sorted_editions() sets each edition's availability.
     """
     edition_count = work.edition_count if work and work.edition_count else 1
     ebooks_only = (mode == "ebooks") or (mode != "all" and edition_count > 10)
@@ -356,13 +358,14 @@ def _find_moved_to(page, query_params, editions, requested, provider, selected_i
 
 def _attach_availability(edition, availabilities):
     """Seed the selected edition's availability from the bulk map, falling
-    back to the ground-truth API for that edition only when bulk errored
-    (the one outbound call left on book pages)."""
+    back to the ground-truth API for that edition only when bulk errored."""
     if not edition.get("availability"):
         edition["availability"] = (edition.get("ocaid") and availabilities.get(edition["ocaid"])) or {}
 
     ocaid = edition.get("ocaid")
-    if edition.get("availability", {}).get("status") == "error" and ocaid:
+    availability = edition.get("availability", {})
+    # Solr reports "error" for books nobody can borrow or read, which needs no second opinion
+    if availability.get("status") == "error" and not availability.get("from_ebook_access") and ocaid:
         try:
             if gt := lending.get_cached_groundtruth_availability(ocaid):
                 # Copy, not mutate: the bulk dict may be shared with availabilities/editions
@@ -405,11 +408,8 @@ def prepare_book_page(page, query_params, user=None) -> BookPageContext:
     edition, provider = _select_edition(editions, requested, provider, selected_id, page)
     _attach_availability(edition, availabilities)
 
-    lending_state = lending.get_lending_state(
-        edition or work,
-        user=user,
-        check_loan_status=bool(user),
-    )
+    # The reader's own loan and place in line come later, from my-loan.js, so the page never waits on archive.org for them.
+    lending_state = lending.get_lending_state(edition or work, user=user)
 
     return BookPageContext(
         work=work,
@@ -510,13 +510,8 @@ def setup():
     covers.setup()
     merge_authors.setup()
     # merge_works.setup() # ILE code
-    edits.setup()
     checkins.setup()
     yearly_reading_goals.setup()
-
-    from openlibrary.plugins.upstream import data, jsdef
-
-    data.setup()
 
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext
@@ -534,8 +529,6 @@ def setup():
             "locals": locals,
         }
     )
-
-    web.template.STATEMENT_NODES["jsdef"] = jsdef.JSDefNode
 
 
 setup()

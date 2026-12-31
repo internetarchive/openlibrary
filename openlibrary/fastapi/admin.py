@@ -6,10 +6,11 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from openlibrary import accounts
 from openlibrary.fastapi.auth import AdminDep  # noqa: TC001
+from openlibrary.fastapi.shared.site_page import SitePageRoute
 from openlibrary.fastapi.shared.utils import FlashType, set_flash_cookie
 from openlibrary.plugins.admin.code import revert_all_user_edits
 from openlibrary.plugins.upstream.forms import email_not_already_used, vemail, vpass
@@ -17,6 +18,13 @@ from openlibrary.plugins.upstream.forms import email_not_already_used, vemail, v
 logger = logging.getLogger("openlibrary.fastapi.admin")
 
 router = APIRouter()
+pages = APIRouter(route_class=SitePageRoute)
+
+
+@pages.get("/admin")
+async def admin_index() -> RedirectResponse:
+    """Send everyone to the stats page, which is public, so there is no permission check."""
+    return RedirectResponse("/stats", status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _redirect(request: Request, flash_type: FlashType | None = None, message: str = "") -> Response:
