@@ -24,6 +24,33 @@ QUERY_PARSER_TESTS = {
         "foo foo bar -",
         "foo foo bar \\-",
     ),
+    # #14315: a spaced "-" is punctuation in a real title, not Lucene's prohibit
+    # operator. Solr strips it from nearly every field's analyzer, so leaving it
+    # in makes edismax require a term nothing can match and the search returns 0.
+    "Hyphen between words is punctuation": (
+        "A Sinhalese - English Dictionary",
+        "A Sinhalese English Dictionary",
+    ),
+    "Ampersand between words is punctuation": (
+        "Tom & Jerry",
+        "Tom Jerry",
+    ),
+    "Em dash between words is punctuation": (
+        "Readers \u2014 Beginner",
+        "Readers Beginner",
+    ),
+    "En dash between words is punctuation": (
+        "Readers \u2013 Beginner",
+        "Readers Beginner",
+    ),
+    "Prohibit operator still excludes": (
+        "foo -bar",
+        "foo -bar",
+    ),
+    "Hyphen binds into the field it follows": (
+        "title:A Sinhalese - English",
+        "alternative_title:(A Sinhalese English)",
+    ),
     "Field aliases": (
         "title:food rules by:pollan",
         "alternative_title:(food rules) author_name:pollan",

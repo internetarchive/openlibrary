@@ -3,7 +3,7 @@ from collections.abc import Callable
 from typing import Literal
 
 from luqum.parser import parser
-from luqum.tree import BaseGroup, BaseOperation, Group, Item, OrOperation, Plus, SearchField, Unary, Word
+from luqum.tree import BaseGroup, BaseOperation, Group, Item, OrOperation, Plus, Prohibit, SearchField, Unary, Word
 
 
 class EmptyTreeError(Exception):
@@ -132,6 +132,71 @@ def fully_escape_query(query: str) -> str:
     return escaped
 
 
+# A lone "-", "&" or dash is punctuation in a real title -- "A Sinhalese - English
+# Dictionary" -- not query syntax. Solr's analyzers strip it from nearly every
+# field, so edismax is left requiring a term that only a literal field like `key`
+# could match, and the whole search returns nothing. See #14315.
+_STANDALONE_PUNCTUATION = frozenset({"-", "--", "&", "\u2013", "\u2014"})
+
+
+def _is_punctuation_word(node: Item) -> bool:
+    return isinstance(node, Word) and node.value in _STANDALONE_PUNCTUATION
+
+
+def _punctuation_prohibit_operand(node: Item) -> Item | None:
+    """The operand of a `Prohibit` whose "-" was really punctuation, else None.
+
+    Lucene's prohibit operator is `-term`, with nothing between the "-" and the
+    term. luqum parses a spaced `- term` as a prohibit too, which is the bug
+    behind this search returning no results; luqum keeps the original spacing on
+    the operand, so the two cases stay distinguishable here.
+    """
+    if not isinstance(node, Prohibit) or not node.children:
+        return None
+    operand = node.children[0]
+    return operand if operand.head else None
+
+
+def remove_default_field_punctuation(tree: Item) -> Item:
+    """Drop standalone punctuation from the unfielded part of a parsed query.
+
+    Punctuation inside an explicit field is left alone: Solr's own analyzer for
+    that field already handles it.
+
+    >>> from luqum.parser import parser
+    >>> str(remove_default_field_punctuation(parser.parse('A Sinhalese - English Dictionary')))
+    'A Sinhalese English Dictionary'
+    >>> str(remove_default_field_punctuation(parser.parse('Tom & Jerry')))
+    'Tom Jerry'
+
+    A real prohibit is untouched, as is anything inside a field:
+
+    >>> str(remove_default_field_punctuation(parser.parse('foo -bar')))
+    'foo -bar'
+    >>> str(remove_default_field_punctuation(parser.parse('title:(a - b)')))
+    'title:(a - b)'
+    """
+
+    def rewrite(node: Item) -> Item:
+        if isinstance(node, SearchField):
+            # Leave the field's own expression to Solr's analyzer.
+            return node
+        if operand := _punctuation_prohibit_operand(node):
+            operand.head = node.head
+            return rewrite(operand)
+        if children := getattr(node, "children", None):
+            kept = []
+            for child in children:
+                if _is_punctuation_word(child):
+                    continue
+                kept.append(rewrite(child))
+            if kept:
+                node.children = tuple(kept)
+        return node
+
+    return rewrite(tree)
+
+
 def luqum_parser(query: str) -> Item:
     """
     Parses a lucene-like query, with the special binding rules of Open Library.
@@ -155,7 +220,7 @@ def luqum_parser(query: str) -> Item:
 
     Also, OL queries allow spaces after fields.
     """
-    tree = parser.parse(query)
+    tree = remove_default_field_punctuation(parser.parse(query))
 
     def find_next_word(item: Item) -> tuple[Word, BaseOperation | None] | None:
         if isinstance(item, Word):
