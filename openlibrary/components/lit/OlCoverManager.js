@@ -21,6 +21,7 @@ const SHARED_STRINGS = {
     upload: _('Upload'),
     uploadImage: _('Upload an image'),
     dropImage: _('Drop an image'),
+    pickOrUpload: _('Pick or upload an image'),
     paste: _('Paste image'),
     pasteShortcut: _('or paste with %(shortcut)s'),
     errorClipboard: _('No image found on your clipboard.'),
@@ -38,6 +39,7 @@ const SHARED_STRINGS = {
     detailSize: _('%(width)s × %(height)s px'),
     detailId: _('Image %(id)s'),
     remove: _('Remove'),
+    removed: _('Removed'),
     removeLabel: _('Remove %(name)s'),
     undo: _('Undo'),
     undoLabel: _('Keep %(name)s'),
@@ -312,7 +314,7 @@ export class OlCoverManager extends LitElement {
                 box-shadow: var(--box-shadow-cover);
             }
 
-            /* The empty New slot marks where a drop lands and holds the Upload button. */
+            /* The empty New slot marks where a drop lands. */
             .slot-empty {
                 display: flex;
                 flex-direction: column;
@@ -390,7 +392,18 @@ export class OlCoverManager extends LitElement {
 
             /* The list side: a heading, then one row per image. */
             .list-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: var(--spacing-sm);
                 margin-bottom: var(--spacing-xs);
+            }
+
+            /* Taller than the heading beside it; pulled up so that heading stays level with the slots' headings. */
+            .list-head .buttons {
+                flex-wrap: wrap;
+                justify-content: flex-end;
+                margin-top: calc(-1 * var(--spacing-md));
             }
 
             .list-head .overline {
@@ -505,8 +518,12 @@ export class OlCoverManager extends LitElement {
 
             /* Marks the record's current image in the list. */
             /* Above the title, so a long uploader name keeps the row's full width. */
+            .tags {
+                display: flex;
+                gap: var(--spacing-2xs);
+            }
+
             .tag {
-                align-self: flex-start;
                 padding: 0 var(--spacing-xs);
                 border: var(--border-width-thin) solid var(--color-info-border);
                 border-radius: var(--border-radius-badge);
@@ -520,6 +537,12 @@ export class OlCoverManager extends LitElement {
             /* The selected row is already --color-primary-subtle, the tag's own fill. */
             .option:has(:checked) .tag {
                 background: var(--color-info-bg-hover);
+            }
+
+            .tag.removed-tag {
+                border-color: var(--color-error-border);
+                background: var(--color-error-bg);
+                color: var(--color-error-fg);
             }
 
             .option .meta > .detail + .detail::before {
@@ -961,7 +984,7 @@ export class OlCoverManager extends LitElement {
             if (!response.ok) throw new Error(response.statusText);
             const data = await response.json();
             this._data = data;
-            this._selected = data.current ?? data.suggested ?? null;
+            this._selected = data.current ?? null;
             if (this._dialog) this._dialog.label = this._t(data.current ? 'titleChange' : 'titleAdd');
             await this._checkSuggestions(data);
             if (this._data !== data) return;
@@ -1229,18 +1252,19 @@ export class OlCoverManager extends LitElement {
         if (this._selected === null) this._selected = this._fallbackSelection();
     }
 
-    /** After the picked image is removed: the current cover (or the suggested scan) if it stays, else the first image left, else none (no cover). */
+    /** After the picked image is removed: the current cover if it stays, else the first image left, else none (no cover). */
     _fallbackSelection() {
         const left = this._items.filter(item => !this._removed.has(item.id));
-        const current = left.find(item => item.id === (this._data.current ?? this._data.suggested));
+        const current = left.find(item => item.id === this._data.current);
         return (current ?? left.find(item => item.image_id || item.session))?.id ?? null;
     }
 
     _hide(item) {
         // A scan page that doesn't exist (many items have no title page) 404s; drop its row.
         // Only suggestions not copied in yet: an image with an id is on the record and must stay removable.
-        if (item.kind === 'upload' || item.image_id || item.id === this._selected) return;
+        if (item.kind === 'upload' || item.image_id) return;
         this._hidden = new Set(this._hidden).add(item.id);
+        if (this._selected === item.id) this._selected = this._fallbackSelection();
     }
 
     async _save() {
@@ -1384,7 +1408,7 @@ export class OlCoverManager extends LitElement {
         return html`<span class="title-long">${title}</span><span class="title-short">${shortTitle}</span>`;
     }
 
-    /** Current and New at one size. The New slot is empty, and the way to upload, until something is picked. */
+    /** Current and New at one size. The New slot is empty until something is picked. */
     _renderCompare(current, picked) {
         return html`<section class="compare">
             <div class="pair">
@@ -1405,23 +1429,19 @@ export class OlCoverManager extends LitElement {
                                 ? html`<img src=${picked.preview ?? picked.thumb} alt="" />`
                                 : html`<div class="slot-empty">
                                       <p class="hint-pointer">${this._t('dropImage')}<br />${this._t('pasteShortcut', { shortcut: PASTE_SHORTCUT })}</p>
-                                      <ol-button variant="secondary" size="small" @click=${this._openPicker}>
-                                          <ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('upload')}
-                                      </ol-button>
-                                      ${this._renderPasteButton('small')}
+                                      <p class="hint-touch">${this._t('pickOrUpload')}</p>
                                   </div>`
                         }
                         ${this._dragging ? html`<div class="drop-target">${this._t('dropHere')}</div>` : nothing}
                     </div>
-                    ${picked ? this._renderCaption(picked) : nothing}
-                    ${
-                        picked && this._isSmall(picked)
-                            ? html`<p class="small-image"><ol-icon name="triangle-alert" size="sm"></ol-icon><span>${this._t('smallImage')}</span></p>`
-                            : nothing
-                    }
-                    ${this._renderSlotNote(picked)}
+                    ${picked ? this._renderCaption(picked) : nothing} ${this._renderSlotNote(picked)}
                 </div>
             </div>
+            ${
+                picked && this._isSmall(picked)
+                    ? html`<p class="small-image"><ol-icon name="triangle-alert" size="sm"></ol-icon><span>${this._t('smallImage')}</span></p>`
+                    : nothing
+            }
         </section>`;
     }
 
@@ -1488,7 +1508,14 @@ export class OlCoverManager extends LitElement {
                     <img src=${item.thumb} alt="" loading="lazy" @error=${() => this._hide(item)} />
                 </span>
                 <span class="text" aria-hidden="true">
-                    ${isCurrent ? html`<span class="tag">${this._t('current')}</span>` : nothing}
+                    ${
+                        isCurrent || removed
+                            ? html`<span class="tags">
+                                  ${isCurrent ? html`<span class="tag">${this._t('current')}</span>` : nothing}
+                                  ${removed ? html`<span class="tag removed-tag">${this._t('removed')}</span>` : nothing}
+                              </span>`
+                            : nothing
+                    }
                     <span class="title" title=${description.title}>${this._renderTitle(description)}</span>
                     ${this._renderMeta({ details: description.row })}
                 </span>
@@ -1511,7 +1538,15 @@ export class OlCoverManager extends LitElement {
 
     _renderList() {
         return html`<div class="panel">
-            <div class="list-head"><h3 class="overline" id="images-heading">${this._t('images')}</h3></div>
+            <div class="list-head">
+                <h3 class="overline" id="images-heading">${this._t('images')}</h3>
+                <div class="buttons">
+                    <ol-button class="upload" variant="secondary" size="small" @click=${this._openPicker}>
+                        <ol-icon slot="icon-start" name="upload"></ol-icon>${this._t('upload')}
+                    </ol-button>
+                    ${this._renderPasteButton('small')}
+                </div>
+            </div>
             <div role="radiogroup" aria-labelledby="images-heading">
                 <ul class="options">
                     ${repeat(
@@ -1530,9 +1565,9 @@ export class OlCoverManager extends LitElement {
         const newUploads = this._added.filter(item => item.id !== this._selected).length;
         if (newUploads) parts.push(this._t('statusAdd', { count: newUploads }));
         const removed = this._removedIds.length;
-        if (removed) parts.push(this._t('statusRemove', { count: removed }));
         if (this._selected === null) parts.push(this._t('statusNoCover'));
-        return parts.join(' ');
+        // Sighted users have the row's Removed tag, which is hidden from screen readers.
+        return html`${removed ? html`<span class="visually-hidden">${this._t('statusRemove', { count: removed })} </span>` : nothing}${parts.join(' ')}`;
     }
 
     /**

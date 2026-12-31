@@ -180,7 +180,7 @@ describe('ol-cover-manager listing', () => {
         expect(q(el, '.slot.current .overline').textContent).toBe('Current cover');
         expect(slotImage(el, 'current')).toBe('10-M.jpg');
         expect(q(el, '.slot.new .overline').textContent).toBe('New cover');
-        expect(q(el, '.slot.new .slot-empty ol-button').textContent.trim()).toBe('Upload');
+        expect(q(el, '.slot.new .slot-empty ol-button')).toBeNull();
         expect(q(el, '.panel .overline').textContent).toBe('Images');
         expect(q(el, '.reason')).toBeNull();
         expect(q(el, '.slot.new .slot-note')).toBeNull();
@@ -330,12 +330,16 @@ describe('ol-cover-manager choosing and removing', () => {
         row().querySelector('.text-action.danger').click();
         await el.updateComplete;
         expect(row().querySelector('input').disabled).toBe(true);
+        expect(row().querySelector('.removed-tag').textContent).toBe('Removed');
+        // The count is for screen readers, which don't get the tag.
         expect(status(el)).toBe('1 image will be removed.');
+        expect(q(el, '.status .visually-hidden').textContent).toContain('1 image will be removed.');
         expect(q(el, '.reason')).toBeNull();
         expect(saveButton(el).disabled).toBe(false);
         row().querySelector('.text-action:not(.danger)').click();
         await el.updateComplete;
         expect(row().querySelector('input').disabled).toBe(false);
+        expect(row().querySelector('.removed-tag')).toBeNull();
         expect(saveButton(el).disabled).toBe(true);
     });
 });
@@ -389,11 +393,17 @@ describe('ol-cover-manager asking why', () => {
         expect(saveButton(el).disabled).toBe(false);
     });
 
-    test('a scan shown in place of a cover is picked as the new cover, not the current one', async () => {
+    test('a scan shown in place of a cover is neither current nor picked, and says it isn’t saved once picked', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
         const el = await mount();
         expect(q(el, '.slot.current')).toBeNull();
         expect(currentPick(el)).toBeUndefined();
+        expect(picked(el)).toEqual([]);
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(q(el, '.slot.new .slot-note')).toBeNull();
+        expect(saveButton(el).disabled).toBe(true);
+        picks(el)[0].click();
+        await el.updateComplete;
         expect(slotImage(el, 'new')).toBe('scan-cover.jpg');
         expect(q(el, '.slot.new .slot-note').textContent).toContain('isn’t saved as the cover yet');
         expect(saveButton(el).disabled).toBe(false);
@@ -407,6 +417,7 @@ describe('ol-cover-manager asking why', () => {
     test('saves the suggested scan as the cover', async () => {
         stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK }, 'POST /books/OL1M/covers.json': { body: { cover_id: 77 } } });
         const el = await mount();
+        picks(el)[0].click();
         await el._save();
         expect(sent()).toEqual({ suggestion: 'archive-cover', removed: [] });
     });
@@ -442,6 +453,96 @@ describe('ol-cover-manager asking why', () => {
         document.body.appendChild(dialog);
         await vi.waitFor(() => expect(el._loadState).toBe('ready'));
         expect(dialog.label).toBe('Add a cover');
+    });
+});
+
+describe('ol-cover-manager upload button', () => {
+    const uploadButtons = el => qa(el, 'ol-button').filter(button => button.querySelector('ol-icon[name="upload"]'));
+    const reselectCurrent = el => {
+        picks(el)[0].click();
+        currentPick(el).click();
+    };
+    const addFile = el => el._addFiles([file('c.jpg', 'image/jpeg')]);
+
+    test.each([
+        ['a cover, nothing picked', STATE, null, '.list-head'],
+        ['a cover, a scan picked', STATE, el => picks(el)[0].click(), '.list-head'],
+        ['a cover, a new file picked', STATE, addFile, '.list-head'],
+        ['a cover, then the current one picked again', STATE, reselectCurrent, '.list-head'],
+        ['only a scan, nothing picked', FALLBACK, null, '.list-head'],
+        ['only a scan, picked', FALLBACK, el => picks(el)[0].click(), '.list-head'],
+        ['suggestions, none picked', NO_COVER, null, '.list-head'],
+        ['no images at all', { ...NO_COVER, items: [] }, null, '.empty'],
+        ['no images, then a new file', { ...NO_COVER, items: [] }, addFile, '.list-head']
+    ])('is offered exactly once: %s', async (_name, body, act, place) => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body } });
+        const el = await mount();
+        act?.(el);
+        await el.updateComplete;
+        const buttons = uploadButtons(el);
+        expect(buttons).toHaveLength(1);
+        expect(buttons[0].closest(place)).not.toBeNull();
+
+        const openPicker = vi.spyOn(q(el, 'input[type="file"]'), 'click').mockImplementation(() => {});
+        buttons[0].click();
+        expect(openPicker).toHaveBeenCalledTimes(1);
+    });
+
+    test('is the same button before and after a file is added, so keyboard focus stays on it', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        const [button] = uploadButtons(el);
+        addFile(el);
+        await el.updateComplete;
+        expect(uploadButtons(el)).toEqual([button]);
+        expect(button.isConnected).toBe(true);
+    });
+
+    test('a picked scan that fails to load is dropped, leaving the New slot open for an upload', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        picks(el)[0].click();
+        await el.updateComplete;
+        qa(el, '.row img')[0].dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(picks(el)).toHaveLength(1);
+        expect(picked(el)).toEqual([]);
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('a picked scan that fails to load gives the pick back to the current cover', async () => {
+        stubFetch();
+        const el = await mount();
+        picks(el)[0].click();
+        await el.updateComplete;
+        qa(el, '.row img')[0].dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(el._selected).toBe(STATE.current);
+        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('removing a new file leaves nothing picked when the book has only a scan', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        addFile(el);
+        await el.updateComplete;
+        q(el, '.row .text-action.danger').click();
+        await el.updateComplete;
+        expect(picked(el)).toEqual([]);
+        expect(q(el, '.slot.new .slot-empty')).not.toBeNull();
+        expect(saveButton(el).disabled).toBe(true);
+    });
+
+    test('a scan that fails to load leaves a new file picked', async () => {
+        stubFetch({ 'GET /books/OL1M/covers.json': { body: FALLBACK } });
+        const el = await mount();
+        addFile(el);
+        await el.updateComplete;
+        qa(el, '.row img')[0].dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(el._selected).toBe('local:1');
+        expect(saveButton(el).disabled).toBe(false);
     });
 });
 
@@ -494,7 +595,7 @@ describe('ol-cover-manager adding', () => {
         el._addFiles([file('small.png', 'image/png')]);
         await vi.waitFor(() => expect(el._added[0].width).toBe(300));
         await el.updateComplete;
-        expect(q(el, '.slot.new .small-image').textContent).toContain('This image is small');
+        expect(q(el, '.compare > .small-image').textContent).toContain('This image is small');
 
         el._selected = 'img:11';
         el._data.items.find(item => item.id === 'img:11').width = 1000;
@@ -545,7 +646,7 @@ describe('ol-cover-manager saving', () => {
         el._remove(STATE.items[3]);
         await el.updateComplete;
         await chooseReason(el, 'wrong');
-        expect(status(el)).toBe('1 new image will be added. 1 image will be removed.');
+        expect(status(el)).toBe('1 image will be removed. 1 new image will be added.');
 
         const saved = vi.fn();
         el.addEventListener('ol-cover-manager-save', e => saved(e.detail));
