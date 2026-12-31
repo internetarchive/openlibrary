@@ -365,14 +365,6 @@ class robotstxt(delegate.page):
         return web.ok(open(f"static/{robots_file}").read())
 
 
-class serviceworker(delegate.page):
-    path = "/sw.js"
-
-    def GET(self):
-        web.header("Content-Type", "text/javascript")
-        return web.ok(open("static/build/js/sw.js").read())
-
-
 class assetlinks(delegate.page):
     path = "/.well-known/assetlinks"
 
