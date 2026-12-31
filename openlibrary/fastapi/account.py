@@ -42,6 +42,7 @@ from openlibrary.core.lending import AccountNotFoundError
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.auth import (
     AuthenticatedUser,
+    LoginOrRedirectDep,
     get_authenticated_user,
     require_authenticated_user,
 )
@@ -150,6 +151,35 @@ def following(username: str, request: Request, page: Annotated[str, Query()] = "
 @pages.get("/account/waitlist")
 async def account_waitlist() -> RedirectResponse:
     return RedirectResponse("/account/loans", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@pages.get("/account/privacy")
+def account_privacy(_login: LoginOrRedirectDep) -> Response:
+    user = accounts.get_current_user()
+    assert user is not None
+    body = render_jinja_template("account/privacy.html.jinja", user=user, prefs=user.preferences())
+    return SitePage(body, page=PageMeta(title=_("Your Privacy on Open Library")))
+
+
+@pages.post("/account/privacy")
+def account_privacy_post(
+    _login: LoginOrRedirectDep,
+    public_readlog: Annotated[str, Form()] = "",
+    safe_mode: Annotated[str, Form()] = "",
+) -> RedirectResponse:
+    user = accounts.get_current_user()
+    assert user is not None
+    if (user.get_safe_mode() == "yes") != (safe_mode == "yes"):
+        app_metrics.safe_mode_change("on" if safe_mode == "yes" else "off")
+    user.save_preferences({"public_readlog": public_readlog, "safe_mode": safe_mode})
+    PubSub.toggle_privacy_sync(user.key.split("/")[-1], private=public_readlog == "no")
+    response = RedirectResponse("/account", status_code=status.HTTP_303_SEE_OTHER)
+    if safe_mode.lower() == "yes":
+        response.set_cookie("sfw", safe_mode)
+    else:
+        response.delete_cookie("sfw")
+    set_flash_cookie(response, "note", _("Notification preferences have been updated successfully."))
+    return response
 
 
 class AccountLoansResponse(BaseModel):

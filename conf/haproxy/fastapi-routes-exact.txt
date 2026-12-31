@@ -7,6 +7,7 @@ GET /account/create
 GET /account/email/forgot-ia
 GET /account/loan-history.json
 GET /account/loans.json
+GET /account/privacy
 GET /account/validate
 GET /account/validate.json
 GET /account/verify
@@ -95,6 +96,7 @@ HEAD /
 HEAD /about/team
 HEAD /account/create
 HEAD /account/email/forgot-ia
+HEAD /account/privacy
 HEAD /account/waitlist
 HEAD /admin
 HEAD /advancedsearch
@@ -143,6 +145,7 @@ POST /account/login/otp/redeem
 POST /account/logout
 POST /account/otp/issue
 POST /account/otp/redeem
+POST /account/privacy
 POST /api/link
 POST /api/unlink
 POST /api/unlink.json
