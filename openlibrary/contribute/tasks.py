@@ -29,6 +29,7 @@ POINTS = {
     "publish_date": 10,
     LITERARY_FORMS: 10,
     GENRES: 10,
+    "goodreads": 10,
     "publishers": 2,
 }
 # Fields that live on the work rather than the edition.
@@ -37,6 +38,8 @@ WORK_FIELDS = frozenset({LITERARY_FORMS, GENRES})
 FIRST_ISBN_YEAR = 1970
 # A field asked on another field's page when both are open: the form is the lead, the genres follow a "fiction".
 COMPANIONS = {LITERARY_FORMS: GENRES}
+# Fields kept under the edition's ``identifiers`` rather than as keys of their own.
+IDENTIFIER_FIELDS = frozenset({"goodreads"})
 
 
 def work_of(edition):
@@ -73,6 +76,8 @@ def is_missing(edition, fld: str, work=None) -> bool:
         # Unlike the other fields, two keys hold it. An edition with no date may be from any year, so it stays a task.
         year = publish_year(edition)
         return not (edition.get("isbn_13") or edition.get("isbn_10")) and not (year and year < FIRST_ISBN_YEAR)
+    if fld in IDENTIFIER_FIELDS:
+        return not field_values(edition, fld)
     return edition.get(fld) in (None, "", [])
 
 
@@ -110,6 +115,8 @@ def field_values(edition, fld: str) -> list:
     """The edition's values for ``fld`` as a flat list; languages as their codes."""
     if fld == "isbn":
         return [*(edition.get("isbn_13") or []), *(edition.get("isbn_10") or [])]
+    if fld in IDENTIFIER_FIELDS:
+        return list((edition.get("identifiers") or {}).get(fld) or [])
     raw = edition.get(fld)
     if raw in (None, "", []):
         return []

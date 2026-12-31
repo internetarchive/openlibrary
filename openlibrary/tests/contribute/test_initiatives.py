@@ -48,6 +48,7 @@ COMPLETE = {
     "publishers": ["P"],
     "isbn_13": ["1"],
     "publish_date": "2001",
+    "identifiers": {"goodreads": ["1"]},
     "works": [WORK],
 }
 FOUR = ("covers", "languages", "number_of_pages", "publishers")

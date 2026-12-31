@@ -39,6 +39,7 @@ NOT_FOUND_PEOPLE = {
     "lccn": 2,
     "oclc_numbers": 2,
     "isbn": 2,
+    "goodreads": 2,
     "number_of_pages": 3,
     "publish_date": 3,
     "publishers": 3,
