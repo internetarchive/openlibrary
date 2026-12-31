@@ -48,7 +48,7 @@ export const HtmlBlock = Node.create({
 
             const header = document.createElement('span');
             header.classList.add('html-block__label');
-            header.textContent = '</> HTML';
+            header.textContent = `</> ${this.options.label}`;
 
             const source = document.createElement('textarea');
             source.classList.add('html-block__source');
@@ -128,6 +128,12 @@ export const HtmlBlock = Node.create({
                     }
                 }
             }
+        };
+    },
+
+    addOptions() {
+        return {
+            label: 'HTML'
         };
     }
 });

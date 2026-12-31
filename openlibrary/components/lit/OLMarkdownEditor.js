@@ -74,7 +74,8 @@ export class OLMarkdownEditor extends LitElement {
         showOverflowMenu: { state: true },
         showSource: { state: true },
         enableHtmlBlock: { type: Boolean, attribute: 'enable-html-block' },
-        enableCode: { type: Boolean, attribute: 'enable-code' }
+        enableCode: { type: Boolean, attribute: 'enable-code' },
+        preserveSource: { type: Boolean, attribute: 'preserve-source' }
     };
 
     static styles = css`
@@ -467,6 +468,9 @@ export class OLMarkdownEditor extends LitElement {
         this.showSource = false;
         this._handleDocumentClick = this._handleDocumentClick.bind(this);
         this._handleTargetInvalid = this._handleTargetInvalid.bind(this);
+        this.preserveSource = false;
+        this._sourceBaseline = null;
+        this._loadMarkdown = null;
     }
 
     connectedCallback() {
@@ -512,26 +516,36 @@ export class OLMarkdownEditor extends LitElement {
         }
 
         const { createEditor } = await import('./editor-core.js');
+        const { loadMarkdown, getMarkdown } = await import('./preserve-source.js');
+        this._loadMarkdown = loadMarkdown;
 
         const initialContent = this.targetElement.value || '';
         const editorRoot = this.shadowRoot.getElementById('editor-root');
 
         this.editor = createEditor({
             element: editorRoot,
-            content: initialContent,
+            content: this.preserveSource ? '' : initialContent,
             placeholder: this.placeholder || _('Write something...'),
             enableCode: this.enableCode,
+            transformCopiedText: this.preserveSource,
+            sourceBlockLabel: this.preserveSource ? _('Source') : 'HTML',
             onUpdate: ({ editor }) => {
-                let markdownOutput = editor.storage.markdown.getMarkdown();
+                let markdownOutput;
+                if (this.preserveSource) {
+                    if (!this._sourceBaseline) return;
+                    markdownOutput = getMarkdown(editor, this._sourceBaseline);
+                } else {
+                    markdownOutput = editor.storage.markdown.getMarkdown();
 
-                // Note, tiptap uses 2 spaces for list indentation, olmarkdown uses 4.
-                // Normalize nested list indentation from 2-space-per-level (tiptap) to
-                // 4-space-per-level (olmarkdown) without injecting extra newlines.
-                markdownOutput = markdownOutput.replace(/^(\s{2,})([*+-]|\d+\.) /gm, (match, spaces, marker) => {
-                    const depth = Math.round(spaces.length / 2);
-                    const newIndent = ' '.repeat(depth * 4);
-                    return `${newIndent}${marker} `;
-                });
+                    // Note, tiptap uses 2 spaces for list indentation, olmarkdown uses 4.
+                    // Normalize nested list indentation from 2-space-per-level (tiptap) to
+                    // 4-space-per-level (olmarkdown) without injecting extra newlines.
+                    markdownOutput = markdownOutput.replace(/^(\s{2,})([*+-]|\d+\.) /gm, (match, spaces, marker) => {
+                        const depth = Math.round(spaces.length / 2);
+                        const newIndent = ' '.repeat(depth * 4);
+                        return `${newIndent}${marker} `;
+                    });
+                }
 
                 markdownOutput = this._setTargetValue(markdownOutput);
 
@@ -547,6 +561,10 @@ export class OLMarkdownEditor extends LitElement {
                 this.requestUpdate();
             }
         });
+
+        if (this.preserveSource) {
+            this._sourceBaseline = loadMarkdown(this.editor, initialContent);
+        }
 
         this.targetElement.style.display = 'none';
         this.targetElement.addEventListener('invalid', this._handleTargetInvalid);
@@ -755,7 +773,12 @@ export class OLMarkdownEditor extends LitElement {
             const textarea = this.shadowRoot.querySelector('.source-textarea');
             if (textarea) {
                 const newValue = this._setTargetValue(textarea.value);
-                this.editor.commands.setContent(newValue, false);
+
+                if (this.preserveSource) {
+                    this._sourceBaseline = this._loadMarkdown(this.editor, newValue);
+                } else {
+                    this.editor.commands.setContent(newValue, false);
+                }
             }
             this.showSource = false;
             this.showLinkPopover = false;

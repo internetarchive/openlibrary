@@ -19,9 +19,20 @@ import { OLHardBreak } from './hard-break.js';
  * @param {Function} options.onUpdate - Called on every content change
  * @param {Function} options.onTransaction - Called on every transaction (for re-renders)
  * @param {boolean} [options.enableCode] - Enable inline code and fenced code blocks
+ * @param {boolean} [options.transformCopiedText] - Transform copied text to markdown when pasting
+ * @param {string} [options.sourceBlockLabel] - Label shown on the HTML/source block's header (default: 'HTML')
  * @returns {Editor}
  */
-export function createEditor({ element, content, placeholder, onUpdate, onTransaction, enableCode = false }) {
+export function createEditor({
+    element,
+    content,
+    placeholder,
+    onUpdate,
+    onTransaction,
+    enableCode = false,
+    transformCopiedText = false,
+    sourceBlockLabel = 'HTML'
+}) {
     return new Editor({
         element,
         extensions: [
@@ -38,13 +49,14 @@ export function createEditor({ element, content, placeholder, onUpdate, onTransa
             OLHardBreak,
             Markdown.configure({
                 breaks: true,
-                linkify: true
+                linkify: true,
+                transformCopiedText
             }),
             Image.configure({
                 inline: true,
                 allowBase64: false
             }),
-            HtmlBlock,
+            HtmlBlock.configure({ label: sourceBlockLabel }),
             Placeholder.configure({ placeholder })
         ],
         content,
