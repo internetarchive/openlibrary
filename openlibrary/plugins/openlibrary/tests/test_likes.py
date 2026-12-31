@@ -7,7 +7,7 @@ import pytest
 import web
 
 from openlibrary.core.likes import Likes
-from openlibrary.plugins.upstream.likes import get_likes_record, get_patron_likes, likes_control
+from openlibrary.plugins.upstream.likes import get_patron_likes, likes_control
 from openlibrary.utils.request_context import site as site_context
 
 
@@ -172,36 +172,6 @@ def test_unlike_missing_key():
         site_context.set(mock_ctx.site)
         with pytest.raises(web.HTTPError):
             likes_control().DELETE()
-
-
-def test_get_likes_record_missing_key():
-    with patch("web.input", return_value=web.storage(key="")), pytest.raises(web.HTTPError):
-        get_likes_record().GET()
-
-
-def test_get_likes_record_anonymous():
-    with (
-        patch("web.input", return_value=web.storage(key="/works/OL1W")),
-        patch("web.ctx") as mock_ctx,
-        patch("openlibrary.core.likes.Likes.get_count", return_value={"likes": 3, "dislikes": 1}),
-    ):
-        mock_ctx.site.get_user.return_value = None
-        site_context.set(mock_ctx.site)
-        result = get_likes_record().GET()
-        assert json.loads(result.rawtext) == {"likes": 3, "dislikes": 1, "patron_liked": False}
-
-
-def test_get_likes_record_authenticated():
-    with (
-        patch("web.input", return_value=web.storage(key="/works/OL1W")),
-        patch("web.ctx") as mock_ctx,
-        patch("openlibrary.core.likes.Likes.get_count", return_value={"likes": 3, "dislikes": 1}),
-        patch("openlibrary.core.likes.Likes.patron_liked", return_value=True),
-    ):
-        mock_ctx.site.get_user.return_value = FakeUser("test_user")
-        site_context.set(mock_ctx.site)
-        result = get_likes_record().GET()
-        assert json.loads(result.rawtext) == {"likes": 3, "dislikes": 1, "patron_liked": True}
 
 
 def test_patron_likes_unauthenticated():
