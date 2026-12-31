@@ -2,6 +2,7 @@ import logging
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime
 from functools import cached_property
 from typing import cast
@@ -20,6 +21,7 @@ from openlibrary.plugins.upstream.utils import MultiDict, get_identifier_config
 from openlibrary.plugins.worksearch.code import (
     get_solr_edition_access,
     get_solr_edition_access_for_work,
+    query_solr_editions_for_work,
     works_by_author,
     works_by_author_async,
 )
@@ -39,6 +41,43 @@ from openlibrary.utils.lccn import normalize_lccn
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.upstream")
+
+
+def hydrate_editions(
+    edition_keys: Iterable[str],
+    *,
+    ebook_access: dict[str, str | None] | None = None,
+    query_db: bool = False,
+    preserve_order: bool = False,
+) -> list[Edition]:
+    """Hydrate Edition records from Infobase and populate availability."""
+    ordered_keys = uniq(edition_keys)
+    editions = site.get().get_many(ordered_keys) if ordered_keys else []
+    if preserve_order:
+        rank = {key: idx for idx, key in enumerate(ordered_keys)}
+        editions.sort(key=lambda ed: rank.get(ed.key, len(ordered_keys)))
+    else:
+        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+
+    from openlibrary.book_providers import EbookAccess
+
+    access_by_key: dict[str, str | None] = dict(ebook_access or {})
+    # Availability comes from Solr's ebook_access, so a page never waits on archive.org for it;
+    # load-availability.js checks in the browser whether borrowable copies are free.
+    if not query_db and (missing := [ed.key for ed in editions if ed.ocaid and ed.key not in access_by_key]):
+        try:
+            access_by_key |= get_solr_edition_access(missing)
+        except Exception:
+            logger.exception("Failed to fetch ebook_access for %s", missing)
+
+    # Only editions Solr can't answer for are asked about here
+    availability = lending.get_availability("identifier", [ed.ocaid for ed in editions if ed.ocaid and not access_by_key.get(ed.key)])
+    for ed in editions:
+        if ed.ocaid and (access := access_by_key.get(ed.key)):
+            ed.availability = lending.get_ebook_access_availability(ed.ocaid, EbookAccess.from_solr_str(access))
+        else:
+            ed.availability = availability.get(ed.ocaid) or {"status": "error"}
+    return editions
 
 
 def follow_redirect(doc):
@@ -757,28 +796,37 @@ class Work(models.Work):
             edition_keys = self._get_sorted_edition_keys_db(ebooks_only=ebooks_only, limit=limit)
 
         edition_keys.extend(keys or [])
-        editions = site.get().get_many(uniq(edition_keys))
-        editions.sort(key=lambda ed: ed.get_publish_year() or -sys.maxsize, reverse=True)
+        return hydrate_editions(edition_keys, ebook_access=ebook_access, query_db=query_db)
 
-        from openlibrary.book_providers import EbookAccess
+    def get_sorted_editions_page(
+        self,
+        *,
+        ebooks_only: bool = False,
+        solr_limit: int | None = 10,
+        db_limit: int | None = None,
+        keys: list[str] | None = None,
+    ) -> tuple[list[Edition], int | None]:
+        """Get one SSR page of editions plus total Solr hit count when indexed.
 
-        # Availability comes from Solr's ebook_access, so a page never waits on archive.org for it;
-        # load-availability.js checks in the browser whether borrowable copies are free.
-        if not query_db and (missing := [ed.key for ed in editions if ed.ocaid and ed.key not in ebook_access]):
-            try:
-                ebook_access |= get_solr_edition_access(missing)
-            except Exception:
-                logger.exception("Failed to fetch ebook_access for %s", missing)
+        Returns `(editions, num_found)` when served via Solr so the editions table
+        can paginate lazily without hydrating every record upfront, or
+        `(editions, None)` when falling back to Infogami DB.
+        """
+        try:
+            if self._solr_data:
+                result = query_solr_editions_for_work(
+                    work_key=self.key,
+                    ebooks_only=ebooks_only,
+                    limit=solr_limit,
+                )
+                edition_keys = [*result.keys, *(keys or [])]
+                return hydrate_editions(edition_keys, ebook_access=result.ebook_access), result.num_found
+        except Exception:
+            logger.exception("Failed to fetch paginated Solr edition keys for work %s, falling back to DB", self.key)
 
-        # Only editions Solr can't answer for are asked about here
-        availability = lending.get_availability("identifier", [ed.ocaid for ed in editions if ed.ocaid and not ebook_access.get(ed.key)])
-        for ed in editions:
-            if ed.ocaid and (access := ebook_access.get(ed.key)):
-                ed.availability = lending.get_ebook_access_availability(ed.ocaid, EbookAccess.from_solr_str(access))
-            else:
-                ed.availability = availability.get(ed.ocaid) or {"status": "error"}
-
-        return editions
+        edition_keys = self._get_sorted_edition_keys_db(ebooks_only=ebooks_only, limit=db_limit)
+        edition_keys.extend(keys or [])
+        return hydrate_editions(edition_keys, query_db=True), None
 
     def _get_sorted_edition_keys_db(
         self,

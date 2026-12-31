@@ -10,7 +10,13 @@ from infogami.utils import delegate, macro
 from openlibrary.core import db, lending
 from openlibrary.plugins.upstream import code as upstream_code
 from openlibrary.plugins.upstream import utils as upstream_utils
-from openlibrary.plugins.worksearch.code import get_solr_edition_access_for_work, get_solr_scan_access
+from openlibrary.plugins.worksearch.code import (
+    SolrWorkEditionsResult,
+    _normalize_edition_table_query,
+    get_solr_edition_access_for_work,
+    get_solr_scan_access,
+    query_solr_editions_for_work,
+)
 from openlibrary.plugins.worksearch.schemes.editions import EditionSearchScheme
 from openlibrary.utils.request_context import site as req_site
 
@@ -78,6 +84,45 @@ class TestGetSolrEditionAccessForWork:
     def test_empty_work_key_short_circuits(self, mock_run_solr):
         assert get_solr_edition_access_for_work("", ebooks_only=False, limit=10) == {}
         mock_run_solr.assert_not_called()
+
+    @patch("openlibrary.plugins.worksearch.code.run_solr_query")
+    def test_paginated_query_forwards_offset_sort_q_and_returns_num_found(self, mock_run_solr, monkeypatch):
+        monkeypatch.setattr(
+            "openlibrary.plugins.worksearch.code.language_name_maps",
+            lambda: ({"spa": "Spanish"}, {"spanish": "spa"}),
+        )
+        mock_run_solr.return_value = MagicMock(
+            docs=[{"key": "/books/OL5M", "ebook_access": "borrowable"}, {"key": "/books/OL6M"}],
+            num_found=279,
+            error=None,
+        )
+
+        result = query_solr_editions_for_work(
+            "/works/OL82536W",
+            q="0-851-23456-7 Spanish",
+            ebooks_only=True,
+            offset=20,
+            limit=10,
+            sort="old",
+        )
+
+        assert result == SolrWorkEditionsResult(ebook_access={"/books/OL5M": "borrowable", "/books/OL6M": None}, num_found=279)
+        _, kwargs = mock_run_solr.call_args
+        assert kwargs["offset"] == 20
+        assert kwargs["rows"] == 10
+        assert kwargs["sort"] == "old"
+        assert mock_run_solr.call_args.args[1] == {"q": "0851234567 (Spanish OR language:spa)"}
+
+    def test_normalize_edition_table_query_handles_isbns_quotes_and_languages(self, monkeypatch):
+        monkeypatch.setattr(
+            "openlibrary.plugins.worksearch.code.language_name_maps",
+            lambda: ({"fre": "French"}, {"french": "fre"}),
+        )
+        assert _normalize_edition_table_query("   ") == "*:*"
+        assert _normalize_edition_table_query('978-0-439-13636-5 "French Edition" french 2020') == (
+            '9780439136365 "French Edition" (french OR language:fre) 2020'
+        )
+        assert _normalize_edition_table_query("non-fiction") == "non-fiction"
 
 
 class TestWorkGetSortedEditionsRewire:
@@ -259,11 +304,16 @@ class TestWorkGetSortedEditionsRewire:
         monkeypatch.setattr(upstream_code.context, "user", None, raising=False)
         monkeypatch.setattr(lending, "get_availability", lambda kind, ids: {i: {"status": "open", "identifier": i, "is_readable": True} for i in ids})
         monkeypatch.setattr(upstream_models.Work, "_solr_data", {"key": "/works/OL1W"})
-        monkeypatch.setattr("openlibrary.plugins.upstream.models.get_solr_edition_access_for_work", lambda **kw: {"/books/OL1M": "public"})
+        monkeypatch.setattr(
+            "openlibrary.plugins.upstream.models.query_solr_editions_for_work",
+            lambda **kw: SolrWorkEditionsResult(ebook_access={"/books/OL1M": "public"}, num_found=1),
+        )
 
         html = str(upstream_code.view().GET("/works/OL1W"))
         assert "Solr Key Render Work" in html
         assert 'data-lending-state="open"' in html
+        assert 'data-lazy="true"' in html
+        assert 'data-total-count="1"' in html
 
     def test_availability_comes_from_solr_without_asking_archive_org(self, mock_site, monkeypatch):
         work = mock_site.quicksave("/works/OL82536W", "/type/work", title="Test Work", edition_count=2)

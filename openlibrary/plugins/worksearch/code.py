@@ -19,7 +19,7 @@ from markupsafe import Markup
 from infogami import config
 from infogami.infobase.client import storify
 from infogami.utils.view import public
-from openlibrary.core.fulltext import is_passage_query
+from openlibrary.core.fulltext import is_passage_query, language_name_maps
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.lending import add_availability_async, add_ebook_access_availability
 from openlibrary.core.models import Edition, ThingKey
@@ -1265,6 +1265,83 @@ def validate_search_json_query(q: str | None) -> str | None:
     return None
 
 
+_ISBN_HYPHEN_RE = re.compile(r"\d[\d-]{8,}[\dXx]")
+_CANONICAL_ISBN_RE = re.compile(r"\d{9}[\dXx]|\d{12}[\dXx]")
+_QUERY_TOKEN_RE = re.compile(r'"[^"]*"|\S+')
+
+
+@dataclass(frozen=True)
+class SolrWorkEditionsResult:
+    """Paginated edition access lookup result from Solr for a single work."""
+
+    ebook_access: dict[ThingKey, str | None]
+    num_found: int
+
+    @property
+    def keys(self) -> list[ThingKey]:
+        return list(self.ebook_access)
+
+
+def _normalize_edition_table_query(q: str) -> str:
+    """Normalize table search input for Solr edition queries.
+
+    Strips hyphens from ISBN-shaped tokens (so dashed ISBNs match the string
+    `isbn` field) and expands plain language names like "Spanish" to also
+    match the 3-letter MARC `language` field.
+    """
+    stripped = q.strip()
+    if not stripped:
+        return "*:*"
+
+    _, name_to_code = language_name_maps()
+    tokens: list[str] = []
+    for match in _QUERY_TOKEN_RE.finditer(stripped):
+        token = match.group(0)
+        if token.startswith('"') or ":" in token or "*" in token or token in ("AND", "OR", "NOT"):
+            tokens.append(token)
+            continue
+        if "-" in token and _ISBN_HYPHEN_RE.fullmatch(token):
+            normalized = normalize_isbn(token)
+            if normalized and _CANONICAL_ISBN_RE.fullmatch(normalized):
+                tokens.append(normalized)
+                continue
+        if lang_code := name_to_code.get(token.casefold()):
+            tokens.append(f"({token} OR language:{lang_code})")
+            continue
+        tokens.append(token)
+    return " ".join(tokens) or "*:*"
+
+
+def query_solr_editions_for_work(
+    work_key: ThingKey,
+    *,
+    q: str = "",
+    ebooks_only: bool = False,
+    offset: int = 0,
+    limit: int | None = 10,
+    # Readable copies first, so a limited result is a good pool for picking the main edition
+    sort: str = "ebook_access desc,new",
+) -> SolrWorkEditionsResult:
+    """Query paginated edition access map and total hit count from Solr for a work."""
+    if not work_key:
+        return SolrWorkEditionsResult(ebook_access={}, num_found=0)
+
+    work_olid = work_key.removeprefix("/works/")
+    filters = [f"work_key:{work_olid}"]
+    if ebooks_only:
+        filters.append("ebook_access:[printdisabled TO *]")
+    response = _query_edition_response(
+        filters,
+        ["key", "ebook_access"],
+        rows=limit if limit is not None else 10000,
+        sort=sort,
+        q=_normalize_edition_table_query(q),
+        offset=offset,
+    )
+    ebook_access = {str(doc["key"]): doc.get("ebook_access") for doc in (response.docs or []) if doc.get("key")}
+    return SolrWorkEditionsResult(ebook_access=ebook_access, num_found=int(response.num_found or 0))
+
+
 def get_solr_edition_access_for_work(
     work_key: ThingKey,
     ebooks_only: bool = False,
@@ -1273,15 +1350,12 @@ def get_solr_edition_access_for_work(
     sort: str = "ebook_access desc,new",
 ) -> dict[ThingKey, str | None]:
     """Sorted edition keys for a normalized `/works/OL123W` work key, each with its ``ebook_access``."""
-    if not work_key:
-        return {}
-
-    work_olid = work_key.removeprefix("/works/")
-    filters = [f"work_key:{work_olid}"]
-    if ebooks_only:
-        filters.append("ebook_access:[printdisabled TO *]")
-
-    return _query_edition_access(filters, rows=limit if limit is not None else 10000, sort=sort)
+    return query_solr_editions_for_work(
+        work_key,
+        ebooks_only=ebooks_only,
+        limit=limit,
+        sort=sort,
+    ).ebook_access
 
 
 def get_solr_edition_access(edition_keys: list[ThingKey]) -> dict[ThingKey, str | None]:
@@ -1302,10 +1376,22 @@ def _query_edition_access(filters: list[str], rows: int, sort: str | None = None
 
 
 def _query_editions(filters: list[str], fields: list[str], rows: int, sort: str | None = None) -> list[dict]:
+    return _query_edition_response(filters, fields, rows, sort).docs or []
+
+
+def _query_edition_response(
+    filters: list[str],
+    fields: list[str],
+    rows: int,
+    sort: str | None = None,
+    *,
+    q: str = "*:*",
+    offset: int = 0,
+) -> SearchResponse:
     response = run_solr_query(
         EditionSearchScheme(),
-        {"q": "*:*"},
-        offset=0,
+        {"q": q},
+        offset=offset,
         rows=rows,
         fields=fields,
         sort=sort,
@@ -1315,7 +1401,7 @@ def _query_editions(filters: list[str], fields: list[str], rows: int, sort: str 
     )
     if response.error or response.num_found is None:
         raise RuntimeError(response.error or "Solr edition query failed")
-    return response.docs or []
+    return response
 
 
 def setup():

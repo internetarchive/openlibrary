@@ -10,7 +10,7 @@ if typing.TYPE_CHECKING:
 
 logger = logging.getLogger("openlibrary.worksearch")
 
-_EDITION_QF = "title^40 alternative_title^20 author_name^20 isbn^10 publisher^5"
+_EDITION_QF = "title^40 subtitle^20 alternative_title^20 author_name^20 isbn^10 publisher^5 publish_date^5 edition_name^5 format^2 oclc lccn ia"
 
 
 class EditionSearchScheme(SearchScheme):

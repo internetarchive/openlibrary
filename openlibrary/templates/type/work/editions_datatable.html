@@ -1,26 +1,34 @@
-$def with (work, editions=None, edition=None, editions_limit=None, lending_state=None)
+$def with (work, editions=None, edition=None, editions_limit=None, lending_state=None, editions_total=None, editions_ebooks_only=False, mode=None)
 
 $ edition_list_start = time()
+$ editions_list = editions if editions is not None else work.get_sorted_editions()
+$ total_count = editions_total if editions_total is not None else len(editions_list)
+$ is_lazy = editions_total is not None
+$ is_all_mode = (mode or "").lower() == "all"
 
-$if (editions_limit and len(editions) > editions_limit) or (len(editions) < work.edition_count):
+$if (not is_all_mode and total_count < work.edition_count) or (editions_limit and len(editions_list) > editions_limit):
   <p class="small sansserif featured-count">
-
-    $ungettext('Showing %(count)d featured edition.', 'Showing %(count)d featured editions.', len(editions), count=len(editions))
+    $if is_lazy:
+      $ungettext('Showing %(count)d readable edition.', 'Showing %(count)d readable editions.', total_count, count=total_count)
+    $else:
+      $ungettext('Showing %(count)d featured edition.', 'Showing %(count)d featured editions.', len(editions_list), count=len(editions_list))
     <a href="?mode=all">$_("View all %(count)d editions?", count=work.edition_count)</a>
   </p>
-$if editions and len(editions):
-  $if len(editions) >= 4:
+$if editions_list and len(editions_list):
+  $if total_count >= 4:
     <div id="editions-controls" class="editions-table__controls" hidden>
       <label>
         <select>
           $for length in (3, 10, 25, 50, 100):
             <option value="$length">$length</option>
-          <option value="-1">$_("All")</option>
+          $if not is_lazy or total_count <= 100:
+            <option value="-1">$_("All")</option>
         </select>
       </label>
       <label>$_("Search:") <input type="search"></label>
     </div>
-  <table id="editions" class="editions-table editions-table--progressively-enhanced">
+  $ selected_edition_key = edition.key if edition else ""
+  <table id="editions" class="editions-table editions-table--progressively-enhanced" data-work-key="$work.key" data-ebooks-only="$('true' if editions_ebooks_only else 'false')" data-total-count="$total_count" data-selected-edition="$selected_edition_key" data-lazy="$('true' if is_lazy else 'false')">
       <thead>
       <tr>
           <th class="title" scope="col"><button type="button" disabled>$_('Edition')<span class="sort-indicator">
@@ -36,11 +44,10 @@ $if editions and len(editions):
       </tr>
       </thead>
       <tbody>
-          $ editions = editions or work.get_sorted_editions()
-          $ index_padding = len(str(len(editions)))
-          $for book in editions:
+          $ index_padding = len(str(max(1, total_count)))
+          $for book in editions_list:
               $ edition_sort_key = str(loop.index0+1).zfill(index_padding)
-              $if book.key == edition.key:
+              $if edition and book.key == edition.key:
                 <tr class="highlight">
                   $# This enables us to always render a select edition first in the table (default)
                   $:render_template("books/edition-sort", book, edition_sort_key, render_first=True, lending_state=lending_state)
@@ -51,7 +58,7 @@ $if editions and len(editions):
                 </tr>
       </tbody>
   </table>
-  $if len(editions) >= 4:
+  $if total_count >= 4:
     <output id="editions-info" class="editions-table__info" hidden></output>
   $# Hidden until there is more than one page of results.
   <div id="editions-pagination" class="ol-pagination-wrapper" hidden>
