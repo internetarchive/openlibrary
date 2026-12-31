@@ -23,6 +23,8 @@ Accepts JSON, MARC binary, MARC XML, RDF, or OPDS format. The handler in `import
 
 The `?preview=true` query param runs the full parse + dedup without writing.
 
+**Naming the work.** A record may carry `openlibrary_work` (e.g. `"OL45883W"`) when the importer has already matched it to a work. A *new* edition is then attached to that work instead of the author/title guess (`find_matching_work`). Redirects are followed once. If the id does not resolve to a live work (it does not exist, or is not a work), a warning is logged and normal matching applies. A record that matches an *existing* edition keeps that edition's work.
+
 **Response:**
 
 ```json

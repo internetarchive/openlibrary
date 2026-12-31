@@ -123,6 +123,12 @@
         }
       ]
     },
+    "openlibrary_work": {
+      "type": "string",
+      "pattern": "^OL\\d+W$",
+      "description": "The Open Library work this book belongs to, if the importer already knows it. Used for a new edition when it resolves to a live work; otherwise ignored and the work is matched as usual.",
+      "examples": ["OL45883W"]
+    },
     "cover": {
       "type": "string",
       "description": "URL for an edition's cover",
