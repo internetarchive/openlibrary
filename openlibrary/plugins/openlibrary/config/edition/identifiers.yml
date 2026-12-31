@@ -49,11 +49,6 @@ identifiers:
     notes: ''
     url: https://www.biodiversitylibrary.org/bibliography/@@@
     website: https://www.biodiversitylibrary.org
--   label: Oxford University Bodleian Library Aleph System Number
-    name: bodleian,_oxford_university
-    notes: ''
-    url: http://solo.bodleian.ox.ac.uk/OXVU1:LSCOP_OX:oxfaleph@@@
-    website: https://www.bodleian.ox.ac.uk/
 -   label: BookBrainz
     name: bookbrainz
     url: https://bookbrainz.org/edition/@@@
@@ -85,10 +80,6 @@ identifiers:
     notes: ''
     url: https://bostonpl.bibliocommons.com/v2/record/@@@
     website: https://bostonpl.bibliocommons.com
--   label: British Library
-    name: british_library
-    notes: ''
-    website: https://www.bl.uk/
 -   label: Cornell University ecommons
     name: cornell_university_online_library
     notes: Cornell's Digital Repository
@@ -141,7 +132,6 @@ identifiers:
     website: http://freebase.com/
 -   label: Folio
     name: folio
-    notes: null
     url: https://folio.com.ua/books/@@@
 -   label: Goodreads
     name: goodreads
@@ -151,7 +141,6 @@ identifiers:
     url: https://books.google.com/books?id=@@@
 -   label: Grand Comics Database
     name: grand_comics_database
-    notes: null
     url: https://www.comics.org/issue/@@@
     website: https://www.comics.org
 -   label: Hathi Trust
@@ -169,7 +158,6 @@ identifiers:
     website: https://ilmiolibro.kataweb.it
 -   label: INDUCKS
     name: inducks
-    notes: null
     url: https://inducks.org/issue.php?c=@@@
     website: https://inducks.org
 -   label: Internet Archive
@@ -225,7 +213,7 @@ identifiers:
     website: https://www.ndl.go.jp/en/
 -   label: National Library of Australia
     name: nla
-    url: https://catalogue.nla.gov.au/Record/@@@
+    url: https://catalogue.nla.gov.au/catalog/@@@
     website: https://www.nla.gov.au/
 -   label: National Library of Ukraine
     name: nbuv
@@ -325,10 +313,10 @@ identifiers:
     name: publishamerica
     notes: ''
     website: http://www.publishamerica.com/
--   label: British National Bibliography
+-   label: British National Bibliography (BNB)
     name: british_national_bibliography
-    notes: ''
-    url: http://search.bl.uk/primo_library/libweb/action/display.do?doc=BLL01@@@
+    notes: e.g. GB7024692
+    url: https://bl.natbib-lod.org/advanced-search/publications?q=(nbn+exactly_matches+@@@)
     website: http://www.bl.uk/bibliographic/natbib.html
 -   label: Wikidata
     name: wikidata
@@ -341,7 +329,7 @@ identifiers:
     url: https://librivox.org/@@@
 -   label: OpenAlex
     name: open_alex
-    notes: e.g. https://openalex.org/W1502163132
+    notes: e.g. W1502163132
     url: https://openalex.org/@@@
 -   label: OpenStax
     name: openstax
@@ -356,7 +344,7 @@ identifiers:
     url: https://wikisource.org/wiki/@@@
 -   label: Yakaboo
     name: yakaboo
-    notes: eg https://www.yakaboo.ua/ua/zelene-svitlo.html
+    notes: e.g. zelene-svitlo
     url: https://www.yakaboo.ua/ua/@@@.html
 -   label: Infosoup
     name: infosoup
