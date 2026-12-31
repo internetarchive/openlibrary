@@ -130,6 +130,8 @@ def test_urlsafe():
 
     assert h.urlsafe("?a") == "a"
     assert h.urlsafe("a?") == "a"
+    assert h.urlsafe("Title\x00") == "Title"
+    assert h.urlsafe("a\x00b") == "a_b"
 
 
 @pytest.mark.parametrize("title", ["..", ".", " .. ", "?..", "../"])
