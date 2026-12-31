@@ -390,6 +390,11 @@ async def _serve_cover(request: Request, category: CoverCategory, key: str, valu
         return Response(content=read_image(d, size), media_type="image/jpeg", headers=headers)
     except OSError:
         return Response(status_code=404)
+    except ValueError:
+        # A tar-style filename with a NULL filename_<size> falls back to "covers_NNNN_NN.tar:offset:size-L.jpg",
+        # whose size segment can't be parsed. The cover isn't there, but the row is malformed, so log it.
+        logger.warning("cover %s: unreadable %s filename %r", d.id, SIZE_LOWER[size] or "original", d.filename)
+        return Response(status_code=404)
 
 
 @router.api_route("/{category}/{key}/{value}-{size:cover_size}.jpg", methods=["GET", "HEAD"], include_in_schema=False)

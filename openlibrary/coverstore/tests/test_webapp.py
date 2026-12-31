@@ -1,5 +1,6 @@
 import asyncio
 import datetime as dt
+import logging
 from typing import ClassVar
 
 import pytest
@@ -95,6 +96,42 @@ class TestUploadedCoverRedirect:
     def test_redirect_still_honours_conditional_requests(self, client):
         r = client.get("/b/id/12000000-M.jpg", headers={"If-None-Match": '"12000000-m"'}, follow_redirects=False)
         assert r.status_code == 304
+
+
+class TestTarFilenameWithNullSizedFilename:
+    """A row with a tar-style filename and a NULL filename_<size> is a 404, not a 500.
+
+    read_image() falls back to "covers_0003_38.tar:512:3-L.jpg", whose size segment
+    ("3-L.jpg") read_file() can't parse.
+    """
+
+    @pytest.fixture
+    def client(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(config, "data_root", str(tmp_path))
+        # read_file() opens the tar before parsing the size: without it this is an ordinary OSError.
+        tar_dir = tmp_path / "items" / "covers_0003"
+        tar_dir.mkdir(parents=True)
+        (tar_dir / "covers_0003_38.tar").write_bytes(b"\0" * 1024)
+
+        details = web.storage(
+            id=3_385_000,
+            uploaded=False,
+            created=dt.datetime(2021, 9, 26, 0, 45, 9),
+            filename="covers_0003_38.tar:512:3",
+            filename_l=None,
+        )
+        monkeypatch.setattr(code, "get_details", lambda coverid, size="": details)
+        monkeypatch.setattr(code, "is_cover_in_cluster", lambda coverid: False)
+        return TestClient(make_app())
+
+    def test_unparseable_size_is_a_404(self, client):
+        assert client.get("/b/id/3385000-L.jpg").status_code == 404
+
+    def test_unparseable_size_is_logged(self, client, caplog):
+        # The client only sees a 404, so the log is the only way to find a malformed row.
+        with caplog.at_level(logging.WARNING, logger="coverstore"):
+            client.get("/b/id/3385000-L.jpg")
+        assert "cover 3385000: unreadable l filename 'covers_0003_38.tar:512:3'" in caplog.text
 
 
 class TestProxyScheme:
