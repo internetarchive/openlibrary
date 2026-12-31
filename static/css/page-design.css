@@ -27,10 +27,6 @@
 @import "components/choice-list.css";
 @import "components/copy-button.css";
 
-/* Page and component titles set in the serif; import the face so it loads. */
-@import "fonts/literata.css";
-@import "fonts/schibsted-grotesk.css";
-
 .ds {
   --ds-gutter: var(--spacing-inset-md);
   --ds-sidebar-width: 208px;

@@ -17,8 +17,6 @@
 @import "components/header.css";
 @import "components/footer.css";
 @import "components/language.css";
-@import "fonts/literata.css";
-@import "fonts/schibsted-grotesk.css";
 
 /* ol-page first: the others refine its link colours at equal specificity. */
 @import "components/ol-page.css";
