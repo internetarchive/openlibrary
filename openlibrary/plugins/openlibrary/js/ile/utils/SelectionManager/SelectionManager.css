@@ -54,6 +54,12 @@ body.ile-toolbar-open ol-toast-region {
   border-left: 2px dotted var(--ile-toolbar-text-color);
   cursor: pointer;
 }
+#ile-toolbar .ile-action-status {
+  display: inline-block;
+  padding-block: var(--spacing-2xs);
+  padding-inline: var(--spacing-lg);
+  border-inline-start: 2px dotted var(--ile-toolbar-text-color);
+}
 #ile-selection-actions {
   display: inline-block;
 }

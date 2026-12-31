@@ -312,3 +312,53 @@ test('selecting and clearing an author handle restores text selection on the aut
     expect(link.classList.contains('ile-selected')).toBe(false);
     expect(link.draggable).toBe(false);
 });
+
+describe('SelectionManager toolbar: merge works limit (#10010)', () => {
+    /**
+     * @param {number} count - how many works to select
+     * @returns {HTMLElement} the toolbar's actions container
+     */
+    function renderToolbarWithWorks(count) {
+        const sm = new SelectionManager(null, '/search');
+        sm.ile = {
+            actions: document.createElement('div'),
+            selectionActions: document.createElement('div'),
+            bulkTagger: { hideTaggingMenu: vi.fn() },
+            setStatusText: vi.fn()
+        };
+        sm.selectedItems = { work: Array.from({ length: count }, (_, i) => `OL${i + 1}W`), edition: [], author: [] };
+        sm.updateToolbar();
+        return sm.ile.actions;
+    }
+
+    /**
+     * @param {HTMLElement} actions
+     * @returns {HTMLAnchorElement | undefined} the "Merge Works..." link, if shown
+     */
+    function findMergeLink(actions) {
+        return Array.from(actions.querySelectorAll('a')).find(link => link.textContent === 'Merge Works...');
+    }
+
+    test('links to the merge page for up to 50 works', () => {
+        const actions = renderToolbarWithWorks(50);
+        const olids = Array.from({ length: 50 }, (_, i) => `OL${i + 1}W`);
+
+        expect(findMergeLink(actions).getAttribute('href')).toBe(`/works/merge?records=${olids.join(',')}`);
+        expect(actions.querySelector('.ile-action-status')).toBeNull();
+    });
+
+    test('shows the limit as text instead of linking past 50 works', () => {
+        const actions = renderToolbarWithWorks(51);
+        const status = actions.querySelector('.ile-action-status');
+
+        expect(findMergeLink(actions)).toBeUndefined();
+        expect(status.textContent).toBe('Merge up to 50 works at a time (51 selected)');
+        expect(status.matches('a, button, [tabindex], [role], [title]')).toBe(false);
+    });
+
+    test('keeps the other actions available past 50 works', () => {
+        const actions = renderToolbarWithWorks(51);
+
+        expect(actions.querySelector('ol-menu-popover')).not.toBeNull();
+    });
+});
