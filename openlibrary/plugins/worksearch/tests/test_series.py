@@ -1,13 +1,19 @@
-"""A book's series: the chip above its title, with the series' total."""
+"""A book's series: the chip above its title, and the book page's Series section."""
 
 import httpx2
 import pytest
 import web
 from bs4 import BeautifulSoup
 
-from openlibrary.core.jinja import render_jinja_macro
+from openlibrary.core.jinja import render_jinja_macro, render_jinja_template
+from openlibrary.core.lists.model import get_work_sort_key
 from openlibrary.plugins.worksearch import series
-from openlibrary.plugins.worksearch.series import SeriesEdge, series_total
+from openlibrary.plugins.worksearch.series import SeriesBook, SeriesEdge, WorkSeries, series_total
+
+
+def book(position: str, key: str = "", **kwargs) -> SeriesBook:
+    defaults = {"title": f"Book {position}", "cover_id": None, "authors": ("Dav Pilkey",)}
+    return SeriesBook(key=key or f"/works/OL{position or 'x'}W", position=position, **{**defaults, **kwargs})
 
 
 class FakeSolr:
@@ -108,6 +114,58 @@ async def test_one_query_fetches_the_positions_in_every_series(solr):
 
 
 @pytest.mark.asyncio
+async def test_one_query_fetches_the_books_of_every_series_in_reading_order(solr):
+    fake = solr(
+        [
+            {"key": "/works/OL2W", "title": "Two", "series_key": ["OL1L"], "series_position": ["2"], "author_name": ["A"], "cover_i": 5},
+            {"key": "/works/OL1W", "title": "One", "series_key": ["OL9L", "OL1L", "OL2L"], "series_position": ["4", "1", ""]},
+        ]
+    )
+
+    books, complete = await series.get_series_books_async(["OL1L", "OL2L"])
+
+    assert complete
+
+    assert fake.queries == ["series_key:(OL1L OR OL2L)"]
+    assert [(b.key, b.position) for b in books["OL1L"]] == [("/works/OL1W", "1"), ("/works/OL2W", "2")]
+    assert [(b.key, b.position) for b in books["OL2L"]] == [("/works/OL1W", "")]
+    assert books["OL1L"][1].cover_url.endswith("/b/id/5-M.jpg")
+
+
+def test_books_sort_as_the_series_page_sorts_them():
+    books = [book("1-7"), book(""), book("10"), book("2.5"), book("2"), book("1-3"), book("Prequel"), book("1")]
+
+    ours = sorted(books, key=series._sort_key)
+    theirs = sorted(books, key=lambda b: get_work_sort_key((b, {"position": b.position})))  # type: ignore[arg-type]
+
+    assert [b.position for b in ours] == [b.position for b in theirs]
+    assert [b.position for b in ours][:4] == ["1", "2", "2.5", "10"]
+
+
+@pytest.mark.parametrize(
+    ("title", "subtitle", "short"),
+    [
+        ("Captain Underpants and the Attack of the Talking Toilets", None, "The Attack of the Talking Toilets"),
+        ("Captain Underpants & the perilous plot", None, "The perilous plot"),
+        ("Captain Underpants: the invasion", None, "The invasion"),
+        # A title that is only the series' name gives way to its subtitle.
+        ("Captain Underpants", "The First Epic Novel", "The First Epic Novel"),
+        ("Captain Underpants", None, "Captain Underpants"),
+        # Too little left over to stand alone.
+        ("Captain Underpants 2", None, "Captain Underpants 2"),
+        ("Captain Underpants (series) 1-4", None, "Captain Underpants (series) 1-4"),
+        ("Captain Underpants 1-12", None, "Captain Underpants 1-12"),
+        ("Captain Underpants' Big Book", None, "Captain Underpants' Big Book"),
+        # The series' name is only the start of a longer word.
+        ("Captain Underpantsless Returns", None, "Captain Underpantsless Returns"),
+        ("The Adventures of Captain Underpants", None, "The Adventures of Captain Underpants"),
+    ],
+)
+def test_the_short_title_drops_the_series_name(title, subtitle, short):
+    assert book("1", title=title, subtitle=subtitle).short_title("Captain Underpants") == short
+
+
+@pytest.mark.asyncio
 async def test_no_series_means_no_query(solr):
     fake = solr()
 
@@ -131,6 +189,18 @@ async def test_a_series_with_more_books_than_the_query_returns_has_no_total(solr
 
     solr(docs, num_found=101)
     assert await series.get_series_totals_async(docs[:1]) == {}
+
+
+def test_a_series_with_more_books_than_the_query_returns_still_lists_them_without_a_count(solr, english):
+    solr([{"key": f"/works/OL{n}W", "title": f"Book {n}", "series_key": ["OL1L"], "series_position": [str(n)]} for n in (1, 2)], num_found=3)
+    work = web.storage(key="/works/OL1W", series=[{"series": web.storage(key="/series/OL1L", name="Crime Classics"), "position": "1"}])
+
+    [crime_classics] = series.get_work_series(work)
+    section = BeautifulSoup(render_jinja_template("books/series.html.jinja", work_series=[crime_classics]), "lxml")
+
+    assert crime_classics.edge.total is None
+    assert len(section.select(".work-series__book")) == 2
+    assert section.select_one(".work-series__count") is None
 
 
 @pytest.mark.asyncio
@@ -173,12 +243,16 @@ def test_a_work_gets_each_of_its_series_with_its_own_place_in_it(solr):
         ],
     )
 
-    assert series.get_work_series(work) == [
-        SeriesEdge("OL1L", "Land of Oz", "1", 2),
-        # A series record with no name goes by its ID.
-        SeriesEdge("OL2L", "OL2L", "14", None),
-        SeriesEdge("OL3L", "Not indexed yet", None, None),
-    ]
+    first, second, third = series.get_work_series(work)
+
+    assert first.edge == SeriesEdge("OL1L", "Land of Oz", "1", 2)
+    assert first.has_other_books
+    assert first.current_index == 0
+    # A series record with no name goes by its ID.
+    assert second.edge == SeriesEdge("OL2L", "OL2L", "14", None)
+    assert not second.has_other_books
+    assert third.edge == SeriesEdge("OL3L", "Not indexed yet", None, None)
+    assert third.books == []
 
 
 def test_a_work_in_no_series_looks_nothing_up(solr):
@@ -187,3 +261,37 @@ def test_a_work_in_no_series_looks_nothing_up(solr):
     assert series.get_work_series(web.storage(key="/works/OL1W")) == []
     assert series.get_work_series(None) == []
     assert fake.queries == []
+
+
+def work_series(*positions: str, work_key: str = "/works/OL1W") -> WorkSeries:
+    books = [book(position) for position in positions]
+    return WorkSeries(SeriesEdge("OL1L", "Captain Underpants", "1", None), books, work_key)
+
+
+def test_the_series_section_lists_the_series_books_and_marks_this_one(english):
+    html = render_jinja_template("books/series.html.jinja", work_series=[work_series("1", "2", "", work_key="/works/OL2W")])
+
+    section = BeautifulSoup(html, "lxml").select_one("section.work-series")
+    assert section.select_one(".work-series__name a")["href"] == "/series/OL1L/Captain_Underpants"
+    assert section.select_one(".work-series__count").get_text() == "3 books"
+    assert section.select_one("ol-carousel")["start-item"] == "1"
+    books = section.select(".work-series__book")
+    # A book with no place in the series gets no number.
+    assert [b.select_one(".work-series__position").get_text() if b.select_one(".work-series__position") else None for b in books] == ["#1", "#2", None]
+    assert [b.get("aria-current") for b in books] == [None, "true", None]
+    assert books[0].select_one("a.work-series__book-title")["href"] == "/works/OL1W/Book_1"
+    assert books[0].select_one("ol-shelf-button")["work-key"] == "/works/OL1W"
+
+
+def test_two_series_share_one_section(english):
+    html = render_jinja_template("books/series.html.jinja", work_series=[work_series("1", "2"), work_series("1", "2")])
+
+    soup = BeautifulSoup(html, "lxml")
+    assert len(soup.select("section.work-series")) == 1
+    assert len(soup.select(".work-series__block")) == 2
+
+
+def test_a_series_with_no_other_book_gets_no_section(english):
+    html = render_jinja_template("books/series.html.jinja", work_series=[work_series("1"), work_series()])
+
+    assert BeautifulSoup(html, "lxml").select_one(".work-series") is None

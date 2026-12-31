@@ -1,0 +1,109 @@
+/* The book page's Series section: a "Series" heading, then a row of covers per series. */
+.work-series {
+  margin-block: var(--spacing-section-gap);
+  padding-block-start: var(--spacing-section-gap);
+  border-block-start: var(--border-divider);
+}
+
+.work-series__title {
+  margin: 0 0 var(--spacing-stack-md);
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-title-large);
+  font-weight: var(--font-weight-heading);
+  line-height: var(--line-height-tight);
+  color: var(--color-text-heading);
+}
+
+.work-series__block + .work-series__block {
+  margin-block-start: var(--spacing-xl);
+}
+
+.work-series__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-stack-xs) var(--spacing-inline-md);
+  margin-block-end: var(--spacing-md);
+}
+
+.work-series__name {
+  margin: 0;
+  font-size: var(--font-size-title-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-title);
+}
+
+.work-series__name a:any-link {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.work-series__name a:hover {
+  text-decoration: underline;
+}
+
+.work-series__count {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.work-series__all {
+  margin-inline-start: auto;
+  font-size: var(--font-size-body-small);
+}
+
+.work-series__book {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--spacing-2xs);
+  min-width: 0;
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-snug);
+}
+
+.work-series__book > ol-book-cover {
+  justify-self: stretch;
+  margin-block-end: var(--spacing-2xs);
+}
+
+/* Matches the series chip above the book page's title; the book being looked at gets it inverted. */
+.work-series__position {
+  padding: 0 var(--spacing-2xs);
+  border-radius: var(--border-radius-badge);
+  background: color-mix(in srgb, var(--ink-overlay) 12%, transparent);
+  font-family: var(--font-family-button);
+  font-weight: var(--font-weight-medium);
+}
+
+.work-series__book[aria-current] .work-series__position {
+  background: var(--color-surface-inverse);
+  color: var(--color-text-inverse);
+}
+
+.work-series__book-title:any-link {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.work-series__book-title:hover {
+  text-decoration: underline;
+}
+
+/* The save button waits for hover on a fine pointer, as on the site's carousels; once shelved it stays. */
+@media (hover: hover) and (pointer: fine) {
+  .work-series__book ol-book-cover > ol-shelf-button:not([shelf]) {
+    opacity: 0;
+  }
+
+  .work-series__book ol-book-cover:hover > ol-shelf-button,
+  .work-series__book ol-book-cover[link-focus] > ol-shelf-button,
+  .work-series__book ol-book-cover > ol-shelf-button:focus-within,
+  .work-series__book ol-book-cover > ol-shelf-button[open] {
+    opacity: 1;
+  }
+}

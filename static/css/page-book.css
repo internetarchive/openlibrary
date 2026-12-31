@@ -61,6 +61,7 @@
 @import "components/tagging-menu.css";
 @import "components/reading-goal.css";
 @import "components/work-title-and-author.css";
+@import "components/work-series.css";
 @import "components/share-popover.css";
 
 /* Tablet: @width-breakpoint-tablet = 768px */
