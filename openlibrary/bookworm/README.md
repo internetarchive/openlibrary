@@ -120,15 +120,60 @@ SELECT i.status, count(*) FROM import_item i
 
 Deliberately not date-scoped, unlike `bwb_opds_imports.py`. That convention
 exists for append-only importers, where a date is the only way to ask what a run
-brought in. A feed re-offering a record updates its existing row rather than
-adding one, so a date would segment nothing and would fragment the per-feed
-view. Batch size is bounded by the feed's corpus rather than by uptime, and
+brought in. A feed re-offering an *unchanged* record reuses its existing row
+rather than adding one (and a changed record adds a new content-version row —
+see *Record identity* below), so a date would segment nothing and would fragment
+the per-feed view. Batch size is bounded by the feed's corpus rather than by uptime, and
 `import_item.batch_id` is indexed. For recency, use `import_item.import_time`,
 which is per record and more precise than a batch date.
 
 Dedup is independent of batching: `Batch.dedupe_items` filters on `ia_id` across
 the whole `import_item` table, so a record staged last month is not re-added
 today.
+
+### Record identity (`ia_id`)
+
+The `ia_id` dedup keys on — the key of a record's `import_item` row — is
+**content-addressed**:
+
+```
+{provider}:{local_id}:{sha}
+```
+
+where `sha` is the first 12 hex chars of a sha256 over the *normalized import
+record we would submit* (see `identity.py`). The harvester forms this id as it
+stages records (`harvest._submit`), through one helper
+(`identity.content_addressed_ia_id`), so OPDS and every non-OPDS source get it
+identically.
+
+The sha is what lets dedup keep **uniqueness** without sacrificing **updates**:
+
+- an unchanged record hashes the same → same `ia_id` → deduped (not re-imported);
+- a changed record hashes differently → new `ia_id` → staged as a new row (the
+  update flows through).
+
+The hash is of the normalized `rec`, not the raw upstream bytes, so the id churns
+in exactly the cases we want a re-import — the source changed, **or we improved
+our parser** — and not on upstream whitespace. `source_records` is excluded from
+the hashed payload (it is the stable identity prefix, constant across a book's
+versions), and the payload is serialized with sorted keys so field order never
+changes the hash.
+
+> **The sha lives on the `ia_id` only — not on the record's `source_records`.**
+> `source_records` stays the clean `{provider}:{local_id}`: it is provenance the
+> catalog reads and stores on editions, and `add_book` matches `ID_MATCHED_SOURCES`
+> feeds (Gutenberg, Standard Ebooks, Wikisource) on the id embedded in it. A sha
+> there would break that strong-id match and append one `source_records` entry
+> per version to every edition. The `ia_id` is the import queue's dedup key; the
+> two are deliberately distinct.
+
+> **The same book accumulates one `import_item` per content version.** This is
+> intended: it is the version audit trail. `add_book` matches every version to
+> the same edition/work, so the catalog is not duplicated — only the import queue
+> keeps a row per version. The `modified`/cursor watermark is a cheap pre-filter
+> for *what to fetch*; the sha is the authoritative *identity*. The two are not
+> conflated — a provider that bumps `modified` without changing content hashes to
+> the same id and does not re-stage.
 
 ### How acquisitions are stored
 
@@ -162,9 +207,12 @@ feed.
 > `import_item.data` — `ImportItem.set_status` NULLs `data` on every terminal
 > status, so for the oldest records there is nothing left there to compare.
 >
-> A consequence worth knowing before debugging: a parsing fix that changes the
-> shape of a record but not its acquisitions will **not** re-stage anything.
-> Delete the affected rows to force a re-import.
+> A consequence worth knowing before debugging: for a feed **with**
+> acquisitions, this gate runs before the identity sha matters, so a parsing fix
+> that changes the shape of a record but not its acquisitions will **not**
+> re-stage anything — delete the affected rows to force a re-import. A feed
+> **without** acquisitions (e.g. Book Dash) has no such gate, so a parser fix
+> there changes the content sha and re-stages on its own.
 
 ## Cron
 

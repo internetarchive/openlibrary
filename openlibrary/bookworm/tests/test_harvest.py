@@ -1,6 +1,7 @@
 import datetime as dt
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Final
 
@@ -12,6 +13,7 @@ from openlibrary.bookworm import harvest, opds
 from openlibrary.bookworm.adapters import bookdash as bookdash_adapter
 from openlibrary.bookworm.adapters.bookdash import BookdashAdapter
 from openlibrary.bookworm.harvest import _as_utc
+from openlibrary.bookworm.identity import SHA_LENGTH
 from openlibrary.bookworm.registry import CURSOR_MODIFIED_SINCE, FeedRegistry
 from openlibrary.core.acquisitions import Acquisition
 from openlibrary.core.db import get_db
@@ -46,6 +48,17 @@ CREATE TABLE import_item (
 
 def feed_page(name: str) -> dict:
     return {"publications": json.loads((SAMPLES / f"{name}.json").read_text()), "links": []}
+
+
+def identity(ia_id: str) -> str:
+    """The stable ``provider:local_id`` of a content-addressed id (#14923).
+
+    Harvested ids end in ``:{sha}``; tests that care which *book* was staged (not
+    which content version) compare this prefix.
+    """
+    prefix, sha = ia_id.rsplit(":", 1)
+    assert re.fullmatch(rf"[0-9a-f]{{{SHA_LENGTH}}}", sha), ia_id
+    return prefix
 
 
 class FakeResponse:
@@ -108,7 +121,7 @@ def test_harvest_bwb_submits_import_items_carrying_acquisitions(bookworm_db):
     assert result["records"] == 2
 
     rows = list(bookworm_db.select("import_item"))
-    assert {r.ia_id for r in rows} == {"betterworldbooks:9781737408802", "betterworldbooks:9798995425007"}
+    assert {identity(r.ia_id) for r in rows} == {"betterworldbooks:9781737408802", "betterworldbooks:9798995425007"}
     data = json.loads(rows[0].data)
     assert data["acquisitions"][0]["provider_name"] == "betterworldbooks"
     assert data["acquisitions"][0]["data"]["access"] == "buy"
@@ -408,7 +421,14 @@ def test_legacy_rows_without_a_status_still_harvest(bookworm_db):
 
 def test_a_changed_price_is_restaged_for_the_catalog(bookworm_db):
     """The reason the Feed Registry exists: a BWB price change must reach the
-    catalog. add_items would drop it, because the ia_id already exists."""
+    catalog.
+
+    The content sha in the ``ia_id`` (#14923) is what delivers this. Before it,
+    an updated record kept the same ``provider:local_id`` id and was deduped away
+    across batches -- uniqueness at the cost of the update. Now the changed
+    record hashes to a new id and stages as a new row, so the new price reaches
+    import while the prior version's row stays as the audit trail.
+    """
     _register_active("betterworldbooks", "https://bwb/opds", id_strategy="isbn")
     feed = FeedRegistry.find("betterworldbooks", "https://bwb/opds")
     page = feed_page("bwb")
@@ -416,17 +436,18 @@ def test_a_changed_price_is_restaged_for_the_catalog(bookworm_db):
     harvest.harvest_feed(feed, session=session, now=NOW)
 
     before = {r.ia_id: json.loads(r.data) for r in bookworm_db.select("import_item")}
-    first_id = next(iter(before))
-    original_price = before[first_id]["acquisitions"][0]["data"].get("price")
+    target_id = next(r for r in before if identity(r) == "betterworldbooks:9781737408802")
+    original_price = before[target_id]["acquisitions"][0]["data"]["price"]
+    assert original_price["value"] != 99.99
 
-    # The provider raises a price and bumps `modified`.
+    # The provider raises every price and bumps `modified`.
     changed = json.loads(json.dumps(page))
     for pub in changed["publications"]:
         for link in pub.get("links", []):
             if (link.get("properties") or {}).get("price"):
                 link["properties"]["price"]["value"] = 99.99
-        pub["metadata"]["modified"] = "2126-01-01T00:00:00Z".replace("2126", "2026")
-    # Only terminal rows are refreshable, so simulate ImportBot completing it.
+        pub["metadata"]["modified"] = "2026-01-01T00:00:00Z"
+    # Only terminal rows are refreshable, so simulate ImportBot completing them.
     bookworm_db.query("UPDATE import_item SET status='created'")
     FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
     feed = FeedRegistry.get_by_id(feed.id)
@@ -434,11 +455,20 @@ def test_a_changed_price_is_restaged_for_the_catalog(bookworm_db):
     harvest.harvest_feed(feed, session=FakeSession({"https://bwb/opds": changed}), now=NOW)
 
     after = {r.ia_id: (json.loads(r.data) if r.data else None) for r in bookworm_db.select("import_item")}
-    assert len(after) == len(before), "a price change must not create a second row"
-    new_price = after[first_id]["acquisitions"][0]["data"]["price"]
-    assert new_price != original_price
-    assert new_price["value"] == 99.99
-    assert {r.status for r in bookworm_db.select("import_item")} == {"pending"}
+    # Each changed record is a new content version: a new row, not a refresh.
+    assert len(after) == len(before) * 2
+
+    versions = {ia_id: data for ia_id, data in after.items() if identity(ia_id) == "betterworldbooks:9781737408802"}
+    assert len(versions) == 2, "the changed book keeps its prior version and adds the new one"
+    # The prior version's row is untouched -- the audit trail.
+    assert after[target_id]["acquisitions"][0]["data"]["price"] == original_price
+    # The new content version carries the new price and is queued for import.
+    new_id = next(ia_id for ia_id in versions if ia_id != target_id)
+    assert versions[new_id]["acquisitions"][0]["data"]["price"]["value"] == 99.99
+    new_row = next(r for r in bookworm_db.select("import_item") if r.ia_id == new_id)
+    assert new_row.status == "pending"
+    # The prior version's row keeps its terminal status -- only the new row is queued.
+    assert {r.status for r in bookworm_db.select("import_item") if identity(r.ia_id) == "betterworldbooks:9781737408802"} == {"created", "pending"}
 
 
 def test_an_unchanged_republish_does_not_requeue(bookworm_db):
@@ -868,9 +898,10 @@ def test_harvest_bookdash_full_crawl_stages_import_items(bookworm_db, monkeypatc
 
     assert result["records"] == 4
     rows = list(bookworm_db.select("import_item"))
-    assert "bookdash:a-beautiful-day" in {r.ia_id for r in rows}
-    data = json.loads(next(r.data for r in rows if r.ia_id == "bookdash:a-beautiful-day"))
+    assert "bookdash:a-beautiful-day" in {identity(r.ia_id) for r in rows}
+    data = json.loads(next(r.data for r in rows if identity(r.ia_id) == "bookdash:a-beautiful-day"))
     assert data["identifiers"] == {"bookdash": ["a-beautiful-day"]}
+    # The stored record keeps the clean provider:local_id; only the ia_id carries the sha.
     assert data["source_records"] == ["bookdash:a-beautiful-day"]
 
     # A non-OPDS feed's batch is named *-feed, not the misleading *-opds.
@@ -881,6 +912,126 @@ def test_harvest_bookdash_full_crawl_stages_import_items(bookworm_db, monkeypatc
     refreshed = FeedRegistry.get_by_id(feed.id)
     assert refreshed is not None
     assert refreshed.last_updated is not None
+
+
+def _bookdash_sitemap(book_url: str, lastmod: str) -> bytes:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
+        f"<url><loc>{book_url}</loc><lastmod>{lastmod}</lastmod></url>"
+        "</urlset>"
+    ).encode()
+
+
+def _bookdash_page(title: str) -> str:
+    return f'<html><body><h1>{title}</h1><a href="/team-members/jane-doe/">Jane Doe</a><a href="/languages/eng">English</a></body></html>'
+
+
+class _OneBookBookdashSession:
+    """A Book Dash session for one book, with a settable ``lastmod`` and title."""
+
+    def __init__(self, book_url: str, lastmod: str, title: str):
+        self.responses = {
+            BOOKDASH_SITEMAP: _BytesResponse(content=_bookdash_sitemap(book_url, lastmod)),
+            book_url: _BytesResponse(text=_bookdash_page(title)),
+        }
+        self.calls: list[str] = []
+
+    def get(self, url, **kwargs):
+        self.calls.append(url)
+        return self.responses[url]
+
+
+BD_BOOK_URL = "https://bookdash.org/books/sample/"
+
+
+def test_bookdash_unchanged_content_is_not_restaged(bookworm_db, monkeypatch):
+    """A completed row whose content is byte-identical is not re-queued.
+
+    Book Dash carries no acquisitions, so ``_drop_unchanged`` does not filter it
+    and dedup rests entirely on the content-addressed ia_id. The row is driven to
+    the real post-completion state -- a terminal status with ``data`` NULLed, as
+    :meth:`ImportItem.set_status` leaves it -- and the lastmod is bumped so the
+    cursor pre-filter lets the record through. Identical content still hashes to
+    the same ia_id, which proves it is unchanged, so the row is left terminal
+    rather than reset to ``pending`` by the NULL-is-changed rule (#14923).
+    """
+    monkeypatch.setattr(bookdash_adapter, "REQUEST_DELAY", 0)
+    feed = _register_active("bookdash", BOOKDASH_SITEMAP, feed_type="bookdash", id_strategy="slug", cursor_style="client")
+
+    harvest.harvest_feed(feed, session=_OneBookBookdashSession(BD_BOOK_URL, "2026-02-01", "Sample Title"), now=NOW)
+    before = list(bookworm_db.select("import_item"))
+    assert len(before) == 1
+
+    # The real completed row: terminal status AND data cleared, as set_status
+    # leaves it. Bump lastmod past the cursor so the record is offered again.
+    bookworm_db.query("UPDATE import_item SET status='created', data=NULL")
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
+
+    result = harvest.harvest_feed(
+        FeedRegistry.get_by_id(feed.id),
+        session=_OneBookBookdashSession(BD_BOOK_URL, "2026-03-01", "Sample Title"),
+        now=NOW,
+    )
+
+    after = list(bookworm_db.select("import_item"))
+    assert len(after) == 1, "identical content must not create a second row"
+    assert result.get("added", 0) == 0
+    assert result.get("refreshed", 0) == 0, "a completed, unchanged row must not be re-queued"
+    assert after[0].ia_id == before[0].ia_id
+    assert after[0].status == "created", "the completed row stays terminal, not reset to pending"
+
+
+def test_bookdash_changed_content_restages_as_a_new_version(bookworm_db, monkeypatch):
+    """A changed record hashes to a new ``ia_id`` and stages as a new row, while
+    the prior version's row remains -- the version audit trail (#14923)."""
+    monkeypatch.setattr(bookdash_adapter, "REQUEST_DELAY", 0)
+    feed = _register_active("bookdash", BOOKDASH_SITEMAP, feed_type="bookdash", id_strategy="slug", cursor_style="client")
+
+    harvest.harvest_feed(feed, session=_OneBookBookdashSession(BD_BOOK_URL, "2026-02-01", "Sample Title"), now=NOW)
+    bookworm_db.query("UPDATE import_item SET status='created'")
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
+
+    harvest.harvest_feed(
+        FeedRegistry.get_by_id(feed.id),
+        session=_OneBookBookdashSession(BD_BOOK_URL, "2026-03-01", "Sample Title (Revised)"),
+        now=NOW,
+    )
+
+    rows = list(bookworm_db.select("import_item"))
+    assert len(rows) == 2, "a content change is a new version, i.e. a new row"
+    assert {identity(r.ia_id) for r in rows} == {"bookdash:sample"}, "both rows are the same book"
+    assert len({r.ia_id for r in rows}) == 2, "two distinct content shas"
+    assert {json.loads(r.data)["title"] for r in rows} == {"Sample Title", "Sample Title (Revised)"}
+
+
+def test_standard_ebooks_unchanged_vs_changed_end_to_end(bookworm_db, monkeypatch):
+    """The OPDS/SE path: an unchanged republish dedupes; a changed record
+    re-stages as a distinct content version (#14923)."""
+    monkeypatch.setattr(harvest, "config", _config(standard_ebooks_key="SECRET-KEY"))
+    feed = _se_feed(bookworm_db)
+    harvest.harvest_feed(feed, session=FakeSession({SE_URL: feed_page("standard_ebooks")}), now=NOW)
+    before = {r.ia_id for r in bookworm_db.select("import_item")}
+    assert len(before) == 2
+
+    # An unchanged re-crawl: every modified is at or below the cursor, nothing new.
+    bookworm_db.query("UPDATE import_item SET status='created'")
+    harvest.harvest_feed(FeedRegistry.get_by_id(feed.id), session=FakeSession({SE_URL: feed_page("standard_ebooks")}), now=NOW)
+    assert {r.ia_id for r in bookworm_db.select("import_item")} == before
+
+    # One book is revised upstream (new subtitle) and its modified is bumped.
+    changed = feed_page("standard_ebooks")
+    pride = next(p for p in changed["publications"] if "pride-and-prejudice" in p["metadata"]["identifier"])
+    pride["metadata"]["subtitle"] = "A Novel"
+    pride["metadata"]["modified"] = "2026-05-01T00:00:00Z"
+    FeedRegistry.advance(feed.id, last_updated=dt.datetime(2020, 1, 1))
+    harvest.harvest_feed(FeedRegistry.get_by_id(feed.id), session=FakeSession({SE_URL: changed}), now=NOW)
+
+    rows = list(bookworm_db.select("import_item"))
+    pride_versions = {r.ia_id for r in rows if identity(r.ia_id) == "standard_ebooks:jane-austen/pride-and-prejudice"}
+    assert len(pride_versions) == 2, "the revised book has a new content version alongside the old"
+    assert len(rows) == 3, "only the changed book re-staged; the untouched one did not"
 
 
 def test_harvest_bookdash_advances_cursor_so_second_pass_is_idle(bookworm_db, monkeypatch):
@@ -1052,11 +1203,11 @@ def test_standard_ebooks_full_crawl_stages_items_with_identifiers(bookworm_db, m
     assert result["records"] == 2
 
     rows = list(bookworm_db.select("import_item"))
-    assert {r.ia_id for r in rows} == {
+    assert {identity(r.ia_id) for r in rows} == {
         "standard_ebooks:jane-austen/pride-and-prejudice",
         "standard_ebooks:leo-tolstoy/what-is-art/aylmer-maude",
     }
-    data = json.loads(next(r.data for r in rows if r.ia_id.endswith("pride-and-prejudice")))
+    data = json.loads(next(r.data for r in rows if identity(r.ia_id).endswith("pride-and-prejudice")))
     assert data["identifiers"] == {"standard_ebooks": ["jane-austen/pride-and-prejudice"]}
     assert all(a["data"]["access"] == "open-access" for a in data["acquisitions"])
 
