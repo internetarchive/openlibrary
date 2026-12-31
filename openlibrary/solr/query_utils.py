@@ -132,6 +132,33 @@ def fully_escape_query(query: str) -> str:
     return escaped
 
 
+def escape_solr_phrase_value(value: str) -> str:
+    r"""Escape a value for safe interpolation *inside a quoted* Solr term.
+
+    Escapes ``\`` and ``"`` so a caller-supplied value cannot break out of the
+    surrounding double quotes and inject raw Solr syntax. Use this when you build
+    the quotes yourself, e.g. ``field:("eng" OR "spa")`` or ``work_key:"{value}"``.
+
+    This is one of three escaping strategies in the codebase; pick by how the
+    value is placed in the query:
+
+    - ``escape_solr_phrase_value`` (here) — the value sits **inside** quotes you
+      add, so only ``\`` and ``"`` need escaping.
+    - ``solr_escape`` (``openlibrary/solr/updater/edition.py``) — the value is a
+      **bare/unquoted** token, so *every* Lucene special character is escaped.
+    - ``fully_escape_query`` (above) — reduce a whole free-text query to a plain
+      Lucene string.
+
+    >>> escape_solr_phrase_value('Charles Darwin')
+    'Charles Darwin'
+    >>> escape_solr_phrase_value('say "hi"')
+    'say \\"hi\\"'
+    >>> escape_solr_phrase_value('back\\slash')
+    'back\\\\slash'
+    """
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def luqum_parser(query: str) -> Item:
     """
     Parses a lucene-like query, with the special binding rules of Open Library.

@@ -3,6 +3,7 @@ from luqum.parser import parser
 
 from openlibrary.solr.query_utils import (
     EmptyTreeError,
+    escape_solr_phrase_value,
     escape_unknown_fields,
     luqum_parser,
     luqum_remove_child,
@@ -16,6 +17,29 @@ from openlibrary.solr.query_utils import (
 
 def test_escape_unknown_fields_with_spaced_colons():
     assert escape_unknown_fields("foo : bar baz : qux", {"title"}.__contains__, lower=False) == "foo\\: bar baz\\: qux"
+
+
+ESCAPE_SOLR_PHRASE_VALUE_TESTS = {
+    "plain value untouched": ("Charles Darwin", "Charles Darwin"),
+    "double quote escaped": ('say "hi"', 'say \\"hi\\"'),
+    "backslash doubled": ("back\\slash", "back\\\\slash"),
+    # Order matters: backslash is escaped first, so a pre-existing \" becomes
+    # \\\" (escaped backslash + escaped quote), never collapsing back.
+    "backslash before quote": ('a\\"b', 'a\\\\\\"b'),
+    "empty string": ("", ""),
+    # Lucene/Solr specials other than \\ and " are left alone -- they are inert
+    # inside a quoted phrase, which is the whole point of quoting.
+    "other specials left alone": ("a:b (c) +d", "a:b (c) +d"),
+}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    ESCAPE_SOLR_PHRASE_VALUE_TESTS.values(),
+    ids=ESCAPE_SOLR_PHRASE_VALUE_TESTS.keys(),
+)
+def test_escape_solr_phrase_value(value: str, expected: str):
+    assert escape_solr_phrase_value(value) == expected
 
 
 REMOVE_TESTS = {
