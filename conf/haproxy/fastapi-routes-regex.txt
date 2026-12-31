@@ -3,6 +3,8 @@
 # HAProxy pattern file: the method and path pairs to send to FastAPI, matched against the request's method and path.
 ^DELETE /check-ins/[^/]+$
 ^DELETE /snippets/[^/]+$
+^GET /IA/[^/]+$
+^GET /OCLC/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+$
 ^GET /api/volumes/[^/]+/[^/]+/[^/]+\.json$
 ^GET /api/volumes/[^/]+/json/[^/]+$
@@ -25,10 +27,12 @@
 ^GET /download_options/ia/[^/]+\.json$
 ^GET /files/pageviews/.+\.parquet$
 ^GET /files/search-test/[^/]+/[^/]+\.parquet$
+^GET /ia/[^/]+$
 ^GET /lists/[^/]+/editions\.json$
 ^GET /lists/[^/]+/seeds\.json$
 ^GET /lists/[^/]+/subjects\.json$
 ^GET /lists/[^/]+\.json$
+^GET /oclc/[^/]+$
 ^GET /people/[^/]+/books/[^/]+\.json$
 ^GET /people/[^/]+/followers$
 ^GET /people/[^/]+/following$
@@ -66,12 +70,16 @@
 ^GET /works/OL[^/]+W/ratings\.json$
 ^GET /works/OL[^/]+W\.json$
 ^GET /works/[^/]+/covers\.json$
+^HEAD /IA/[^/]+$
+^HEAD /OCLC/[^/]+$
 ^HEAD /books/[^/]+/[^/]+/borrow$
 ^HEAD /data/ol_cdump_[^/]+\.txt\.gz$
 ^HEAD /data/ol_dump_[^/]+\.txt\.gz$
 ^HEAD /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
 ^HEAD /files/pageviews/.+\.parquet$
 ^HEAD /files/search-test/[^/]+/[^/]+\.parquet$
+^HEAD /ia/[^/]+$
+^HEAD /oclc/[^/]+$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
 ^HEAD /publishers/[^/]+$

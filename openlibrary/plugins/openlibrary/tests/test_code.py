@@ -55,10 +55,10 @@ def test_addauthor_saves_to_current_site(current_site, monkeypatch):
 
 
 def test_bookpage_redirect_uses_current_site(current_site, monkeypatch):
-    current_site.quicksave("/books/OL1M", "/type/edition", oclc_numbers=["123 456"])
-    monkeypatch.setitem(web.ctx, "path", "/oclc/123_456")
+    current_site.quicksave("/books/OL1M", "/type/edition", lccn=["123 456"])
+    monkeypatch.setitem(web.ctx, "path", "/lccn/123_456")
 
-    assert isinstance(code.bookpage().GET("oclc", "123_456"), web.HTTPError)
+    assert isinstance(code.bookpage().GET("lccn", "123_456"), web.HTTPError)
     assert dict(web.ctx.headers)["Location"] == "http://openlibrary.org/books/OL1M"
 
 

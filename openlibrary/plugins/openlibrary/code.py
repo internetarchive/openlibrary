@@ -731,22 +731,14 @@ class isbn_lookup(delegate.page):
 
 class bookpage(delegate.page):
     """
-    Load an edition bookpage by identifier: isbn, oclc, lccn, or ia (ocaid).
-    otherwise, return a 404.
+    Load an edition bookpage by LCCN, or return a 404.
     """
 
-    path = r"/(oclc|lccn|ia|OCLC|LCCN|IA)/([^/]*)(/.*)?"
+    path = r"/(lccn|LCCN)/([^/]*)(/.*)?"
 
     def GET(self, key, value, suffix=""):
         key = key.lower()
-
-        if key == "oclc":
-            key = "oclc_numbers"
-        elif key == "ia":
-            key = "ocaid"
-
-        if key != "ocaid":  # example: MN41558ucmf_6
-            value = value.replace("_", " ")
+        value = value.replace("_", " ")
 
         if web.ctx.encoding and web.ctx.path.endswith("." + web.ctx.encoding):
             ext = "." + web.ctx.encoding
@@ -756,28 +748,8 @@ class bookpage(delegate.page):
         if web.ctx.env.get("QUERY_STRING"):
             ext += "?" + web.ctx.env["QUERY_STRING"]
 
-        q = {"type": "/type/edition", key: value}
-
-        result = site.get().things(q)
-
-        if result:
+        if result := site.get().things({"type": "/type/edition", key: value}):
             return web.found(result[0] + ext)
-        elif key == "ocaid":
-            if result := site.get().things({"type": "/type/edition", "source_records": "ia:" + value}):
-                return web.found(result[0] + ext)
-
-            # Perform import, if possible
-            from openlibrary import accounts
-            from openlibrary.plugins.importapi.code import BookImportError, ia_importapi
-
-            with accounts.RunAs("ImportBot"):
-                try:
-                    ia_importapi.ia_import(value, require_marc=True)
-                except BookImportError:
-                    logger.exception("Unable to import ia record")
-
-            # Go the the record created, or to the dummy ia-wrapper record
-            return web.found("/books/ia:" + value + ext)
 
         web.ctx.status = "404 Not Found"
         return render.notfound(web.ctx.path, create=False)

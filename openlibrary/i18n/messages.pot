@@ -605,16 +605,16 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: notfound.html openlibrary/fastapi/account.py
+#: notfound.html openlibrary/fastapi/account.py openlibrary/fastapi/book_identifiers.py
 #, python-format
 msgid "%(path)s is not found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: notfound.html notfound.html.jinja
 msgid "404 - Page Not Found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: notfound.html notfound.html.jinja
 #, python-format
 msgid "%(path)s does not exist."
 msgstr ""
