@@ -321,6 +321,58 @@ class TestWork:
         finally:
             site_var.reset(token)
 
+    def test_get_redirect_chain_raises_on_a_cycle_instead_of_hanging(self, monkeypatch):
+        """A malformed redirect cycle (A->B->A) must terminate, not loop forever.
+
+        Without the cycle guard this walk never returns, so a single bad row on
+        the prompt read path (or the offline sweep) would hang the worker. The
+        guard turns that into a prompt ValueError.
+        """
+        type_redir = {"key": "/type/redirect"}
+        a, b = "/works/OL1W", "/works/OL2W"
+        mock_site = mock_infobase.MockSite()
+        mock_site.save(web.storage({"key": a, "location": b, "type": type_redir}))
+        mock_site.save(web.storage({"key": b, "location": a, "type": type_redir}))
+        monkeypatch.setattr(web.ctx, "site", mock_site, raising=False)
+        token = site_var.set(mock_site)
+
+        try:
+            with pytest.raises(models.RedirectCycleError, match="redirect cycle"):
+                models.Work.get_redirect_chain(a)
+        finally:
+            site_var.reset(token)
+
+    def test_resolve_redirects_bulk_skips_a_cyclic_row_and_continues(self, monkeypatch):
+        """One cyclic row must not abort the whole multi-day sweep.
+
+        ``get_redirect_chain`` now raises on a cycle, so without a per-row guard
+        in the sweep a single malformed key would take the entire batch down.
+        """
+        bad = web.storage(key="/works/OL1W")
+        good = web.storage(key="/works/OL2W")
+        fake_site = Mock()
+        fake_site.get_many.return_value = [bad, good]
+        token = site_var.set(fake_site)
+
+        calls = []
+
+        def fake_resolve(work_key, test=False):
+            calls.append(work_key)
+            if work_key == "/works/OL1W":
+                raise models.RedirectCycleError("redirect cycle detected")
+            return {"modified": False}
+
+        monkeypatch.setattr(models.Work, "get_redirects", Mock(return_value=(["/works/OL1W", "/works/OL2W"], False)))
+        monkeypatch.setattr(models.Work, "resolve_redirect_chain", Mock(side_effect=fake_resolve))
+        try:
+            # Must not raise even though the first row cycles.
+            models.Work.resolve_redirects_bulk(days=1)
+        finally:
+            site_var.reset(token)
+
+        # Both rows were attempted; the cyclic one did not stop the good one.
+        assert calls == ["/works/OL1W", "/works/OL2W"]
+
 
 class TestLoggedBooksDataLoadRatings:
     def test_load_ratings_batches_and_keeps_doc_order(self):
