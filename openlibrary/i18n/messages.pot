@@ -18033,6 +18033,11 @@ msgstr ""
 msgid "Classic eBooks hidden"
 msgstr ""
 
+#: openlibrary/plugins/worksearch/schemes/works.py
+#, python-format
+msgid "Invalid Library of Congress Classification: %(lcc)s"
+msgstr ""
+
 #: openlibrary/plugins/worksearch/sort_menu.py
 msgid "Relevance"
 msgstr ""

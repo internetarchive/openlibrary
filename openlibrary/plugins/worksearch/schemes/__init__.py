@@ -23,6 +23,10 @@ if typing.TYPE_CHECKING:
 logger = logging.getLogger("openlibrary.worksearch")
 
 
+class InvalidSearchQueryError(Exception):
+    """The user's query can't be turned into a valid Solr query. The message is shown to the user."""
+
+
 class SearchScheme:
     # Set of queries that define the universe of this scheme
     universe: frozenset[str]

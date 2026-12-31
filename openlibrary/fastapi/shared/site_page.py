@@ -59,6 +59,11 @@ async def solr_unavailable_handler(request: Request, exc: Exception) -> JSONResp
     return JSONResponse({"detail": "Search is temporarily unavailable. Please try again shortly."}, status_code=503, headers=SOLR_UNAVAILABLE_HEADERS)
 
 
+async def invalid_search_query_handler(request: Request, exc: Exception) -> JSONResponse:
+    """400 for the JSON and partial routes. /search shows the message on the page instead."""
+    return JSONResponse({"detail": str(exc)}, status_code=400)
+
+
 async def get_shell_user(request: Request) -> ShellUser | None:
     """The logged-in user, or None for a visitor. Looked up once per request.
 

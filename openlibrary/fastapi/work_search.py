@@ -34,6 +34,7 @@ from openlibrary.plugins.worksearch.code import (
     search_q_list,
 )
 from openlibrary.plugins.worksearch.facets import work_search_title
+from openlibrary.plugins.worksearch.schemes import InvalidSearchQueryError
 from openlibrary.plugins.worksearch.series import get_series_totals_async
 from openlibrary.settings import get_settings
 from openlibrary.utils.request_context import req_context
@@ -71,13 +72,15 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
     # Exposes the Solr query internals to admins debugging a search; off outside local dev.
     solr_internals_params = SolrInternalsParams.model_validate(dict(params)) if get_settings().expose_solr_internals_params else None
 
+    search_response = SearchResponse(facet_counts=None, sort="", docs=[], num_found=0, solr_select="")
+    works, readable_count = [], None
     if param:
-        search_response, works, readable_count = await _run_work_search_async(
-            param, rows=SEARCH_ROWS, page=page, sort=sort, solr_internals_params=solr_internals_params
-        )
-    else:
-        search_response = SearchResponse(facet_counts=None, sort="", docs=[], num_found=0, solr_select="")
-        works, readable_count = [], None
+        try:
+            search_response, works, readable_count = await _run_work_search_async(
+                param, rows=SEARCH_ROWS, page=page, sort=sort, solr_internals_params=solr_internals_params
+            )
+        except InvalidSearchQueryError as e:
+            search_response.invalid_query = str(e)
 
     # Surface an author row above the results when the query names the author of one of the
     # top works. No extra Solr round-trip: it reuses the docs this search already returned.
@@ -124,4 +127,8 @@ async def search_page(request: Request, user: CurrentUserDep, nav: SearchNavDep,
             series_totals=series_totals,
         )
     )
-    return SitePage(body, page=PageMeta(title=work_search_title(param, search_response.facet_counts), bodyclass=("search-page",)))
+    return SitePage(
+        body,
+        page=PageMeta(title=work_search_title(param, search_response.facet_counts), bodyclass=("search-page",)),
+        status_code=status.HTTP_400_BAD_REQUEST if search_response.invalid_query else status.HTTP_200_OK,
+    )

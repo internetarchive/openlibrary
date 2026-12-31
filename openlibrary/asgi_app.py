@@ -21,8 +21,9 @@ from openlibrary.fastapi import proxy, webpy_in_process
 from openlibrary.fastapi.bucket_files import TrendingCORSMiddleware
 from openlibrary.fastapi.middleware.experiments import ABTestingMiddleware
 from openlibrary.fastapi.middleware.server_timing import add_server_timing
-from openlibrary.fastapi.shared.site_page import solr_unavailable_handler
+from openlibrary.fastapi.shared.site_page import invalid_search_query_handler, solr_unavailable_handler
 from openlibrary.i18n import load_translations
+from openlibrary.plugins.worksearch.schemes import InvalidSearchQueryError
 from openlibrary.settings import get_settings
 from openlibrary.utils import csp, prometheus, prometheus_multiprocess, saturation_metrics, server_timing
 from openlibrary.utils.legacy_db import install_connection_recovery
@@ -319,6 +320,7 @@ def create_app() -> FastAPI:
     )
 
     app.add_exception_handler(SolrUnavailableError, solr_unavailable_handler)
+    app.add_exception_handler(InvalidSearchQueryError, invalid_search_query_handler)
 
     app.add_middleware(
         CORSMiddleware,

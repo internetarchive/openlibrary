@@ -11,8 +11,9 @@ from luqum.parser import parser
 
 import infogami
 from openlibrary.fastapi.models import SolrInternalsParams
+from openlibrary.i18n import gettext as _
 from openlibrary.plugins.upstream.utils import convert_iso_to_marc
-from openlibrary.plugins.worksearch.schemes import SearchScheme
+from openlibrary.plugins.worksearch.schemes import InvalidSearchQueryError, SearchScheme
 from openlibrary.solr.query_utils import (
     EmptyTreeError,
     fully_escape_query,
@@ -813,29 +814,59 @@ class WorkSearchScheme(SearchScheme):
         return links
 
 
+def lcc_to_phrase(sortable_lcc: str) -> luqum.tree.Phrase:
+    return luqum.tree.Phrase('"' + sortable_lcc.replace('"', '\\"') + '"')
+
+
+def lcc_to_term(sortable_lcc: str) -> str:
+    """
+    Quotes a sortable LCC, unless it is safe as a bare term.
+
+    >>> lcc_to_term("TN-0760.00000000.E98")
+    'TN-0760.00000000.E98'
+    >>> lcc_to_term("TN-0760.00000000.E98 2001")
+    '"TN-0760.00000000.E98 2001"'
+    """
+    if re.fullmatch(r"[\w.-]+", sortable_lcc):
+        return sortable_lcc
+    return lcc_to_phrase(sortable_lcc).value
+
+
+def escape_lcc_prefix(sortable_prefix: str) -> str:
+    """
+    Escapes a sortable LCC prefix to go before a wildcard, which doesn't work in quotes.
+
+    >>> escape_lcc_prefix("TN-0760.00000000.E98 20")
+    'TN-0760.00000000.E98\\\\ 20'
+    """
+    return re.sub(r"[^\w.-]", r"\\\g<0>", sortable_prefix)
+
+
 def lcc_transform(sf: luqum.tree.SearchField):
     # e.g. lcc:[NC1 TO NC1000] to lcc:[NC-0001.00000000 TO NC-1000.00000000]
     # for proper range search
     val = sf.children[0]
     if isinstance(val, luqum.tree.Range):
-        normed_range = normalize_lcc_range(val.low.value, val.high.value)
-        if normed_range:
-            val.low.value, val.high.value = normed_range
+        normed_range = normalize_lcc_range(val.low.value.strip('"'), val.high.value.strip('"'))
+        for bound, normed in zip((val.low, val.high), normed_range):
+            if normed is None:
+                raise InvalidSearchQueryError(_("Invalid Library of Congress Classification: %(lcc)s", lcc=bound.value))
+            bound.value = normed if normed == "*" else lcc_to_term(normed)
     elif isinstance(val, luqum.tree.Word):
         if "*" in val.value and not val.value.startswith("*"):
             # Marshals human repr into solr repr
             # lcc:A720* should become A--0720*
             parts = val.value.split("*", 1)
             lcc_prefix = normalize_lcc_prefix(parts[0])
-            val.value = (lcc_prefix or parts[0]) + "*" + parts[1]
+            val.value = (escape_lcc_prefix(lcc_prefix) if lcc_prefix else parts[0]) + "*" + parts[1]
         else:
             normed = short_lcc_to_sortable_lcc(val.value.strip('"'))
             if normed:
-                val.value = normed
+                val.value = lcc_to_term(normed)
     elif isinstance(val, luqum.tree.Phrase):
         normed = short_lcc_to_sortable_lcc(val.value.strip('"'))
         if normed:
-            val.value = f'"{normed}"'
+            val.value = lcc_to_phrase(normed).value
     elif (
         isinstance(val, luqum.tree.Group) and isinstance(val.expr, luqum.tree.UnknownOperation) and all(isinstance(c, luqum.tree.Word) for c in val.expr.children)
     ):
@@ -843,9 +874,9 @@ def lcc_transform(sf: luqum.tree.SearchField):
         normed = short_lcc_to_sortable_lcc(str(val.expr))
         if normed:
             if " " in normed:
-                sf.expr = luqum.tree.Phrase(f'"{normed}"')
+                sf.expr = lcc_to_phrase(normed)
             else:
-                sf.expr = luqum.tree.Word(f"{normed}*")
+                sf.expr = luqum.tree.Word(f"{escape_lcc_prefix(normed)}*")
     else:
         logger.warning(f"Unexpected lcc SearchField value type: {type(val)}")
 

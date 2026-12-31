@@ -124,6 +124,11 @@ $ show_librarian_extras = ctx.user and (ctx.user.is_admin() or ctx.user.is_libra
 
                 $:macros.OlPagination(safeint(query_param('page'), default=1), ceil(books_count / 20))
 
+                $if books.invalid_query:
+                    <div class="flash-messages">
+                        <div class="error"><span>$books.invalid_query</span></div>
+                    </div>
+
                 <div id="searchResults">
                     $if not books.docs and safeint(query_param('page'), default=1) > 1:
                         <p>$:_('There are no more works on this page. %(link_start)sBack to page 1%(link_end)s.', link_start='<a href="%s">' % changequery(page=1), link_end='</a>')</p>

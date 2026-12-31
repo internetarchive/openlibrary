@@ -348,3 +348,13 @@ class TestSiteContextMigration:
         monkeypatch.setattr(current, "recentchanges", recent)
         assert change.get_undo_changeset() is undo
         recent.assert_called_once_with({"kind": "undo", "data": {"parent_changeset": change.id}})
+
+
+def test_author_get_books_reports_an_invalid_query(request_context_fixture):
+    author = models.Author(MockSite(), "/authors/OL1A", {})
+
+    books = author.get_books(q="lcc:[1 TO 5]")
+
+    assert books.docs == []
+    assert books.num_found == 0
+    assert books.invalid_query == "Invalid Library of Congress Classification: 1"
