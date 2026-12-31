@@ -52,8 +52,8 @@ def test_noopener_noreferrer(filename: Path):
 
 
 def test_login_template_does_not_bind_password_value():
-    template = Path("openlibrary/templates/login.html").read_text(encoding="utf-8")
-    assert "$form.password.value" not in template
+    template = Path("openlibrary/templates/login.html.jinja").read_text(encoding="utf-8")
+    assert "form.password.value" not in template
 
 
 def test_edition_weight_and_dimensions_allow_zero_values():

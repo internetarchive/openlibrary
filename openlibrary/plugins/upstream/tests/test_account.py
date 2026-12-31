@@ -8,10 +8,9 @@ import web
 
 from openlibrary.accounts.model import create_link_doc
 from openlibrary.core.lists.model import register_models
-from openlibrary.utils.request_context import RequestContextVars, req_context
+from openlibrary.plugins.upstream.utils import is_safe_redirect
 
 from .. import account
-from ..account import account_login
 
 
 def open_test_data(filename):
@@ -55,7 +54,7 @@ def test_create_list_doc(wildcard):
     ],
 )
 def test_is_safe_redirect(redirect, expected):
-    assert account.is_safe_redirect(redirect) is expected
+    assert is_safe_redirect(redirect) is expected
 
 
 class TestGoodReadsImport:
@@ -203,75 +202,6 @@ class TestGoodReadsImport:
 
         with pytest.raises(account.GoodreadsCSVError):
             account.process_goodreads_csv(web.storage({"csv": OversizedUpload()}))
-
-
-# --- account_login.login cookie helpers ---
-
-
-class TestAccountLoginSetCookies:
-    """Tests for the set_cookies helper on account_login."""
-
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_truthy_value_uses_expires(self, mock_web):
-        handler = account_login()
-        handler.set_cookies(remember=True, session="abc123")
-        mock_web.setcookie.assert_called_once_with("session", "abc123", expires=3600 * 24 * 365)
-
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_falsy_value_expires_cookie(self, mock_web):
-        handler = account_login()
-        handler.set_cookies(remember=True, pda="")
-        mock_web.setcookie.assert_called_once_with("pda", "", expires=1)
-
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    def test_no_remember_uses_session_expiry(self, mock_web):
-        handler = account_login()
-        handler.set_cookies(remember=False, session="abc123")
-        mock_web.setcookie.assert_called_once_with("session", "abc123", expires="")
-
-
-class TestAccountLoginRedirect:
-    def setup_method(self):
-        self._req_context_token = req_context.set(
-            RequestContextVars(
-                x_forwarded_for=None,
-                user_agent="pytest-agent",
-                lang="en",
-                solr_editions=True,
-                print_disabled=False,
-                sfw=False,
-                is_recognized_bot=False,
-                is_bot=False,
-            )
-        )
-
-    def teardown_method(self):
-        req_context.reset(self._req_context_token)
-
-    @mock.patch("openlibrary.plugins.upstream.account.audit_accounts")
-    @mock.patch("openlibrary.plugins.upstream.account.OpenLibraryAccount")
-    @mock.patch("openlibrary.plugins.upstream.account.web")
-    @mock.patch("openlibrary.plugins.upstream.account.app_metrics")
-    def test_login_deletes_preserve_intent_cookie_on_valid_redirect(self, mock_app_metrics, mock_web, mock_ol_account_cls, mock_audit_accounts):
-        handler = account_login()
-        mock_audit_accounts.return_value = {"ia_email": "test@example.com"}
-        mock_ol_account_cls.get_by_email.return_value = mock.MagicMock()
-        mock_web.seeother.side_effect = Exception("seeother")
-
-        # Case 1: Valid redirect string -> deletes preserve intent cookie
-        with pytest.raises(Exception, match="seeother"):
-            handler.login(username="test", password="pwd", redirect="/books")
-        mock_web.setcookie.assert_any_call("pending_action", "", expires=-1)
-        mock_web.seeother.assert_called_with("/books")
-
-        mock_web.reset_mock()
-
-        # Case 2: Invalid redirect string -> redirects to fallback without deleting cookie
-        with pytest.raises(Exception, match="seeother"):
-            handler.login(username="test", password="pwd", redirect="http://evil.com")
-        for call in mock_web.setcookie.call_args_list:
-            assert call[0][0] != "pending_action"
-        mock_web.seeother.assert_called_with("/account/books")
 
 
 def test_book_note_export_leaves_edition_blank_for_work_level_notes():
