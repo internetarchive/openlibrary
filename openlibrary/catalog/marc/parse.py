@@ -44,6 +44,8 @@ re_isni = re.compile(r"\(isni\)(\d{16})$")
 re_oclc = re.compile(r"^\(OCoLC\).*?0*(\d+)")
 re_ocolc = re.compile("^ocolc *$", re.IGNORECASE)
 re_ocn_or_ocm = re.compile(r"^oc[nm]0*(\d+) *$")
+# In field 001 OCLC writes 8-digit numbers as ocm, 9-digit as ocn and 10 or more digits as on
+re_oclc_001 = re.compile(r"^o(?:c[nm]|n)0*(\d+) *$")
 re_source = re.compile(r"^(\(.+\)|[A-Za-z]+)(.*)")
 re_int = re.compile(r"\d{2,}")
 re_bracket_field = re.compile(r"^\s*(\[.*\])\.?\s*$")
@@ -214,7 +216,7 @@ def read_oclc(rec: MarcBase) -> list[str]:
     tag_003 = rec.get_control("003")
     if tag_001 and tag_003 and re_ocolc.match(tag_003):
         oclc = tag_001
-        m = re_ocn_or_ocm.match(oclc)
+        m = re_oclc_001.match(oclc)
         if m:
             oclc = m.group(1)
         if oclc.isdigit():
