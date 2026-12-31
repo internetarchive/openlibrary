@@ -22,7 +22,7 @@
     title="{{ _('Review what\'s changed from the previous revision') }}">{{ _("diff") }}</a></span>
         {% endif %}
     {% else %}
-        {{ change.changes | length }} records
+        {{ change.changes | length | commify }} records
         <span class="smallest sansserif"> - <a href="{{ change.url() }}" style="text-decoration: none;">{{ _("expand") }}</a></span>
     {% endif %}
 </div>

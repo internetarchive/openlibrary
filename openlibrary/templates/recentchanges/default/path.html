@@ -21,6 +21,6 @@ $def with (change)
         $if doc.revision != 1:
             <span class="smallest sansserif"> - <a style="text-decoration: none;" href="$homepath()$doc.key?m=diff&amp;b=$doc.revision" title="$_('Review what\'s changed from the previous revision')">$_("diff")</a></span>
     $else:
-        $len(change.changes) records
+        $commify(len(change.changes)) records
         <span class="smallest sansserif"> - <a href="$change.url()" style="text-decoration: none;">$_("expand")</a></span>
 </div>

@@ -110,9 +110,9 @@
                 {% set range_end = range_start + search_response.docs | length - 1 %}
                 {% set range_total = search_response.num_found | commify %}
                 {% if search_response.num_found_exact %}
-                    {% set results_stats = ngettext('%(start)s - %(end)s of %(total)s result', '%(start)s - %(end)s of %(total)s results', search_response.num_found, start=range_start, end=range_end, total=range_total) %}
+                    {% set results_stats = ngettext('%(start)s - %(end)s of %(total)s result', '%(start)s - %(end)s of %(total)s results', search_response.num_found, start=range_start | commify, end=range_end | commify, total=range_total) %}
                 {% else %}
-                    {% set results_stats = ngettext('%(start)s - %(end)s of over %(total)s result', '%(start)s - %(end)s of over %(total)s results', search_response.num_found, start=range_start, end=range_end, total=range_total) %}
+                    {% set results_stats = ngettext('%(start)s - %(end)s of over %(total)s result', '%(start)s - %(end)s of over %(total)s results', search_response.num_found, start=range_start | commify, end=range_end | commify, total=range_total) %}
                 {% endif %}
                 {# With author suggestions the count moves onto the "Books" heading row, where it
                    sits next to the group it actually counts. #}

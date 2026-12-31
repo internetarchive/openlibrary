@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from openlibrary.admin.numbers import LARGEST_SERIES, LIST_GROWTH_DAYS, MOST_ACTIVE_LISTS
-from openlibrary.core.helpers import commify
+from openlibrary.core.helpers import commify, format_decimal, format_percent
 from openlibrary.core.jinja import render_jinja_template
 from openlibrary.core.shell.request import PageMeta
 from openlibrary.fastapi.shared.nonblocking import nonblocking
@@ -141,7 +141,7 @@ def build_bars(counts: list[tuple[str, int]]) -> list[Bar]:
     total, peak = sum(n for _label, n in counts), max((n for _label, n in counts), default=0)
     if not total:
         return []
-    return [Bar(label, commify(n), f"{n / total:.1%}", round(n / peak * 100)) for label, n in counts]
+    return [Bar(label, commify(n), format_percent(n / total), round(n / peak * 100)) for label, n in counts]
 
 
 def window_total(docs: list[dict], kind: str, name: str, today: dt.date) -> int | None:
@@ -227,7 +227,7 @@ def build_series_page(docs: list[dict], today: dt.date) -> StatsPage:
                 "people",
                 _("People per day"),
                 _("People who changed a series, or which works are in one. Week and month views show the daily average."),
-                "\u2014" if people is None else f"{people / WINDOW_DAYS:,.1f}",
+                "\u2014" if people is None else format_decimal(people / WINDOW_DAYS),
             ),
         ],
         sizes=size_bars(sizes),

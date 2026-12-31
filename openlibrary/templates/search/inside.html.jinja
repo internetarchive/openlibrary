@@ -38,7 +38,7 @@
                     {% if filtered or not hits %}
                         <span>{{ ngettext('About %(total)s result', 'About %(total)s results', total, total=commified_total) }}</span>
                     {% else %}
-                        <span>{{ ngettext('%(start)s - %(end)s of about %(total)s result', '%(start)s - %(end)s of about %(total)s results', total, start=range_start, end=range_start + hits | length - 1, total=commified_total) }}</span>
+                        <span>{{ ngettext('%(start)s - %(end)s of about %(total)s result', '%(start)s - %(end)s of about %(total)s results', total, start=range_start | commify, end=(range_start + hits | length - 1) | commify, total=commified_total) }}</span>
                     {% endif %}
                     {% if used_fallback %}
                         <span class="search-results-stats__note">{{ _('No exact matches for "%(query)s". Showing books containing all of these words.', query=q) }}</span>

@@ -39,8 +39,10 @@ __all__ = [
     "datetimestr_utc",
     "days_since",
     "extract_year",
+    "format_compact",
     "format_date",
     "format_decimal",
+    "format_percent",
     "parse_datetime",  # function imported from elsewhere
     "percentage",
     "safeint",  # function imported from elsewhere
@@ -123,6 +125,17 @@ def days_since(then: datetime, now: datetime | None = None) -> int:
     return abs(delta.days)
 
 
+# The code point of zero in each numbering system that is some site language's default (CLDR).
+# Babel puts separators in the locale's style but always writes the digits 0-9.
+ZERO_DIGITS = {"beng": 0x09E6, "deva": 0x0966, "mymr": 0x1040}
+
+
+def localize_digits(text: str, lang: str) -> str:
+    """Write the digits in ``text`` the way ``lang`` does by default: "1,234" is "১,২৩৪" in Bengali."""
+    zero = ZERO_DIGITS.get(_get_babel_locale(lang).default_numbering_system)
+    return text.translate({ord("0") + i: zero + i for i in range(10)}) if zero else text
+
+
 def datestr(
     then: datetime,
     now: datetime | None = None,
@@ -136,7 +149,7 @@ def datestr(
             now = datetime.now()
         delta = then - now
         if abs(delta.days) < 4:  # Threshold from web.py
-            return babel.dates.format_timedelta(delta, add_direction=True, locale=_get_babel_locale(lang))
+            return localize_digits(babel.dates.format_timedelta(delta, add_direction=True, locale=_get_babel_locale(lang)), lang)
     return format_date(then, lang=lang)
 
 
@@ -148,7 +161,7 @@ def format_date(date: datetime | None, lang: str | None = None, format: str = "l
     """``format`` is a Babel width: "long" is "November 3, 2026", "medium" "Nov 3, 2026" in English."""
     lang = lang or get_request_lang()
     locale = _get_babel_locale(lang)
-    return babel.dates.format_date(date, format=format, locale=locale)
+    return localize_digits(babel.dates.format_date(date, format=format, locale=locale), lang)
 
 
 def _get_babel_locale(lang: str) -> Locale:
@@ -184,7 +197,7 @@ def commify(number, lang=None):
     """localized version of web.commify"""
     try:
         lang = lang or get_request_lang()
-        return babel.numbers.format_decimal(int(number), locale=lang)
+        return localize_digits(babel.numbers.format_decimal(int(number), locale=lang), lang)
     except Exception:
         return str(number)
 
@@ -194,9 +207,35 @@ def format_decimal(number, decimal_places=1, lang=None):
     try:
         lang = lang or get_request_lang()
         fmt = "#,##0." + "0" * decimal_places
-        return babel.numbers.format_decimal(number, format=fmt, locale=lang)
+        return localize_digits(babel.numbers.format_decimal(number, format=fmt, locale=lang), lang)
     except Exception:
         return str(round(number, decimal_places))
+
+
+def format_compact(number: int, lang: str | None = None) -> str:
+    """1234 is "1.2K" in English and "1,2 mil" in Spanish. A decimal is kept only after a single digit: "96K", not "96.4K"."""
+    lang = lang or get_request_lang()
+    locale = _get_babel_locale(lang)
+
+    def compact(fraction_digits: int) -> str:
+        return babel.numbers.format_compact_decimal(number, format_type="short", locale=locale, fraction_digits=fraction_digits)
+
+    text = compact(0)
+    # German and others have no short form for thousands, and Babel then leaves out the separators.
+    if text.isdecimal():
+        return commify(number, lang)
+    # Languages group differently (Marathi has lakhs), so the digits are counted in the result.
+    if sum(c.isdecimal() for c in text) == 1:
+        text = compact(1)
+    return localize_digits(text, lang)
+
+
+def format_percent(fraction: float, decimal_places: int = 1, lang: str | None = None) -> str:
+    """0.125 is "12.5%" in English and "12,5 %" in Spanish."""
+    lang = lang or get_request_lang()
+    locale = _get_babel_locale(lang)
+    pattern = re.sub(r"0(?=\D*$)", "0" + ("." + "0" * decimal_places if decimal_places else ""), locale.percent_formats[None].pattern, count=1)
+    return localize_digits(babel.numbers.format_percent(fraction, format=pattern, locale=locale), lang)
 
 
 def truncate(text: str, limit: int) -> str:
