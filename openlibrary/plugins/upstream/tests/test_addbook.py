@@ -47,6 +47,15 @@ def mock_user():
     )()
 
 
+def mock_super_librarian():
+    """Moving an edition between works is restricted to this level and above."""
+    user = mock_user()
+    user.is_super_librarian = lambda: True
+    user.is_librarian = lambda: True
+    user.is_librarian_or_higher = lambda: True
+    return user
+
+
 class TestSaveBookHelper:
     def test_authors(self, monkeypatch):
         monkeypatch.setattr(accounts, "get_current_user", mock_user)
@@ -542,7 +551,7 @@ class TestSaveBookHelper:
         assert site.get().get("/books/OL1M").title == "Modified Edition Title"
 
     def test_moving_edition(self, monkeypatch):
-        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(accounts, "get_current_user", mock_super_librarian)
 
         site.get().save_many(
             [
@@ -578,7 +587,7 @@ class TestSaveBookHelper:
         assert site.get().get("/books/OL1M").works[0].key == "/works/OL2W"
 
     def test_moving_edition_ignores_changes_to_work(self, monkeypatch):
-        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(accounts, "get_current_user", mock_super_librarian)
 
         site.get().save_many(
             [
@@ -614,7 +623,7 @@ class TestSaveBookHelper:
         assert site.get().get("/works/OL1W").title == "Original Work Title"
 
     def test_moving_edition_to_new_work(self, monkeypatch):
-        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(accounts, "get_current_user", mock_super_librarian)
 
         site.get().save_many(
             [
@@ -662,7 +671,7 @@ class TestSaveBookHelper:
         assert not new_work.subjects
 
     def test_moving_edition_to_new_work_can_copy_data(self, monkeypatch):
-        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(accounts, "get_current_user", mock_super_librarian)
 
         site.get().save_many(
             [
@@ -708,7 +717,7 @@ class TestSaveBookHelper:
         assert new_work.subjects == old_work.subjects
 
     def test_moving_edition_to_new_work_copy_when_none(self, monkeypatch):
-        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        monkeypatch.setattr(accounts, "get_current_user", mock_super_librarian)
 
         site.get().save_many(
             [
@@ -812,6 +821,104 @@ class TestSaveBookHelper:
     def _ocaid_form(ocaid):
         identifiers = [{"name": "ocaid", "value": ocaid}] if ocaid else []
         return web.storage(identifiers=identifiers)
+
+    def _work_and_edition(self):
+        """Seed high work OLIDs on purpose.
+
+        A freshly created work takes the next key MockSite has free, which is
+        /works/OL1W -- so seeding low numbers lets a wrongly created work land
+        on top of a seeded one and read as "nothing happened".
+        """
+        site.get().save_many(
+            [
+                {"type": {"key": "/type/work"}, "key": "/works/OL100W", "title": "Original Work Title"},
+                {"type": {"key": "/type/work"}, "key": "/works/OL200W", "title": "Another Work"},
+                {
+                    "type": {"key": "/type/edition"},
+                    "key": "/books/OL1M",
+                    "title": "Original Edition Title",
+                    "works": [{"key": "/works/OL100W"}],
+                },
+            ]
+        )
+        return site.get().get("/works/OL100W"), site.get().get("/books/OL1M")
+
+    def test_unprivileged_user_cannot_move_an_edition(self, monkeypatch):
+        """The form hides the field, so a POST naming another work is hand-crafted."""
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        work, edition = self._work_and_edition()
+
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL100W",
+                "work--title": "Original Work Title",
+                "edition--title": "Original Edition Title",
+                "edition--works--0--key": "/works/OL200W",
+            }
+        )
+        addbook.SaveBookHelper(work, edition).save(formdata)
+
+        assert site.get().get("/books/OL1M").works[0].key == "/works/OL100W"
+
+    def test_unprivileged_user_cannot_move_an_edition_to_a_new_work(self, monkeypatch):
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        work, edition = self._work_and_edition()
+        doc_count = len(site.get().docs)
+
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL100W",
+                "work--title": "Original Work Title",
+                "edition--title": "Original Edition Title",
+                "edition--works--0--key": "__new__",
+            }
+        )
+        addbook.SaveBookHelper(work, edition).save(formdata)
+
+        assert site.get().get("/books/OL1M").works[0].key == "/works/OL100W"
+        assert len(site.get().docs) == doc_count
+
+    def test_unprivileged_user_can_still_edit_the_rest_of_the_edition(self, monkeypatch):
+        """Only the work field is pinned; the edit itself must still go through."""
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        work, edition = self._work_and_edition()
+
+        formdata = web.storage(
+            {
+                "work--key": "/works/OL100W",
+                "work--title": "Original Work Title",
+                "edition--title": "Corrected Edition Title",
+                "edition--works--0--key": "/works/OL200W",
+            }
+        )
+        addbook.SaveBookHelper(work, edition).save(formdata)
+
+        saved = site.get().get("/books/OL1M")
+        assert saved.title == "Corrected Edition Title"
+        assert saved.works[0].key == "/works/OL100W"
+
+    def test_unprivileged_user_can_still_give_an_orphan_a_work(self, monkeypatch):
+        """An orphan has no work to be moved away from, so it is out of scope.
+
+        Asserted as an equality on purpose: `.works` is infogami's Nothing when
+        unset, and Nothing indexes and attribute-accesses without raising, so a
+        `!=` here would pass even if the edition were left orphaned.
+        """
+        monkeypatch.setattr(accounts, "get_current_user", mock_user)
+        site.get().save_many([{"type": {"key": "/type/edition"}, "key": "/books/OL1M", "title": "Orphan Edition"}])
+        edition = site.get().get("/books/OL1M")
+
+        formdata = web.storage(
+            {
+                "work--key": "",
+                "work--title": "Orphan Edition",
+                "edition--title": "Orphan Edition",
+                "edition--works--0--key": "/works/OL1W",
+            }
+        )
+        addbook.SaveBookHelper(None, edition).save(formdata)
+
+        assert site.get().get("/books/OL1M").works[0].key == "/works/OL1W"
 
 
 class TestAddBookOcaid:
