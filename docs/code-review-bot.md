@@ -303,6 +303,7 @@ dismissing that review. The first review of a PR is always posted too.
 | ❌ failure | Feedback withheld for maintainer review. | Part of the review was held back. See the security note above. |
 | ❌ failure | No clean review for this commit. | The review failed to post. Ask for a new review. |
 | ❌ failure | Review findings count unavailable. | The review ran but its result couldn't be read. Ask for a new review. |
+| ❌ failure | Review threads unavailable. | GitHub didn't return the PR's review threads, so they couldn't be counted. Ask for a new review. |
 | ✅ success | Review passed; all feedback resolved. | Clean review, and no open threads. |
 
 The check passes only when the latest commit has a clean review with no blocking findings, **and**
