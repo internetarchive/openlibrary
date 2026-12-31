@@ -25,6 +25,7 @@ SOURCE_NAMES = {
     "marc_bnportugal": "Biblioteca Nacional de Portugal",
     "marc_boston_college": "Boston College",
     "marc_dnb_202006": "Deutsche Nationalbibliothek",
+    "marc_bne": "Biblioteca Nacional de España",
     "marc_fennica": "Fennica - Finnish National Bibliography",
     "marc_ithaca_college": "Ithaca College Library",
     "marc_laurentian": "The Laurentian Library",
