@@ -140,6 +140,7 @@ export function initEditionsTable() {
                 credentials: 'same-origin',
                 signal: controller.signal
             });
+            if (controller.signal.aborted) return;
             if (!response.ok) {
                 throw new Error(`WorkEditionsTable returned HTTP ${response.status}`);
             }
@@ -159,12 +160,13 @@ export function initEditionsTable() {
             updatePagerAndInfo(fetchedRows.length, numFound, offset, Boolean(queryText));
             table.dispatchEvent(new Event('editions-table-draw', { bubbles: true }));
         } catch (error) {
-            if (error?.name === 'AbortError') return;
+            if (controller.signal.aborted || error?.name === 'AbortError') return;
             body.replaceChildren(loadError);
             if (paginated) info.textContent = '';
             table.dispatchEvent(new Event('editions-table-draw', { bubbles: true }));
         } finally {
             if (activeController === controller) {
+                activeController = null;
                 table.removeAttribute('aria-busy');
                 body.classList.remove('editions-table__body--loading');
             }
@@ -173,6 +175,10 @@ export function initEditionsTable() {
 
     function render() {
         if (!isLazy || canServeFromInitialSsr()) {
+            activeController?.abort();
+            activeController = null;
+            table.removeAttribute('aria-busy');
+            body.classList.remove('editions-table__body--loading');
             renderLocal();
             return;
         }
