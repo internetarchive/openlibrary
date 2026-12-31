@@ -11,6 +11,7 @@ from openlibrary.solr.query_utils import (
     luqum_replace_child,
     luqum_replace_field,
     luqum_traverse,
+    query_dict_to_str,
 )
 
 
@@ -147,3 +148,16 @@ REMOVE_UNFIELDED_TESTS = {
 def test_luqum_remove_unfielded(query: str, expected: str | None):
     result = luqum_remove_unfielded(parser.parse(query))
     assert (result if result is None else str(result).strip()) == expected
+
+
+def test_fully_escape_query_keeps_case_inside_words():
+    # "OR" inside a word is not a boolean operator, so it keeps its case.
+    assert query_dict_to_str({"publisher_facet": "RAYO VERDE EDITORIAL"}, phrase=True) == 'publisher_facet:"RAYO VERDE EDITORIAL"'
+    assert query_dict_to_str({"publisher_facet": "ORBIT"}, phrase=True) == 'publisher_facet:"ORBIT"'
+    assert query_dict_to_str({"publisher_facet": "SIMON AND SCHUSTER"}, phrase=True) == 'publisher_facet:"SIMON AND SCHUSTER"'
+
+
+def test_fully_escape_query_lowercases_standalone_operators():
+    # An unquoted operator still becomes lowercase, but only as a whole word.
+    assert query_dict_to_str({"title": "foo AND bar"}) == "title:(foo and bar)"
+    assert query_dict_to_str({"title": "NORTON AND ORBIT"}) == "title:(NORTON and ORBIT)"
