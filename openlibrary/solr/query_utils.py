@@ -107,7 +107,7 @@ def escape_unknown_fields(
     return escaped_query
 
 
-def fully_escape_query(query: str) -> str:
+def fully_escape_query(query: str, escape_ops: bool = True) -> str:
     """
     Try to convert a query to basically a plain lucene string.
 
@@ -128,7 +128,8 @@ def fully_escape_query(query: str) -> str:
     # Escape special characters
     escaped = re.sub(r'[\[\]\(\)\{\}:"\-+?~^/\\,\']', r"\\\g<0>", escaped)
     # Remove boolean operators by making them lowercase
-    escaped = re.sub(r"AND|OR|NOT", lambda _1: _1.group(0).lower(), escaped)
+    if escape_ops:
+        escaped = re.sub(r"\b(AND|OR|NOT)\b", lambda _1: _1.group(0).lower(), escaped)
     return escaped
 
 
@@ -239,7 +240,7 @@ def query_dict_to_str(
     """
     result = ""
     if escaped:
-        result += f" {op} ".join((f'{k}:"{fully_escape_query(v)}"' if phrase else f"{k}:({fully_escape_query(v)})") for k, v in escaped.items())
+        result += f" {op} ".join((f'{k}:"{fully_escape_query(v, escape_ops=False)}"' if phrase else f"{k}:({fully_escape_query(v)})") for k, v in escaped.items())
     if unescaped:
         if result:
             result += f" {op} "
