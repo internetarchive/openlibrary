@@ -21,6 +21,11 @@
       "githubUsername": "seabelis",
       "leadLabel": "Lead: @seabelis",
       "slackId": "<@UAHQ39ACT>"
+    },
+    {
+      "githubUsername": "lokesh",
+      "leadLabel": "Lead: @lokesh",
+      "slackId": "<@U09NTCSNVNG>"
     }
   ]
 }
