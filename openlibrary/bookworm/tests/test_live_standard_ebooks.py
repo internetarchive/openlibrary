@@ -129,6 +129,21 @@ def test_live_standard_ebooks_authenticated_fetch_parses(capsys, allow_live_netw
         ids = record.get("identifiers") or {}
         assert ids.get("standard_ebooks"), f"record {record.get('title')!r} missing identifiers.standard_ebooks"
 
+    # SECURITY (#14974): no acquisition/self href staged from the real feed may
+    # carry embedded userinfo -- that would leak the SE key to every patron the
+    # link is served to. Assert on urlparse().username (a boolean about the url),
+    # NEVER by printing the href or the key value. We check both the flat `url`
+    # and `source_url` and the raw `link` blob, since all three are persisted.
+    for record in records:
+        for acq in record.get("acquisitions") or []:
+            for key in ("url", "source_url"):
+                value = acq.get(key)
+                if isinstance(value, str) and value:
+                    assert urlparse(value).username is None, f"staged acquisition {key} carries embedded userinfo"
+            blob = acq.get("link")
+            if isinstance(blob, dict) and isinstance(blob.get("href"), str) and blob["href"]:
+                assert urlparse(blob["href"]).username is None, "staged acquisition link.href carries embedded userinfo"
+
     sample_id = (records[0].get("identifiers") or {})["standard_ebooks"][0]
     cover = next((r["cover"] for r in records if r.get("cover")), None)
     cover_host = urlparse(cover).netloc if cover else "(no allowed cover on first page)"

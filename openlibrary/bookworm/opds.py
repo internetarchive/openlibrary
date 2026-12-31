@@ -20,13 +20,17 @@ or a list), which the models normalize. Extends the OPDS types drafted in #12852
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from openlibrary.coverstore.utils import is_allowed_cover_url
 from openlibrary.plugins.upstream.utils import get_marc21_language
+
+logger = logging.getLogger("openlibrary.bookworm.opds")
 
 BUY_REL = "http://opds-spec.org/acquisition/buy"
 OPEN_ACCESS_REL = "http://opds-spec.org/acquisition/open-access"
@@ -287,6 +291,47 @@ def extract_local_id(pub: Publication, feed: Feed) -> str | None:
     return None
 
 
+def _strip_credentials(href: str | None) -> str | None:
+    """``href`` with any embedded userinfo removed, or ``None`` if unusable.
+
+    A feed authenticates over the wire via the ``Authorization`` header (see
+    ``harvest._session_for``), never by putting its key in a link -- but a
+    malformed or hostile feed could hand us ``https://KEY@host/..``, and
+    :func:`build_acquisitions` stores every href it is given (``url``,
+    ``source_url``, and the raw ``link`` blob) straight into a jsonb row we
+    later republish to patrons through ``/search.json`` and OPDS. Userinfo in
+    the netloc (``user[:pass]@host``) is a credential by definition, so we
+    *scrub* it -- dropping only the ``user:pass@`` prefix and keeping the clean
+    URL, so the acquisition itself isn't lost -- rather than dropping the whole
+    link. The serve side (``core/acquisitions.py::_is_safe_url``) rejects any
+    href that still carries userinfo, so a row written before this guard
+    existed is withheld on the way out too.
+
+    Only userinfo is scrubbed here: a secret hidden in a query parameter
+    (``?token=KEY``) is provider-specific and indistinguishable from a benign
+    parameter, so it is left for the remediation scan rather than guessed at.
+
+    Returns ``None`` only for a missing/empty/non-string href (the caller then
+    drops the acquisition), never as a side effect of scrubbing -- a scrubbed
+    URL is always returned as a string.
+    """
+    if not isinstance(href, str) or not href:
+        return None
+    try:
+        split = urlsplit(href)
+    except ValueError:
+        # A URL malformed enough that we cannot parse it cannot be proven
+        # credential-free, so refuse to store it.
+        return None
+    if "@" not in split.netloc:
+        return href
+    # netloc is ``[userinfo@]host[:port]``; keep only the host[:port] part.
+    host = split.netloc.rsplit("@", 1)[1]
+    if not host:
+        return None
+    return urlunsplit(split._replace(netloc=host))
+
+
 def build_acquisitions(pub: Publication, feed: Feed, local_id: str) -> list[dict[str, Any]]:
     """Acquisition items for a publication: one per buy/open-access link.
 
@@ -304,9 +349,19 @@ def build_acquisitions(pub: Publication, feed: Feed, local_id: str) -> list[dict
     # the id; keeping it is the difference between a consumer being able to
     # follow an acquisition back to its source record and having to
     # reverse-engineer the URL per provider.
-    source_url = pub.self_href()
+    raw_source = pub.self_href()
+    source_url = _strip_credentials(raw_source)
+    if source_url != raw_source:
+        # Name provider + local_id only -- never the url, which carries the secret.
+        logger.warning("stripped embedded credentials from a %s acquisition source_url (%s)", feed.provider_name, local_id)
     for link in pub.acquisition_links():
-        data: dict[str, Any] = {"access": ACQUISITION_ACCESS[link.rel], "url": link.href}
+        href = _strip_credentials(link.href)
+        if href is None:
+            logger.warning("dropping a %s acquisition with an unusable href (%s)", feed.provider_name, local_id)
+            continue
+        if href != link.href:
+            logger.warning("stripped embedded credentials from a %s acquisition href (%s)", feed.provider_name, local_id)
+        data: dict[str, Any] = {"access": ACQUISITION_ACCESS[link.rel], "url": href}
         if source_url:
             data["source_url"] = source_url
         if link.type:
@@ -320,7 +375,12 @@ def build_acquisitions(pub: Publication, feed: Feed, local_id: str) -> list[dict
         # would be the only thing a consumer reads.
         if link.properties and (avail := link.properties.availability) and avail.state:
             data["availability"] = avail.state
-        data["link"] = link.model_dump(mode="json", exclude_none=True)
+        # The raw link is the source of truth, but it must not be the one place
+        # the scrubbed-away credential survives -- overwrite its href with the
+        # clean one so no copy of the secret is persisted.
+        link_blob = link.model_dump(mode="json", exclude_none=True)
+        link_blob["href"] = href
+        data["link"] = link_blob
         items.append({"provider_name": feed.provider_name, "local_id": local_id, "data": data})
     return items
 
