@@ -803,43 +803,43 @@ msgstr ""
 msgid "Revert to this revision"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Read \"%(title)s\""
 msgstr ""
 
-#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html
+#: LoanReadForm.html account/loan_actions.html add_provider.js book_providers/read_button.html.jinja books/edit/edition.html openlibrary/core/lending.py openlibrary/fastapi/trending.py openlibrary/plugins/openlibrary/home_member.py type/list/embed.html widget.html widget.html.jinja
 msgid "Read"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Borrow \"%(title)s\""
 msgstr ""
 
-#: add_provider.js book_providers/read_button.html.jinja books/edit/edition.html borrow/provider_popup_result.html.jinja openlibrary/core/lending.py type/list/embed.html widget.html
+#: add_provider.js book_providers/read_button.html.jinja books/edit/edition.html borrow/provider_popup_result.html.jinja openlibrary/core/lending.py type/list/embed.html widget.html widget.html.jinja
 msgid "Borrow"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Join waitlist for \"%(title)s\""
 msgstr ""
 
-#: LoanStatus.html.jinja openlibrary/plugins/upstream/loan_status.py widget.html
+#: LoanStatus.html.jinja openlibrary/plugins/upstream/loan_status.py widget.html widget.html.jinja
 msgid "Join Waitlist"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "Learn more about \"%(title)s\" at OpenLibrary"
 msgstr ""
 
-#: LoanStatus.html.jinja reading_goals/reading_goal_form.html.jinja widget.html
+#: LoanStatus.html.jinja reading_goals/reading_goal_form.html.jinja widget.html widget.html.jinja
 msgid "Learn More"
 msgstr ""
 
-#: widget.html
+#: widget.html widget.html.jinja
 #, python-format
 msgid "on <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"%(link)s\">openlibrary.org</a>"
 msgstr ""
