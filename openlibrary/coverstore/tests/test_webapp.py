@@ -99,22 +99,19 @@ class TestUploadedCoverRedirect:
 
 
 class TestTarFilenameWithNullSizedFilename:
-    """A row with a tar-style filename and a NULL filename_<size> must 404, not 500.
+    """A row with a tar-style filename and a NULL filename_<size> is a 404, not a 500.
 
-    read_image() falls back to "<filename>-<SIZE>.jpg" when the size-specific
-    column is NULL. On a tar-style filename that produces
-    "covers_0003_38.tar:512:3-L.jpg", and read_file() takes the last
-    colon-separated segment as the byte count -- so int("3-L.jpg") raises
-    ValueError. That is not an OSError, so it used to escape the handler and
-    surface as a 500 on a cover that simply isn't there.
+    read_image() falls back to "covers_0003_38.tar:512:3-L.jpg", whose size segment
+    ("3-L.jpg") read_file() can't parse.
     """
 
     @pytest.fixture
-    def client(self, monkeypatch, tmpdir, image_dir):
-        # The tar has to exist: read_file() opens it before parsing the size, so
-        # without it the failure would be an ordinary OSError and already a 404.
-        tar_dir = tmpdir.join("items").mkdir("covers_0003")
-        tar_dir.join("covers_0003_38.tar").write_binary(b"\0" * 1024)
+    def client(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(config, "data_root", str(tmp_path))
+        # read_file() opens the tar before parsing the size: without it this is an ordinary OSError.
+        tar_dir = tmp_path / "items" / "covers_0003"
+        tar_dir.mkdir(parents=True)
+        (tar_dir / "covers_0003_38.tar").write_bytes(b"\0" * 1024)
 
         details = web.storage(
             id=3_385_000,
@@ -131,8 +128,7 @@ class TestTarFilenameWithNullSizedFilename:
         assert client.get("/b/id/3385000-L.jpg").status_code == 404
 
     def test_unparseable_size_is_logged(self, client, caplog):
-        # A malformed row looks like any missing cover to the client, so the log is
-        # the only way to find it.
+        # The client only sees a 404, so the log is the only way to find a malformed row.
         with caplog.at_level(logging.WARNING, logger="coverstore"):
             client.get("/b/id/3385000-L.jpg")
         assert "cover 3385000: unreadable l filename 'covers_0003_38.tar:512:3'" in caplog.text
