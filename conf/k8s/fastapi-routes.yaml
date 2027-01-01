@@ -8,6 +8,7 @@ fastapiRoutes:
     - GET HEAD POST /account/create
     - GET HEAD POST /account/email/forgot-ia
     - GET HEAD /account/waitlist
+    - GET HEAD /admin
     - GET HEAD /advancedsearch
     - GET HEAD /authors
     - GET HEAD /barcodescanner
@@ -16,10 +17,12 @@ fastapiRoutes:
     - GET HEAD /explore
     - GET HEAD /languages
     - GET HEAD /lists
+    - GET HEAD /merges
     - GET HEAD /people/{username}/followers
     - GET HEAD /people/{username}/following
     - GET HEAD /publishers
     - GET HEAD /publishers/{name}
+    - GET HEAD /random
     - GET HEAD /recentchanges
     - GET HEAD /recentchanges/goto/{change_id}
     - GET HEAD /search
@@ -103,6 +106,7 @@ fastapiRoutes:
     - GET /lists/{olid}/editions.json
     - GET POST /lists/{olid}/seeds.json
     - GET /lists/{olid}/subjects.json
+    - POST /merges
     - GET HEAD /openapi.json
     - GET /partials/AffiliateLinks.json
     - GET /partials/BPListsSection.json

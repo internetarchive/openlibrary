@@ -1,50 +1,79 @@
 import { initSearchFacets } from '../../../openlibrary/plugins/openlibrary/js/search.js';
 
-function createAsyncSearchFacets() {
-    const facets = document.createElement('div');
-    facets.id = 'searchFacets';
-    facets.dataset.asyncLoad = 'true';
-    facets.dataset.param = '{}';
-    facets.innerHTML = `
-        <p class="search-facets-error" role="status" hidden>Search filters are temporarily unavailable.</p>
-        <div class="facet"><span class="small">Loading...</span></div>
-    `;
-    return facets;
-}
+/** Fake IntersectionObserver whose targets only become visible through show(). */
+class ManualObserver {
+    static instances = [];
 
-class ImmediatelyVisibleObserver {
     constructor(callback) {
         this.callback = callback;
+        this.targets = new Set();
+        ManualObserver.instances.push(this);
     }
 
     observe(target) {
-        this.callback([{ isIntersecting: true, target }], this);
+        this.targets.add(target);
     }
 
-    unobserve() {}
-    disconnect() {}
+    unobserve(target) {
+        this.targets.delete(target);
+    }
+
+    disconnect() {
+        this.targets.clear();
+    }
+
+    static show(target) {
+        for (const observer of ManualObserver.instances) {
+            if (observer.targets.has(target)) {
+                observer.callback([{ isIntersecting: true, target }], observer);
+            }
+        }
+    }
 }
 
-function searchFacetsMarkup({ total = 5, initial = 2, increment = 2, visible = initial } = {}) {
+function renderSidebar({ facets = ['language', 'subject_facet'], param = {}, initial = 2, increment = 2 } = {}) {
+    const placeholders = facets.map(
+        facet => `
+            <div class="ol-search-facet ol-search-facet--placeholder" data-facet="${facet}">
+                <span class="small loadingIndicator">Loading...</span>
+                <span class="small async-partial-retry hidden">Something went wrong. <a href="#" class="retry-btn">Retry</a></span>
+            </div>`
+    );
+    document.body.innerHTML = `
+        <span class="selected-search-facets-container">Server chips</span>
+        <div id="searchFacets"
+            data-param='${JSON.stringify(param)}'
+            data-config='${JSON.stringify({ start_facet_count: initial, facet_inc: increment })}'>
+            ${placeholders.join('')}
+        </div>`;
+    initSearchFacets(document.getElementById('searchFacets'));
+}
+
+function facetMarkup({ total = 5, visible = 2 } = {}) {
     const entries = Array.from({ length: total }, (_, index) => {
         const hidden = index >= visible ? ' hidden' : '';
         return `<div class="facetEntry"${hidden}>Facet ${index + 1}</div>`;
     }).join('');
 
     return `
-        <div id="searchFacets" data-async-load="false" data-param="{}" data-config='${JSON.stringify({ start_facet_count: initial, facet_inc: increment })}'>
-            <p class="search-facets-error" role="status" hidden>Search filters are temporarily unavailable.</p>
-            <div class="facet test">
-                ${entries}
-                <div class="facetMoreLess">
-                    <span class="header_more" data-header="test"><button type="button" id="test_more" class="text-button">More</button></span>
-                    <span id="test_bull" class="header_bull" hidden>&bull;</span>
-                    <span class="header_less" data-header="test"><button type="button" id="test_less" class="text-button" hidden>Less</button></span>
-                </div>
+        <div class="ol-search-facet">
+            ${entries}
+            <div class="facetMoreLess">
+                <span class="header_more" data-header="test"><button type="button" id="test_more" class="text-button">More</button></span>
+                <span id="test_bull" class="header_bull" hidden>&bull;</span>
+                <span class="header_less" data-header="test"><button type="button" id="test_less" class="text-button" hidden>Less</button></span>
             </div>
-        </div>
-    `;
+        </div>`;
 }
+
+function stubFetch(body) {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => body });
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+}
+
+const placeholder = facet => document.querySelector(`.ol-search-facet--placeholder[data-facet="${facet}"]`);
+const requestedFacets = fetch => fetch.mock.calls.map(([url]) => url.searchParams.get('facet'));
 
 function expectFacetVisibility(count, { more, less }) {
     const visibleEntries = document.querySelectorAll('.facetEntry:not([hidden])');
@@ -55,22 +84,50 @@ function expectFacetVisibility(count, { more, less }) {
 }
 
 describe('initSearchFacets', () => {
+    beforeEach(() => {
+        ManualObserver.instances = [];
+        vi.stubGlobal('IntersectionObserver', ManualObserver);
+    });
+
     afterEach(() => {
         vi.unstubAllGlobals();
         document.body.replaceChildren();
         document.title = '';
     });
 
-    test('expands and collapses server-rendered facets in batches', async () => {
-        document.body.innerHTML = searchFacetsMarkup();
-        vi.stubGlobal('IntersectionObserver', ImmediatelyVisibleObserver);
-        const fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 });
-        vi.stubGlobal('fetch', fetch);
-
-        await initSearchFacets(document.getElementById('searchFacets'));
-
+    test('requests each facet only once it is visible', async () => {
+        const fetch = stubFetch({ facet: facetMarkup(), title: 'Search results' });
+        renderSidebar();
         expect(fetch).not.toHaveBeenCalled();
-        expect(document.querySelectorAll('.facetEntry')).toHaveLength(5);
+
+        ManualObserver.show(placeholder('subject_facet'));
+        await vi.waitFor(() => expect(placeholder('subject_facet')).toBeNull());
+
+        expect(requestedFacets(fetch)).toEqual(['subject_facet']);
+        expect(placeholder('language')).not.toBeNull();
+        expect(document.title).toBe('Search results');
+        expect(document.querySelector('.selected-search-facets-container').textContent).toBe('Server chips');
+    });
+
+    test('requests the author facet right away when an author is selected', async () => {
+        const fetch = stubFetch({
+            facet: '',
+            title: 'Tolkien - Book search | Open Library',
+            activeFacets: '<div class="selected-search-facets">Tolkien</div>'
+        });
+        renderSidebar({ facets: ['language', 'author_key'], param: { author_key: ['OL26320A'] } });
+        await vi.waitFor(() => expect(placeholder('author_key')).toBeNull());
+
+        expect(requestedFacets(fetch)).toEqual(['author_key']);
+        expect(document.querySelector('.selected-search-facets-container').textContent).toBe('Tolkien');
+    });
+
+    test('expands and collapses a loaded facet in batches', async () => {
+        stubFetch({ facet: facetMarkup() });
+        renderSidebar({ facets: ['language'] });
+        ManualObserver.show(placeholder('language'));
+        await vi.waitFor(() => expect(placeholder('language')).toBeNull());
+
         expectFacetVisibility(2, { more: true, less: false });
         document.getElementById('test_more').click();
         expectFacetVisibility(4, { more: true, less: true });
@@ -83,10 +140,11 @@ describe('initSearchFacets', () => {
     });
 
     test('uses the configured batch size and keeps the last partial batch reversible', async () => {
-        document.body.innerHTML = searchFacetsMarkup({ total: 7, initial: 2, increment: 3, visible: 5 });
-        await initSearchFacets(document.getElementById('searchFacets'));
+        stubFetch({ facet: facetMarkup({ total: 7, visible: 5 }) });
+        renderSidebar({ facets: ['language'], increment: 3 });
+        ManualObserver.show(placeholder('language'));
+        await vi.waitFor(() => expect(placeholder('language')).toBeNull());
 
-        expect(document.querySelectorAll('.facetEntry')).toHaveLength(7);
         expectFacetVisibility(5, { more: true, less: true });
         document.getElementById('test_more').click();
         expectFacetVisibility(7, { more: false, less: true });
@@ -94,61 +152,19 @@ describe('initSearchFacets', () => {
         expectFacetVisibility(5, { more: true, less: true });
     });
 
-    test('binds More and Less on the replacement sidebar after async loading', async () => {
-        const loadingSidebar = createAsyncSearchFacets();
-        document.body.replaceChildren(loadingSidebar);
-        vi.stubGlobal('IntersectionObserver', ImmediatelyVisibleObserver);
-        vi.stubGlobal(
-            'fetch',
-            vi.fn().mockResolvedValue({
-                ok: true,
-                json: async () => ({ title: 'Search results', sidebar: searchFacetsMarkup() })
-            })
-        );
+    test('offers a retry in that facet alone when its request fails', async () => {
+        const fetch = stubFetch({ facet: facetMarkup() }).mockResolvedValueOnce({ ok: false, status: 503 });
+        renderSidebar();
+        const failed = placeholder('language');
+        const isRetryShown = elem => !elem.querySelector('.async-partial-retry').classList.contains('hidden');
+        ManualObserver.show(failed);
+        await vi.waitFor(() => expect(isRetryShown(failed)).toBe(true));
 
-        await initSearchFacets(loadingSidebar);
+        expect(failed.querySelector('.loadingIndicator').classList.contains('hidden')).toBe(true);
+        expect(isRetryShown(placeholder('subject_facet'))).toBe(false);
 
-        expect(loadingSidebar.isConnected).toBe(false);
-        expect(document.title).toBe('Search results');
-        expectFacetVisibility(2, { more: true, less: false });
-        document.getElementById('test_more').click();
-        expectFacetVisibility(4, { more: true, less: true });
-        document.getElementById('test_less').click();
-        expectFacetVisibility(2, { more: true, less: false });
-    });
-
-    test('shows a fallback message when the partials request fails', async () => {
-        const loadingSidebar = createAsyncSearchFacets();
-        document.body.replaceChildren(loadingSidebar);
-        vi.stubGlobal('IntersectionObserver', ImmediatelyVisibleObserver);
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
-
-        await initSearchFacets(loadingSidebar);
-
-        expect(document.querySelector('.search-facets-error').hidden).toBe(false);
-        expect(document.querySelector('.facet')).toBeNull();
-        expect(document.body.textContent).not.toContain('Loading...');
-    });
-
-    test('shows a fallback message instead of rendering a plain-text sidebar payload', async () => {
-        const loadingSidebar = createAsyncSearchFacets();
-        document.body.replaceChildren(loadingSidebar);
-        vi.stubGlobal('IntersectionObserver', ImmediatelyVisibleObserver);
-        vi.stubGlobal(
-            'fetch',
-            vi.fn().mockResolvedValue({
-                ok: true,
-                json: async () => ({
-                    title: 'Search results',
-                    sidebar: 'Unable to render this page.'
-                })
-            })
-        );
-
-        await initSearchFacets(loadingSidebar);
-
-        expect(document.querySelector('.search-facets-error').hidden).toBe(false);
-        expect(document.body.textContent).not.toContain('undefined');
-        expect(document.body.textContent).not.toContain('Unable to render this page.');
+        failed.querySelector('.retry-btn').click();
+        await vi.waitFor(() => expect(placeholder('language')).toBeNull());
+        expect(requestedFacets(fetch)).toEqual(['language', 'language']);
     });
 });

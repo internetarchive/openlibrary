@@ -302,6 +302,10 @@
 
 .mr-review-actions__unassign {
   margin-left: var(--spacing-inline-xs);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   color: var(--red);
   cursor: pointer;
 }

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from typing import Annotated
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyCookie
@@ -18,6 +18,9 @@ from pydantic import BaseModel, Field
 from openlibrary.accounts import get_current_user
 from openlibrary.accounts.model import get_secret_key, verify_hash
 from openlibrary.config import LOGIN_COOKIE_NAME
+from openlibrary.core.shell.user import ShellUser
+from openlibrary.fastapi.shared.dependencies import get_fullpath
+from openlibrary.fastapi.shared.site_page import CurrentUserDep  # noqa: TC001
 
 logger = logging.getLogger(__name__)
 
@@ -196,6 +199,16 @@ def require_librarian(
 
 
 LibrarianDep = Annotated[AuthenticatedUser, Depends(require_librarian)]
+
+
+def require_login_or_redirect(user: CurrentUserDep, fullpath: Annotated[str, Depends(get_fullpath)]) -> ShellUser:
+    """For HTML pages: the logged-in user, or a 303 to the login page that returns here afterwards."""
+    if user is None:
+        raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": "/account/login?" + urlencode({"redirect": fullpath})})
+    return user
+
+
+LoginOrRedirectDep = Annotated[ShellUser, Depends(require_login_or_redirect)]
 
 
 def require_super_librarian_or_higher(

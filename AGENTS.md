@@ -67,6 +67,7 @@ npm run watch               # Dev mode with hot reload
 - **i18n (Internationalization):** Do not split sentences into separate translatable strings/fragments with HTML links. Instead, use single, unified translatable strings with Python formatting placeholders (e.g. `%(link_start)s` / `%(link_end)s`) so translators can position links according to the target language's grammatical structure.
 - **Strings rendered in the browser (Lit, Vue, plain JS):** call `_()` / `ngettext()` from `openlibrary/plugins/openlibrary/js/i18n.js` with the English. Don't add new `data-i18n` attributes, `label-*` translation props or Python-built string dicts for a component; those are an older pattern. See [`docs/i18n/i18n.md`](/docs/i18n/i18n.md).
 - **Branches:** `{issue-number}/{type}/{slug}`
+- **Reuse before you write:** before adding a helper, validator, auth check, redirect or link builder, search for one that already exists, and use what FastAPI and Pydantic provide (`Field`, `Literal`, request models) instead of hand-rolling it. For FastAPI, see "Use what exists" in [`docs/core/fastapi-pages.md`](/docs/core/fastapi-pages.md). The review bot blocks second copies.
 
 ### Code Comments
 

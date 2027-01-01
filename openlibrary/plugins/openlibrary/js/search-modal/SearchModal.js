@@ -1288,15 +1288,14 @@ export class SearchModal extends LitElement {
 
     // Empties the result list and its derived counts. `hasSearched` records
     // whether this is a post-search empty state (true) or a pre-search reset
-    // (false); `clearReadableCount` is false in the main fetch's error path,
-    // where the separate readable-count request owns that field.
-    _resetResults({ hasSearched, clearReadableCount = true } = {}) {
+    // (false).
+    _resetResults({ hasSearched }) {
         this._clearOutcomeTimers();
         this._results = [];
         this._resultsKey = null;
         this._authorSuggestions = [];
         this._numFound = null;
-        if (clearReadableCount) this._readableCount = null;
+        this._readableCount = null;
         this._loading = false;
         this._hasSearched = hasSearched;
     }
@@ -2590,12 +2589,10 @@ export class SearchModal extends LitElement {
         this._searchFailed = false;
 
         // When the readable filter is off, the main numFound is the all-books
-        // total and says nothing about the readable subset, so fetch that count
-        // separately. When it's on, the main numFound already *is* the readable
-        // count (set in the .then below) — no extra round-trip needed.
-        if (this._availability !== 'readable') {
-            this._fetchReadableCount(trimmed, fetchKey);
-        }
+        // total and says nothing about the readable subset, so that count is
+        // fetched separately. When it's on, the main numFound already *is* the
+        // readable count.
+        const countUrl = this._availability === 'readable' ? null : this._buildReadableCountUrl(trimmed);
 
         fetch(url)
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(`Search failed: ${r.status}`))))
@@ -2605,7 +2602,13 @@ export class SearchModal extends LitElement {
                 this._resultsKey = fetchKey;
                 this._authorSuggestions = deriveAuthors(this._results, trimmed);
                 this._numFound = typeof data.numFound === 'number' ? data.numFound : null;
-                if (this._availability === 'readable') this._readableCount = this._numFound;
+                this._readableCount = countUrl ? null : this._numFound;
+                // Skip the count if the search has changed, since another fetch will
+                // follow. That isn't certain on the Inside tab: _selectMode only refetches
+                // if the search is still different on returning to Books.
+                if (countUrl && (this._inside || fetchKey === this._buildSearchJsonUrl(this._query.trim()))) {
+                    this._fetchReadableCount(countUrl, fetchKey);
+                }
                 this._loading = false;
                 this._hasSearched = true;
                 this._scrollResultsToTop();
@@ -2619,10 +2622,7 @@ export class SearchModal extends LitElement {
             .catch(() => {
                 if (this._activeFetchKey !== fetchKey) return;
                 this._searchFailed = true;
-                this._resetResults({
-                    hasSearched: true,
-                    clearReadableCount: this._availability === 'readable'
-                });
+                this._resetResults({ hasSearched: true });
                 this._ftBand.solrFailed(trimmed);
                 // After _resetResults, which cancels pending outcome timers.
                 this._scheduleOutcomeTrack('SearchFailed', fetchKey);
@@ -2630,13 +2630,13 @@ export class SearchModal extends LitElement {
     }
 
     // Counts how many of the current query's hits are readable (has_fulltext),
-    // for the "Readable Only" toggle sublabel. limit=0 returns just the count —
-    // no docs — so it's a cheap second round-trip. The `editions` field opts
+    // for the "Readable Only" toggle sublabel. limit=0 returns just the count,
+    // but it's still another full search for Solr. The `editions` field opts
     // into the edition-level block-join so this count matches what flipping the
     // toggle on actually yields (see the SEARCH_FIELDS note above). Shares the
     // main search's fetchKey so a stale count never lands after the query moves on.
-    _fetchReadableCount(query, fetchKey) {
-        fetch(this._buildReadableCountUrl(query))
+    _fetchReadableCount(url, fetchKey) {
+        fetch(url)
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(`Count failed: ${r.status}`))))
             .then(data => {
                 if (this._activeFetchKey !== fetchKey) return;

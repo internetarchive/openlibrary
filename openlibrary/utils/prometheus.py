@@ -134,7 +134,8 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
         latency.labels(info.method, handler, server, label, kind).observe(info.modified_duration)
         if server == "webpy" or handler != WEBPY_PROXY_HANDLER:  # web.py counts the pages FastAPI proxies to it
             try:
-                pageviews.count(info.request, info.modified_status, content_type, handler, logged_in=bool(v and v.user_key))
+                work = info.response.headers.get(pageviews.WORK_HEADER, "") if info.response else ""
+                pageviews.count(info.request, info.modified_status, content_type, handler, logged_in=bool(v and v.user_key), work_header=work)
             except Exception:
                 logger.exception("Failed to count a page view")
 
@@ -464,6 +465,8 @@ class WebPyPrometheusProcessor:
         response.headers["content-length"] = str(_response_size(body))
         if content_type := _response_header("Content-Type"):
             response.headers["content-type"] = content_type
+        if work := _response_header(pageviews.WORK_HEADER):
+            response.headers[pageviews.WORK_HEADER] = work
         self.instrumentation(
             metrics.Info(
                 request=Request(request),

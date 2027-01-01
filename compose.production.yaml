@@ -124,6 +124,10 @@ services:
       - NGINX_DOMAIN=covers.openlibrary.org
     restart: unless-stopped
     hostname: "$HOSTNAME"
+    # Each connection to covers holds a local port for 60s after it closes; the
+    # default range has only 28k.
+    sysctls:
+      - net.ipv4.ip_local_port_range=1024 65535
     depends_on:
       - covers
     volumes:
@@ -203,7 +207,7 @@ services:
     # Built by .github/workflows/olnginx.yaml, which has the tags
     image: openlibrary/olnginx:1.30.9.1.1
     environment:
-      - CRONTAB_FILES=/etc/cron.d/archive-webserver-logs /etc/cron.d/pull-sitemaps-from-ol-home0 /etc/cron.d/certbot
+      - CRONTAB_FILES=/etc/cron.d/archive-webserver-logs /etc/cron.d/certbot
       - NGINX_DOMAIN=openlibrary.org www.openlibrary.org
     volumes:
       # letsencrypt
@@ -221,13 +225,11 @@ services:
       - logrotate-state:/var/lib/logrotate
       # Persist the nginx logs
       - /1/var/log/nginx:/var/log/nginx
-      # sitemap generation (we also need olsystem/etc/cron.d + openlibrary/scripts)
+      # Static files nginx serves itself (docs, tour, jsondumps)
       - /1/var/lib/openlibrary/sitemaps:/sitemaps
       # Archive nginx logs regularly
       - ../olsystem/etc/cron.d/archive-webserver-logs:/etc/cron.d/archive-webserver-logs
       - archive-webserver-logs-data:/archive-webserver-logs-data
-      # Sitemaps
-      - ../olsystem/etc/cron.d/pull-sitemaps-from-ol-home0:/etc/cron.d/pull-sitemaps-from-ol-home0
     ports:
       - 80:80
       - 443:443
