@@ -20,7 +20,7 @@ jobs:
     services:
       # For tests that need a real Postgres (they read OL_TEST_COVERSTORE_POSTGRES and skip without it)
       postgres:
-        image: postgres:16@sha256:95206741a5b214807675e14165369d05b93a9cf692223b616d07cca227e74b0b
+        image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
         env:
           POSTGRES_PASSWORD: postgres
         ports:
