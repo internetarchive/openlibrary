@@ -138,19 +138,6 @@ class index_with_date(index):
         return self.render(kind=kind, date=date)
 
 
-class recentchanges_redirect(delegate.page):
-    path = r"/recentchanges/goto/(\d+)"
-
-    def GET(self, id):
-        id = int(id)
-        change = site.get().get_change(id)
-        if not change:
-            web.ctx.status = "404 Not Found"
-            return render.notfound(web.ctx.path)
-
-        raise web.found(change.url())
-
-
 class recentchanges_view(delegate.page):
     path = r"/recentchanges/\d\d\d\d/\d\d/\d\d/[^/]*/(\d+)"
 

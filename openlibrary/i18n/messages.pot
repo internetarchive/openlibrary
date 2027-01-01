@@ -1,7 +1,7 @@
 # Translations template for Open Library.
-# Copyright (C) 2026 Internet Archive
+# Copyright (C) 2027 Internet Archive
 # This file is distributed under the same license as the Open Library project.
-# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2027.
 #
 #, fuzzy
 msgid ""
@@ -605,21 +605,21 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: notfound.html openlibrary/fastapi/account.py
+#: notfound.html openlibrary/fastapi/account.py openlibrary/fastapi/recentchanges.py
 #, python-format
 msgid "%(path)s is not found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: notfound.html notfound.html.jinja
 msgid "404 - Page Not Found"
 msgstr ""
 
-#: account/follows_notfound.html.jinja notfound.html
+#: notfound.html notfound.html.jinja
 #, python-format
 msgid "%(path)s does not exist."
 msgstr ""
 
-#: notfound.html
+#: notfound.html notfound.html.jinja
 msgid "Create it?"
 msgstr ""
 

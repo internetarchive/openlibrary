@@ -1,6 +1,6 @@
-"""`/recentchanges`: the change log's listing page.
+"""`/recentchanges`: the change log's listing page and goto redirect.
 
-The kind and date pages, the `.json` and `.yml` suffixes and the goto redirect stay with web.py
+The kind and date pages and the `.json` and `.yml` suffixes stay with web.py
 (`openlibrary/plugins/upstream/recentchanges.py`).
 """
 
@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import RedirectResponse
 
 from openlibrary.accounts import get_current_user
 from openlibrary.core.helpers import datestr, truncate
@@ -53,3 +54,26 @@ def recentchanges_index(request: Request, user: CurrentUserDep, page: Annotated[
         truncate=truncate,
     )
     return SitePage(body, page=PageMeta(title=_("Recent Changes")))
+
+
+@pages.get("/recentchanges/goto/{change_id}")
+def recentchanges_goto(request: Request, change_id: str) -> Response:
+    try:
+        cid = int(change_id) if change_id.isdecimal() else None
+    except ValueError:
+        # Decimal strings can exceed Python's integer conversion limit.
+        cid = None
+    if cid is not None and (change := site.get().get_change(cid)):
+        return RedirectResponse(change.url(), status_code=302)
+
+    path = request.url.path
+    user = get_current_user()
+    edit_url = None
+    if user and user.is_admin():
+        url = request.url.include_query_params(m="edit")
+        edit_url = f"{url.path}?{url.query}"
+    return SitePage(
+        render_jinja_template("notfound.html.jinja", path=path, edit_url=edit_url),
+        page=PageMeta(title=_("%(path)s is not found", path=path)),
+        status_code=404,
+    )
