@@ -23,9 +23,9 @@
 ^GET /data/ol_dump_[^/]+\.txt\.gz$
 ^GET /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
 ^GET /download_options/ia/[^/]+\.json$
-^GET /lists/[^/]+/[^/]+/export$
 ^GET /files/pageviews/.+\.parquet$
 ^GET /files/search-test/[^/]+/[^/]+\.parquet$
+^GET /lists/[^/]+/[^/]+/export$
 ^GET /lists/[^/]+/editions\.json$
 ^GET /lists/[^/]+/export$
 ^GET /lists/[^/]+/seeds\.json$
@@ -75,13 +75,13 @@
 ^GET /works/OL[^/]+W\.json$
 ^GET /works/[^/]+/covers\.json$
 ^HEAD /books/[^/]+/[^/]+/borrow$
-^HEAD /lists/[^/]+/[^/]+/export$
-^HEAD /lists/[^/]+/export$
 ^HEAD /data/ol_cdump_[^/]+\.txt\.gz$
 ^HEAD /data/ol_dump_[^/]+\.txt\.gz$
 ^HEAD /data/ol_dump_[^/]+_[^/]+\.txt\.gz$
 ^HEAD /files/pageviews/.+\.parquet$
 ^HEAD /files/search-test/[^/]+/[^/]+\.parquet$
+^HEAD /lists/[^/]+/[^/]+/export$
+^HEAD /lists/[^/]+/export$
 ^HEAD /people/[^/]+/followers$
 ^HEAD /people/[^/]+/following$
 ^HEAD /people/[^/]+/lists/[^/]+/[^/]+/export$

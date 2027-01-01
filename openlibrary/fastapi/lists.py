@@ -39,6 +39,10 @@ router = APIRouter(tags=["lists"])
 pages = APIRouter(route_class=SitePageRoute)
 
 
+class ListExportQuery(BaseModel):
+    format: str = "html"
+
+
 class ExportRoute(SitePageRoute):
     """Export routes, which serve the JSON and YAML formats too: only the formats a browser or crawler reads are checked for a human."""
 
@@ -464,7 +468,7 @@ def _export_not_found(request: Request) -> SitePage:
     )
 
 
-def _list_export(request: Request, key: str, title: str = "") -> Response:
+def _list_export(request: Request, key: str, query: ListExportQuery, title: str = "") -> Response:
     """Serve a list's HTML, BibTeX, JSON or YAML export, at its readable URL."""
     lst = site.get().get(key)
     if not lst:
@@ -474,7 +478,7 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
         url = request.url.replace(path=f"{key}/{slug}/export")
         return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
 
-    export_format = request.query_params.get("format", "html")
+    export_format = query.format
     if export_format == "json":
         return JSONResponse(get_list_exports(lst, raw=True))
     if export_format == "yaml":
@@ -510,40 +514,44 @@ def _list_export(request: Request, key: str, title: str = "") -> Response:
 
 
 @exports.get("/people/{username}/lists/{list_id}/export")
-def people_list_export(request: Request, username: str, list_id: str) -> Response:
-    return _list_export(request, f"/people/{username}/lists/{list_id}")
+def people_list_export(request: Request, username: UsernamePath, list_id: ListOLID, query: Annotated[ListExportQuery, Query()]) -> Response:
+    return _list_export(request, f"/people/{username}/lists/{list_id}", query)
 
 
 @exports.get("/people/{username}/lists/{list_id}/{title}/export")
-def people_list_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
-    return _list_export(request, f"/people/{username}/lists/{list_id}", title)
+def people_list_export_with_title(
+    request: Request, username: UsernamePath, list_id: ListOLID, title: str, query: Annotated[ListExportQuery, Query()]
+) -> Response:
+    return _list_export(request, f"/people/{username}/lists/{list_id}", query, title)
 
 
 @exports.get("/people/{username}/series/{list_id}/export")
-def people_series_export(request: Request, username: str, list_id: str) -> Response:
-    return _list_export(request, f"/people/{username}/series/{list_id}")
+def people_series_export(request: Request, username: UsernamePath, list_id: ListOLID, query: Annotated[ListExportQuery, Query()]) -> Response:
+    return _list_export(request, f"/people/{username}/series/{list_id}", query)
 
 
 @exports.get("/people/{username}/series/{list_id}/{title}/export")
-def people_series_export_with_title(request: Request, username: str, list_id: str, title: str) -> Response:
-    return _list_export(request, f"/people/{username}/series/{list_id}", title)
+def people_series_export_with_title(
+    request: Request, username: UsernamePath, list_id: ListOLID, title: str, query: Annotated[ListExportQuery, Query()]
+) -> Response:
+    return _list_export(request, f"/people/{username}/series/{list_id}", query, title)
 
 
 @exports.get("/lists/{list_id}/export")
-def list_export(request: Request, list_id: str) -> Response:
-    return _list_export(request, f"/lists/{list_id}")
+def list_export(request: Request, list_id: ListOLID, query: Annotated[ListExportQuery, Query()]) -> Response:
+    return _list_export(request, f"/lists/{list_id}", query)
 
 
 @exports.get("/lists/{list_id}/{title}/export")
-def list_export_with_title(request: Request, list_id: str, title: str) -> Response:
-    return _list_export(request, f"/lists/{list_id}", title)
+def list_export_with_title(request: Request, list_id: ListOLID, title: str, query: Annotated[ListExportQuery, Query()]) -> Response:
+    return _list_export(request, f"/lists/{list_id}", query, title)
 
 
 @exports.get("/series/{list_id}/export")
-def series_export(request: Request, list_id: str) -> Response:
-    return _list_export(request, f"/series/{list_id}")
+def series_export(request: Request, list_id: ListOLID, query: Annotated[ListExportQuery, Query()]) -> Response:
+    return _list_export(request, f"/series/{list_id}", query)
 
 
 @exports.get("/series/{list_id}/{title}/export")
-def series_export_with_title(request: Request, list_id: str, title: str) -> Response:
-    return _list_export(request, f"/series/{list_id}", title)
+def series_export_with_title(request: Request, list_id: ListOLID, title: str, query: Annotated[ListExportQuery, Query()]) -> Response:
+    return _list_export(request, f"/series/{list_id}", query, title)
