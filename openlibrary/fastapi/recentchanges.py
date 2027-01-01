@@ -7,7 +7,6 @@ The kind and date pages and the `.json` and `.yml` suffixes stay with web.py
 from __future__ import annotations
 
 from typing import Annotated
-from urllib.parse import urljoin
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
@@ -59,14 +58,22 @@ def recentchanges_index(request: Request, user: CurrentUserDep, page: Annotated[
 
 @pages.get("/recentchanges/goto/{change_id}")
 def recentchanges_goto(request: Request, change_id: str) -> Response:
-    if change_id.isdecimal() and (change := site.get().get_change(int(change_id))):
-        return RedirectResponse(urljoin(str(request.url), change.url()), status_code=302, headers={"Content-Type": "text/html"})
+    try:
+        cid = int(change_id) if change_id.isdecimal() else None
+    except ValueError:
+        # Decimal strings can exceed Python's integer conversion limit.
+        cid = None
+    if cid is not None and (change := site.get().get_change(cid)):
+        return RedirectResponse(change.url(), status_code=302)
 
     path = request.url.path
     user = get_current_user()
-    edit_url = request.url.include_query_params(m="edit") if user and user.is_admin() else None
+    edit_url = None
+    if user and user.is_admin():
+        url = request.url.include_query_params(m="edit")
+        edit_url = f"{url.path}?{url.query}"
     return SitePage(
-        render_jinja_template("recentchanges/notfound.html.jinja", path=path, edit_url=edit_url),
+        render_jinja_template("notfound.html.jinja", path=path, edit_url=edit_url),
         page=PageMeta(title=_("%(path)s is not found", path=path)),
         status_code=404,
     )

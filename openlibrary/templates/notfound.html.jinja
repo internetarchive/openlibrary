@@ -4,7 +4,7 @@
 </div>
 <div id="contentBody">
     <p>{{ _("%(path)s does not exist.", path=path) }}</p>
-    {% if edit_url %}
+    {% if edit_url|default(None) %}
         <p><a class="adminOnly" href="{{ edit_url }}">{{ _("Create it?") }}</a></p>
     {% endif %}
 </div>

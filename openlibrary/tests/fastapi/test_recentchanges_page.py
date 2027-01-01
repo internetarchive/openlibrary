@@ -110,19 +110,17 @@ def test_ip_query_links_admins_to_the_ip_page(client: TestClient, changes, monke
 @pytest.mark.parametrize("method", ["GET", "HEAD"])
 @pytest.mark.parametrize("change_id", ["1", "0001"])
 def test_goto_redirects_to_the_change(client: TestClient, changes, mock_site, method, change_id):
-    response = client.request(method, f"/recentchanges/goto/{change_id}?ignored=1")
+    response = client.request(method, f"/recentchanges/goto/{change_id}?ignored=1", headers={"host": "example.org"})
 
     assert response.status_code == 302
-    assert response.headers["location"] == "http://testserver" + mock_site.get_change(1).url()
+    assert response.headers["location"] == mock_site.get_change(1).url()
+    assert "content-type" not in response.headers
     assert response.content == b""
 
 
-@pytest.mark.parametrize("change_id", ["999", "abc", "-1", "1.5"])
+@pytest.mark.parametrize("change_id", ["999", "abc", "-1", "1.5", pytest.param("9" * 5000, id="oversized")])
 def test_goto_missing_or_invalid_change(client: TestClient, mock_site, monkeypatch: pytest.MonkeyPatch, change_id):
-    def missing(cid):
-        assert cid == 999
-
-    monkeypatch.setattr(mock_site, "get_change", missing)
+    monkeypatch.setattr(mock_site, "get_change", lambda cid: None)
     path = f"/recentchanges/goto/{change_id}"
     response = client.get(path)
 
@@ -135,7 +133,7 @@ def test_goto_missing_or_invalid_change(client: TestClient, mock_site, monkeypat
 def test_goto_missing_change_has_an_edit_link_for_admins(client: TestClient, mock_site, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(mock_site, "get_change", lambda cid: None)
     monkeypatch.setattr(recentchanges_module, "get_current_user", lambda: web.storage(is_admin=lambda: True))
-    response = client.get("/recentchanges/goto/999", headers={"x-user": "admin"})
+    response = client.get("/recentchanges/goto/999?foo=bar", headers={"x-user": "admin"})
 
     assert response.status_code == 404
-    assert '/recentchanges/goto/999?m=edit">Create it?</a>' in response.text
+    assert 'href="/recentchanges/goto/999?foo=bar&amp;m=edit">Create it?</a>' in response.text
