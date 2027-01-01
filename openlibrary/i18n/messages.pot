@@ -1,7 +1,7 @@
 # Translations template for Open Library.
-# Copyright (C) 2026 Internet Archive
+# Copyright (C) 2027 Internet Archive
 # This file is distributed under the same license as the Open Library project.
-# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2027.
 #
 #, fuzzy
 msgid ""
