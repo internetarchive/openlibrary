@@ -38,7 +38,8 @@ export function initAddBookImport() {
     }
 
     for (const link of document.querySelectorAll('.list-books a')) {
-        link.addEventListener('click', function () {
+        link.addEventListener('click', function (event) {
+            event.preventDefault();
             submitMatchChoice(`/works/${this.closest('li').id}`);
         });
     }
@@ -46,7 +47,7 @@ export function initAddBookImport() {
         submitMatchChoice('none-of-these');
     });
 
-    // The ID and publish-date fields are only rendered on add.html's form. check.html reuses the same #addbook/form[name=edit] markup
+    // The ID and publish-date fields are only rendered on add.html.jinja's form. check.html.jinja reuses the same #addbook/form[name=edit] markup
     // for its "possible matches" page, but has none of the fields this block wires up.
     if (document.getElementById('id_value')) {
         document.getElementById('id_value').addEventListener('change', autoCompleteIdName);
@@ -194,7 +195,7 @@ function autoCompleteIdName() {
 
 function validatePublishDate() {
     // validate publish-date to make sure the date is not in future
-    // used in templates/books/add.html
+    // used in templates/books/add.html.jinja
     const publish_date = this.value;
     // if it doesn't have even three digits then it can't be a future date
     const tokens = /(\d{3,})/.exec(publish_date);

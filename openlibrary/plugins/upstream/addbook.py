@@ -6,7 +6,7 @@ import io
 import logging
 import re
 import urllib.parse
-from typing import TYPE_CHECKING, Literal, NoReturn, overload
+from typing import TYPE_CHECKING, Literal, overload
 
 import web
 
@@ -239,106 +239,8 @@ def safe_seeother(url: str) -> SeeOther:
     return web.seeother(encode_url_path(url))
 
 
-class addbook(delegate.page):
-    path = "/books/add"
-
-    def GET(self):
-        """Main user interface for adding a book to Open Library."""
-
-        if not self.has_permission():
-            return safe_seeother(f"/account/login?redirect={self.path}")
-
-        i = web.input(work=None, author=None)
-        work = i.work and site.get().get(i.work)
-        author = i.author and site.get().get(i.author)
-
-        # pre-filling existing author(s) if adding new edition from existing work page
-        authors = (work and work.authors) or []
-        if work and authors:
-            authors = [a.author for a in authors]
-        # pre-filling existing author if adding new work from author page
-        if author and author not in authors:
-            authors.append(author)
-
-        return render_template("books/add", work=work, authors=authors, recaptcha=get_recaptcha())
-
-    def has_permission(self) -> bool:
-        """
-        Can a book be added?
-        """
-        return site.get().can_write("/books/add")
-
-    def POST(self):
-        i = web.input(
-            title="",
-            book_title="",
-            publisher="",
-            publish_date="",
-            id_name="",
-            id_value="",
-            web_book_url="",
-            _test="false",
-        )
-        i.title = i.book_title
-
-        if spamcheck.is_spam(i, allow_privileged_edits=True):
-            return render_template("message.html", "Oops", "Something went wrong. Please try again later.")
-
-        i.web_book_url = i.web_book_url.strip()
-        if not is_valid_web_book_url(i.web_book_url):
-            return render_template("message.html", _("Invalid Book URL"), _("Please enter a valid URL starting with http:// or https://"))
-
-        if i.id_name == "ocaid" and i.id_value and not can_edit_ocaid():
-            return render_template("message.html", _("Permission denied"), _("You are not allowed to add an Internet Archive ID."))
-
-        if i.web_book_url and not can_add_web_book_url():
-            return render_template("message.html", _("Permission denied"), _("You are not allowed to add a Book URL."))
-
-        # After the cheap checks, so a typo there doesn't spend the single-use captcha token.
-        recap = get_recaptcha()
-        # Fail closed: bots flood new books during reCAPTCHA outages, and a new account can wait.
-        if recap and not recap.validate_response(i.get("g-recaptcha-response"), web.ctx.ip, fail_open=False):
-            return render_template(
-                "message.html",
-                "Recaptcha solution was incorrect",
-                'Please <a href="javascript:history.back()">go back</a> and try again.',
-            )
-
-        i = utils.unflatten(i)
-        # create_authors_from_form_data zips these two lists, so they must be filtered together.
-        author_rows = [
-            (author, name) for author, name in zip(i.get("authors") or [], i.get("author_names") or []) if author.get("author", {}).get("key", "").strip()
-        ]
-        i.authors = [author for author, _ in author_rows]
-        i.author_names = [name for _, name in author_rows]
-        saveutil = DocSaveHelper()
-        created_author = saveutil.create_authors_from_form_data(i.authors, i.author_names, _test=i._test == "true")
-        match = None if created_author else self.find_matches(i)
-
-        if i._test == "true" and not isinstance(match, list):
-            if match:
-                return f'Matched <a href="{match.key}">{match.key}</a>'
-            else:
-                return "No match found"
-
-        if isinstance(match, list):
-            # multiple matches
-            # The choice re-posts here, and captcha tokens are single-use, so it needs its own.
-            return render_template("books/check", i, match, recaptcha=recap)
-
-        elif match and match.key.startswith("/books"):
-            # work match and edition match, match is an Edition
-            if i.web_book_url:
-                match.provider = [{"url": i.web_book_url, "format": "web"}]
-            return self.work_edition_match(match)
-
-        elif match and match.key.startswith("/works"):
-            # work match but not edition
-            work = match
-            return self.work_match(saveutil, work, i)
-        else:
-            # no match
-            return self.no_match(saveutil, i)
+class AddBookHandler:
+    """Finds existing works and editions for data posted to /books/add."""
 
     def find_matches(self, i: web.utils.Storage) -> Work | Edition | list[web.utils.Storage] | None:
         """
@@ -358,7 +260,7 @@ class addbook(delegate.page):
         i.publish_year = i.publish_date and self.extract_year(i.publish_date)
         author_key = i.authors[0].author.key if i.authors else ""
 
-        # work is set from the templates/books/check.html page.
+        # work is set from the templates/books/check.html.jinja page.
         work_key = i.get("work")
 
         # work_key is set to none-of-these when user selects none-of-these link.
@@ -481,81 +383,13 @@ class addbook(delegate.page):
 
         return None
 
-    def work_match(self, saveutil: DocSaveHelper, work: Work, i: web.utils.Storage) -> NoReturn:
-        """
-        Action for when a work, but not edition, is matched.
-        Saves a new edition of work, created form the formdata i.
-        Redirects the user to the newly created edition page in edit
-        mode to add more details.
-
-        :param Work work: the matched work for this book
-        :param web.utils.Storage i: user supplied book formdata
-        """
-        edition = self._make_edition(work, i)
-
-        saveutil.save(edition)
-        comment = utils.get_message("comment_add_book")
-        saveutil.commit(comment=comment, action="add-book")
-        copy_scan_cover(edition, user=accounts.get_current_user())
-
-        raise safe_seeother(edition.url("/edit?mode=add-book"))
-
-    def work_edition_match(self, edition: Edition) -> NoReturn:
-        """
-        Action for when an exact work and edition match have been found.
-        Redirect user to the found item's edit page to add any missing details.
-        """
-        raise safe_seeother(edition.url("/edit?mode=found"))
-
-    def no_match(self, saveutil: DocSaveHelper, i: web.utils.Storage) -> NoReturn:
-        """
-        Action to take when no matches are found.
-        Creates and saves both a Work and Edition.
-        Redirects the user to the work/edition edit page
-        in `add-work` mode.
-        """
-        # Any new author has been created and added to
-        # saveutil, and author_key added to i
-        work_data = {"title": i.title}
-        if i.authors:
-            work_data["authors"] = i.authors
-        work = new_doc("/type/work", **work_data)
-
-        edition = self._make_edition(work, i)
-
-        saveutil.save(work)
-        saveutil.save(edition)
-
-        comment = utils.get_message("comment_add_book")
-        saveutil.commit(action="add-book", comment=comment)
-        copy_scan_cover(edition, user=accounts.get_current_user())
-
-        raise safe_seeother(edition.url("/edit?mode=add-work"))
-
-    def _make_edition(self, work: Work, i: web.utils.Storage) -> Edition:
-        """
-        Uses formdata 'i' to create (but not save) an edition of 'work'.
-        """
-        edition = new_doc(
-            "/type/edition",
-            works=[{"key": work.key}],
-            title=i.title,
-            publishers=[i.publisher],
-            publish_date=i.publish_date,
-        )
-        if i.get("web_book_url"):
-            edition.set_provider_data({"url": i.web_book_url, "format": "web"})
-        if i.get("id_name") and i.get("id_value"):
-            edition.set_identifiers([{"name": i.id_name, "value": i.id_value}])
-        return edition
-
 
 # remove existing definitions of addbook and addauthor
 delegate.pages.pop("/addbook", None)
 delegate.pages.pop("/addauthor", None)
 
 
-class addbook(delegate.page):  # type: ignore[no-redef] # noqa: F811
+class addbook(delegate.page):
     def GET(self):
         raise web.redirect("/books/add")
 

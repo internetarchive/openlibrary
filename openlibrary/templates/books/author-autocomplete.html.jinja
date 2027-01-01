@@ -1,0 +1,29 @@
+{# The author autocomplete. Takes `authors`, `name_path`, `dict_path` and `readonly`. #}
+{% macro author_row(index, author, name_path, dict_path, readonly=false) %}
+    <div class="input ac-input mia__input">
+        <div class="mia__reorder">≡</div>
+        <input class="ac-input__visible"
+               name="{{ name_path }}--{{ index }}"
+               type="text"
+               value="{{ author.name }}"
+               {% if readonly %}readonly{% endif %}>
+        <input class="ac-input__value"
+               name="{{ dict_path }}--{{ index }}--author--key"
+               type="hidden"
+               value="{{ author.key }}" />
+        <button type="button"
+                class="text-button mia__remove"
+                title="{{ _('Remove this author') }}">[×]</button>
+        &nbsp;
+    </div>
+{% endmacro %}
+{% macro author_autocomplete(authors, name_path, dict_path, readonly=false) %}
+    <div class="multi-input-autocomplete multi-input-autocomplete--author"
+         data-config="{{ {'name_path': name_path, 'dict_path': dict_path} | tojson | force_escape }}">
+        {% for author in (authors or [{'name': '', 'key': ''}]) %}
+            {{ author_row(loop.index0, author, name_path, dict_path, readonly) }}
+        {% endfor %}
+        <button type="button" class="text-button mia__add">{{ _("Add another author?") }}</button>
+        <template class="mia__template">{{ author_row(0, {'name': '', 'key': ''}, name_path, dict_path) }}</template>
+    </div>
+{% endmacro %}

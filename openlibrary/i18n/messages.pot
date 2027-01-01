@@ -1,7 +1,7 @@
 # Translations template for Open Library.
-# Copyright (C) 2026 Internet Archive
+# Copyright (C) 2027 Internet Archive
 # This file is distributed under the same license as the Open Library project.
-# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2027.
 #
 #, fuzzy
 msgid ""
@@ -268,7 +268,7 @@ msgstr ""
 msgid "Revision %d"
 msgstr ""
 
-#: books/check.html covers/book_cover.html diff.html
+#: books/check.html.jinja covers/book_cover.html diff.html
 msgid "by"
 msgstr ""
 
@@ -512,7 +512,7 @@ msgstr ""
 msgid "In %(time)s seconds, you will be automatically redirected to: %(url)s"
 msgstr ""
 
-#: EditButtons.html.jinja PreviewSearchInside.html.jinja account/import.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
+#: EditButtons.html.jinja PreviewSearchInside.html.jinja account/import.html account/notifications.html account/privacy.html admin/imports-add.html admin/permissions.html books/add.html.jinja databarEdit.html.jinja interstitial.html.jinja lit/OlCoverManager.js lit/alert-dialog.js merge/authors.html type/list/edit.html type/series/edit.html type/tag/form.html.jinja
 msgid "Cancel"
 msgstr ""
 
@@ -597,7 +597,7 @@ msgstr ""
 msgid "Created new work record."
 msgstr ""
 
-#: messages.html
+#: messages.html openlibrary/fastapi/addbook.py
 msgid "Added new book."
 msgstr ""
 
@@ -667,11 +667,11 @@ msgstr ""
 msgid "You may <a href=\"%s\">log in</a> if you have the required permissions."
 msgstr ""
 
-#: recaptcha.html
+#: recaptcha.html recaptcha.html.jinja
 msgid "Please satisfy the reCAPTCHA below. If you have security settings or privacy blockers installed, please disable them to see the reCAPTCHA."
 msgstr ""
 
-#: recaptcha.html
+#: recaptcha.html recaptcha.html.jinja
 msgid "Incorrect. Please try again."
 msgstr ""
 
@@ -1927,7 +1927,7 @@ msgstr ""
 msgid "Imports"
 msgstr ""
 
-#: TestingEnvironment/utils.js admin/imports-add.html books/add.html books/edit/edition.html books/edit/excerpts.html books/fill/slot.html.jinja type/tag/form.html.jinja
+#: TestingEnvironment/utils.js admin/imports-add.html books/add.html.jinja books/edit/edition.html books/edit/excerpts.html books/fill/slot.html.jinja type/tag/form.html.jinja
 msgid "Add"
 msgstr ""
 
@@ -3154,169 +3154,165 @@ msgid_plural "More by these authors"
 msgstr[0] ""
 msgstr[1] ""
 
-#: books/add.html books/check.html
-msgid "Add a book"
-msgstr ""
-
-#: books/add.html
+#: books/add.html.jinja
 msgid "Add a book to Open Library"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "We require a minimum set of fields to create a new record. These are those fields."
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue books/add.html books/edit.html books/edit/edition.html contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/worksearch/sort_menu.py search/advancedsearch.html.jinja type/about/edit.html type/page/edit.html type/template/edit.html
+#: BulkSearch/components/MatchTable.vue books/add.html.jinja books/edit.html books/edit/edition.html contribute/admin/new.html.jinja contribute/admin/project.html.jinja openlibrary/plugins/worksearch/sort_menu.py search/advancedsearch.html.jinja type/about/edit.html type/page/edit.html type/template/edit.html
 msgid "Title"
 msgstr ""
 
-#: books/add.html books/edit.html
+#: books/add.html.jinja books/edit.html
 msgid "Use <b><i>Title: Subtitle</i></b> to add a subtitle."
 msgstr ""
 
-#: books/add.html books/edit.html type/author/edit.html type/tag/tag_form_inputs.html.jinja
+#: books/add.html.jinja books/edit.html type/author/edit.html type/tag/tag_form_inputs.html.jinja
 msgid "Required field"
 msgstr ""
 
-#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja type/list/view_body.html
+#: BulkSearch/components/MatchTable.vue SearchAuthorSuggestion.html.jinja TestingEnvironment/utils.js books/add.html.jinja books/edit.html books/edit/edition.html openlibrary/plugins/worksearch/code.py openlibrary/plugins/worksearch/facets.py search-modal/constants.js search/advancedsearch.html.jinja type/list/view_body.html
 msgid "Author"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "Like, \"Agatha Christie\" or \"Jean-Paul Sartre.\" We'll also do a live check to see if we already know the author."
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html.jinja books/edit/edition.html
 msgid "Who is the publisher?"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html.jinja books/edit/edition.html
 msgid "For example:"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "Oxford University Press; Penguin; W.W. Norton"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html.jinja books/edit/edition.html
 msgid "When was it published?"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html.jinja books/edit/edition.html
 msgid "You should be able to find this in the first few pages of the book."
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "And optionally, an ID number &#151; like an ISBN &#151; would be helpful..."
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "ID Type"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "ISBN may be invalid. Click \"Add\" again to submit."
 msgstr ""
 
-#: books/add.html type/tag/tag_form_inputs.html.jinja
+#: books/add.html.jinja type/tag/tag_form_inputs.html.jinja
 msgid "Select"
 msgstr ""
 
-#: books/add.html lit/OlCoverManager.js openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
+#: books/add.html.jinja lit/OlCoverManager.js openlibrary/fastapi/show_records.py type/edition/view.html type/work/view.html
 msgid "Internet Archive"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "ISBN 10"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "ISBN 13"
 msgstr ""
 
-#: books/add.html openlibrary/plugins/openlibrary/contribute.py
+#: books/add.html.jinja openlibrary/plugins/openlibrary/contribute.py
 msgid "LCCN"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "LibriVox"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "OCLC/WorldCat"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "Project Gutenberg"
 msgstr ""
 
-#: books/add.html books/edit/edition.html
+#: books/add.html.jinja books/edit/edition.html
 msgid "Book URL"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "Only fill this out if this is a web book"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 #, python-format
 msgid "By saving a change to this wiki, you agree that your contribution is given freely to the world under <a href=\"https://creativecommons.org/publicdomain/zero/1.0/\" target=\"_blank\" rel=\"noopener noreferrer\" title=\"%(cc_link_title)s\">CC0</a>."
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "This link to Creative Commons will open in a new window"
 msgstr ""
 
-#: books/add.html
+#: books/add.html.jinja
 msgid "Add this book now"
 msgstr ""
 
-#: books/author-autocomplete.html
+#: books/author-autocomplete.html books/author-autocomplete.html.jinja
 msgid "Remove this author"
 msgstr ""
 
-#: books/author-autocomplete.html
+#: books/author-autocomplete.html books/author-autocomplete.html.jinja
 msgid "Add another author?"
 msgstr ""
 
-#: books/check.html shell/footer.html.jinja shell/header.html.jinja
+#: books/check.html.jinja shell/footer.html.jinja shell/header.html.jinja
 msgid "Add a Book"
 msgstr ""
 
-#: books/check.html
+#: books/check.html.jinja
 #, python-format
 msgid "One moment... It looks like we already have <em>some potential matches</em> for <b>%(title)s</b> by <b>%(author)s</b>."
 msgstr ""
 
-#: books/check.html
+#: books/check.html.jinja
 msgid "Rather than creating a duplicate record, please click through the result you think best matches your book."
 msgstr ""
 
-#: books/check.html
+#: books/check.html.jinja
 msgid "Please complete the reCAPTCHA above before choosing a book."
 msgstr ""
 
-#: books/check.html
+#: books/check.html.jinja
 msgid "Select this book"
 msgstr ""
 
-#: BulkSearch/components/BookCard.vue LibraryExplorer/components/Shelf.vue MergeUI/MergeRowEditionField.vue SearchResultsWork.html.jinja autocomplete-items.js books/check.html ile/utils/SelectionManager/SelectionManager.js merge/authors.html openlibrary/contribute/manage.py
+#: BulkSearch/components/BookCard.vue LibraryExplorer/components/Shelf.vue MergeUI/MergeRowEditionField.vue SearchResultsWork.html.jinja autocomplete-items.js books/check.html.jinja ile/utils/SelectionManager/SelectionManager.js merge/authors.html openlibrary/contribute/manage.py
 #, python-format
 msgid "%(count)s edition"
 msgid_plural "%(count)s editions"
 msgstr[0] ""
 msgstr[1] ""
 
-#: books/check.html
+#: books/check.html.jinja
 #, python-format
 msgid "First published in %(year)d"
 msgstr ""
 
-#: books/check.html
+#: books/check.html.jinja
 msgid "None of these match the book I want to add."
 msgstr ""
 
-#: books/check.html
+#: books/check.html.jinja
 msgid "Continue"
 msgstr ""
 
@@ -5188,7 +5184,7 @@ msgstr ""
 msgid "Edited by %(user)s"
 msgstr ""
 
-#: lib/not_logged.html
+#: lib/not_logged.html lib/not_logged.html.jinja
 msgid "<strong>You are not <a href=\"/account/login\" title=\"Log in now\">logged in</a>.</strong> Open Library will record your IP address and include it in this page's publicly accessible edit history. If you <a href=\"/account/create\" title=\"Create an Open Library account\">create an account</a>, your IP address is concealed and you can more easily keep track of all your edits and additions."
 msgstr ""
 
@@ -14722,7 +14718,7 @@ msgstr ""
 msgid "Are you sure that's the published date?"
 msgstr ""
 
-#: add-book.js openlibrary/plugins/upstream/addbook.py
+#: add-book.js openlibrary/fastapi/addbook.py
 msgid "Please enter a valid URL starting with http:// or https://"
 msgstr ""
 
@@ -16728,6 +16724,26 @@ msgstr ""
 msgid "Verification email sent"
 msgstr ""
 
+#: openlibrary/fastapi/addbook.py
+msgid "Add a book"
+msgstr ""
+
+#: openlibrary/fastapi/addbook.py
+msgid "Invalid Book URL"
+msgstr ""
+
+#: openlibrary/fastapi/addbook.py
+msgid "Permission denied"
+msgstr ""
+
+#: openlibrary/fastapi/addbook.py
+msgid "You are not allowed to add an Internet Archive ID."
+msgstr ""
+
+#: openlibrary/fastapi/addbook.py
+msgid "You are not allowed to add a Book URL."
+msgstr ""
+
 #: openlibrary/fastapi/barcodescanner.py
 msgid "Barcode Scanner (Beta)"
 msgstr ""
@@ -17826,22 +17842,6 @@ msgstr ""
 
 #: openlibrary/plugins/upstream/account.py
 msgid "That file is empty. Export your library from Goodreads again and upload the new file."
-msgstr ""
-
-#: openlibrary/plugins/upstream/addbook.py
-msgid "Invalid Book URL"
-msgstr ""
-
-#: openlibrary/plugins/upstream/addbook.py
-msgid "Permission denied"
-msgstr ""
-
-#: openlibrary/plugins/upstream/addbook.py
-msgid "You are not allowed to add an Internet Archive ID."
-msgstr ""
-
-#: openlibrary/plugins/upstream/addbook.py
-msgid "You are not allowed to add a Book URL."
 msgstr ""
 
 #: openlibrary/plugins/upstream/addbook.py
