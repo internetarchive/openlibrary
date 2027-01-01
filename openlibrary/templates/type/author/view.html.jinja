@@ -1,0 +1,147 @@
+{# djlint:off H021 #}
+{# An author page. Takes `page`, `title`, `olid`, `books`, `books_count`, `rows`,
+   `layout`, `sort_menu`, `reading_states`, `show_librarian_extras`, `is_librarian`,
+   `infobox`, `subjects`, `readable_count`, `ebooks_only`, `remote_ids`,
+   `external_links`, `alternate_names`, `databar`, and `wp_citation`. #}
+{% from "SearchResultsWork.html.jinja" import search_result %}
+{% from "search/searchbox.html.jinja" import searchbox %}
+{% from "search/sort_options.html.jinja" import sort_options %}
+{% from "OlPagination.html.jinja" import ol_pagination %}
+<div id="contentHead">
+    {% include "databarView.html.jinja" %}
+    <h1 itemprop="name">{{ title }}</h1>
+    {% if show_librarian_extras %}
+        <h2 class="author collapse">
+            {% if page.birth_date or page.death_date %}
+                <span itemprop="birthDate">{{ page.birth_date }}</span> - <span itemprop="deathDate">{{ page.death_date }}</span>
+            {% elif page.date %}
+                {{ page.date }}
+            {% endif %}
+        </h2>
+    {% endif %}
+</div>
+<div id="contentBody">
+    <div class="contentTwothird" style="margin-bottom:0;">
+        {% if is_librarian %}
+            {% include "librarian_dashboard/data_quality_table.html.jinja" %}
+        {% endif %}
+        <div itemprop="description">{{ infobox.bio | safe }}</div>
+        <span class="mobile-only">
+            {% with images_id="mobile" %}
+                {% include "authors/infobox.html.jinja" %}
+            {% endwith %}
+        </span>
+        <div class="clearfix"></div>
+        <div id="works" class="section">
+            <h2 class="collapse">
+                {{ ngettext("%(count)d work", "%(count)d works", books_count, count=books_count) }}
+                <span class="count smaller"><a href="/books/add?author={{ page.key }}">{{ _("Add another?") }}</a></span>
+            </h2>
+            <form method="get" class="olform pagesearchbox">
+                <input type="hidden" name="has_fulltext" value="true" />
+                {% if request.query_params.get('sort') %}
+                    <input type="hidden"
+                           name="sort"
+                           value="{{ request.query_params.get('sort') }}" />
+                {% endif %}
+                {% if request.query_params.get('mode') %}
+                    <input type="hidden"
+                           name="mode"
+                           value="{{ request.query_params.get('mode') }}" />
+                {% endif %}
+                {{ searchbox(request.query_params.get('q', ''), placeholder=_('Search %(author)s books', author=title)) }}
+            </form>
+            <div class="clearfix"></div>
+            <div class="search-results-stats">
+                {% if books_count > 0 or ebooks_only %}
+                    <ol-toggle class="results-filter-toggle" variant="button" label="{{ _('Readable Only') }}" sublabel="{{ readable_count | commify }}" accessible-label="{{ _('Filter by availability') }}" data-filter-param="mode" data-filter-value="ebooks" {% if ebooks_only %}checked{% endif %}>
+                    </ol-toggle>
+                {% endif %}
+                <div class="search-results-stats__tools">
+                    {% if books_count > 1 %}
+                        {{ sort_options(sort_menu) }}
+                    {% endif %}
+                    {% if books_count > 0 %}
+                        {% with selected_layout=layout %}
+                            {% include "search/layout_options.html.jinja" %}
+                        {% endwith %}
+                    {% endif %}
+                </div>
+            </div>
+            {{ ol_pagination(request.query_params.get('page', 1) | int, ((books_count / 20) | round(0, 'ceil')) | int) }}
+            <div id="searchResults">
+                {% if not rows and request.query_params.get('page', 1) | int > 1 %}
+                    <p>{{ _('There are no more works on this page. %(link_start)sBack to page 1%(link_end)s.', link_start='<a href="?page=1">' | safe, link_end='</a>' | safe) | safe }}</p>
+                {% else %}
+                    <ul class="list-books{% if layout == 'grid' %} list-books--grid{% endif %}">
+                        {% for row in rows %}
+                            {{ search_result(row) }}
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+            {{ ol_pagination(request.query_params.get('page', 1) | int, ((books_count / 20) | round(0, 'ceil')) | int) }}
+        </div>
+    </div>
+    <div class="contentOnethird">
+        <span class="desktop-only">
+            {% with images_id="desktop" %}
+                {% include "authors/infobox.html.jinja" %}
+            {% endwith %}
+        </span>
+        {% if books_count > 0 %}
+            {% for label, prefix, items in subjects %}
+                {% if items %}
+                    <div class="section link-box link-box--with-header">
+                        <h3 class="collapse black uppercase">{{ label }}</h3>
+                        <ol-chip-group gap="small">
+                            {% for subject, count in items %}
+                                <ol-chip size="small" itemprop="knowsAbout" href="/subjects/{{ prefix }}{{ subject.lower().replace(' ', '_') }}">
+                                    {{ subject }}
+                                </ol-chip>
+                            {% endfor %}
+                        </ol-chip-group>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+        <div class="section Tools">{% include "lists/widget.html.jinja" %}</div>
+        <div class="section">
+            <h3>{{ _("ID Numbers") }}</h3>
+            <ul class="booklinks sansserif">
+                <li>{{ _("OLID") }}: {{ olid }}</li>
+                {% for id in remote_ids %}
+                    <li>{{ id.label }}: <a itemprop="sameAs" href="{{ id.href }}">{{ id.value }}</a></li>
+                    {% if id.inventaire %}
+                        <li>{{ _("Inventaire.io:") }} <a itemprop="sameAs"
+    href="https://inventaire.io/entity/wd:{{ id.value }}">wd:{{ id.value }}</a></li>
+                    {% endif %}
+                {% endfor %}
+            </ul>
+        </div>
+        <div class="section">
+            <h3>{{ _("Links <span class=\"gray small sansserif\">outside Open Library</span>") | safe }}</h3>
+            {% if external_links %}
+                <ul class="booklinks sansserif">
+                    {% for link in external_links %}
+                        <li><a href="{{ link.url }}">{{ link.title }}</a></li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="sansserif small">{{ _("No links yet.") }} <a href="{{ page.key }}/edit#web">{{ _("Add one") }}</a>?</p>
+            {% endif %}
+        </div>
+        {% if alternate_names and alternate_names != [''] %}
+            <div class="section">
+                <h3>{{ _("Alternative names") }}</h3>
+                <ul class="booklinks sansserif">
+                    {% for alternate_name in alternate_names %}
+                        <li itemprop="alternateName">{{ alternate_name }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+    </div>
+    {% include "lib/exports.html.jinja" %}
+    <div class="clearfix"></div>
+</div>
