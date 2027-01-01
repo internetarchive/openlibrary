@@ -1,11 +1,11 @@
 #!/usr/bin/env python
+import io
 import json
 import time
 from typing import Any
 
 import feedparser
-import requests
-from requests.auth import AuthBase, HTTPBasicAuth
+import httpx2
 
 from infogami import config
 from openlibrary.config import load_config
@@ -16,11 +16,33 @@ FEED_URL = "https://standardebooks.org/opds/all"
 IMAGE_REL = "http://opds-spec.org/image"
 
 
-def get_feed(auth: AuthBase):
+class _ResponseStream(io.RawIOBase):
+    """Bounded-memory file-like view of a streaming httpx2 response."""
+
+    def __init__(self, response: httpx2.Response):
+        self._chunks = response.iter_bytes(chunk_size=64 * 1024)
+        self._buffer = b""
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b) -> int:
+        while not self._buffer:
+            try:
+                self._buffer = next(self._chunks)
+            except StopIteration:
+                return 0
+        n = min(len(b), len(self._buffer))
+        b[:n] = self._buffer[:n]
+        self._buffer = self._buffer[n:]
+        return n
+
+
+def get_feed(auth: httpx2.BasicAuth):
     """Fetches and returns Standard Ebook's feed."""
-    with requests.get(FEED_URL, auth=auth, stream=True) as r:
+    with httpx2.Client(follow_redirects=True, max_redirects=30) as client, client.stream("GET", FEED_URL, auth=auth, timeout=None) as r:
         r.raise_for_status()
-        return feedparser.parse(r.raw, response_headers=r.headers)
+        return feedparser.parse(_ResponseStream(r), response_headers=r.headers)
 
 
 def map_data(entry: dict) -> dict[str, Any]:
@@ -85,7 +107,7 @@ def import_job(
         print("Standard Ebooks key not found in config. Exiting.")
         return
 
-    auth = HTTPBasicAuth(config.get("standard_ebooks_key"), "")
+    auth = httpx2.BasicAuth(config.get("standard_ebooks_key"), "")
     feed = map(map_data, get_feed(auth).entries)
 
     if not dry_run:

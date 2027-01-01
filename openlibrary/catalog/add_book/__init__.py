@@ -34,7 +34,7 @@ from time import sleep
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 
-import requests
+import httpx2
 import web
 
 from infogami import config
@@ -394,13 +394,14 @@ def add_cover(cover_url, ekey, account_key=None):
     }
     reply = None
     for _ in range(10):
-        try:
-            with server_timing.timed("coverstore-upload") as call:
-                response = requests.post(upload_url, data=params)
-                call.failed = response.status_code >= 500
-        except requests.HTTPError:
-            sleep(2)
-            continue
+        with server_timing.timed("coverstore-upload") as call:
+            response = httpx2.post(
+                upload_url,
+                data={k: v for k, v in params.items() if v is not None},
+                timeout=None,
+                follow_redirects=True,
+            )
+            call.failed = response.status_code >= 500
         body = response.text
         if response.status_code == 500:
             raise CoverNotSaved(body)

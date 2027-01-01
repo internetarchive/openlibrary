@@ -10,7 +10,7 @@ that move should be a file copy rather than an untangling.
 The instance (``matomo.archive.org``, site 6 = openlibrary.org) is restricted to
 Internet Archive's network; production reaches it directly. From a developer
 machine either set ``HTTPS_PROXY`` to an allowlisted forward proxy, which
-``requests`` picks up on its own, or point ``MATOMO_URL`` at the fake in
+``httpx2`` picks up on its own, or point ``MATOMO_URL`` at the fake in
 ``docker/mockservices`` to work with no Matomo access at all::
 
     MATOMO_URL=http://mockservices:8090/matomo
@@ -21,15 +21,59 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 
-import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
+import httpx2
 
 logger = logging.getLogger("openlibrary.matomo")
 
 DEFAULT_MATOMO_URL = "https://matomo.archive.org"
 DEFAULT_SITE_ID = 6
+
+MAX_RETRIES = 3
+RETRY_BACKOFF = 0.5
+RETRY_STATUSES = (502, 503, 504)
+_RETRYABLE_ERRORS = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.ReadError, httpx2.ReadTimeout, httpx2.ProtocolError)
+
+
+def _retry_delay(response: httpx2.Response | None, attempt: int) -> float:
+    """urllib3's backoff schedule: 0 before the first retry, then RETRY_BACKOFF * 2**attempt."""
+    if response is not None and (retry_after := response.headers.get("Retry-After")):
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            try:
+                return max(0.0, (parsedate_to_datetime(retry_after) - dt.datetime.now(dt.UTC)).total_seconds())
+            except TypeError, ValueError:
+                return 0.0
+    return 0.0 if attempt == 0 else RETRY_BACKOFF * (2**attempt)
+
+
+class _RetryTransport(httpx2.BaseTransport):
+    """POST status retries and connection/read error retries, matching the old urllib3 Retry."""
+
+    def __init__(self, transport: httpx2.BaseTransport):
+        self.transport = transport
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                response = self.transport.handle_request(request)
+                response.read()
+            except _RETRYABLE_ERRORS:
+                if attempt == MAX_RETRIES:
+                    raise
+                if delay := _retry_delay(None, attempt):
+                    time.sleep(delay)
+                continue
+            if attempt == MAX_RETRIES or request.method != "POST" or response.status_code not in RETRY_STATUSES:
+                return response
+            delay = _retry_delay(response, attempt)
+            response.close()
+            if delay:
+                time.sleep(delay)
+        raise AssertionError("unreachable")  # pragma: no cover
+
 
 # A loop guard, not the operative limit: `if not batch` and `if not fresh`
 # already terminate against any well-behaved server. `budget_seconds` is the
@@ -103,10 +147,7 @@ class MatomoClient:
         self.timeout = 30
         # One connection reused across pages, with a short retry so a single
         # transient 5xx mid-pagination does not leave a hole in the series.
-        self._session = requests.Session()
-        retries = Retry(total=3, backoff_factor=0.5, status_forcelist=(502, 503, 504), allowed_methods=frozenset({"POST"}))
-        self._session.mount("https://", HTTPAdapter(max_retries=retries))
-        self._session.mount("http://", HTTPAdapter(max_retries=retries))
+        self._session = httpx2.Client(transport=_RetryTransport(httpx2.HTTPTransport()), follow_redirects=True, max_redirects=30)
 
     def _post(self, method: str, **params) -> list[dict]:
         """Issue one read-only Reporting API call and return its rows.
@@ -130,7 +171,7 @@ class MatomoClient:
             response = self._session.post(f"{self.url}/index.php", data=payload, timeout=self.timeout)
             response.raise_for_status()
             data = response.json()
-        except requests.RequestException as exc:
+        except (httpx2.HTTPError, httpx2.InvalidURL) as exc:
             raise MatomoError(f"Matomo API request failed ({method}): {exc}") from exc
         except ValueError as exc:
             raise MatomoError(f"Matomo API returned a non-JSON response ({method})") from exc

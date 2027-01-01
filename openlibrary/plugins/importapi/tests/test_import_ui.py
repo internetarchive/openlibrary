@@ -1,8 +1,10 @@
+import gzip
 import json
 import socket
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import httpx2
 import pytest
 
 from openlibrary.plugins.importapi import import_ui
@@ -135,7 +137,7 @@ def _fake_getaddrinfo(ip):
 
 @pytest.fixture
 def marc_get(monkeypatch):
-    """Record every outbound requests.get the MARC provider makes, with archive.org
+    """Record every outbound httpx2 request the MARC provider makes, with archive.org
     resolving to a public IP so the host allowlist is what is under test (not the
     runner's DNS)."""
     calls: list[dict] = []
@@ -144,11 +146,19 @@ def marc_get(monkeypatch):
         """Raised by the stub to stop do_import right after the fetch, so the
         test asserts on the request made rather than on MARC parsing."""
 
-    def fake_get(url, **kwargs):
-        calls.append({"url": url, "kwargs": kwargs})
+    def fake_send(client, request, **kwargs):
+        calls.append(
+            {
+                "url": str(request.url),
+                "kwargs": kwargs,
+                "headers": request.headers,
+                "timeout": request.extensions["timeout"],
+                "follow_redirects": client.follow_redirects,
+            }
+        )
         raise _Stop
 
-    monkeypatch.setattr(import_ui.requests, "get", fake_get)
+    monkeypatch.setattr(import_ui.httpx2.Client, "send", fake_send)
     # archive.org -> public IP (an actual Internet Archive address).
     monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo("207.241.224.2"))
     return calls, _Stop
@@ -181,9 +191,9 @@ def test_raw_marc_rejects_ssrf_targets(marc_get, identifier):
     [
         # Validator/HTTP-client parser differential: a
         # backslash in the authority makes urllib.parse.urlsplit (the guard) read
-        # host=archive.org while urllib3 (what requests dials) reads a DIFFERENT
-        # host. urllib3 2.8.0 splits the authority at '\'; the attacker owns that
-        # host's DNS, so this would reach any internal/metadata address.
+        # host=archive.org while urllib3 (which some HTTP clients use) reads a
+        # DIFFERENT host. Reject backslashes outright so no parser gap can put
+        # the allowlist on one host while another is dialed.
         "https://evil.com\\@archive.org/x.mrc:0",
         # Same differential, reversed: urlsplit sees evil.com, urllib3 sees
         # archive.org. The host the guard checks must equal the host dialed.
@@ -191,7 +201,7 @@ def test_raw_marc_rejects_ssrf_targets(marc_get, identifier):
     ],
 )
 def test_raw_marc_rejects_parser_differential(marc_get, identifier):
-    """The guard parses the host with urllib.parse but requests dials with urllib3;
+    """The guard parses the host with urllib.parse and requires httpx2.URL to agree;
     a URL the two parsers read differently must be refused before any outbound
     request, or the allowlist is validated against a host that is never connected
     to. archive.org resolves public here, so only the parser gap is under test."""
@@ -206,7 +216,7 @@ def test_raw_marc_rejects_host_resolving_to_private_ip(monkeypatch):
     """Even an allowlisted host is refused if DNS points it at an internal
     address (DNS-rebinding defense)."""
     calls: list[str] = []
-    monkeypatch.setattr(import_ui.requests, "get", lambda url, **kw: calls.append(url))
+    monkeypatch.setattr(import_ui.httpx2.Client, "send", lambda client, request, **kw: calls.append(str(request.url)))
     # archive.org passes the host allowlist but resolves to a private address.
     monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo("10.0.0.5"))
     with pytest.raises(ValueError, match="Unsupported MARC record URL"):
@@ -223,20 +233,135 @@ def test_raw_marc_allows_archive_org_download(marc_get):
         RawMarcMetadataProvider().do_import(identifier, save=False)
     assert len(calls) == 1
     assert calls[0]["url"] == "https://archive.org/download/harvard_bib/20220215_007.bib.mrc"
-    assert calls[0]["kwargs"]["timeout"] == import_ui.MARC_FETCH_TIMEOUT
-    assert calls[0]["kwargs"]["allow_redirects"] is False
+    assert calls[0]["headers"]["Range"] == "bytes=35217689-"
+    assert calls[0]["timeout"]["read"] == import_ui.MARC_FETCH_TIMEOUT
+    assert calls[0]["kwargs"]["stream"] is True
+    assert calls[0]["follow_redirects"] is False
 
 
 def test_raw_marc_error_does_not_leak_upstream_status(monkeypatch):
     """A non-206 upstream response must not echo the status code or URL back to
     the caller (that would be a blind-SSRF oracle)."""
     monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo("207.241.224.2"))
-    response = MagicMock()
-    response.status_code = 500
-    response.is_redirect = False
-    monkeypatch.setattr(import_ui.requests, "get", lambda url, **kw: response)
+
+    def fake_send(client, request, **kwargs):
+        return httpx2.Response(500, request=request)
+
+    monkeypatch.setattr(import_ui.httpx2.Client, "send", fake_send)
     with pytest.raises(ValueError, match="Failed to fetch MARC record") as exc_info:
         RawMarcMetadataProvider().do_import("https://archive.org/download/x.mrc:0", save=False)
     message = str(exc_info.value)
     assert "500" not in message
     assert "archive.org" not in message
+
+
+class _Chunks(httpx2.SyncByteStream):
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    def __iter__(self):
+        return iter(self.chunks)
+
+
+def _marc_bytes(title: str = "Test") -> bytes:
+    body = b"nam a2200000 a 4500" + b"001 0025\x1e" + b"\x1e\n"  # codespell:ignore nam
+    return f"{len(body) + 5:05d}".encode() + body
+
+
+@pytest.fixture
+def marc_transport(monkeypatch):
+    """Real httpx2 streaming transport with public DNS and MARC parsing stubbed."""
+    requests_seen: list[httpx2.Request] = []
+    responses: list[httpx2.Response] = []
+
+    def install(handler):
+        def wrapped(request: httpx2.Request) -> httpx2.Response:
+            requests_seen.append(request)
+            response = handler(request, len(requests_seen))
+            responses.append(response)
+            return response
+
+        real_client = import_ui.httpx2.Client
+        monkeypatch.setattr(import_ui.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(wrapped), **kwargs))
+        monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo("207.241.224.2"))
+        monkeypatch.setattr(import_ui, "read_edition", lambda marc_record: {"title": "Test"})
+
+    install.data = (requests_seen, responses)
+    return install
+
+
+def test_raw_marc_streams_chunked_compressed_response_and_closes(marc_transport, monkeypatch):
+    data = _marc_bytes()
+    compressed = gzip.compress(data)
+    consumed: list[int] = []
+
+    class TrackedStream(httpx2.SyncByteStream):
+        def __iter__(self):
+            for start in range(0, len(compressed), 7):
+                chunk = compressed[start : start + 7]
+                consumed.append(len(chunk))
+                yield chunk
+
+    marc_transport(lambda request, n: httpx2.Response(206, stream=TrackedStream(), headers={"Content-Encoding": "gzip"}))
+    loaded = {}
+    monkeypatch.setattr(import_ui.add_book, "load", lambda rec, **kw: loaded.update(rec) or {"success": True})
+
+    assert RawMarcMetadataProvider().do_import("https://archive.org/download/x.mrc:35217689", save=False) == {"success": True}
+    assert loaded["title"] == "Test"
+    assert loaded["source_records"] == [f"marc:https://archive.org/download/x.mrc:35217689:{len(data)}"]
+    assert len(consumed) > 1
+    requests_seen, responses = marc_transport.data
+    assert requests_seen[0].headers["Range"] == "bytes=35217689-"
+    assert all(r.is_closed for r in responses)
+
+
+def test_raw_marc_revalidates_redirect_destination(marc_transport, monkeypatch):
+    data = _marc_bytes()
+
+    def handler(request, n):
+        if n == 1:
+            return httpx2.Response(302, headers={"Location": "https://ia800.us.archive.org/download/x.mrc"})
+        return httpx2.Response(206, stream=_Chunks([data[:10], data[10:]]))
+
+    marc_transport(handler)
+    monkeypatch.setattr(import_ui.add_book, "load", lambda rec, **kw: {"success": True})
+    assert RawMarcMetadataProvider().do_import("https://archive.org/download/x.mrc:0", save=False) == {"success": True}
+    requests_seen, responses = marc_transport.data
+    assert [str(r.url) for r in requests_seen] == ["https://archive.org/download/x.mrc", "https://ia800.us.archive.org/download/x.mrc"]
+    assert all(r.is_closed for r in responses)
+
+
+@pytest.mark.parametrize("location", ["http://127.0.0.1/secret", "https://evil.com/x.mrc"])
+def test_raw_marc_rejects_unsafe_redirect(marc_transport, location):
+    marc_transport(lambda request, n: httpx2.Response(302, headers={"Location": location}))
+    with pytest.raises(ValueError, match="Unsupported MARC record URL"):
+        RawMarcMetadataProvider().do_import("https://archive.org/download/x.mrc:0", save=False)
+    requests_seen, responses = marc_transport.data
+    assert len(requests_seen) == 1
+    assert responses[0].is_closed
+
+
+def test_raw_marc_stops_at_redirect_limit(marc_transport):
+    marc_transport(lambda request, n: httpx2.Response(302, headers={"Location": "https://archive.org/download/x.mrc"}))
+    with pytest.raises(ValueError, match="Failed to fetch MARC record"):
+        RawMarcMetadataProvider().do_import("https://archive.org/download/x.mrc:0", save=False)
+    requests_seen, responses = marc_transport.data
+    assert len(requests_seen) == import_ui.MARC_MAX_REDIRECTS + 1
+    assert all(r.is_closed for r in responses)
+
+
+def test_raw_marc_interrupted_stream_raises_and_closes(marc_transport):
+    marc_transport(lambda request, n: httpx2.Response(206, stream=_Chunks([_marc_bytes()[:12]])))
+    with pytest.raises(ValueError, match="Invalid MARC record data"):
+        RawMarcMetadataProvider().do_import("https://archive.org/download/x.mrc:0", save=False)
+    _, responses = marc_transport.data
+    assert responses[0].is_closed
+
+
+def test_raw_marc_transport_timeout_propagates(marc_transport):
+    def handler(request, n):
+        raise httpx2.ReadTimeout("timed out")
+
+    marc_transport(handler)
+    with pytest.raises(httpx2.ReadTimeout):
+        RawMarcMetadataProvider().do_import("https://archive.org/download/x.mrc:0", save=False)

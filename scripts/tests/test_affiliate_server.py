@@ -368,7 +368,7 @@ class TestFetchGoogleBook:
         response.json.return_value = {"kind": "books#volumes", "totalItems": 1}
 
         with (
-            patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
+            patch("scripts.affiliate_server.httpx2.get", return_value=response) as mock_get,
             patch("scripts.affiliate_server.stats.increment") as mock_increment,
             patch(
                 "scripts.affiliate_server.config",
@@ -383,6 +383,8 @@ class TestFetchGoogleBook:
             "User-Agent": "Open Library BookWorm/1.0",
             "X-Goog-Api-Key": self.API_KEY,
         }
+        assert mock_get.call_args.kwargs["timeout"] is None
+        assert mock_get.call_args.kwargs["follow_redirects"] is True
         assert self.API_KEY not in mock_get.call_args.args[0]
 
     @pytest.mark.parametrize("status_code", [400, 403, 429, 500])
@@ -390,7 +392,7 @@ class TestFetchGoogleBook:
         response = MagicMock(status_code=status_code)
 
         with (
-            patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
+            patch("scripts.affiliate_server.httpx2.get", return_value=response) as mock_get,
             patch("scripts.affiliate_server.stats.increment") as mock_increment,
             patch(
                 "scripts.affiliate_server.config",
@@ -410,7 +412,7 @@ class TestFetchGoogleBook:
         response.json.return_value = {"items": []}
 
         with (
-            patch("scripts.affiliate_server.requests.get", return_value=response) as mock_get,
+            patch("scripts.affiliate_server.httpx2.get", return_value=response) as mock_get,
             patch("scripts.affiliate_server.config", new={}),
         ):
             fetch_google_book(self.ISBN)
@@ -423,7 +425,7 @@ class TestFetchGoogleBook:
         with (
             caplog.at_level("ERROR", logger="affiliate-server"),
             patch(
-                "scripts.affiliate_server.requests.get",
+                "scripts.affiliate_server.httpx2.get",
                 side_effect=RuntimeError("network failure"),
             ) as mock_get,
             patch("scripts.affiliate_server.stats.increment") as mock_increment,

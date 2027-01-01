@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from unittest.mock import Mock
 
 import duckdb
+import httpx2
 import pytest
 
 from openlibrary.utils.job_metrics import JobMetrics
@@ -192,11 +193,11 @@ def test_archive_logs(monkeypatch):
         "ia_webserverlogs_20261211": ["openlibrary/20261211-ol-www1-access.log.gz"],
     }
 
-    def get(url, **kwargs):
+    def get(self, url, **kwargs):
         item = url.split("/")[-2]
         return Mock(json=lambda: {"result": [{"name": name} for name in names.get(item, [])]})
 
-    monkeypatch.setattr(backfill_pageviews.requests, "get", get)
+    monkeypatch.setattr(backfill_pageviews.httpx2.Client, "get", get)
     url = "https://archive.org/download/ia_webserverlogs_{0}/openlibrary/{0}-ol-www1-access.log.gz"
     assert archive_logs(date(2026, 12, 14)) == [url.format(20261213), url.format(20261214)]
     assert archive_logs(date(2026, 12, 10)) == [url.format(20261211)]
@@ -210,11 +211,108 @@ def test_open_log_keeps_the_keys_on_archive_org(monkeypatch, location):
     monkeypatch.setenv("IA_SECRET_ACCESS_KEY", "secret")
     urls = []
 
-    def get(url, **kwargs):
-        urls.append(url)
-        return Mock(is_redirect=True, headers={"location": location})
+    def handler(request):
+        urls.append(str(request.url))
+        assert request.headers["Authorization"] == "LOW key:secret"
+        return httpx2.Response(302, headers={"location": location})
 
-    monkeypatch.setattr(backfill_pageviews.requests, "get", get)
+    real_client = backfill_pageviews.httpx2.Client
+    monkeypatch.setattr(backfill_pageviews.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(handler), **kwargs))
     with pytest.raises(ValueError, match="Not following"):
         open_log("https://archive.org/download/item/log.gz")
     assert urls == ["https://archive.org/download/item/log.gz"]
+
+
+class _Chunks(httpx2.SyncByteStream):
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    def __iter__(self):
+        return iter(self.chunks)
+
+
+def test_open_log_streams_gzip_redirect_and_closes(monkeypatch):
+    monkeypatch.setenv("IA_ACCESS_KEY_ID", "key")
+    monkeypatch.setenv("IA_SECRET_ACCESS_KEY", "secret")
+    lines = [line(START + timedelta(seconds=i), f"/books/OL{i}M") for i in range(500)]
+    compressed = gzip.compress("".join(lines).encode("latin-1"))
+    seen: list[httpx2.Request] = []
+    responses: list[httpx2.Response] = []
+    chunks_yielded: list[int] = []
+
+    class TrackedStream(httpx2.SyncByteStream):
+        def __iter__(self):
+            for i in range(0, len(compressed), 1024):
+                chunk = compressed[i : i + 1024]
+                chunks_yielded.append(len(chunk))
+                yield chunk
+
+    def handler(request):
+        seen.append(request)
+        assert request.headers["Authorization"] == "LOW key:secret"
+        if len(seen) == 1:
+            response = httpx2.Response(302, headers={"location": "https://ia800.us.archive.org/download/item/log.gz"})
+        else:
+            response = httpx2.Response(200, stream=TrackedStream())
+        responses.append(response)
+        return response
+
+    real_client = backfill_pageviews.httpx2.Client
+    monkeypatch.setattr(
+        backfill_pageviews.httpx2,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx2.MockTransport(handler), **kwargs),
+    )
+    with open_log("https://archive.org/download/item/log.gz") as f:
+        assert list(f) == lines
+    assert [str(r.url) for r in seen] == ["https://archive.org/download/item/log.gz", "https://ia800.us.archive.org/download/item/log.gz"]
+    assert len(chunks_yielded) > 1
+    assert all(r.is_closed for r in responses)
+
+
+def test_open_log_http_error_closes_response(monkeypatch):
+    monkeypatch.setenv("IA_ACCESS_KEY_ID", "key")
+    monkeypatch.setenv("IA_SECRET_ACCESS_KEY", "secret")
+    responses: list[httpx2.Response] = []
+
+    def handler(request):
+        response = httpx2.Response(404, stream=_Chunks([b"not found"]))
+        responses.append(response)
+        return response
+
+    real_client = backfill_pageviews.httpx2.Client
+    monkeypatch.setattr(backfill_pageviews.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(handler), **kwargs))
+    with pytest.raises(httpx2.HTTPStatusError):
+        open_log("https://archive.org/download/item/log.gz")
+    assert responses[0].is_closed
+
+
+def test_open_log_too_many_redirects(monkeypatch):
+    monkeypatch.setenv("IA_ACCESS_KEY_ID", "key")
+    monkeypatch.setenv("IA_SECRET_ACCESS_KEY", "secret")
+    responses: list[httpx2.Response] = []
+
+    def handler(request):
+        response = httpx2.Response(302, headers={"location": "https://ia800.us.archive.org/download/item/log.gz"})
+        responses.append(response)
+        return response
+
+    real_client = backfill_pageviews.httpx2.Client
+    monkeypatch.setattr(backfill_pageviews.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(handler), **kwargs))
+    with pytest.raises(RuntimeError, match="Too many redirects"):
+        open_log("https://archive.org/download/item/log.gz")
+    assert len(responses) == 5
+    assert all(r.is_closed for r in responses)
+
+
+def test_open_log_timeout_propagates(monkeypatch):
+    monkeypatch.setenv("IA_ACCESS_KEY_ID", "key")
+    monkeypatch.setenv("IA_SECRET_ACCESS_KEY", "secret")
+    real_client = backfill_pageviews.httpx2.Client
+    monkeypatch.setattr(
+        backfill_pageviews.httpx2,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx2.MockTransport(lambda r: (_ for _ in ()).throw(httpx2.ReadTimeout("slow"))), **kwargs),
+    )
+    with pytest.raises(httpx2.ReadTimeout):
+        open_log("https://archive.org/download/item/log.gz")

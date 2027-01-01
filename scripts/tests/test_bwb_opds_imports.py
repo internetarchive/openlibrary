@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 
+import httpx2
 import pytest
 
 from .. import bwb_opds_imports
@@ -164,60 +165,75 @@ def test_state_read_empty_file_returns_epoch(tmp_path: Path):
     assert read_state(str(state_file)) == EPOCH
 
 
-class FakeResponse:
-    def __init__(self, payload):
-        self._payload = payload
+def _pages_handler(pages, seen):
+    def handler(request):
+        seen.append(request)
+        return httpx2.Response(200, json=pages[str(request.url)])
 
-    def json(self):
-        return self._payload
-
-    def raise_for_status(self):
-        pass
+    return handler
 
 
-class FakeSession:
-    def __init__(self, pages_by_url):
-        self.pages_by_url = pages_by_url
-        self.calls = []
+def _install_pages(monkeypatch, pages, *, handler=None):
+    seen: list[httpx2.Request] = []
+    clients: list[httpx2.Client] = []
+    real_client = bwb_opds_imports.httpx2.Client
+    transport = httpx2.MockTransport(handler if handler is not None else _pages_handler(pages, seen))
 
-    def get(self, url, **kwargs):
-        self.calls.append(url)
-        return FakeResponse(self.pages_by_url[url])
+    def factory(**kwargs):
+        client = real_client(transport=transport, **kwargs)
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(bwb_opds_imports.httpx2, "Client", factory)
+    return seen, clients
 
 
 def test_iter_pages_follows_next_link(monkeypatch):
-
     monkeypatch.setattr(bwb_opds_imports, "PAGE_SLEEP_SECONDS", 0)
     pages = {
         "https://x/p1": {"publications": [{"id": 1}], "links": [{"rel": "next", "href": "https://x/p2"}]},
         "https://x/p2": {"publications": [{"id": 2}], "links": [{"rel": "self", "href": "https://x/p2"}]},
     }
-    session = FakeSession(pages)
-    fetched = list(iter_pages("https://x/p1", session))
+    seen: list[httpx2.Request] = []
+    client = httpx2.Client(transport=httpx2.MockTransport(_pages_handler(pages, seen)))
+    with client:
+        fetched = list(iter_pages("https://x/p1", client))
     assert [f["publications"][0]["id"] for f in fetched] == [1, 2]
-    assert session.calls == ["https://x/p1", "https://x/p2"]
+    assert [str(r.url) for r in seen] == ["https://x/p1", "https://x/p2"]
+    assert all(r.headers["Accept"] == "application/opds+json" for r in seen)
+    assert all(r.extensions["timeout"]["read"] == bwb_opds_imports.REQUEST_TIMEOUT for r in seen)
 
 
 def test_iter_pages_breaks_on_cycle(monkeypatch):
-
     monkeypatch.setattr(bwb_opds_imports, "PAGE_SLEEP_SECONDS", 0)
     pages = {"https://x/p1": {"publications": [], "links": [{"rel": "next", "href": "https://x/p1"}]}}
-    session = FakeSession(pages)
-    fetched = list(iter_pages("https://x/p1", session))
+    seen: list[httpx2.Request] = []
+    with httpx2.Client(transport=httpx2.MockTransport(_pages_handler(pages, seen))) as client:
+        fetched = list(iter_pages("https://x/p1", client))
     assert len(fetched) == 1
+    assert len(seen) == 1
 
 
 def test_iter_pages_respects_max_pages(monkeypatch):
-
     monkeypatch.setattr(bwb_opds_imports, "PAGE_SLEEP_SECONDS", 0)
     pages = {
         "https://x/p1": {"publications": [], "links": [{"rel": "next", "href": "https://x/p2"}]},
         "https://x/p2": {"publications": [], "links": [{"rel": "next", "href": "https://x/p3"}]},
         "https://x/p3": {"publications": [], "links": []},
     }
-    session = FakeSession(pages)
-    fetched = list(iter_pages("https://x/p1", session, max_pages=2))
+    seen: list[httpx2.Request] = []
+    with httpx2.Client(transport=httpx2.MockTransport(_pages_handler(pages, seen))) as client:
+        fetched = list(iter_pages("https://x/p1", client, max_pages=2))
     assert len(fetched) == 2
+    assert [str(r.url) for r in seen] == ["https://x/p1", "https://x/p2"]
+
+
+def test_iter_pages_http_error_and_timeout(monkeypatch):
+    monkeypatch.setattr(bwb_opds_imports, "PAGE_SLEEP_SECONDS", 0)
+    with httpx2.Client(transport=httpx2.MockTransport(lambda r: httpx2.Response(503))) as client, pytest.raises(httpx2.HTTPStatusError):
+        list(iter_pages("https://x/p1", client))
+    with httpx2.Client(transport=httpx2.MockTransport(lambda r: (_ for _ in ()).throw(httpx2.ReadTimeout("slow")))) as client, pytest.raises(httpx2.ReadTimeout):
+        list(iter_pages("https://x/p1", client))
 
 
 def test_process_feed_filters_by_modified(monkeypatch):
@@ -233,8 +249,7 @@ def test_process_feed_filters_by_modified(monkeypatch):
     }
     new_pub = dict(SAMPLE_PUBLICATION)
     pages = {"https://x/p1": {"publications": [old_pub, new_pub], "links": []}}
-    session = FakeSession(pages)
-    monkeypatch.setattr(bwb_opds_imports.requests, "Session", lambda: session)
+    _install_pages(monkeypatch, pages)
 
     cutoff = dt.datetime(2026, 3, 1, tzinfo=dt.UTC)
     prices_fh = io.StringIO()
@@ -255,8 +270,7 @@ def test_process_feed_skips_publication_without_modified(monkeypatch):
     monkeypatch.setattr(bwb_opds_imports, "PAGE_SLEEP_SECONDS", 0)
     pub = {"metadata": {"identifier": "urn:isbn:9781737408802", "title": "x"}, "links": []}
     pages = {"https://x/p1": {"publications": [pub], "links": []}}
-    session = FakeSession(pages)
-    monkeypatch.setattr(bwb_opds_imports.requests, "Session", lambda: session)
+    _install_pages(monkeypatch, pages)
 
     olbooks, max_modified = process_feed(
         feed_url="https://x/p1",
@@ -275,8 +289,7 @@ def test_process_feed_advances_state_when_mapping_fails(monkeypatch):
     new_modified = "2026-05-20T00:00:00+00:00"
     pub = {"metadata": {"title": "No ISBN here", "modified": new_modified}, "links": []}
     pages = {"https://x/p1": {"publications": [pub], "links": []}}
-    session = FakeSession(pages)
-    monkeypatch.setattr(bwb_opds_imports.requests, "Session", lambda: session)
+    _install_pages(monkeypatch, pages)
 
     olbooks, max_modified = process_feed(
         feed_url="https://x/p1",
@@ -304,8 +317,7 @@ def test_process_feed_early_stops_on_first_all_stale_page(monkeypatch):
         "https://x/p2": {"publications": [stale], "links": [{"rel": "next", "href": "https://x/p3"}]},
         "https://x/p3": {"publications": [fresh], "links": []},
     }
-    session = FakeSession(pages)
-    monkeypatch.setattr(bwb_opds_imports.requests, "Session", lambda: session)
+    seen, _ = _install_pages(monkeypatch, pages)
 
     cutoff = dt.datetime(2026, 3, 1, tzinfo=dt.UTC)
     olbooks, _ = process_feed(
@@ -315,7 +327,7 @@ def test_process_feed_early_stops_on_first_all_stale_page(monkeypatch):
         early_stop=True,
     )
     # p3 must NOT be fetched.
-    assert session.calls == ["https://x/p1", "https://x/p2"]
+    assert [str(r.url) for r in seen] == ["https://x/p1", "https://x/p2"]
     assert len(olbooks) == 1
 
 
@@ -333,8 +345,7 @@ def test_process_feed_full_traversal_is_the_default(monkeypatch):
         "https://x/p1": {"publications": [stale], "links": [{"rel": "next", "href": "https://x/p2"}]},
         "https://x/p2": {"publications": [stale], "links": []},
     }
-    session = FakeSession(pages)
-    monkeypatch.setattr(bwb_opds_imports.requests, "Session", lambda: session)
+    seen, _ = _install_pages(monkeypatch, pages)
 
     process_feed(
         feed_url="https://x/p1",
@@ -342,7 +353,7 @@ def test_process_feed_full_traversal_is_the_default(monkeypatch):
         prices_out_fh=io.StringIO(),
     )
     # Default early_stop=False — both pages fetched even when first is all-stale.
-    assert session.calls == ["https://x/p1", "https://x/p2"]
+    assert [str(r.url) for r in seen] == ["https://x/p1", "https://x/p2"]
 
 
 def test_process_feed_excludes_low_quality(monkeypatch):
@@ -360,8 +371,7 @@ def test_process_feed_excludes_low_quality(monkeypatch):
         "links": [],
     }
     pages = {"https://x/p1": {"publications": [junk], "links": []}}
-    session = FakeSession(pages)
-    monkeypatch.setattr(bwb_opds_imports.requests, "Session", lambda: session)
+    _install_pages(monkeypatch, pages)
 
     # Patch the mapper to inject publishers (OPDS metadata doesn't always expose them
     # under a fixed key, and we just need the filter wired correctly).
@@ -410,8 +420,7 @@ def test_process_feed_logs_and_skips_bad_modified(monkeypatch, modified_raw):
         "links": [],
     }
     pages = {"https://x/p1": {"publications": [pub], "links": []}}
-    session = FakeSession(pages)
-    monkeypatch.setattr(bwb_opds_imports.requests, "Session", lambda: session)
+    _install_pages(monkeypatch, pages)
 
     olbooks, _ = process_feed(
         feed_url="https://x/p1",
@@ -419,3 +428,33 @@ def test_process_feed_logs_and_skips_bad_modified(monkeypatch, modified_raw):
         prices_out_fh=io.StringIO(),
     )
     assert olbooks == []
+
+
+def test_process_feed_reuses_one_client_and_closes_it(monkeypatch):
+    monkeypatch.setattr(bwb_opds_imports, "PAGE_SLEEP_SECONDS", 0)
+    pages = {
+        "https://x/p1": {"publications": [], "links": [{"rel": "next", "href": "https://x/p2"}]},
+        "https://x/p2": {"publications": [], "links": []},
+    }
+    seen, clients = _install_pages(monkeypatch, pages)
+    process_feed(feed_url="https://x/p1", since=EPOCH, prices_out_fh=io.StringIO())
+    assert [str(r.url) for r in seen] == ["https://x/p1", "https://x/p2"]
+    assert len(clients) == 1
+    assert clients[0].is_closed
+
+
+@pytest.mark.parametrize(
+    ("handler", "expected"),
+    [
+        (lambda r: httpx2.Response(503), httpx2.HTTPStatusError),
+        (lambda r: (_ for _ in ()).throw(httpx2.ConnectError("down")), httpx2.ConnectError),
+        (lambda r: (_ for _ in ()).throw(httpx2.ReadTimeout("slow")), httpx2.ReadTimeout),
+    ],
+)
+def test_process_feed_closes_client_on_error(monkeypatch, handler, expected):
+    monkeypatch.setattr(bwb_opds_imports, "PAGE_SLEEP_SECONDS", 0)
+    _, clients = _install_pages(monkeypatch, {}, handler=handler)
+    with pytest.raises(expected):
+        process_feed(feed_url="https://x/p1", since=EPOCH, prices_out_fh=io.StringIO())
+    assert len(clients) == 1
+    assert clients[0].is_closed

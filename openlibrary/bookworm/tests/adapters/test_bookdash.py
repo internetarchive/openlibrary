@@ -10,8 +10,8 @@ is exactly how the previous standalone scraper rotted unnoticed).
 import datetime as dt
 from pathlib import Path
 
+import httpx2
 import pytest
-import requests
 import web
 
 from openlibrary.bookworm.adapters import bookdash
@@ -40,10 +40,10 @@ class FakeResponse:
         self.content = content
         self.text = text
         self.status_code = status
+        self._response = httpx2.Response(status, content=content or text.encode(), request=httpx2.Request("GET", "https://bookdash.org/"))
 
     def raise_for_status(self):
-        if self.status_code >= 400:
-            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
+        self._response.raise_for_status()
 
 
 class FakeSession:
@@ -386,7 +386,7 @@ def test_iter_records_raises_on_a_network_error():
     class FlakySession(FakeSession):
         def get(self, url, **kwargs):
             if url == "https://bookdash.org/books/usuku-oluhle/":
-                raise requests.ConnectionError("boom")
+                raise httpx2.ConnectError("boom")
             return super().get(url, **kwargs)
 
     session = FlakySession(_responses_with({}))

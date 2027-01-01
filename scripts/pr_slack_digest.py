@@ -1,11 +1,11 @@
 import os
 from datetime import datetime
 
-import requests
+import httpx2
 
 
 def send_slack_message(message: str):
-    response = requests.post(
+    response = httpx2.post(
         "https://slack.com/api/chat.postMessage",
         headers={
             "Authorization": f"Bearer {os.environ.get('SLACK_TOKEN')}",
@@ -15,6 +15,8 @@ def send_slack_message(message: str):
             "channel": "#team-abc-plus",
             "text": message,
         },
+        timeout=None,
+        follow_redirects=True,
     )
     if response.status_code != 200:
         print(f"Failed to send message to Slack. Status code: {response.status_code}")
@@ -45,11 +47,13 @@ if __name__ == "__main__":
     excluded_labels = " ".join([f'-label:"{label}"' for label in EXCLUDE_LABELS])
     query = f"{query} {included_authors} {excluded_labels}"
 
-    prs = requests.get(
+    prs = httpx2.get(
         "https://api.github.com/search/issues",
         params={
             "q": query,
         },
+        timeout=None,
+        follow_redirects=True,
     ).json()["items"]
 
     message = f"{len(prs)} open staff PRs:\n\n"

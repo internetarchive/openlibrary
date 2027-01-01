@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    import requests
+    import httpx2
 
     from openlibrary.bookworm.registry import FeedRegistry
 
@@ -67,7 +67,7 @@ class SourceAdapter(Protocol):
         feed: FeedRegistry,
         *,
         since: dt.datetime,
-        session: requests.Session,
+        session: httpx2.Client,
         max_pages: int | None = None,
         state: dict | None = None,
     ) -> Iterator[tuple[dict[str, Any], dt.datetime | None]]:
@@ -77,7 +77,7 @@ class SourceAdapter(Protocol):
         :param since: the current cursor. A server-filtered adapter uses it to
             build its request; a full-crawl adapter may ignore it (the harvester
             filters by ``modified`` on its side).
-        :param session: a shared :class:`requests.Session` carrying the OL
+        :param session: a shared :class:`httpx2.Client` carrying the OL
             crawler User-Agent and retry policy — use it for every fetch so the
             adapter inherits proxy and retry behaviour and tests can inject a
             fake transport.

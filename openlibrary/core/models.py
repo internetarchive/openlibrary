@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, TypeVar
 from urllib.parse import urlencode
 
-import requests
+import httpx2
 import web
 
 from infogami.infobase import client
@@ -80,11 +80,16 @@ class Image:
             url = "http:" + url
         try:
             with server_timing.timed("coverstore-info") as call:
-                response = requests.get(url, timeout=timeout)
+                response = httpx2.get(url, timeout=timeout, follow_redirects=True)
                 call.failed = response.status_code >= 500
             if response.status_code == 404:
                 return None
-            d = response.json()
+            try:
+                d = response.json()
+            except ValueError:
+                if strict:
+                    raise
+                return None
             d["created"] = parse_datetime(d["created"])
             if fetch_author:
                 if d["author"] == "None":
@@ -92,7 +97,7 @@ class Image:
                 d["author"] = d["author"] and self._site.get(d["author"])
 
             return web.storage(d)
-        except requests.exceptions.RequestException, OSError:
+        except httpx2.HTTPError, OSError:
             # coverstore is down
             if strict:
                 raise
@@ -429,16 +434,10 @@ class Edition(Thing):
             # If `high_priority=True`, then the affiliate-server, which `get_amazon_metadata()`
             # uses, will block + wait until the Product API responds and the result, if any,
             # is staged in `import_item`.
-            try:
-                id_ = asin or book_ids[0]
-                id_type: Literal["asin", "isbn"] = "asin" if asin else "isbn"
-                get_amazon_metadata(id_=id_, id_type=id_type, high_priority=high_priority)
-                return ImportItem.import_first_staged(identifiers=book_ids)
-            except requests.exceptions.ConnectionError:
-                logger.exception("Affiliate Server unreachable")
-            except requests.exceptions.HTTPError:
-                logger.exception(f"Affiliate Server: id {id_} not found")
-            return None
+            id_ = asin or book_ids[0]
+            id_type: Literal["asin", "isbn"] = "asin" if asin else "isbn"
+            get_amazon_metadata(id_=id_, id_type=id_type, high_priority=high_priority)
+            return ImportItem.import_first_staged(identifiers=book_ids)
         else:
             return None
 

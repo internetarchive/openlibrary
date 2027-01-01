@@ -3,8 +3,8 @@
 import io
 from unittest.mock import MagicMock
 
+import httpx2
 import pytest
-import requests
 import web
 from PIL import Image as PILImage
 
@@ -275,7 +275,7 @@ class TestApplyCoverChanges:
     def test_an_unreachable_coverstore_is_not_a_missing_copy(self, uploads, monkeypatch):
         def timeout(self, fetch_author=True, **kwargs):
             if kwargs.get("strict"):
-                raise requests.Timeout
+                raise httpx2.ReadTimeout("timed out")
 
         monkeypatch.setattr(Image, "info", timeout)
         with pytest.raises(RuntimeError, match="didn't answer"):

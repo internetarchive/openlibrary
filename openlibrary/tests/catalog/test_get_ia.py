@@ -1,7 +1,8 @@
 from pathlib import Path
+from unittest.mock import MagicMock
 
+import httpx2
 import pytest
-import requests
 
 from openlibrary.catalog import get_ia
 from openlibrary.catalog.marc.marc_binary import BadLength, BadMARC, MarcBinary
@@ -12,9 +13,7 @@ TEST_DATA = Path(__file__).parents[2] / "catalog" / "marc" / "tests" / "test_dat
 
 
 class MockResponse:
-    """MockResponse is used to pass the contents of the read file back as an object that acts like a requests.Response
-    object instead of a file object.  This is because the urlopen_keep_trying function was moved from urllib to requests.
-    """
+    """Passes file contents back as an object with the response attributes used by MARC parsers."""
 
     def __init__(self, data):
         self.content = data
@@ -119,22 +118,74 @@ class TestGetIA:
             MarcBinary("nonMARCdata")
 
 
-def test_urlopen_keep_trying_raises_404_without_retrying(monkeypatch):
+def make_response(status_code, url="https://archive.org/download/item/item_meta.mrc", **kwargs):
+    return httpx2.Response(status_code, request=httpx2.Request("GET", url), **kwargs)
+
+
+@pytest.mark.parametrize("status_code", [403, 404, 416])
+def test_urlopen_keep_trying_raises_without_retrying(status_code, monkeypatch):
     calls = []
+    sleeps = []
+    response = make_response(status_code)
 
     def fake_get(url, headers=None, **kwargs):
-        calls.append(kwargs)
-        response = requests.Response()
-        response.status_code = 404
-        response.url = url
+        calls.append((url, headers, kwargs))
         return response
 
-    monkeypatch.setattr(get_ia.requests, "get", fake_get)
-    monkeypatch.setattr(get_ia, "sleep", lambda _: None)
-    with pytest.raises(requests.HTTPError):
+    monkeypatch.setattr(get_ia.httpx2, "get", fake_get)
+    monkeypatch.setattr(get_ia, "sleep", sleeps.append)
+    with pytest.raises(httpx2.HTTPStatusError) as exc:
         get_ia.urlopen_keep_trying("https://archive.org/download/missing/missing.mrc")
+    assert exc.value.response.status_code == status_code
     assert len(calls) == 1
-    assert calls[0]["timeout"] == 10
+    assert calls[0][1] is None
+    assert calls[0][2] == {"timeout": 10, "follow_redirects": True}
+    assert sleeps == []
+
+
+def test_urlopen_keep_trying_returns_response(monkeypatch):
+    response = make_response(200, content=b"record")
+    get = MagicMock(return_value=response)
+    monkeypatch.setattr(get_ia.httpx2, "get", get)
+    monkeypatch.setattr(get_ia, "sleep", MagicMock())
+
+    assert get_ia.urlopen_keep_trying("https://archive.org/download/item/item_meta.mrc", timeout=30, follow_redirects=False) is response
+    get.assert_called_once_with("https://archive.org/download/item/item_meta.mrc", headers=None, timeout=30, follow_redirects=False)
+    get_ia.sleep.assert_not_called()
+
+
+def test_urlopen_keep_trying_retries_server_errors_then_succeeds(monkeypatch):
+    sleeps = []
+    get = MagicMock(side_effect=[make_response(500), make_response(503), make_response(200, content=b"ok")])
+    monkeypatch.setattr(get_ia.httpx2, "get", get)
+    monkeypatch.setattr(get_ia, "sleep", sleeps.append)
+
+    assert get_ia.urlopen_keep_trying("https://archive.org/download/item/item_meta.mrc").content == b"ok"
+    assert get.call_count == 3
+    assert sleeps == [2, 2]
+
+
+def test_urlopen_keep_trying_exhausts_retries(monkeypatch):
+    sleeps = []
+    get = MagicMock(return_value=make_response(500))
+    monkeypatch.setattr(get_ia.httpx2, "get", get)
+    monkeypatch.setattr(get_ia, "sleep", sleeps.append)
+
+    assert get_ia.urlopen_keep_trying("https://archive.org/download/item/item_meta.mrc") is None
+    assert get.call_count == 3
+    assert sleeps == [2, 2, 2]
+
+
+def test_urlopen_keep_trying_propagates_transport_error_without_retrying(monkeypatch):
+    sleeps = []
+    get = MagicMock(side_effect=httpx2.ReadTimeout("timed out"))
+    monkeypatch.setattr(get_ia.httpx2, "get", get)
+    monkeypatch.setattr(get_ia, "sleep", sleeps.append)
+
+    with pytest.raises(httpx2.ReadTimeout):
+        get_ia.urlopen_keep_trying("https://archive.org/download/item/item_meta.mrc")
+    assert get.call_count == 1
+    assert sleeps == []
 
 
 def bulk_file(data):

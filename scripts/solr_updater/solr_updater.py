@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import aiofiles
-import requests
+import httpx2
 
 import infogami
 from infogami import config
@@ -194,9 +194,9 @@ async def post_status(ol_url: str, secret: str, progress: dict) -> None:
     """Send progress to Open Library, which keeps it in Valkey because the updater can't reach it."""
     url = f"{ol_url.rstrip('/')}/search/status.json"
     try:
-        response = await asyncio.to_thread(requests.post, url, headers={"Authorization": f"Bearer {secret}"}, json=progress, timeout=10)
+        response = await asyncio.to_thread(httpx2.post, url, headers={"Authorization": f"Bearer {secret}"}, json=progress, timeout=10, follow_redirects=True)
         response.raise_for_status()
-    except requests.RequestException:
+    except httpx2.HTTPError:
         logger.warning("Could not publish search status to %s; retrying with the next batch", url, exc_info=True)
 
 

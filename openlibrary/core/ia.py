@@ -72,7 +72,7 @@ def save_page_now(url: str, access_key: str | None = None, secret_key: str | Non
             return result.get("job_id", f"ERROR_NO_JOB_ID_{r.status_code}")
         else:
             return f"ERROR_HTTP_{r.status_code}"
-    except (httpx2.RequestException, ValueError) as e:
+    except (httpx2.HTTPError, ValueError) as e:
         return f"ERROR_EXCEPTION_{str(e)[:50]}"
 
 

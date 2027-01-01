@@ -4,8 +4,8 @@ import datetime as dt
 import io
 from unittest.mock import Mock
 
+import httpx2
 import pytest
-import requests
 import web
 
 from infogami.utils import delegate
@@ -920,38 +920,63 @@ class TestAddBookRecaptcha:
 
 
 class TestValidateResponse:
+    REQUEST = httpx2.Request("GET", "https://www.google.com/recaptcha/api/siteverify")
+
     @pytest.fixture
     def validate(self, monkeypatch):
         """Recaptcha.validate_response against a canned reply from Google; `reply` may be an exception."""
         from openlibrary.plugins.recaptcha import recaptcha
 
-        def _validate(reply, fail_open):
+        def _validate(reply, fail_open, response="token", remoteip="127.0.0.1"):
             def fake_get(*a, **kw):
                 if isinstance(reply, Exception):
                     raise reply
                 return reply
 
-            monkeypatch.setattr(recaptcha.requests, "get", fake_get)
-            return recaptcha.Recaptcha("pk", "sk").validate_response("token", "127.0.0.1", fail_open=fail_open)
+            monkeypatch.setattr(recaptcha.httpx2, "get", fake_get)
+            return recaptcha.Recaptcha("pk", "sk").validate_response(response, remoteip, fail_open=fail_open)
 
         return _validate
 
-    @staticmethod
-    def reply(json=None, status=200):
-        r = Mock(status_code=status)
-        r.raise_for_status = Mock(side_effect=None if status < 400 else requests.exceptions.HTTPError())
-        r.json = Mock(return_value=json) if json is not None else Mock(side_effect=ValueError("not json"))
-        return r
+    @classmethod
+    def reply(cls, json=None, status=200):
+        if json is None:
+            return httpx2.Response(status, request=cls.REQUEST, content=b"html")
+        return httpx2.Response(status, request=cls.REQUEST, json=json)
 
     @pytest.mark.parametrize("fail_open", [True, False])
     @pytest.mark.parametrize(
         "reply",
-        [requests.exceptions.Timeout(), "html", "5xx"],
-        ids=["timeout", "non-json", "server-error"],
+        [httpx2.ReadTimeout("timed out"), httpx2.ConnectError("refused"), "html", "5xx"],
+        ids=["timeout", "connection-error", "non-json", "server-error"],
     )
     def test_unreachable_google_follows_fail_open(self, validate, reply, fail_open):
         reply = {"html": self.reply(), "5xx": self.reply(json={}, status=502)}.get(reply, reply)
         assert validate(reply, fail_open) is fail_open
+
+    @pytest.mark.parametrize("fail_open", [True, False])
+    @pytest.mark.parametrize("status", [400, 502])
+    def test_http_status_failure_follows_fail_open(self, validate, status, fail_open):
+        assert validate(self.reply(json={}, status=status), fail_open) is fail_open
+
+    @pytest.mark.parametrize("fail_open", [True, False])
+    def test_invalid_json_follows_fail_open(self, validate, fail_open):
+        assert validate(self.reply(), fail_open) is fail_open
+
+    def test_none_valued_params_are_omitted(self, monkeypatch):
+        from openlibrary.plugins.recaptcha import recaptcha
+
+        captured = {}
+
+        def fake_get(url, **kwargs):
+            captured.update(kwargs)
+            return self.reply(json={"success": True})
+
+        monkeypatch.setattr(recaptcha.httpx2, "get", fake_get)
+        assert recaptcha.Recaptcha("pk", "sk").validate_response() is True
+        assert captured["params"] == {"secret": "sk"}
+        assert captured["timeout"] == 3
+        assert captured["follow_redirects"] is True
 
     def test_unknown_error_code_refused_when_failing_closed(self, validate):
         reply = self.reply(json={"success": False, "error-codes": ["something-new"]})

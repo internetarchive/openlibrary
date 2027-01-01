@@ -1,11 +1,12 @@
+import base64
 import datetime as dt
 import json
 import logging
 from pathlib import Path
 from typing import Final
 
+import httpx2
 import pytest
-import requests
 import web
 
 from openlibrary.bookworm import harvest, opds
@@ -63,10 +64,26 @@ class FakeSession:
     def __init__(self, pages):
         self.pages = pages
         self.calls: list[str] = []
+        self._auth = None
+
+    @property
+    def auth(self):
+        return self._auth
+
+    @auth.setter
+    def auth(self, value):
+        self._auth = httpx2.BasicAuth(*value) if value is not None else None
 
     def get(self, url, **kwargs):
         self.calls.append(url)
         return FakeResponse(self.pages[url])
+
+
+def basic_auth_header(auth) -> str | None:
+    request = httpx2.Request("GET", "https://example.org/")
+    if auth is not None:
+        next(auth.auth_flow(request))
+    return request.headers.get("authorization")
 
 
 @pytest.fixture
@@ -734,7 +751,7 @@ class TestImplausiblePageRetry:
 # It exists to identify the crawler. Proxying is intentionally NOT handled
 # here: setup_requests() already exports http_proxy and no_proxy_addresses from
 # openlibrary.yml into the environment -- how coverstore, add_book and
-# affiliate_server all do it -- and requests reads the environment itself.
+# affiliate_server all do it -- and httpx2 reads the environment itself.
 # Re-implementing that mapping in a second place is how the two drift apart.
 # ---------------------------------------------------------------------------
 
@@ -744,7 +761,8 @@ class TestBuildSession:
         """Cloudflare (in front of Better World Books) blocks python-requests
         outright, and a provider asked to allowlist our crawler needs a name and
         a contact address to allowlist it by."""
-        ua = harvest.build_session().headers["User-Agent"]
+        with harvest.build_session() as session:
+            ua = session.headers["User-Agent"]
         assert ua == harvest.USER_AGENT
         assert ua.startswith("OpenLibraryBot/")
         assert "python-requests" not in ua
@@ -757,9 +775,22 @@ class TestBuildSession:
     def test_leaves_proxy_handling_to_the_environment(self):
         """No explicit proxies, and trust_env left on, so the environment
         exported by setup_requests() is what takes effect."""
-        session = harvest.build_session()
-        assert session.proxies == {}
-        assert session.trust_env is True
+        with harvest.build_session() as session:
+            assert session.trust_env is True
+            assert session.follow_redirects is True
+            assert session.max_redirects == 30
+            assert isinstance(session._transport, harvest._RetryTransport)
+            assert isinstance(session._transport.transport, httpx2.HTTPTransport)
+
+    def test_follows_redirects(self, monkeypatch):
+        def handler(request):
+            if request.url.path == "/old":
+                return httpx2.Response(302, headers={"Location": "https://example.org/new"})
+            return httpx2.Response(200, json={"ok": True})
+
+        monkeypatch.setattr(harvest.httpx2, "HTTPTransport", lambda: httpx2.MockTransport(handler))
+        with harvest.build_session() as session:
+            assert session.get("https://example.org/old").json() == {"ok": True}
 
 
 class TestRetries:
@@ -771,33 +802,89 @@ class TestRetries:
     the live Lenny feed during testing (an SSL read error).
     """
 
-    def _adapter(self):
-        return harvest.build_session().get_adapter("https://example.org/")
+    def _session(self, handler, monkeypatch):
+        sleeps: list[float] = []
+        monkeypatch.setattr(harvest.time, "sleep", sleeps.append)
+        client = httpx2.Client(transport=harvest._RetryTransport(httpx2.MockTransport(handler)), follow_redirects=True)
+        return client, sleeps
 
-    def test_transient_failures_are_retried(self):
-        retries = self._adapter().max_retries
-        assert retries.total >= 2
-        assert retries.connect
-        assert retries.read
+    @pytest.mark.parametrize("status", harvest.RETRY_STATUSES)
+    def test_server_errors_and_rate_limits_are_retried(self, monkeypatch, status):
+        seen = []
 
-    def test_backoff_is_configured(self):
-        """Retrying immediately just hammers a provider that is already struggling."""
-        assert self._adapter().max_retries.backoff_factor > 0
+        def handler(request):
+            seen.append(request.method)
+            return httpx2.Response(status)
 
-    def test_server_errors_and_rate_limits_are_retried(self):
-        forcelist = set(self._adapter().max_retries.status_forcelist or ())
-        assert {429, 502, 503} <= forcelist
+        client, sleeps = self._session(handler, monkeypatch)
+        with client:
+            resp = client.get("https://example.org/feed")
+            assert resp.status_code == status
+            with pytest.raises(httpx2.HTTPStatusError):
+                resp.raise_for_status()
+        assert seen == ["GET"] * (harvest.MAX_RETRIES + 1)
+        assert sleeps == [2.0, 4.0]
 
-    def test_client_errors_are_not_retried(self):
+    def test_transient_status_recovers_before_exhaustion(self, monkeypatch):
+        responses = iter([httpx2.Response(503), httpx2.Response(429), httpx2.Response(200, json={"ok": True})])
+        client, sleeps = self._session(lambda request: next(responses), monkeypatch)
+        with client:
+            assert client.get("https://example.org/feed").json() == {"ok": True}
+        assert sleeps == [2.0]
+
+    @pytest.mark.parametrize("status", [400, 401, 403, 404])
+    def test_client_errors_are_not_retried(self, monkeypatch, status):
         """A 403 from Cloudflare is a decision, not a blip -- retrying it five
         times just looks like abuse."""
-        forcelist = set(self._adapter().max_retries.status_forcelist or ())
-        assert not forcelist & {400, 401, 403, 404}
+        seen = []
+        client, sleeps = self._session(lambda request: (seen.append(request.url), httpx2.Response(status))[1], monkeypatch)
+        with client:
+            assert client.get("https://example.org/feed").status_code == status
+        assert len(seen) == 1
+        assert sleeps == []
 
-    def test_only_get_is_retried(self):
+    def test_only_get_is_retried(self, monkeypatch):
         """The harvester only GETs; retrying anything else would be a footgun
         for a future caller that reuses this session."""
-        assert set(self._adapter().max_retries.allowed_methods or ()) == {"GET"}
+        seen = []
+        client, sleeps = self._session(lambda request: (seen.append(request.method), httpx2.Response(503))[1], monkeypatch)
+        with client:
+            assert client.post("https://example.org/feed").status_code == 503
+        assert seen == ["POST"]
+        assert sleeps == []
+
+    @pytest.mark.parametrize(
+        "error",
+        [httpx2.ConnectError("refused"), httpx2.ReadTimeout("timed out"), httpx2.RemoteProtocolError("broken")],
+    )
+    def test_transport_failures_are_retried_and_reraised(self, monkeypatch, error):
+        seen = []
+
+        def handler(request):
+            seen.append(request.url)
+            raise error
+
+        client, sleeps = self._session(handler, monkeypatch)
+        with client, pytest.raises(type(error)):
+            client.get("https://example.org/feed")
+        assert len(seen) == harvest.MAX_RETRIES + 1
+        assert sleeps == [2.0, 4.0]
+
+    def test_retry_after_header_is_honored(self, monkeypatch):
+        responses = iter([httpx2.Response(429, headers={"Retry-After": "7"}), httpx2.Response(200)])
+        client, sleeps = self._session(lambda request: next(responses), monkeypatch)
+        with client:
+            assert client.get("https://example.org/feed").status_code == 200
+        assert sleeps == [7.0]
+
+    def test_session_reuse_shares_the_transport(self, monkeypatch):
+        seen = []
+        client, sleeps = self._session(lambda request: (seen.append(request.url), httpx2.Response(200))[1], monkeypatch)
+        with client:
+            assert client.get("https://example.org/a").status_code == 200
+            assert client.get("https://example.org/b").status_code == 200
+        assert seen == ["https://example.org/a", "https://example.org/b"]
+        assert sleeps == []
 
 
 # ---------------------------------------------------------------------------
@@ -823,7 +910,7 @@ class _BytesResponse:
         self.status_code = 200
 
     def raise_for_status(self):
-        pass
+        httpx2.Response(self.status_code, request=httpx2.Request("GET", "https://bookdash.org/")).raise_for_status()
 
 
 class _BookdashSession:
@@ -910,7 +997,6 @@ def test_harvest_bookdash_transient_failure_holds_the_cursor(bookworm_db, monkey
             if url == "https://bookdash.org/books/no-cover-book/":
                 resp = _BytesResponse()
                 resp.status_code = 503
-                resp.raise_for_status = lambda: (_ for _ in ()).throw(requests.HTTPError("503", response=resp))
                 self.calls.append(url)
                 return resp
             return super().get(url, **kwargs)
@@ -957,8 +1043,7 @@ def test_auth_is_applied_to_the_session(bookworm_db, monkeypatch):
 
     harvest.harvest_feed(feed, session=session, now=NOW)
 
-    assert isinstance(session.auth, tuple)
-    assert session.auth == ("SECRET-KEY", "")
+    assert basic_auth_header(session.auth) == f"Basic {base64.b64encode(b'SECRET-KEY:').decode()}"
 
 
 def test_auth_is_not_applied_to_a_feed_without_auth_config(bookworm_db, monkeypatch):
@@ -1008,7 +1093,7 @@ def test_auth_falls_back_to_an_env_var_when_config_is_unset(bookworm_db, monkeyp
 
     harvest.harvest_feed(feed, session=session, now=NOW)
 
-    assert session.auth == ("ENV-FAKE-KEY", "")
+    assert basic_auth_header(session.auth) == f"Basic {base64.b64encode(b'ENV-FAKE-KEY:').decode()}"
 
 
 def test_config_wins_over_the_env_var_when_both_are_set(bookworm_db, monkeypatch):
@@ -1019,7 +1104,7 @@ def test_config_wins_over_the_env_var_when_both_are_set(bookworm_db, monkeypatch
 
     harvest.harvest_feed(feed, session=session, now=NOW)
 
-    assert session.auth == ("CONFIG-KEY", "")
+    assert basic_auth_header(session.auth) == f"Basic {base64.b64encode(b'CONFIG-KEY:').decode()}"
 
 
 def test_auth_still_fails_closed_when_neither_config_nor_env_is_set(bookworm_db, monkeypatch):
@@ -1102,5 +1187,5 @@ def test_a_shared_session_never_carries_one_feeds_key_to_another(bookworm_db, mo
     shared = RecordingSession({SE_URL: feed_page("standard_ebooks"), "https://bwb/opds": feed_page("bwb")})
     harvest.harvest_all(session=shared)
 
-    assert shared.auth_by_url[SE_URL] == ("SECRET-KEY", "")  # SE got its key
+    assert basic_auth_header(shared.auth_by_url[SE_URL]) == f"Basic {base64.b64encode(b'SECRET-KEY:').decode()}"  # SE got its key
     assert shared.auth_by_url["https://bwb/opds"] is None  # BWB did NOT inherit it

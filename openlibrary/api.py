@@ -23,7 +23,7 @@ import os
 import re
 from configparser import ConfigParser
 
-import requests
+import httpx2
 import web
 
 logger = logging.getLogger("openlibrary.api")
@@ -65,17 +65,18 @@ class OpenLibrary:
             headers["Cookie"] = self.cookie
 
         try:
-            response = requests.request(
+            response = httpx2.request(
                 method,
                 url,
                 data=data,
                 headers=headers,
                 params=params,
-                allow_redirects=allow_redirects,
+                timeout=None,
+                follow_redirects=allow_redirects,
             )
             response.raise_for_status()
             return response
-        except requests.HTTPError as e:
+        except httpx2.HTTPStatusError as e:
             raise OLError(e)
 
     def autologin(self, section=None):

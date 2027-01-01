@@ -47,7 +47,7 @@ from openlibrary.utils.request_context import get_request_lang, req_context, sit
 from openlibrary.utils.solr import SolrUnavailableError
 
 if TYPE_CHECKING:
-    from requests import Response
+    from httpx2 import Response
 
     from openlibrary.accounts.model import User
     from openlibrary.core.reading_state import ReadingState

@@ -1,7 +1,7 @@
 from time import sleep
 
+import httpx2
 import lxml.etree
-import requests
 from lxml import etree
 
 from openlibrary.catalog.marc.marc_base import BadMARC
@@ -15,16 +15,17 @@ MAX_MARC_LENGTH = 100000
 
 
 def urlopen_keep_trying(url: str, headers=None, **kwargs):
-    """Tries to request the url three times, raises HTTPError if 403, 404, or 416.  Returns a requests.Response"""
+    """Tries to request the url three times, raises HTTPError if 403, 404, or 416.  Returns an httpx2.Response"""
     kwargs.setdefault("timeout", 10)
+    kwargs.setdefault("follow_redirects", True)
     for i in range(3):
         try:
             with server_timing.timed("ia-download") as call:
-                resp = requests.get(url, headers=headers, **kwargs)
+                resp = httpx2.get(url, headers=headers, **kwargs)
                 call.failed = resp.status_code >= 500
             resp.raise_for_status()
             return resp
-        except requests.HTTPError as error:
+        except httpx2.HTTPStatusError as error:
             if error.response is not None and error.response.status_code in (403, 404, 416):
                 raise
         sleep(2)

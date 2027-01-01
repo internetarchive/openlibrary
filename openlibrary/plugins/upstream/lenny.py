@@ -70,7 +70,6 @@ from typing import Any, NamedTuple
 from urllib.parse import urlencode
 
 import httpx2
-import requests
 import web
 
 from infogami import config
@@ -214,7 +213,7 @@ def nodes() -> dict[str, dict[str, str]]:
     return config.get("lenny_nodes") or {}
 
 
-def _node_json(resp: requests.Response | httpx2.Response) -> dict[str, Any] | None:
+def _node_json(resp: httpx2.Response) -> dict[str, Any] | None:
     """A node's JSON object, or None for an unreadable or non-object body.
 
     A JSON content type does not guarantee valid JSON, and valid JSON need
@@ -244,7 +243,7 @@ def discover(issuer: str, timeout: int = HTTP_TIMEOUT_SECONDS) -> dict[str, Any]
         return metadata
 
     with server_timing.timed("lenny-discover") as call:
-        resp = requests.get(issuer.rstrip("/") + DISCOVERY_PATH, timeout=timeout)
+        resp = httpx2.get(issuer.rstrip("/") + DISCOVERY_PATH, timeout=timeout, follow_redirects=True)
         call.failed = resp.status_code >= 500
     resp.raise_for_status()
     metadata = _node_json(resp)
@@ -410,7 +409,7 @@ def exchange_code(pending: dict[str, Any], code: str) -> Grant:
     """
     metadata = discover(pending["issuer"])
     with server_timing.timed("lenny-token") as call:
-        resp = requests.post(
+        resp = httpx2.post(
             metadata["token_endpoint"],
             data={
                 "grant_type": "authorization_code",
@@ -421,6 +420,7 @@ def exchange_code(pending: dict[str, Any], code: str) -> Grant:
                 "code_verifier": pending["code_verifier"],
             },
             timeout=HTTP_TIMEOUT_SECONDS,
+            follow_redirects=True,
         )
         call.failed = resp.status_code >= 500
     resp.raise_for_status()
@@ -443,7 +443,7 @@ def node_refresher(node: dict[str, str]) -> Refresher:
     def refresh(refresh_token: str) -> Grant:
         metadata = discover(node["issuer"], timeout=REFRESH_TIMEOUT_SECONDS)
         with server_timing.timed("lenny-refresh") as call:
-            resp = requests.post(
+            resp = httpx2.post(
                 metadata["token_endpoint"],
                 data={
                     "grant_type": "refresh_token",
@@ -452,6 +452,7 @@ def node_refresher(node: dict[str, str]) -> Refresher:
                     "client_secret": node["client_secret"],
                 },
                 timeout=REFRESH_TIMEOUT_SECONDS,
+                follow_redirects=True,
             )
             call.failed = resp.status_code >= 500
         resp.raise_for_status()
@@ -799,11 +800,12 @@ def borrow(pending: dict[str, Any], token: str, edition_id: int) -> dict[str, An
     """Create the loan. An unreadable response raises ``LennyBorrowError``."""
     issuer = pending["issuer"].rstrip("/")
     with server_timing.timed("lenny-borrow") as call:
-        resp = requests.post(
+        resp = httpx2.post(
             f"{issuer}/v1/api/oauth2/borrow",
             data={"edition_id": edition_id},
             headers={"Authorization": f"Bearer {token}"},
             timeout=HTTP_TIMEOUT_SECONDS,
+            follow_redirects=True,
         )
         call.failed = resp.status_code >= 500
     if resp.status_code >= 400:
@@ -871,11 +873,12 @@ def return_loan(issuer: str, token: str, edition_id: int) -> dict[str, Any]:
     """
     issuer = issuer.rstrip("/")
     with server_timing.timed("lenny-return") as call:
-        resp = requests.post(
+        resp = httpx2.post(
             f"{issuer}/v1/api/oauth2/return",
             data={"edition_id": edition_id},
             headers={"Authorization": f"Bearer {token}"},
             timeout=HTTP_TIMEOUT_SECONDS,
+            follow_redirects=True,
         )
         call.failed = resp.status_code >= 500
     if resp.status_code >= 400:
@@ -1146,7 +1149,7 @@ class lenny_return(delegate.page):
         # still-present loan and re-primes the cache, after which the return
         # lands and nothing invalidates again. `finally` fires once the write
         # has had its chance to land, which closes that window, while keeping
-        # one place and no exception-taxonomy branching (`requests` cannot
+        # one place and no exception-taxonomy branching (the HTTP client cannot
         # reliably tell a not-sent connect failure from a reset/timeout after
         # send anyway). `invalidate_provider_loans` swallows its own errors, so
         # the `finally` never masks the redirect it runs alongside.

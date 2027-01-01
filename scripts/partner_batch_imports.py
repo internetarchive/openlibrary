@@ -17,7 +17,7 @@ import re
 from collections.abc import Mapping
 from typing import cast
 
-import requests
+import httpx2
 
 from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.config import load_config
@@ -443,7 +443,7 @@ def main(batch_path: str, ol_config: str | None = None, month: str | None = None
     batch_name = get_batch_name(month)
     load_config(ol_config)
     setup_requests()
-    required_fields = requests.get(SCHEMA_URL).json()["required"]
+    required_fields = httpx2.get(SCHEMA_URL, timeout=None, follow_redirects=True).json()["required"]
 
     batch = Batch.find(batch_name) or Batch.new(batch_name)
     with JobMetrics("import-bwb-monthly") as metrics:

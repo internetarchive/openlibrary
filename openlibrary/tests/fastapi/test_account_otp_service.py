@@ -6,8 +6,8 @@ import logging
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
+import httpx2
 import pytest
-import requests
 
 from openlibrary.fastapi import account as fastapi_account
 
@@ -102,8 +102,9 @@ def test_an_auth_service_outage_is_503(fastapi_client: TestClient, s3auth):
     assert response.json() == {"error": "auth_service_unavailable"}
 
 
-def test_an_unreachable_auth_service_is_503(fastapi_client: TestClient, s3auth):
-    s3auth.side_effect = requests.Timeout("timed out")
+@pytest.mark.parametrize("error", [httpx2.ReadTimeout("timed out"), httpx2.ConnectError("refused")])
+def test_an_unreachable_auth_service_is_503(fastapi_client: TestClient, s3auth, error):
+    s3auth.side_effect = error
 
     response = fastapi_client.post(ISSUE_URL, data={"email": "test@example.com", "ip": "1.2.3.4"}, headers=_headers())
 

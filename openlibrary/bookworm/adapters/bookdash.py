@@ -38,8 +38,8 @@ import re
 import time
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+import httpx2
 import lxml.etree as ET
-import requests
 from bs4 import BeautifulSoup
 
 from openlibrary.coverstore.utils import is_allowed_cover_url
@@ -308,7 +308,7 @@ class BookdashAdapter:
         feed: FeedRegistry,
         *,
         since: dt.datetime,
-        session: requests.Session,
+        session: httpx2.Client,
         max_pages: int | None = None,
         state: dict | None = None,
     ) -> Iterator[tuple[dict[str, Any], dt.datetime | None]]:
@@ -337,15 +337,15 @@ class BookdashAdapter:
             try:
                 page = session.get(entry.url, timeout=REQUEST_TIMEOUT)
                 page.raise_for_status()
-            except requests.HTTPError as exc:
-                status = getattr(exc.response, "status_code", None)
+            except httpx2.HTTPStatusError as exc:
+                status = exc.response.status_code
                 if status in GONE_STATUSES:
                     logger.warning("bookdash: %s is gone (HTTP %s); skipping", entry.url, status)
                     continue
                 logger.warning("bookdash: transient HTTP %s fetching %s; will retry next run", status, entry.url)
                 transient_failures += 1
                 continue
-            except requests.RequestException:
+            except httpx2.RequestError:
                 logger.warning("bookdash: network error fetching %s; will retry next run", entry.url)
                 transient_failures += 1
                 continue

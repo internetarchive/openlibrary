@@ -5,18 +5,17 @@ PYTHONPATH=. python ./scripts/update_stale_ocaid_references.py /olsystem/etc/ope
 # e.g. https://openlibrary.org/recentchanges/2025/03/16/bulk_update/146351306
 """
 
+import datetime as dt
 import json
 import logging
 import os
+import time
+from email.utils import parsedate_to_datetime
 from itertools import batched
 
 import _init_path  # noqa: F401  Imported for its side effect of setting PYTHONPATH
-import requests
+import httpx2
 import web
-
-# Import necessary components for advanced retries
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry  # Correct import path
 
 from infogami import config
 from openlibrary.accounts import RunAs
@@ -28,28 +27,63 @@ from scripts.solr_builder.solr_builder.fn_to_cli import FnToCLI
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 
+_RETRYABLE_ERRORS = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.ReadError, httpx2.ReadTimeout, httpx2.ProtocolError)
+_RETRY_METHODS = ("HEAD", "GET", "OPTIONS")
+
+
+def _retry_delay(response: httpx2.Response | None, attempt: int, backoff_factor: float) -> float:
+    """urllib3's backoff schedule: 0 before the first retry, then backoff_factor * 2**attempt."""
+    if response is not None and (retry_after := response.headers.get("Retry-After")):
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            try:
+                return max(0.0, (parsedate_to_datetime(retry_after) - dt.datetime.now(dt.UTC)).total_seconds())
+            except TypeError, ValueError:
+                return 0.0
+    return 0.0 if attempt == 0 else min(120.0, backoff_factor * (2**attempt))
+
+
+class _RetryTransport(httpx2.BaseTransport):
+    """Status and connection/read error retries, matching the old urllib3 Retry."""
+
+    def __init__(self, transport: httpx2.BaseTransport, total_retries: int, backoff_factor: float, status_forcelist: tuple[int, ...]):
+        self.transport = transport
+        self.total_retries = total_retries
+        self.backoff_factor = backoff_factor
+        self.status_forcelist = status_forcelist
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        for attempt in range(self.total_retries + 1):
+            try:
+                response = self.transport.handle_request(request)
+                response.read()
+            except _RETRYABLE_ERRORS:
+                if request.method not in _RETRY_METHODS or attempt == self.total_retries:
+                    raise
+                if delay := _retry_delay(None, attempt, self.backoff_factor):
+                    time.sleep(delay)
+                continue
+            if request.method not in _RETRY_METHODS or attempt == self.total_retries or response.status_code not in self.status_forcelist:
+                return response
+            delay = _retry_delay(response, attempt, self.backoff_factor)
+            response.close()
+            if delay:
+                time.sleep(delay)
+        raise AssertionError("unreachable")  # pragma: no cover
+
+
 def create_session_with_retries(
     total_retries=5,
     backoff_factor=1,
     status_forcelist=(500, 502, 503, 504),  # Common server errors
-):
-    """Creates a requests Session configured with automatic retries."""
-    session = requests.Session()
-    retry_strategy = Retry(
-        total=total_retries,
-        backoff_factor=backoff_factor,
-        status_forcelist=status_forcelist,
-        allowed_methods=[
-            "HEAD",
-            "GET",
-            "OPTIONS",
-        ],  # Use allowed_methods instead of deprecated method_whitelist
+) -> httpx2.Client:
+    """Creates an httpx2 Client configured with automatic retries."""
+    return httpx2.Client(
+        transport=_RetryTransport(httpx2.HTTPTransport(), total_retries, backoff_factor, status_forcelist),
+        follow_redirects=True,
+        max_redirects=5,
     )
-    # Mount the adapter with the retry strategy to handle HTTP and HTTPS
-    adapter = HTTPAdapter(max_retries=retry_strategy)
-    session.mount("https://", adapter)
-    session.mount("http://", adapter)
-    return session
 
 
 def get_dark_ol_editions(s3_keys, rows=10_000, since=None, until=None, statefile=None):

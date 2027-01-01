@@ -141,11 +141,11 @@ class TestSitesOnValkey:
         }
         calls = []
 
-        def fake_get(url, timeout=None):
+        def fake_get(url, **kwargs):
             calls.append(url)
             return SimpleNamespace(status_code=200, raise_for_status=lambda: None, json=lambda: metadata)
 
-        monkeypatch.setattr(lenny.requests, "get", fake_get)
+        monkeypatch.setattr(lenny.httpx2, "get", fake_get)
         assert lenny.discover("https://lenny.example.org") == metadata
         assert lenny.discover("https://lenny.example.org") == metadata
         assert len(calls) == 1

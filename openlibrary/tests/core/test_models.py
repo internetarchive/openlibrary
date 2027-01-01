@@ -1,5 +1,7 @@
-from unittest.mock import Mock, PropertyMock, patch
+import datetime as dt
+from unittest.mock import MagicMock, Mock, PropertyMock, patch
 
+import httpx2
 import pytest
 import web
 
@@ -332,6 +334,71 @@ class TestLoggedBooksDataLoadRatings:
 
         get_ratings.assert_called_once_with("alice", [3, 1, 2])
         assert data.ratings == [2, 5, 0]
+
+
+class TestImageInfo:
+    @pytest.fixture
+    def get(self, monkeypatch):
+        get = MagicMock()
+        monkeypatch.setattr(models.httpx2, "get", get)
+        monkeypatch.setattr(models, "get_coverstore_url", lambda: "https://covers.openlibrary.org")
+        return get
+
+    def test_returns_metadata(self, get):
+        get.return_value = httpx2.Response(
+            200,
+            json={"created": "2024-01-02T03:04:05", "author": "/people/ada", "width": 600, "height": 900},
+            request=httpx2.Request("GET", "https://covers.openlibrary.org/b/id/123.json"),
+        )
+        site = MagicMock()
+        info = models.Image(site, "b", 123).info(timeout=3)
+
+        assert info["created"] == dt.datetime(2024, 1, 2, 3, 4, 5)
+        assert info["author"] == site.get.return_value
+        get.assert_called_once_with("https://covers.openlibrary.org/b/id/123.json", timeout=3, follow_redirects=True)
+
+    def test_missing_cover_returns_none(self, get):
+        get.return_value = httpx2.Response(404)
+        assert models.Image(MagicMock(), "b", 123).info() is None
+
+    @pytest.mark.parametrize("error", [httpx2.ReadTimeout("timed out"), httpx2.ConnectError("refused")])
+    def test_failures_return_none_unless_strict(self, get, error):
+        get.side_effect = error
+        img = models.Image(MagicMock(), "b", 123)
+
+        assert img.info() is None
+        with pytest.raises(type(error)):
+            img.info(strict=True)
+
+    def test_invalid_json_body_returns_none_unless_strict(self, get):
+        get.return_value = httpx2.Response(
+            200,
+            content=b"not json",
+            request=httpx2.Request("GET", "https://covers.openlibrary.org/b/id/123.json"),
+        )
+        img = models.Image(MagicMock(), "b", 123)
+
+        assert img.info() is None
+        with pytest.raises(ValueError, match="Expecting value"):
+            img.info(strict=True)
+
+    @pytest.mark.parametrize("strict", [False, True])
+    def test_unrelated_value_error_from_request_propagates(self, get, strict):
+        get.side_effect = ValueError("unexpected")
+
+        with pytest.raises(ValueError, match="unexpected"):
+            models.Image(MagicMock(), "b", 123).info(strict=strict)
+
+    @pytest.mark.parametrize("strict", [False, True])
+    def test_invalid_metadata_propagates_value_error(self, get, strict):
+        get.return_value = httpx2.Response(
+            200,
+            json={"created": "not a date", "author": None},
+            request=httpx2.Request("GET", "https://covers.openlibrary.org/b/id/123.json"),
+        )
+
+        with pytest.raises(ValueError, match="invalid literal for int"):
+            models.Image(MagicMock(), "b", 123).info(strict=strict)
 
 
 class TestDataEntryExpiry:

@@ -2,10 +2,12 @@
 
 import datetime as dt
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs
 
+import httpx2
 import pytest
-import requests
 
+from openlibrary.core import matomo
 from openlibrary.core.matomo import MatomoClient, MatomoError, MatomoMethodNotAllowed
 
 
@@ -96,7 +98,7 @@ class TestTokenHandling:
 
     def test_the_token_does_not_appear_in_error_messages(self):
         client = MatomoClient("s3cret")
-        with _patch_post(client, side_effect=requests.ConnectionError("no route")), pytest.raises(MatomoError) as excinfo:
+        with _patch_post(client, side_effect=httpx2.ConnectError("no route")), pytest.raises(MatomoError) as excinfo:
             client._post("Live.getLastVisitsDetails")
         assert "s3cret" not in str(excinfo.value)
 
@@ -110,7 +112,7 @@ class TestTokenHandling:
 class TestErrorHandling:
     def test_wraps_network_failures(self):
         client = _client()
-        with _patch_post(client, side_effect=requests.ConnectionError("no route")), pytest.raises(MatomoError, match="request failed"):
+        with _patch_post(client, side_effect=httpx2.ConnectError("no route")), pytest.raises(MatomoError, match="request failed"):
             client._post("Live.getLastVisitsDetails")
 
     def test_raises_on_matomo_api_error_payload(self):
@@ -299,3 +301,118 @@ class TestGetVisitsSince:
             fetch = client.get_visits_since(dt.datetime.now(dt.UTC))
         assert fetch.truncated is False
         assert fetch.truncated_reason is None
+
+
+class TestHttpTransport:
+    """Real httpx2 client wired to an in-memory transport (no network)."""
+
+    def _client(self, handler, monkeypatch):
+        sleeps: list[float] = []
+        seen: list[httpx2.Request] = []
+        monkeypatch.setattr(matomo.time, "sleep", sleeps.append)
+
+        def wrapped(request: httpx2.Request) -> httpx2.Response:
+            seen.append(request)
+            return handler(request, len(seen))
+
+        monkeypatch.setattr(matomo.httpx2, "HTTPTransport", lambda: httpx2.MockTransport(wrapped))
+        return _client(), seen, sleeps
+
+    def test_session_configuration_and_payload_encoding(self, monkeypatch):
+        client, seen, sleeps = self._client(lambda request, n: httpx2.Response(200, json=[{"idVisit": 1}]), monkeypatch)
+
+        assert client._session.trust_env is True
+        assert client._session.follow_redirects is True
+        assert client._session.max_redirects == 30
+        assert isinstance(client._session._transport, matomo._RetryTransport)
+
+        assert client._post("Live.getLastVisitsDetails", period="range", token_auth="hijack", format="xml") == [{"idVisit": 1}]
+        assert len(seen) == 1
+        request = seen[0]
+        assert request.method == "POST"
+        assert str(request.url) == "https://matomo.archive.org/index.php"
+        assert request.headers["Content-Type"] == "application/x-www-form-urlencoded"
+        assert request.extensions["timeout"]["read"] == 30
+        assert parse_qs(request.content.decode()) == {
+            "period": ["range"],
+            "module": ["API"],
+            "method": ["Live.getLastVisitsDetails"],
+            "format": ["json"],
+            "idSite": ["6"],
+            "token_auth": ["tok"],
+        }
+        assert sleeps == []
+
+    def test_session_is_reused_across_posts(self, monkeypatch):
+        client, seen, _ = self._client(lambda request, n: httpx2.Response(200, json=[]), monkeypatch)
+        session = client._session
+        client._post("Live.getLastVisitsDetails", filter_offset=0)
+        client._post("Live.getLastVisitsDetails", filter_offset=500)
+        assert client._session is session
+        assert len(seen) == 2
+        assert [request.content for request in seen] == [
+            b"filter_offset=0&module=API&method=Live.getLastVisitsDetails&format=json&idSite=6&token_auth=tok",
+            b"filter_offset=500&module=API&method=Live.getLastVisitsDetails&format=json&idSite=6&token_auth=tok",
+        ]
+
+    @pytest.mark.parametrize("status", matomo.RETRY_STATUSES)
+    def test_retryable_statuses_retry_then_fail_with_matomo_error(self, monkeypatch, status):
+        client, seen, sleeps = self._client(lambda request, n: httpx2.Response(status), monkeypatch)
+        with pytest.raises(MatomoError, match="request failed"):
+            client._post("Live.getLastVisitsDetails")
+        assert len(seen) == matomo.MAX_RETRIES + 1
+        assert sleeps == [1.0, 2.0]
+
+    def test_transient_status_recovers_before_exhaustion(self, monkeypatch):
+        responses = iter([httpx2.Response(503), httpx2.Response(502), httpx2.Response(200, json=[{"idVisit": 1}])])
+        client, seen, sleeps = self._client(lambda request, n: next(responses), monkeypatch)
+        assert client._post("Live.getLastVisitsDetails") == [{"idVisit": 1}]
+        assert len(seen) == 3
+        assert sleeps == [1.0]
+
+    @pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
+    def test_non_retryable_statuses_are_not_retried(self, monkeypatch, status):
+        client, seen, sleeps = self._client(lambda request, n: httpx2.Response(status), monkeypatch)
+        with pytest.raises(MatomoError, match="request failed"):
+            client._post("Live.getLastVisitsDetails")
+        assert len(seen) == 1
+        assert sleeps == []
+
+    @pytest.mark.parametrize(
+        "error",
+        [httpx2.ConnectError("refused"), httpx2.ReadTimeout("timed out"), httpx2.RemoteProtocolError("broken")],
+    )
+    def test_transport_errors_are_retried_then_wrapped(self, monkeypatch, error):
+        def handler(request, n):
+            raise error
+
+        client, seen, sleeps = self._client(handler, monkeypatch)
+        with pytest.raises(MatomoError, match="request failed"):
+            client._post("Live.getLastVisitsDetails")
+        assert len(seen) == matomo.MAX_RETRIES + 1
+        assert sleeps == [1.0, 2.0]
+
+    def test_retry_after_header_is_honored(self, monkeypatch):
+        responses = iter([httpx2.Response(503, headers={"Retry-After": "5"}), httpx2.Response(200, json=[])])
+        client, seen, sleeps = self._client(lambda request, n: next(responses), monkeypatch)
+        assert client._post("Live.getLastVisitsDetails") == []
+        assert len(seen) == 2
+        assert sleeps == [5.0]
+
+    def test_status_retries_are_post_only(self, monkeypatch):
+        client, seen, sleeps = self._client(lambda request, n: httpx2.Response(503), monkeypatch)
+        assert client._session.get("https://matomo.archive.org/index.php").status_code == 503
+        assert len(seen) == 1
+        assert sleeps == []
+
+    @pytest.mark.parametrize(("status", "expected_method"), [(302, "GET"), (307, "POST")])
+    def test_redirects_are_followed(self, monkeypatch, status, expected_method):
+        def handler(request, n):
+            if n == 1:
+                return httpx2.Response(status, headers={"Location": "https://matomo.archive.org/redirected"})
+            return httpx2.Response(200, json=[{"idVisit": 9}])
+
+        client, seen, _ = self._client(handler, monkeypatch)
+        assert client._post("Live.getLastVisitsDetails") == [{"idVisit": 9}]
+        assert len(seen) == 2
+        assert seen[1].method == expected_method

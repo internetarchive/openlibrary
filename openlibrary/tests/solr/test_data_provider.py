@@ -3,7 +3,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from infogami.infobase.client import Thing
-from openlibrary.solr.data_provider import DatabaseDataProvider
+from openlibrary.solr import data_provider
+from openlibrary.solr.data_provider import DatabaseDataProvider, ExternalDataProvider
 
 # (Tag's singular tag_type, the work field [plural] that lists such tags,
 # a tag key, a tag name) — _preload_tags resolves work-field refs into the cache
@@ -162,3 +163,26 @@ class TestDatabaseDataProvider:
         await dp.get_document("/works/OL1W")
 
         assert dp.cache[tag_key]["name"] == tag_name
+
+
+class TestExternalDataProvider:
+    def test_get_editions_of_work(self, monkeypatch):
+        entries = [{"key": "/books/OL1M"}]
+        get = MagicMock(return_value=MagicMock(json=lambda: {"links": {}, "entries": entries}))
+        monkeypatch.setattr(data_provider.httpx2, "get", get)
+
+        assert ExternalDataProvider("localhost:8080").get_editions_of_work({"key": "/works/OL1W"}) == entries
+        get.assert_called_once_with(
+            "http://localhost:8080/works/OL1W/editions.json",
+            params={"limit": 500},
+            timeout=None,
+            follow_redirects=True,
+        )
+
+    def test_warns_when_editions_are_truncated(self, monkeypatch, caplog):
+        get = MagicMock(return_value=MagicMock(json=lambda: {"links": {"next": "?offset=500"}, "entries": []}))
+        monkeypatch.setattr(data_provider.httpx2, "get", get)
+
+        with caplog.at_level("WARNING"):
+            assert ExternalDataProvider("localhost:8080").get_editions_of_work({"key": "/works/OL1W"}) == []
+        assert "Too many editions for /works/OL1W" in caplog.text

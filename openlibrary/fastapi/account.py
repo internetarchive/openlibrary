@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Annotated, Any, Final
 from urllib.parse import unquote, urlencode, urlparse
 
 import httpx2
-import requests
 import web
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -882,7 +881,7 @@ async def _require_s3_auth(request: Request, operation: str) -> JSONResponse | N
         return _otp_error(operation, "missing_or_invalid_authorization", service_ip)
     try:
         result = await run_in_threadpool(InternetArchiveAccount.s3auth, s3_access, s3_secret)
-    except requests.RequestException:
+    except httpx2.RequestError:
         return _otp_error(operation, "auth_service_unavailable", service_ip)
     if "error" in result:
         if result.get("code", 400) >= 500:
@@ -1136,7 +1135,7 @@ async def anonymize_account(
 
     try:
         xauthn_response = InternetArchiveAccount.s3auth(s3_access, s3_secret)
-    except requests.RequestException:
+    except httpx2.RequestError:
         xauthn_response = {"error": "IA s3auth could not be reached"}
     if "error" in xauthn_response:
         if xauthn_response.get("code") in (401, 403):

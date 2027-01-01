@@ -42,7 +42,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Final
 
-import requests
+import httpx2
 import web
 from cashews import Cache
 
@@ -232,7 +232,7 @@ def fetch_google_book(isbn: str) -> dict | None:
         headers["X-Goog-Api-Key"] = api_key
 
     try:
-        r = requests.get(url, headers=headers)
+        r = httpx2.get(url, headers=headers, timeout=None, follow_redirects=True)
         if r.status_code == 200:
             return r.json()
 

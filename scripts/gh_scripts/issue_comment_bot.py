@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-import requests
+import httpx2
 
 github_headers = {
     "X-GitHub-Api-Version": "2022-11-28",
@@ -50,10 +50,12 @@ def fetch_issues():
     """
     # Make initial query for open issues:
     p = {"state": "open", "per_page": 100}
-    response = requests.get(
+    response = httpx2.get(
         "https://api.github.com/repos/internetarchive/openlibrary/issues",
         params=p,
         headers=github_headers,
+        timeout=None,
+        follow_redirects=True,
     )
     d = response.json()
     if response.status_code != 200:
@@ -68,7 +70,7 @@ def fetch_issues():
     def get_next_page(url: str):
         """Returns list of issues and optional url for next page"""
         # Get issues
-        resp = requests.get(url, headers=github_headers)
+        resp = httpx2.get(url, headers=github_headers, timeout=None, follow_redirects=True)
         d = resp.json()
 
         if resp.status_code != 200:
@@ -146,7 +148,7 @@ def filter_issues(issues: list, hours: int, staff: list[str], bots: list[dict[st
         # Fetch comments using URL from previous GitHub search results
         comments_url = i.get("comments_url")
 
-        resp = requests.get(comments_url, headers=github_headers)
+        resp = httpx2.get(comments_url, headers=github_headers, timeout=None, follow_redirects=True)
 
         if resp.status_code != 200:
             log_api_failure(resp)
@@ -159,7 +161,7 @@ def filter_issues(issues: list, hours: int, staff: list[str], bots: list[dict[st
         last_url = last.get("url", "")
 
         if last_url:
-            resp = requests.get(last_url, headers=github_headers)
+            resp = httpx2.get(last_url, headers=github_headers, timeout=None, follow_redirects=True)
             if resp.status_code != 200:
                 log_api_failure(resp)
                 # XXX : Somehow, notify Slack of error
@@ -247,13 +249,15 @@ def publish_digest(
     """
 
     def post_message(payload: dict[str, str]):
-        return requests.post(
+        return httpx2.post(
             "https://slack.com/api/chat.postMessage",
             headers={
                 "Authorization": f"Bearer {os.environ.get('SLACK_TOKEN', '')}",
                 "Content-Type": "application/json;  charset=utf-8",
             },
             json=payload,
+            timeout=None,
+            follow_redirects=True,
         )
 
     # Create the parent message
@@ -347,10 +351,12 @@ def add_label_to_issues(issues) -> bool:
         time.sleep(1)
 
         issue_labels_url = f"https://api.github.com/repos/internetarchive/openlibrary/issues/{issue['number']}/labels"
-        response = requests.post(
+        response = httpx2.post(
             issue_labels_url,
             json={"labels": ["Needs: Response"]},
             headers=github_headers,
+            timeout=None,
+            follow_redirects=True,
         )
 
         if response.status_code != 200:
@@ -369,7 +375,7 @@ def remove_label_from_issues(issue_numbers: list[int]) -> bool:
         time.sleep(1)
 
         label_url = f"https://api.github.com/repos/internetarchive/openlibrary/issues/{number}/labels/{quote('Needs: Response')}"
-        response = requests.delete(label_url, headers=github_headers)
+        response = httpx2.delete(label_url, headers=github_headers, timeout=None, follow_redirects=True)
 
         # 404 means the label is already gone, which is the state we want
         if response.status_code not in (200, 404):
@@ -510,7 +516,7 @@ if __name__ == "__main__":
         # If the configuration file cannot be read or unmarshalled, fail fast
         print(e)
         sys.exit(20)
-    except requests.exceptions.HTTPError as e:
+    except httpx2.HTTPStatusError as e:
         # Fail fast if we fail to fetch issues from GitHub
         print(e)
         sys.exit(30)

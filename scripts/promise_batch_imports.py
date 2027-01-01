@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime as dt
+import io
 import json
 import logging
 import os
@@ -29,7 +30,6 @@ from urllib.parse import urlencode
 import _init_path  # noqa: F401 Imported for its side effect of setting PYTHONPATH
 import httpx2
 import ijson
-import requests
 
 from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.config import load_config
@@ -42,7 +42,30 @@ from openlibrary.utils.job_metrics import JobMetrics
 logger = logging.getLogger("openlibrary.importer.promises")
 
 # (connect, read) seconds. The read timeout applies to each chunk of a streamed download, not the whole file.
-HTTP_TIMEOUT = (10, 60)
+HTTP_TIMEOUT = httpx2.Timeout(None, connect=10, read=60)
+
+
+class _ResponseStream(io.RawIOBase):
+    """Bounded-memory file-like view of a streaming httpx2 response."""
+
+    def __init__(self, response: httpx2.Response):
+        self._chunks = response.iter_bytes(chunk_size=64 * 1024)
+        self._buffer = b""
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b) -> int:
+        while not self._buffer:
+            try:
+                self._buffer = next(self._chunks)
+            except StopIteration:
+                return 0
+        n = min(len(b), len(self._buffer))
+        b[:n] = self._buffer[:n]
+        self._buffer = self._buffer[n:]
+        return n
+
 
 # A run of lookups that all fail means the Affiliate Server is down, not that the records are unknown.
 MAX_CONSECUTIVE_LOOKUP_ERRORS = 20
@@ -186,34 +209,37 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]], metrics: 
 def batch_import(promise_id, metrics: JobMetrics, batch_size=1000, dry_run=False):
     url = "https://archive.org/download/"
     date = promise_id.split("_")[-1]
-    resp = requests.get(f"{url}{promise_id}/DailyPallets__{date}.json", stream=True, timeout=HTTP_TIMEOUT)
-    resp.raise_for_status()
-    olbooks_gen = (olbook for book in ijson.items(resp.raw, "item") if (olbook := map_book_to_olbook(book, promise_id)) is not None)
+    with (
+        httpx2.Client(follow_redirects=True, max_redirects=30) as client,
+        client.stream("GET", f"{url}{promise_id}/DailyPallets__{date}.json", timeout=HTTP_TIMEOUT) as resp,
+    ):
+        resp.raise_for_status()
+        olbooks_gen = (olbook for book in ijson.items(_ResponseStream(resp), "item") if (olbook := map_book_to_olbook(book, promise_id)) is not None)
 
-    # Note: dry_run won't include BookWorm data.
-    if dry_run:
-        for book in olbooks_gen:
-            print(json.dumps(book), flush=True)
-        return
+        # Note: dry_run won't include BookWorm data.
+        if dry_run:
+            for book in olbooks_gen:
+                print(json.dumps(book), flush=True)
+            return None
 
-    batch = Batch.find(promise_id) or Batch.new(promise_id)
-    batch_items = [{"ia_id": b["local_id"][0], "data": b} for b in olbooks_gen]
+        batch = Batch.find(promise_id) or Batch.new(promise_id)
+        batch_items = [{"ia_id": b["local_id"][0], "data": b} for b in olbooks_gen]
 
-    # Records already in import_item (from an earlier run over the same pallet) are skipped by add_items, so
-    # looking them up again would only repeat work.
-    new_items = [item for i in range(0, len(batch_items), batch_size) for item in batch.dedupe_items(batch_items[i : i + batch_size])]
+        # Records already in import_item (from an earlier run over the same pallet) are skipped by add_items, so
+        # looking them up again would only repeat work.
+        new_items = [item for i in range(0, len(batch_items), batch_size) for item in batch.dedupe_items(batch_items[i : i + batch_size])]
 
-    # Stage incomplete records for import so as to supplement their metadata via
-    # `load()`. See https://github.com/internetarchive/openlibrary/issues/9440.
-    stage_incomplete_records_for_import([item["data"] for item in new_items], metrics)
+        # Stage incomplete records for import so as to supplement their metadata via
+        # `load()`. See https://github.com/internetarchive/openlibrary/issues/9440.
+        stage_incomplete_records_for_import([item["data"] for item in new_items], metrics)
 
-    added = 0
-    for i in range(0, len(new_items), batch_size):
-        added += batch.add_items(new_items[i : i + batch_size])
-    metrics.inc("added", added)
-    metrics.inc("already_present", len(batch_items) - added)
-    logger.info("%s: %d records, %d added, %d already present", promise_id, len(batch_items), added, len(batch_items) - added)
-    return len(batch_items)
+        added = 0
+        for i in range(0, len(new_items), batch_size):
+            added += batch.add_items(new_items[i : i + batch_size])
+        metrics.inc("added", added)
+        metrics.inc("already_present", len(batch_items) - added)
+        logger.info("%s: %d records, %d added, %d already present", promise_id, len(batch_items), added, len(batch_items) - added)
+        return len(batch_items)
 
 
 def get_promise_items_url(start_date: str, end_date: str):
@@ -252,7 +278,8 @@ def find_promise_ids(dates: str | None) -> list[str]:
     if not dates:
         dates = f"{dt.date.today() - dt.timedelta(weeks=1)}:*"
     start_date, _, end_date = dates.partition(":")
-    r = requests.get(get_promise_items_url(start_date, end_date or start_date), timeout=HTTP_TIMEOUT)
+    with httpx2.Client(follow_redirects=True, max_redirects=30) as client:
+        r = client.get(get_promise_items_url(start_date, end_date or start_date), timeout=HTTP_TIMEOUT)
     r.raise_for_status()
     return [d["identifier"] for d in r.json()["response"]["docs"]]
 

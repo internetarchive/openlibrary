@@ -1,7 +1,7 @@
 from unittest.mock import Mock, patch
 
+import httpx2
 import pytest
-import requests
 
 from scripts.solr_updater.solr_updater import post_status
 
@@ -18,7 +18,7 @@ PROGRESS = {
 @pytest.mark.asyncio
 async def test_post_status_sends_the_progress_with_the_secret():
     response = Mock()
-    with patch("scripts.solr_updater.solr_updater.requests.post", return_value=response) as post:
+    with patch("scripts.solr_updater.solr_updater.httpx2.post", return_value=response) as post:
         await post_status("https://openlibrary.org/", "s3cret", PROGRESS)
 
     post.assert_called_once_with(
@@ -26,6 +26,7 @@ async def test_post_status_sends_the_progress_with_the_secret():
         headers={"Authorization": "Bearer s3cret"},
         json=PROGRESS,
         timeout=10,
+        follow_redirects=True,
     )
     response.raise_for_status.assert_called_once_with()
 
@@ -33,9 +34,22 @@ async def test_post_status_sends_the_progress_with_the_secret():
 @pytest.mark.asyncio
 async def test_post_status_keeps_indexing_when_open_library_is_unreachable():
     with (
-        patch("scripts.solr_updater.solr_updater.requests.post", side_effect=requests.ConnectionError("down")),
+        patch("scripts.solr_updater.solr_updater.httpx2.post", side_effect=httpx2.ConnectError("down")),
         patch("scripts.solr_updater.solr_updater.logger.warning") as warning,
     ):
-        await post_status("https://openlibrary.org/", "s3cret", PROGRESS)
+        assert await post_status("https://openlibrary.org/", "s3cret", PROGRESS) is None
+
+    warning.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_post_status_keeps_indexing_on_http_status_error():
+    request = httpx2.Request("POST", "https://openlibrary.org/search/status.json")
+    response = httpx2.Response(503, request=request)
+    with (
+        patch("scripts.solr_updater.solr_updater.httpx2.post", return_value=response),
+        patch("scripts.solr_updater.solr_updater.logger.warning") as warning,
+    ):
+        assert await post_status("https://openlibrary.org/", "s3cret", PROGRESS) is None
 
     warning.assert_called_once()

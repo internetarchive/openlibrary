@@ -174,7 +174,7 @@ def harvest_command(
     logging.basicConfig(level=logging.INFO)
     load_config(ol_config)
     # Exports http_proxy / no_proxy_addresses from openlibrary.yml into the
-    # environment, where requests picks them up. ol-home0 reaches provider
+    # environment, where httpx2 picks them up. ol-home0 reaches provider
     # feeds only through an authenticated proxy, so without this every fetch
     # fails -- and the credentials stay in the config file rather than the
     # container environment.
