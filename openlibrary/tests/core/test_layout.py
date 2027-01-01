@@ -133,6 +133,7 @@ def test_layout_context_is_frozen():
             page_status_url="",
             is_recognized_bot=False,
             is_print_disabled=False,
+            preferred_lang="en",
             homepath="",
             my_books_props={},
             browse_links=[],
@@ -201,6 +202,15 @@ def test_html_lang_is_the_language_shown(request_context_fixture, monkeypatch, r
     request_context_fixture(lang=requested)
     html = render_site("", _req(), PageMeta(), None)
     assert f'<html lang="{declared}">' in html
+
+
+def test_search_modal_gets_the_language_the_reader_reads_in(request_context_fixture, monkeypatch):
+    """Otherwise the modal flags Greek copies as foreign to a Greek reader, who sees the site in English."""
+    monkeypatch.setitem(get_jinja_env().globals, "static_url", lambda path: f"/static/{path}")
+    request_context_fixture(lang="en", preferred_lang="el")
+    html = render_site("", _req(), PageMeta(), None)
+    assert '<html lang="en">' in html
+    assert 'data-search-lang="el"' in html
 
 
 def test_layout_build_donate_script_url(request_context_fixture):

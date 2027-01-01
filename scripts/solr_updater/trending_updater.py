@@ -28,15 +28,13 @@ DAYS = 7
 BATCH = 10_000
 SOLR_TIMEOUT = 300
 
-# Edition pages record only the edition, so both are mapped to their work through Solr
-_KEY = "if(page_type = 'work', '/works/' || work_key, '/books/' || edition_key)"
-_USER_VIEWS = "agent_type = 'user' AND page_type IN ('work', 'edition')"
-# For each work with views in the hourly files: their total, and its views in each daily file (one day each)
-_SCORES = f"""
+# For each work with views in the hourly files: their total, and its views in each daily file (one day each).
+# Edition views counted before edition pages sent their work (Dec 2026) have no work_key, and are left out.
+_SCORES = """
     WITH days AS (
-        SELECT works.work, filename LIKE '%/hourly/%' AS recent, filename, sum(views) AS n
-        FROM read_parquet(?, union_by_name = true, filename = true) JOIN works ON works.key = {_KEY}
-        WHERE {_USER_VIEWS} GROUP BY ALL
+        SELECT '/works/' || work_key AS work, filename LIKE '%/hourly/%' AS recent, filename, sum(views) AS n
+        FROM read_parquet(?, union_by_name = true, filename = true)
+        WHERE agent_type = 'user' AND page_type IN ('work', 'edition') AND work_key IS NOT NULL GROUP BY ALL
     )
     SELECT work, sum(n) FILTER (recent)::BIGINT AS n, coalesce(list(n::BIGINT) FILTER (NOT recent), []) FROM days GROUP BY work HAVING n > 0
 """
@@ -57,17 +55,12 @@ async def select(solr: Solr, params: dict) -> dict:
     return response.json()
 
 
-async def works_of(solr: Solr, keys: list[str]) -> dict[str, str]:
-    """The work of each work or edition key Solr has."""
-    works: dict[str, str] = {}
+async def in_solr(solr: Solr, keys: list[str]) -> set[str]:
+    found: set[str] = set()
     for batch in itertools.batched(keys, BATCH, strict=False):
-        data = await select(solr, {"q": "*:*", "fq": "{!terms f=key}" + ",".join(batch), "fl": "key,work_key", "rows": len(batch)})
-        for doc in data["response"]["docs"]:
-            if doc["key"].startswith("/works/"):
-                works[doc["key"]] = doc["key"]
-            elif doc.get("work_key"):
-                works[doc["key"]] = f"/works/{doc['work_key'][0]}"
-    return works
+        data = await select(solr, {"q": "*:*", "fq": "{!terms f=key}" + ",".join(batch), "fl": "key", "rows": len(batch)})
+        found |= {doc["key"] for doc in data["response"]["docs"]}
+    return found
 
 
 async def scored_works(solr: Solr) -> dict[str, tuple[int, float]]:
@@ -93,17 +86,7 @@ async def update(store: str, solr: Solr, now: datetime, metrics: JobMetrics, dry
         # Not "nothing is trending": the store is unreachable or the drain has stopped
         raise SystemExit(f"No hourly files in the last 24 hours in {store}")
 
-    with metrics.timed("seconds", step="read_pages"):
-        pages = [
-            key for (key,) in con.execute(f"SELECT DISTINCT {_KEY} FROM read_parquet(?, union_by_name = true) WHERE {_USER_VIEWS}", [hourly + daily]).fetchall()
-        ]
-    with metrics.timed("seconds", step="look_up_works"):
-        works = await works_of(solr, pages)
-    metrics.inc("pages", len(pages))
-    metrics.inc("pages_without_work", len(pages) - len(works))
-
     with metrics.timed("seconds", step="score"):
-        con.execute("CREATE TABLE works AS SELECT unnest(?::VARCHAR[]) AS key, unnest(?::VARCHAR[]) AS work", [list(works), list(works.values())])
         # A day with no views isn't in the list, so the days are padded with 0s
         scores = {work: (n, z_score(n, past + [0] * (DAYS - len(past)))) for work, n, past in con.execute(_SCORES, [hourly + daily]).fetchall()}
     metrics.inc("works", len(scores))
@@ -123,9 +106,9 @@ async def update(store: str, solr: Solr, now: datetime, metrics: JobMetrics, dry
         if changes:
             response = await solr.update_in_place_async(changes, commit=True, _timeout=SOLR_TIMEOUT)
             if "error" in response:
-                # A work merged away since it was looked up is gone from Solr, and Solr rejects the whole update over it
-                works = await works_of(solr, [str(change["key"]) for change in changes])
-                changes = [change for change in changes if change["key"] in works]
+                # Solr rejects the whole update over a work it doesn't have, e.g. one merged away since it was viewed
+                found = await in_solr(solr, [str(change["key"]) for change in changes])
+                changes = [change for change in changes if change["key"] in found]
                 response = await solr.update_in_place_async(changes, commit=True, _timeout=SOLR_TIMEOUT)
             if "error" in response:
                 raise RuntimeError(f"Solr rejected the update: {response['error']}")
