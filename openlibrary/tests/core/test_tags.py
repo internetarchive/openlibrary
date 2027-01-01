@@ -96,6 +96,41 @@ def test_the_summary_names_form_then_genres_and_drops_a_nonfiction_work_s_genres
     assert tags.work_tag_summary(None) == []
 
 
+@pytest.mark.parametrize(
+    ("singular", "plural"),
+    [
+        ("Glass", "Glasses"),
+        ("Box", "Boxes"),
+        ("Wolf", "Wolves"),
+        ("Dish", "Dishes"),
+        ("Church", "Churches"),
+        ("Story", "Stories"),
+        ("Thriller", "Thrillers"),
+        ("Business", "Businesses"),
+    ],
+)
+def test_a_plural_reaches_the_same_stem_as_its_singular(singular, plural):
+    assert tags._words(plural) == tags._words(singular)
+
+
+@pytest.mark.parametrize("word", ["Glass", "Bus", "Analysis", "Business", "Series", "Species"])
+def test_a_word_that_only_looks_plural_is_left_alone(word):
+    # A word already ending in s, or one whose "s" is part of the word, must not lose letters.
+    assert tags._words(word) == [word.casefold()]
+
+
+def test_the_subjects_name_a_plural_genre(monkeypatch):
+    found = {"/tags/OL1T": web.storage(key="/tags/OL1T", name="Glass", tag_type="genre")}
+    site = fake_site(found, {"genre": list(found)})
+    monkeypatch.setattr(tags, "site", SimpleNamespace(get=lambda: site))
+    assert tags.subject_matches("genres", ["Glasses"]) == {"/tags/OL1T": ["Glasses"]}
+    # And a subject that only looks like a plural of a tag does not name it.
+    found["/tags/OL2T"] = web.storage(key="/tags/OL2T", name="Note", tag_type="genre")
+    site = fake_site(found, {"genre": list(found)})
+    monkeypatch.setattr(tags, "site", SimpleNamespace(get=lambda: site))
+    assert tags.subject_matches("genres", ["Not"]) == {}
+
+
 def test_the_subjects_name_genres_by_slug_as_whole_words(monkeypatch):
     found = {
         "/tags/OL1T": web.storage(key="/tags/OL1T", name="Horror", tag_type="genre", slugs=["horror", "ghost_stories"]),
