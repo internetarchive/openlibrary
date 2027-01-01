@@ -37,6 +37,19 @@ class TestLibraryStats:
             "12M",
         ]
 
+    def test_compact_number_translates_abbreviations(self):
+        translations = {"%(count)sK": "%(count)s tis.", "%(count)sM": "mil. %(count)s"}
+        with patch("openlibrary.i18n.load_translations") as load:
+            load.return_value.ugettext.side_effect = translations.get
+            assert [home.compact_number(n) for n in (999, 1000, 1234, 96400, 1_200_000, 12_000_000)] == [
+                "999",
+                "1 tis.",
+                "1.2 tis.",
+                "96 tis.",
+                "mil. 1.2",
+                "mil. 12",
+            ]
+
     def test_sparkline_scale_spans_at_least_12_percent_of_the_peak(self):
         # A doubling fills the box.
         assert home.sparkline_points([5, 10], width=120, height=28) == "2.0,26.0 118.0,2.0"
