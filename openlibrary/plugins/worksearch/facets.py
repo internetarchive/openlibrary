@@ -13,6 +13,7 @@ from openlibrary.plugins.worksearch.code import (
     get_active_availability,
     get_availability_label,
     get_facet_map,
+    search_q_list,
 )
 from openlibrary.utils.request_context import get_request_lang
 
@@ -114,26 +115,50 @@ def render_search_facet(
     return get_jinja_env().get_template("search/work_search_facet.html.jinja").render(f=facet).strip()
 
 
-class SelectedSearchFacets(NamedTuple):
-    """Return type of render_selected_search_facets()."""
+# Facets surfaced by the filter row rather than as chips, mirroring the
+# header search modal: `has_fulltext` / `public_scan` / `print_disabled` by
+# the availability toggle, and `language` by the language popover.
+FILTER_ROW_FACETS = {"has_fulltext", "public_scan_b", "language"}
 
-    html: str
-    # The search page's document title (search.js assigns it to document.title),
-    # or None when nothing is rendered: no search params, or a Solr error.
-    title: str | None
+
+def get_selected_facet_labels(param: dict, facet_counts: dict | None) -> list[tuple[str, str, str]]:
+    """The (facet, value, display name) of each selected facet the filter row doesn't cover.
+
+    A selected author is left out until `facet_counts` has its name, as its value is a bare
+    OL ID. Any other value is already a usable display name.
+    """
+    selected = []
+    for header, _label in get_facet_map():
+        if header in FILTER_ROW_FACETS or not param.get(header):
+            continue
+        display_by_key = {k: display for k, display, _count in (facet_counts or {}).get(header, [])}
+        for v in param[header]:
+            if header == "author_key" and v not in display_by_key:
+                continue
+            selected.append((header, v, display_by_key.get(v, v)))
+    return selected
+
+
+def work_search_title(param: dict, facet_counts: dict | None = None) -> str:
+    """Page title for /search: led by the query and filters, so tabs and history tell searches apart."""
+    parts = [query] if (query := " ".join(search_q_list(param))) else []
+    if (availability := get_active_availability(param)) != "all":
+        parts.append(get_availability_label(availability))
+    # get_lang() reads web.ctx.lang, which FastAPI doesn't populate.
+    user_lang = get_request_lang()
+    parts.extend(get_language_name(f"/languages/{code}", user_lang) for code in param.get("language", []))
+    parts.extend(label for _header, _value, label in get_selected_facet_labels(param, facet_counts))
+    return _("%(query)s - Book search", query=", ".join(parts)) if parts else _("Book search")
 
 
 @public
 def render_selected_search_facets(
     param: dict,
     search_response: SearchResponse,
-    q_param: str,
     path: str | None = None,
     query: dict | None = None,
-) -> SelectedSearchFacets:
-    """Render the "selected facets" chips (search/work_search_selected_facets.html.jinja)
-    and build the search page's document title.
-    """
+) -> str:
+    """Render the "selected facets" chips (search/work_search_selected_facets.html.jinja)."""
     query = query or {}
     # Built per call (not at module level) so gettext resolves the current
     # request's language rather than whatever was active at startup.
@@ -143,18 +168,6 @@ def render_selected_search_facets(
         "publisher_facet": _("Published by"),
         "author_key": _("Author"),
     }
-    facet_map = get_facet_map()
-    # get_language_name() needs the request's UI language to pick the
-    # translated language name. Use get_request_lang() instead of get_lang(),
-    # since this runs both on the web.py server (work_search.html) and on the
-    # FastAPI partials endpoint, and FastAPI doesn't populate web.ctx.lang —
-    # get_request_lang() reads the unified req_context.
-    user_lang = get_request_lang()
-    # Facets surfaced by the filter row rather than as chips here, mirroring the
-    # header search modal: `has_fulltext` / `public_scan` / `print_disabled` by
-    # the availability toggle, and `language` by the language popover. Excluded
-    # from the facet_map chip loop below.
-    special_handled = {"has_fulltext", "public_scan_b", "language"}
 
     def del_facet_url(k: str, v: str) -> str:
         if k != "has_fulltext":
@@ -163,7 +176,6 @@ def render_selected_search_facets(
             return changequery(page=None, _path=path, query=dict(query), **{k: None})
 
     active_availability = get_active_availability(param) if param else "all"
-    selected_languages = list(param.get("language", [])) if param else []
 
     def make_chip(header: str, v: str, label: str) -> SelectedFacetChip:
         prefix = facet_tooltips.get(header)
@@ -173,32 +185,8 @@ def render_selected_search_facets(
             del_url=del_facet_url(header, v),
         )
 
-    # Build the chips for the non-special facets (subject_facet, author_key,
-    # etc.). For most facets the raw URL value is already a usable display
-    # name, so we render the chip even when facet_counts is empty (e.g. a
-    # zero-result search, or a value outside Solr's facet.limit top-N).
-    # `author_key` is the exception: its raw value is an OL ID like
-    # "OL12345A" — we keep gating it on facet_counts resolving a display name
-    # rather than rendering the bare ID.
     def build_other_chips() -> list[SelectedFacetChip]:
-        if not param:
-            return []
-        facet_counts = search_response.facet_counts or {}
-        chips = []
-        for header, _label in facet_map:
-            if header in special_handled:
-                continue
-            selected = param.get(header, [])
-            if not selected:
-                continue
-            display_by_key = {k: d for k, d, _count in facet_counts.get(header, [])}
-            for v in selected:
-                if header == "author_key" and v not in display_by_key:
-                    # Wait for the async sidebar request to resolve the name
-                    # so we don't render the bare OL ID on the chip.
-                    continue
-                chips.append(make_chip(header, v, display_by_key.get(v, v)))
-        return chips
+        return [make_chip(header, v, label) for header, v, label in get_selected_facet_labels(param, search_response.facet_counts)]
 
     # Legacy non-UI facets: has_fulltext / public_scan_b aren't sticky filters
     # owned by the filter row, so they still get removable chips here. Skip
@@ -226,18 +214,5 @@ def render_selected_search_facets(
     other_chips = build_other_chips()
     chips = other_chips + build_legacy_chips() if param and not search_response.error else []
 
-    title = None
-    if param and not search_response.error:
-        title_parts: list = []
-        if q_param:
-            title_parts.append(q_param)
-        if active_availability != "all":
-            title_parts.append(get_availability_label(active_availability))
-        for lang_code in selected_languages:
-            title_parts.append(get_language_name("/languages/" + lang_code, user_lang))
-        title_parts.extend(chip.label for chip in other_chips)
-        title = _("%(title)s - search", title=", ".join(title_parts))
-
     template = get_jinja_env().get_template("search/work_search_selected_facets.html.jinja")
-    html = template.render(chips=chips)
-    return SelectedSearchFacets(html=html, title=title)
+    return template.render(chips=chips)

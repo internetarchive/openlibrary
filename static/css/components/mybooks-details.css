@@ -226,10 +226,6 @@ ol-banner.import-callout > .ol-banner__close {
   .carousel-container {
     margin: 0 -18px;
   }
-
-  .carousel-section-header {
-    border-top: 1px solid var(--light-mid-grey);
-  }
 }
 
 @media only screen and (max-width: 450px) {

@@ -4053,7 +4053,7 @@ msgstr ""
 msgid "Borrowed"
 msgstr ""
 
-#: borrow/provider_popup_result.html.jinja openlibrary/plugins/openlibrary/api.py shell/footer.html.jinja shell/head.html.jinja
+#: borrow/provider_popup_result.html.jinja openlibrary/plugins/openlibrary/api.py openlibrary/plugins/openlibrary/partials.py shell/footer.html.jinja shell/head.html.jinja
 msgid "Open Library"
 msgstr ""
 
@@ -18013,6 +18013,15 @@ msgid "Filter results for %(facet)s"
 msgstr ""
 
 #: openlibrary/plugins/worksearch/facets.py
+#, python-format
+msgid "%(query)s - Book search"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/facets.py
+msgid "Book search"
+msgstr ""
+
+#: openlibrary/plugins/worksearch/facets.py
 msgid "Published by"
 msgstr ""
 
@@ -18022,11 +18031,6 @@ msgstr ""
 
 #: openlibrary/plugins/worksearch/facets.py
 msgid "Classic eBooks hidden"
-msgstr ""
-
-#: openlibrary/plugins/worksearch/facets.py
-#, python-format
-msgid "%(title)s - search"
 msgstr ""
 
 #: openlibrary/plugins/worksearch/sort_menu.py
