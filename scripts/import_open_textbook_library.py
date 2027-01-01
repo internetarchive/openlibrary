@@ -5,7 +5,7 @@ from collections.abc import Generator
 from itertools import islice
 from typing import Any
 
-import requests
+import httpx2
 
 from openlibrary.config import load_config
 from openlibrary.core.imports import Batch
@@ -19,7 +19,7 @@ def get_feed() -> Generator[dict[str, Any]]:
     next_url = FEED_URL
 
     while next_url:
-        r = requests.get(next_url)
+        r = httpx2.get(next_url, timeout=None, follow_redirects=True)
         response = r.json()
 
         # Yield each book in the response

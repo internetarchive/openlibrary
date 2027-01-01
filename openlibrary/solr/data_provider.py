@@ -15,7 +15,6 @@ from collections.abc import Iterable, Sequence
 from typing import TypedDict, cast
 
 import httpx2
-import requests
 import web
 from httpx2 import HTTPError
 from web import DB
@@ -317,7 +316,7 @@ class ExternalDataProvider(DataProvider):
         return []
 
     def get_editions_of_work(self, work):
-        resp = requests.get(f"http://{self.ol_host}{work['key']}/editions.json", params={"limit": 500}).json()
+        resp = httpx2.get(f"http://{self.ol_host}{work['key']}/editions.json", params={"limit": 500}, timeout=None, follow_redirects=True).json()
         if "next" in resp["links"]:
             logger.warning(f"Too many editions for {work['key']}")
         return resp["entries"]

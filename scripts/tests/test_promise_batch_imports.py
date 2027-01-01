@@ -1,5 +1,5 @@
 import asyncio
-import io
+import gzip
 import json
 import sys
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -10,6 +10,7 @@ import pytest
 # promise_batch_imports imports _init_path (for its side effect), which only works from the scripts directory.
 sys.modules["_init_path"] = MagicMock()
 
+from .. import promise_batch_imports
 from ..promise_batch_imports import (
     MAX_CONCURRENT_LOOKUPS,
     MAX_CONSECUTIVE_LOOKUP_ERRORS,
@@ -127,32 +128,93 @@ def test_stage_incomplete_records_keeps_going_when_errors_are_scattered(lookup):
     stage_incomplete_records_for_import(incomplete_books(MAX_CONSECUTIVE_LOOKUP_ERRORS * 2), MagicMock())
 
 
-def test_batch_import_counts_added_and_already_present():
+class _Chunks(httpx2.SyncByteStream):
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    def __iter__(self):
+        return iter(self.chunks)
+
+
+def _install_transport(monkeypatch, handler):
+    seen: list[httpx2.Request] = []
+    responses: list[httpx2.Response] = []
+
+    def wrapped(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        response = handler(request)
+        responses.append(response)
+        return response
+
+    real_client = promise_batch_imports.httpx2.Client
+    monkeypatch.setattr(promise_batch_imports.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(wrapped), **kwargs))
+    return seen, responses
+
+
+def test_batch_import_counts_added_and_already_present(monkeypatch):
     pallet = json.dumps([{"BookSKUB": f"S{i}", "ISBN": "9780990697091"} for i in range(3)]).encode()
-    response = MagicMock(raw=io.BytesIO(pallet))
+    seen, responses = _install_transport(monkeypatch, lambda request: httpx2.Response(200, stream=_Chunks([pallet[:20], pallet[20:]])))
     batch = MagicMock()
     batch.dedupe_items.side_effect = lambda items: items[:1]
     batch.add_items.return_value = 1
     metrics = MagicMock()
     with (
-        patch("scripts.promise_batch_imports.requests.get", return_value=response) as get,
         patch("scripts.promise_batch_imports.stage_incomplete_records_for_import") as stage,
         patch("scripts.promise_batch_imports.Batch") as Batch,
     ):
         Batch.find.return_value = batch
         assert batch_import("bwb_daily_pallets_2026-12-17", metrics) == 3
-    assert get.call_args.kwargs["timeout"] == (10, 60)
+    assert len(seen) == 1
+    assert str(seen[0].url).endswith("/bwb_daily_pallets_2026-12-17/DailyPallets__2026-12-17.json")
+    assert seen[0].extensions["timeout"] == {"connect": 10, "read": 60, "write": None, "pool": None}
+    assert responses[0].is_closed
     assert [c.args for c in metrics.inc.call_args_list] == [("added", 1), ("already_present", 2)]
     assert [book["local_id"] for book in stage.call_args.args[0]] == [["urn:bwbsku:S0"]]
 
 
-def test_find_promise_ids_defaults_to_the_past_week():
-    response = MagicMock()
-    response.json.return_value = {"response": {"docs": [{"identifier": "bwb_daily_pallets_2026-12-17"}]}}
-    with patch("scripts.promise_batch_imports.requests.get", return_value=response) as get:
-        assert find_promise_ids("") == ["bwb_daily_pallets_2026-12-17"]
-    assert "publicdate" in get.call_args.args[0]
-    assert get.call_args.kwargs["timeout"] == (10, 60)
+def test_find_promise_ids_defaults_to_the_past_week(monkeypatch):
+    seen, responses = _install_transport(
+        monkeypatch,
+        lambda request: httpx2.Response(200, json={"response": {"docs": [{"identifier": "bwb_daily_pallets_2026-12-17"}]}}),
+    )
+    assert find_promise_ids("") == ["bwb_daily_pallets_2026-12-17"]
+    assert "publicdate" in str(seen[0].url)
+    assert seen[0].extensions["timeout"] == {"connect": 10, "read": 60, "write": None, "pool": None}
+    assert responses[0].is_closed
+
+
+def test_batch_import_streams_compressed_large_pallet(monkeypatch):
+    pallet = json.dumps([{"BookSKUB": f"S{i}", "ISBN": "9780990697091"} for i in range(250)]).encode()
+    compressed = gzip.compress(pallet)
+    chunks = [compressed[i : i + 512] for i in range(0, len(compressed), 512)]
+    seen, responses = _install_transport(
+        monkeypatch,
+        lambda request: httpx2.Response(200, stream=_Chunks(chunks), headers={"Content-Encoding": "gzip"}),
+    )
+    with (
+        patch("scripts.promise_batch_imports.stage_incomplete_records_for_import"),
+        patch("scripts.promise_batch_imports.Batch") as Batch,
+    ):
+        Batch.find.return_value = MagicMock(dedupe_items=lambda items: items, add_items=len)
+        assert batch_import("bwb_daily_pallets_2026-12-17", MagicMock()) == 250
+    assert len(seen) == 1
+    assert responses[0].is_closed
+
+
+def test_batch_import_http_error_closes_response(monkeypatch):
+    _, responses = _install_transport(monkeypatch, lambda request: httpx2.Response(503, stream=_Chunks([b"unavailable"])))
+    with pytest.raises(httpx2.HTTPStatusError):
+        batch_import("bwb_daily_pallets_2026-12-17", MagicMock())
+    assert responses[0].is_closed
+
+
+def test_batch_import_timeout_propagates(monkeypatch):
+    def handler(request):
+        raise httpx2.ReadTimeout("slow")
+
+    _install_transport(monkeypatch, handler)
+    with pytest.raises(httpx2.ReadTimeout):
+        batch_import("bwb_daily_pallets_2026-12-17", MagicMock())
 
 
 def test_write_pallet_dates(tmp_path):

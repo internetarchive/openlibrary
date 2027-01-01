@@ -6,14 +6,14 @@ for the admin panel
 import re
 from collections import defaultdict
 
-import requests
+import httpx2
 from bs4 import BeautifulSoup
 
 
 class Nagios:
     def __init__(self, url):
         try:
-            self.data = BeautifulSoup(requests.get(url).content, "lxml")
+            self.data = BeautifulSoup(httpx2.get(url, timeout=None, follow_redirects=True).content, "lxml")
         except Exception as m:
             print(m)
             self.data = None
@@ -33,7 +33,7 @@ class Nagios:
                 "td",
                 attrs={"class": re.compile(r"status(OK|RECOVERY|UNKNOWN|WARNING|CRITICAL)")},
             )
-            return status_td["class"].replace("status", "")
+            return "".join(status_td["class"]).replace("status", "")
         else:
             return "error-nosuchservice"
 

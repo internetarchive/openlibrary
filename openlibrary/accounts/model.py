@@ -16,7 +16,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 import anyio
-import requests
+import httpx2
 import web
 from validate_email import validate_email
 
@@ -38,11 +38,6 @@ from openlibrary.settings import get_settings
 from openlibrary.utils import server_timing
 from openlibrary.utils.async_utils import async_bridge
 from openlibrary.utils.request_context import site
-
-try:
-    from simplejson.errors import JSONDecodeError
-except ImportError:
-    from json.decoder import JSONDecodeError  # type: ignore[misc, assignment]
 
 if TYPE_CHECKING:
     from openlibrary.plugins.upstream.models import User
@@ -908,14 +903,14 @@ class InternetArchiveAccount(web.storage):
                     verified=verified,
                     service="openlibrary",
                 )
-            except requests.Timeout:
+            except httpx2.TimeoutException:
                 raise OLAuthenticationError("request_timeout")
-            except requests.HTTPError as err:
+            except httpx2.HTTPStatusError as err:
                 status_code = err.response.status_code
                 if status_code == 504:
                     raise OLAuthenticationError("request_timeout")
                 raise OLAuthenticationError("undefined_error")
-            except requests.RequestException:
+            except httpx2.RequestError:
                 raise OLAuthenticationError("undefined_error")
 
             if response.get("success"):
@@ -982,13 +977,20 @@ class InternetArchiveAccount(web.storage):
         timeout = lending.config_http_request_timeout or get_settings().http_request_timeout
         try:
             with server_timing.timed("ia-xauthn") as call:
-                response = requests.post(url, params=params, json=data, headers=headers or {}, timeout=timeout)
+                response = httpx2.post(
+                    url,
+                    params=params,
+                    json=data,
+                    headers=headers or {},
+                    timeout=timeout,
+                    follow_redirects=True,
+                )
                 call.failed = response.status_code >= 500
-        except requests.Timeout:
+        except httpx2.TimeoutException:
             if op == "create":
                 raise
             return {"error": "request_timeout", "code": 504}
-        except requests.RequestException as e:
+        except httpx2.RequestError as e:
             if op == "create":
                 raise
             return {"error": str(e), "code": 502}
@@ -1017,20 +1019,21 @@ class InternetArchiveAccount(web.storage):
         timeout = lending.config_http_request_timeout or get_settings().http_request_timeout
         try:
             with server_timing.timed("ia-s3auth") as call:
-                response = requests.get(
+                response = httpx2.get(
                     url,
                     headers={
                         "Content-Type": "application/json",
                         "authorization": f"LOW {access_key}:{secret_key}",
                     },
                     timeout=timeout,
+                    follow_redirects=True,
                 )
                 call.failed = response.status_code >= 500
             response.raise_for_status()
             return response.json()
-        except requests.HTTPError as e:
+        except httpx2.HTTPStatusError as e:
             return {"error": e.response.text, "code": e.response.status_code}
-        except JSONDecodeError as e:
+        except ValueError as e:
             return {"error": str(e), "code": response.status_code}
 
     @classmethod
@@ -1166,9 +1169,9 @@ def audit_accounts(  # noqa: PLR0912
     if s3_access_key and s3_secret_key:
         try:
             r = InternetArchiveAccount.s3auth(s3_access_key, s3_secret_key)
-        except requests.Timeout:
+        except httpx2.TimeoutException:
             return {"error": "request_timeout"}
-        except requests.RequestException:
+        except httpx2.RequestError:
             return {"error": "undefined_error"}
         if not r.get("authorized", False):
             return {"error": "invalid_s3keys"}

@@ -1,4 +1,10 @@
-from scripts.import_standard_ebooks import map_data
+import gzip
+
+import httpx2
+import pytest
+
+from scripts import import_standard_ebooks
+from scripts.import_standard_ebooks import FEED_URL, get_feed, map_data
 
 SAMPLE_1 = {
     "id": "https://standardebooks.org/ebooks/t-e-lawrence/seven-pillars-of-wisdom",
@@ -147,3 +153,64 @@ def test_map_data():
         "languages": ["eng"],
         "cover": "https://standardebooks.org/ebooks/t-e-lawrence/seven-pillars-of-wisdom/downloads/cover.jpg",
     }
+
+
+class _Chunks(httpx2.SyncByteStream):
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    def __iter__(self):
+        return iter(self.chunks)
+
+
+def test_get_feed_streams_basic_auth_and_response_headers(monkeypatch):
+    xml = b'<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Standard Ebooks</title></feed>'
+    compressed = gzip.compress(xml)
+    seen: list[httpx2.Request] = []
+    responses: list[httpx2.Response] = []
+
+    def handler(request):
+        seen.append(request)
+        response = httpx2.Response(
+            200,
+            stream=_Chunks([compressed[:12], compressed[12:]]),
+            headers={"Content-Encoding": "gzip", "ETag": '"v1"'},
+        )
+        responses.append(response)
+        return response
+
+    real_client = import_standard_ebooks.httpx2.Client
+    monkeypatch.setattr(import_standard_ebooks.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(handler), **kwargs))
+    feed = get_feed(httpx2.BasicAuth("secret-key", ""))
+
+    assert feed.feed["title"] == "Standard Ebooks"
+    assert feed.headers["etag"] == '"v1"'
+    assert str(seen[0].url) == FEED_URL
+    assert seen[0].headers["Authorization"] == "Basic c2VjcmV0LWtleTo="
+    assert seen[0].extensions["timeout"] == {"connect": None, "read": None, "write": None, "pool": None}
+    assert responses[0].is_closed
+
+
+def test_get_feed_http_error_closes_response(monkeypatch):
+    responses: list[httpx2.Response] = []
+
+    def handler(request):
+        response = httpx2.Response(500, stream=_Chunks([b"error"]))
+        responses.append(response)
+        return response
+
+    real_client = import_standard_ebooks.httpx2.Client
+    monkeypatch.setattr(import_standard_ebooks.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(handler), **kwargs))
+    with pytest.raises(httpx2.HTTPStatusError):
+        get_feed(httpx2.BasicAuth("secret-key", ""))
+    assert responses[0].is_closed
+
+
+def test_get_feed_timeout_propagates(monkeypatch):
+    def handler(request):
+        raise httpx2.ReadTimeout("slow")
+
+    real_client = import_standard_ebooks.httpx2.Client
+    monkeypatch.setattr(import_standard_ebooks.httpx2, "Client", lambda **kwargs: real_client(transport=httpx2.MockTransport(handler), **kwargs))
+    with pytest.raises(httpx2.ReadTimeout):
+        get_feed(httpx2.BasicAuth("secret-key", ""))

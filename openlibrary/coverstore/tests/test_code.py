@@ -1,5 +1,6 @@
 import datetime as dt
 from io import StringIO
+from unittest.mock import MagicMock
 
 import web
 
@@ -131,3 +132,32 @@ class TestCoverLookup:
             "filename_s": "s_covers_0000_00.tar:1234:567",
             "created": dt.datetime(2010, 1, 1),
         }
+
+
+class TestRenderListPreviewImage:
+    def test_fetches_cover_images_with_httpx2(self, monkeypatch):
+        cover = MagicMock(id=123)
+        seed = MagicMock(_type="/type/edition")
+        seed.get_cover.return_value = cover
+        lst = MagicMock()
+        lst.name = "A list"
+        lst.get_seeds.return_value = [seed]
+        lst.get_owner.return_value = None
+        fake_site = MagicMock()
+        fake_site.get.return_value = lst
+
+        background = MagicMock(size=(1000, 600))
+        background.resize.return_value = MagicMock(size=(162, 243))
+        image_module = MagicMock()
+        image_module.open.return_value = background
+        font = MagicMock(getbbox=lambda s: (0, 0, 10, 5))
+
+        monkeypatch.setattr(code, "site", MagicMock(get=lambda: fake_site))
+        monkeypatch.setattr(code, "Image", image_module)
+        monkeypatch.setattr(code, "ImageDraw", MagicMock())
+        monkeypatch.setattr(code, "ImageFont", MagicMock(truetype=lambda *a, **k: font))
+        get = MagicMock(return_value=MagicMock(content=b"cover-bytes"))
+        monkeypatch.setattr(code.httpx2, "get", get)
+
+        code.render_list_preview_image("/lists/OL1L")
+        get.assert_called_once_with("https://covers.openlibrary.org/b/id/123-M.jpg", timeout=None, follow_redirects=True)

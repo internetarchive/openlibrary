@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
 
+import httpx2
 import pytest
-import requests
 import web
 from fastapi import FastAPI
 
@@ -26,7 +26,6 @@ from openlibrary.fastapi.shared.dependencies import get_client_ip
 from openlibrary.utils.request_context import RequestContextVars, req_context, site
 
 if TYPE_CHECKING:
-    import httpx2
     from fastapi.testclient import TestClient
 
 _DEFAULT_HEADER = "LOW ak:sk"
@@ -801,8 +800,8 @@ class TestAnonymizeAccount:
             {"error": "wrong url", "code": 404},
             {"error": "not json", "code": 200},
             {"error": "no code"},
-            requests.ConnectionError("refused"),
-            requests.Timeout("timed out"),
+            httpx2.ConnectError("refused"),
+            httpx2.ReadTimeout("timed out"),
         ],
     )
     def test_s3_auth_unavailable(self, fastapi_client: TestClient, s3auth_result):

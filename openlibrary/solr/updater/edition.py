@@ -3,7 +3,7 @@ import re
 from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
-import requests
+import httpx2
 
 import openlibrary.book_providers as bp
 from openlibrary.edition_scorecard import EditionScorecard, EditionScorecardEvaluator
@@ -68,7 +68,7 @@ def solr_select_work(edition_key):
         return None
 
     edition_key = solr_escape(edition_key)
-    reply = requests.get(
+    reply = httpx2.get(
         f"{get_solr_base_url()}/select",
         params={
             "wt": "json",
@@ -76,6 +76,8 @@ def solr_select_work(edition_key):
             "rows": 1,
             "fl": "key",
         },
+        timeout=None,
+        follow_redirects=True,
     ).json()
     if docs := reply["response"].get("docs", []):
         return docs[0]["key"]  # /works/ prefix is in solr

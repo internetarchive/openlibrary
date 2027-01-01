@@ -8,7 +8,6 @@ from typing import Any, Literal, TypedDict
 from urllib.parse import quote
 
 import httpx2
-import requests
 from dateutil import parser as isoparser
 from paapi5_python_sdk.api.default_api import DefaultApi
 from paapi5_python_sdk.api_client import Configuration
@@ -32,7 +31,7 @@ from openlibrary.utils.isbn import (
 )
 
 logger = logging.getLogger("openlibrary.vendors")
-session = requests.Session()
+session = httpx2.Client(follow_redirects=True, timeout=None)
 get_async_session = cache_per_event_loop(lambda: server_timing.timed_async_client("vendors"))
 
 BETTERWORLDBOOKS_API_URL = "https://products.bwbcontent.com/service.aspx?IncludeAmazon=True&ItemId="
@@ -50,7 +49,8 @@ def get_lexile(isbn):
         data = lexile.json()
         return data, data.get("error_msg")
     except Exception as e:  # noqa: BLE001
-        if e.response.status_code not in [200, 404]:
+        response = getattr(e, "response", None)
+        if response is not None and response.status_code not in [200, 404]:
             raise Exception(f"Got bad response back from server: {e}")
         return {}, e
 
@@ -839,7 +839,7 @@ async def _get_betterworldbooks_metadata(
 
     url = BETTERWORLDBOOKS_API_URL + isbn
     response = await get_async_session().get(url, timeout=3, extensions={"server_timing": "bwb"})
-    if response.status_code != requests.codes.ok:
+    if response.status_code != 200:
         return {"error": response.text, "code": response.status_code}
     text = response.text
     new_qty = re.findall("<TotalNew>([0-9]+)</TotalNew>", text)

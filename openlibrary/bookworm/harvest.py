@@ -22,11 +22,10 @@ import datetime as dt
 import logging
 import os
 import time
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
 
-import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util import Retry
+import httpx2
 
 from infogami import config
 from openlibrary.bookworm import opds
@@ -80,55 +79,79 @@ EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 USER_AGENT = "OpenLibraryBot/1.0 (+https://openlibrary.org; openlibrary@archive.org)"
 """Identify ourselves to providers.
 
-Two reasons this is not the ``requests`` default. Cloudflare (in front of Better
-World Books) commonly blocks ``python-requests/x.y.z``, and a provider that
-wants to allowlist our crawler needs a stable name and a contact address to
-allowlist it *by*. Note the BWB 403 has not been traced to the User-Agent
-specifically -- see the FEEDS table in cli.py for what was actually
-confirmed.
+Two reasons this is not the HTTPX default. Cloudflare (in front of Better World
+Books) commonly blocks ``python-requests/x.y.z``, and a provider that wants to
+allowlist our crawler needs a stable name and a contact address to allowlist it
+*by*. Note the BWB 403 has not been traced to the User-Agent specifically --
+see the FEEDS table in cli.py for what was actually confirmed.
 """
 
 
 MAX_RETRIES = 3
 RETRY_BACKOFF = 1.0
 RETRY_STATUSES = (429, 500, 502, 503, 504)
+_RETRYABLE_ERRORS = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.ReadError, httpx2.ReadTimeout, httpx2.ProtocolError)
 
 
-def build_session() -> requests.Session:
-    """A session that identifies itself to providers and rides out blips.
+def _retry_delay(response: httpx2.Response | None, attempt: int) -> float:
+    """urllib3's backoff schedule: 0 before the first retry, then RETRY_BACKOFF * 2**attempt."""
+    if response is not None and (retry_after := response.headers.get("Retry-After")):
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            try:
+                return max(0.0, (parsedate_to_datetime(retry_after) - dt.datetime.now(dt.UTC)).total_seconds())
+            except TypeError, ValueError:
+                pass
+    return 0.0 if attempt == 0 else RETRY_BACKOFF * (2**attempt)
+
+
+class _RetryTransport(httpx2.BaseTransport):
+    """GET-only retries for transient connection/read errors and RETRY_STATUSES."""
+
+    def __init__(self, transport: httpx2.BaseTransport):
+        self.transport = transport
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                response = self.transport.handle_request(request)
+                response.read()
+            except _RETRYABLE_ERRORS:
+                if request.method != "GET" or attempt == MAX_RETRIES:
+                    raise
+                if delay := _retry_delay(None, attempt):
+                    time.sleep(delay)
+                continue
+            if request.method != "GET" or attempt == MAX_RETRIES or response.status_code not in RETRY_STATUSES:
+                return response
+            delay = _retry_delay(response, attempt)
+            response.close()
+            if delay:
+                time.sleep(delay)
+        raise AssertionError("unreachable")  # pragma: no cover
+
+
+def build_session() -> httpx2.Client:
+    """A client that identifies itself to providers and rides out blips.
 
     Proxying is deliberately NOT configured here. ``setup_requests()`` exports
     ``http_proxy``/``no_proxy_addresses`` from ``openlibrary.yml`` into the
     environment (the pattern coverstore, add_book and affiliate_server all use),
-    and ``requests`` reads the environment itself. So this works whether the
-    proxy comes from the config file or is already set in the container env,
-    and there is one place that knows how OL expresses proxy settings.
-    """
-    session = requests.Session()
-    session.headers["User-Agent"] = USER_AGENT
+    and ``httpx2`` reads the environment itself with ``trust_env=True``. So this
+    works whether the proxy comes from the config file or is already set in the
+    container env, and there is one place that knows how OL expresses proxy
+    settings.
 
-    # A backfill from the beginning is thousands of sequential fetches, and a
-    # single transient failure aborts the whole crawl. That is safe -- the
-    # cursor does not advance, so the next run resumes -- but a long backfill
-    # may then never finish. Retry connection/read errors, rate limits and
-    # server errors, with backoff so a struggling provider is not hammered.
-    #
-    # 4xx is deliberately absent: a 403 is a decision, not a blip, and retrying
-    # it looks like abuse. raise_on_status=False keeps raise_for_status() in
-    # iter_pages as the single place a bad status becomes an exception.
-    retry = Retry(
-        total=MAX_RETRIES,
-        connect=MAX_RETRIES,
-        read=MAX_RETRIES,
-        backoff_factor=RETRY_BACKOFF,
-        status_forcelist=RETRY_STATUSES,
-        allowed_methods=frozenset({"GET"}),
-        raise_on_status=False,
+    One client is reused across all feeds, so its underlying HTTPTransport pool
+    is shared; ``_session_for`` scopes Basic auth to the current feed.
+    """
+    return httpx2.Client(
+        headers={"User-Agent": USER_AGENT},
+        transport=_RetryTransport(httpx2.HTTPTransport()),
+        follow_redirects=True,
+        max_redirects=30,
     )
-    adapter = HTTPAdapter(max_retries=retry)
-    session.mount("https://", adapter)
-    session.mount("http://", adapter)
-    return session
 
 
 def _resolve_auth(feed: FeedRegistry) -> tuple[str, str] | None:
@@ -165,7 +188,7 @@ def _resolve_auth(feed: FeedRegistry) -> tuple[str, str] | None:
     return (secret, "")
 
 
-def _session_for(feed: FeedRegistry, session: requests.Session | None) -> requests.Session:
+def _session_for(feed: FeedRegistry, session: httpx2.Client | None) -> httpx2.Client:
     """Build or reuse a session, scoping its auth to THIS feed.
 
     ``harvest_all`` hands one session to every feed in turn, so the auth is set
@@ -186,7 +209,7 @@ def _as_utc(value: dt.datetime | str | None) -> dt.datetime | None:
     return parsed.replace(tzinfo=dt.UTC) if parsed.tzinfo is None else parsed.astimezone(dt.UTC)
 
 
-def iter_pages(start_url: str, session: requests.Session, max_pages: int | None = None, state: dict | None = None):
+def iter_pages(start_url: str, session: httpx2.Client, max_pages: int | None = None, state: dict | None = None):
     """Yield OPDS pages, following ``rel=next``.
 
     Stopping early -- a pagination loop, or the ``max_pages`` cap -- is
@@ -218,11 +241,11 @@ def iter_pages(start_url: str, session: requests.Session, max_pages: int | None 
         )
 
 
-def _fetch_page(session: requests.Session, url: str) -> dict:
+def _fetch_page(session: httpx2.Client, url: str) -> dict:
     """Fetch one page, retrying an implausible response in-tick.
 
     Transport failures (504, connection reset) are already retried with backoff
-    by the session adapter. A feed that answers HTTP 200 with an empty catalogue
+    by the session transport. A feed that answers HTTP 200 with an empty catalogue
     is invisible to that, so without this it would wait a whole harvest interval
     -- and it is the MORE likely failure of the two: it is what a provider does
     when the service it builds its feed from is briefly unreachable, which is a
@@ -310,7 +333,7 @@ class OpdsAdapter:
         feed: FeedRegistry,
         *,
         since: dt.datetime,
-        session: requests.Session,
+        session: httpx2.Client,
         max_pages: int | None = None,
         state: dict | None = None,
     ):
@@ -495,7 +518,7 @@ def _submit(feed: FeedRegistry, records: list[dict[str, Any]]) -> dict[str, int]
 
 def harvest_feed(
     feed: FeedRegistry,
-    session: requests.Session | None = None,
+    session: httpx2.Client | None = None,
     max_pages: int | None = None,
     now: dt.datetime | None = None,
     dry_run: bool = False,
@@ -519,7 +542,7 @@ def harvest_feed(
 def _harvest_native(
     feed: FeedRegistry,
     adapter: SourceAdapter,
-    session: requests.Session | None = None,
+    session: httpx2.Client | None = None,
     max_pages: int | None = None,
     now: dt.datetime | None = None,
     dry_run: bool = False,
@@ -558,7 +581,7 @@ def _harvest_native(
 def _harvest_by_full_crawl(
     feed: FeedRegistry,
     adapter: SourceAdapter,
-    session: requests.Session | None = None,
+    session: httpx2.Client | None = None,
     max_pages: int | None = None,
     now: dt.datetime | None = None,
     dry_run: bool = False,
@@ -618,7 +641,7 @@ def _harvest_by_full_crawl(
     return {"feed": feed.provider_name, "records": total, **staged, **page_state}
 
 
-def harvest_all(session: requests.Session | None = None, max_pages: int | None = None, dry_run: bool = False) -> list[dict[str, Any]]:
+def harvest_all(session: httpx2.Client | None = None, max_pages: int | None = None, dry_run: bool = False) -> list[dict[str, Any]]:
     """Harvest every ACTIVE registered feed once (the bookworm cron tick).
 
     Each feed is isolated: one feed erroring (network, parse, submit) is logged

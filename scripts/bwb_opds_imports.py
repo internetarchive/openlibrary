@@ -44,7 +44,7 @@ import os
 import time
 from typing import Any
 
-import requests
+import httpx2
 
 try:
     import _init_path  # type: ignore[import-not-found]  # noqa: F401 side effect: add OL package root to sys.path
@@ -182,7 +182,7 @@ def find_next_url(feed: dict[str, Any]) -> str | None:
     return None
 
 
-def iter_pages(start_url: str, session: requests.Session, max_pages: int | None = None):
+def iter_pages(start_url: str, session: httpx2.Client, max_pages: int | None = None):
     """Yield successive OPDS feed pages, following ``rel=next`` links."""
     url: str | None = start_url
     seen: set[str] = set()
@@ -232,49 +232,49 @@ def process_feed(
     out-of-order stale page would cause the incremental run to miss fresh
     publications on later pages. Enable via ``--early-stop`` once verified.
     """
-    session = requests.Session()
     olbooks: list[dict[str, Any]] = []
     max_modified = since
 
-    for feed in iter_pages(feed_url, session, max_pages=max_pages):
-        fresh_in_page = 0
-        for publication in feed.get("publications", []) or []:
-            metadata = publication.get("metadata") or {}
-            modified_raw = metadata.get("modified")
-            if not modified_raw:
-                continue
-            try:
-                modified = _parse_iso(modified_raw)
-            except ValueError:
-                logger.warning("Skipping publication with unparsable modified=%r", modified_raw)
-                continue
-            if modified <= since:
-                continue
-            fresh_in_page += 1
-            max_modified = max(max_modified, modified)
+    with httpx2.Client(follow_redirects=True, max_redirects=30) as session:
+        for feed in iter_pages(feed_url, session, max_pages=max_pages):
+            fresh_in_page = 0
+            for publication in feed.get("publications", []) or []:
+                metadata = publication.get("metadata") or {}
+                modified_raw = metadata.get("modified")
+                if not modified_raw:
+                    continue
+                try:
+                    modified = _parse_iso(modified_raw)
+                except ValueError:
+                    logger.warning("Skipping publication with unparsable modified=%r", modified_raw)
+                    continue
+                if modified <= since:
+                    continue
+                fresh_in_page += 1
+                max_modified = max(max_modified, modified)
 
-            olbook = map_publication_to_olbook(publication)
-            if not olbook:
-                continue
-            if _should_exclude(olbook):
-                continue
-            olbooks.append(olbook)
+                olbook = map_publication_to_olbook(publication)
+                if not olbook:
+                    continue
+                if _should_exclude(olbook):
+                    continue
+                olbooks.append(olbook)
 
-            if price := extract_price(publication):
-                prices_out_fh.write(
-                    json.dumps(
-                        {
-                            "isbn_13": olbook["isbn_13"][0],
-                            "price": price["value"],
-                            "currency": price["currency"],
-                        }
+                if price := extract_price(publication):
+                    prices_out_fh.write(
+                        json.dumps(
+                            {
+                                "isbn_13": olbook["isbn_13"][0],
+                                "price": price["value"],
+                                "currency": price["currency"],
+                            }
+                        )
+                        + "\n"
                     )
-                    + "\n"
-                )
 
-        if early_stop and fresh_in_page == 0:
-            logger.info("Page contains no records newer than %s; stopping (feed is modified-desc).", since.isoformat())
-            break
+            if early_stop and fresh_in_page == 0:
+                logger.info("Page contains no records newer than %s; stopping (feed is modified-desc).", since.isoformat())
+                break
 
     return olbooks, max_modified
 
@@ -310,11 +310,7 @@ def stage_incomplete_records_for_import(olbooks: list[dict[str, Any]]) -> None:
         isbn = isbn_list[0] if isbn_list else None
         if not isbn:
             continue
-        try:
-            stage_bookworm_metadata(identifier=isbn)
-        except requests.exceptions.ConnectionError:
-            logger.exception("Affiliate Server unreachable")
-            continue
+        stage_bookworm_metadata(identifier=isbn)
 
 
 class _LazyWriter:

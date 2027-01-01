@@ -9,7 +9,7 @@ import struct
 import sys
 from typing import Final
 
-import requests
+import httpx2
 
 SEED_PATH: Final = os.getenv("SEED_PATH", "")
 if not SEED_PATH:
@@ -29,7 +29,7 @@ class HashIP:
     def get_seed(self) -> None:
         """Get the day's seed."""
         try:
-            r = requests.get(SEED_PATH)
+            r = httpx2.get(SEED_PATH, timeout=None, follow_redirects=True)
             r.raise_for_status()
             content = r.content
         except Exception as e:  # noqa: BLE001

@@ -4,13 +4,14 @@ from contextvars import copy_context
 from unittest import mock
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx2
 import pytest
-import requests
 import web
-from requests.models import Response
+from prometheus_client import REGISTRY
 
 from openlibrary.accounts import InternetArchiveAccount, OpenLibraryAccount, model
 from openlibrary.core import lending
+from openlibrary.utils import server_timing
 
 
 def get_username(account):
@@ -40,43 +41,72 @@ def test_parse_s3_cookie_returns_none_for_tampered_token(mock_secret_key):
     assert model.parse_s3_cookie("not-a-real-token") is None
 
 
+XAUTH_URL = "https://archive.example.test/services/xauthn/"
+S3AUTH_URL = "https://archive.example.test/services/s3auth/"
+
+
+def make_response(status_code=200, content=b"", url=XAUTH_URL):
+    return httpx2.Response(status_code, content=content, request=httpx2.Request("POST", url))
+
+
+def call_count(call: str, outcome: str) -> float:
+    return REGISTRY.get_sample_value("ol_backend_call_seconds_count", {"server": server_timing._server, "call": call, "outcome": outcome}) or 0
+
+
 def test_xauth_http_error_without_json(monkeypatch):
-    xauth = InternetArchiveAccount.xauth
-    resp = Response()
-    resp.status_code = 500
-    resp._content = b"Internal Server Error"
-    monkeypatch.setattr(model.requests, "post", lambda url, **kwargs: resp)
-    assert xauth("create", s3_key="_", s3_secret="_") == {
+    resp = make_response(500, b"Internal Server Error")
+    monkeypatch.setattr(model.httpx2, "post", lambda url, **kwargs: resp)
+    assert InternetArchiveAccount.xauth("create", s3_key="_", s3_secret="_") == {
         "code": 500,
         "error": "Internal Server Error",
     }
 
 
 def test_xauth_http_error_with_json(monkeypatch):
-    xauth = InternetArchiveAccount.xauth
-    resp = Response()
-    resp.status_code = 400
-    resp._content = b'{"error": "Unknown Parameter Blah"}'
-    monkeypatch.setattr(model.requests, "post", lambda url, **kwargs: resp)
-    assert xauth("create", s3_key="_", s3_secret="_") == {"error": "Unknown Parameter Blah"}
+    resp = make_response(400, b'{"error": "Unknown Parameter Blah"}')
+    monkeypatch.setattr(model.httpx2, "post", lambda url, **kwargs: resp)
+    assert InternetArchiveAccount.xauth("create", s3_key="_", s3_secret="_") == {"error": "Unknown Parameter Blah"}
+
+
+def test_xauth_passes_params_headers_and_redirects(monkeypatch):
+    resp = make_response(200, b'{"success": true}')
+    post = mock.Mock(return_value=resp)
+    monkeypatch.setattr(model.httpx2, "post", post)
+    monkeypatch.setattr(lending, "config_ia_xauth_api_url", XAUTH_URL)
+    monkeypatch.setattr(lending, "config_ia_ol_xauth_s3", {"s3_key": "_", "s3_secret": "_"})
+
+    assert InternetArchiveAccount.xauth("info", test=1, headers={"X-Test": "1"}, email="a@example.com") == {"success": True}
+    assert post.call_args.args == (XAUTH_URL,)
+    assert post.call_args.kwargs == {
+        "params": {"op": "info", "developer": 1},
+        "json": {"email": "a@example.com", "access": "_", "secret": "_"},
+        "headers": {"X-Test": "1"},
+        "timeout": 30,
+        "follow_redirects": True,
+    }
+
+
+def test_xauth_403_raises_security_error(monkeypatch):
+    monkeypatch.setattr(lending, "config_ia_ol_xauth_s3", {"s3_key": "_", "s3_secret": "_"})
+    monkeypatch.setattr(model.httpx2, "post", mock.Mock(return_value=make_response(403, b"forbidden")))
+    with pytest.raises(model.OLAuthenticationError, match="security_error"):
+        InternetArchiveAccount.xauth("info")
 
 
 def test_xauth_passes_timeout_and_handles_request_errors(monkeypatch):
     seen = {}
-    resp = Response()
-    resp.status_code = 200
-    resp._content = b'{"success": true}'
+    resp = make_response(200, b'{"success": true}')
 
     def fake_post(url, **kwargs):
         seen["timeout"] = kwargs.get("timeout")
         return resp
 
     monkeypatch.setattr(lending, "config_ia_ol_xauth_s3", {"s3_key": "_", "s3_secret": "_"})
-    monkeypatch.setattr(model.requests, "post", fake_post)
+    monkeypatch.setattr(model.httpx2, "post", fake_post)
     assert InternetArchiveAccount.xauth("info", email="a@example.com") == {"success": True}
     assert seen["timeout"] == 30
 
-    monkeypatch.setattr(model.requests, "post", mock.Mock(side_effect=requests.Timeout("timed out")))
+    monkeypatch.setattr(model.httpx2, "post", mock.Mock(side_effect=httpx2.ReadTimeout("timed out")))
     assert InternetArchiveAccount.xauth("info", email="a@example.com") == {
         "error": "request_timeout",
         "code": 504,
@@ -85,31 +115,99 @@ def test_xauth_passes_timeout_and_handles_request_errors(monkeypatch):
     with pytest.raises(model.OLAuthenticationError, match="request_timeout"):
         InternetArchiveAccount.create("user", "a@example.com", "pw", retries=0)
 
-    monkeypatch.setattr(model.requests, "post", mock.Mock(side_effect=requests.ConnectionError("refused")))
+    monkeypatch.setattr(model.httpx2, "post", mock.Mock(side_effect=httpx2.ConnectError("refused")))
+    assert InternetArchiveAccount.xauth("info", email="a@example.com") == {"error": "refused", "code": 502}
     assert model.audit_accounts("a@example.com", "pw") == {"error": "undefined_error"}
     with pytest.raises(model.OLAuthenticationError, match="undefined_error"):
         InternetArchiveAccount.create("user", "a@example.com", "pw", retries=0)
 
+    monkeypatch.setattr(model.httpx2, "post", mock.Mock(return_value=make_response(504, b"gateway timeout")))
+    with pytest.raises(model.OLAuthenticationError, match="request_timeout"):
+        InternetArchiveAccount.create("user", "a@example.com", "pw", retries=0)
+    assert InternetArchiveAccount.xauth("info", email="a@example.com") == {
+        "error": "gateway timeout",
+        "code": 504,
+    }
+
+
+def test_xauth_and_s3auth_timing_outcomes(monkeypatch):
+    outcomes = ("ok", "error", "timeout")
+    xauth_before = {outcome: call_count("ia-xauthn", outcome) for outcome in outcomes}
+    s3auth_before = {outcome: call_count("ia-s3auth", outcome) for outcome in outcomes}
+
+    monkeypatch.setattr(lending, "config_ia_ol_xauth_s3", {"s3_key": "_", "s3_secret": "_"})
+    monkeypatch.setattr(model.httpx2, "post", mock.Mock(return_value=make_response(503, b"down")))
+    assert InternetArchiveAccount.xauth("info")["code"] == 503
+    monkeypatch.setattr(model.httpx2, "post", mock.Mock(side_effect=httpx2.ReadTimeout("timed out")))
+    assert InternetArchiveAccount.xauth("info")["code"] == 504
+
+    monkeypatch.setattr(lending, "config_ia_s3_auth_url", S3AUTH_URL)
+    monkeypatch.setattr(model.httpx2, "get", mock.Mock(return_value=make_response(503, b"down", S3AUTH_URL)))
+    assert InternetArchiveAccount.s3auth("ak", "sk")["code"] == 503
+    monkeypatch.setattr(model.httpx2, "get", mock.Mock(side_effect=httpx2.ReadTimeout("timed out")))
+    with pytest.raises(httpx2.ReadTimeout):
+        InternetArchiveAccount.s3auth("ak", "sk")
+
+    assert {outcome: call_count("ia-xauthn", outcome) - xauth_before[outcome] for outcome in outcomes} == {
+        "ok": 0,
+        "error": 1,
+        "timeout": 1,
+    }
+    assert {outcome: call_count("ia-s3auth", outcome) - s3auth_before[outcome] for outcome in outcomes} == {
+        "ok": 0,
+        "error": 1,
+        "timeout": 1,
+    }
+
+
+def test_s3auth_passes_headers_and_redirects(monkeypatch):
+    resp = make_response(200, b'{"authorized": true, "username": "a@example.com"}', S3AUTH_URL)
+    get = mock.Mock(return_value=resp)
+    monkeypatch.setattr(lending, "config_ia_s3_auth_url", S3AUTH_URL)
+    monkeypatch.setattr(model.httpx2, "get", get)
+
+    assert InternetArchiveAccount.s3auth("ak", "sk") == {"authorized": True, "username": "a@example.com"}
+    assert get.call_args.args == (S3AUTH_URL,)
+    assert get.call_args.kwargs == {
+        "headers": {"Content-Type": "application/json", "authorization": "LOW ak:sk"},
+        "timeout": 30,
+        "follow_redirects": True,
+    }
+
+
+def test_s3auth_http_error_and_invalid_json(monkeypatch):
+    monkeypatch.setattr(lending, "config_ia_s3_auth_url", S3AUTH_URL)
+    monkeypatch.setattr(model.httpx2, "get", mock.Mock(return_value=make_response(401, b"unauthorized", S3AUTH_URL)))
+    assert InternetArchiveAccount.s3auth("ak", "sk") == {"error": "unauthorized", "code": 401}
+
+    monkeypatch.setattr(model.httpx2, "get", mock.Mock(return_value=make_response(200, b"not json", S3AUTH_URL)))
+    result = InternetArchiveAccount.s3auth("ak", "sk")
+    assert result["code"] == 200
+    assert "Expecting value" in result["error"]
+
 
 def test_s3auth_passes_timeout_and_handles_audit_timeout(monkeypatch):
     seen = {}
-    resp = Response()
-    resp.status_code = 200
-    resp._content = b'{"authorized": true, "username": "a@example.com"}'
+    resp = make_response(200, b'{"authorized": true, "username": "a@example.com"}', S3AUTH_URL)
 
     def fake_get(url, **kwargs):
         seen["timeout"] = kwargs.get("timeout")
         return resp
 
-    monkeypatch.setattr(lending, "config_ia_s3_auth_url", "https://s3.example.test/")
-    monkeypatch.setattr(model.requests, "get", fake_get)
+    monkeypatch.setattr(lending, "config_ia_s3_auth_url", S3AUTH_URL)
+    monkeypatch.setattr(model.httpx2, "get", fake_get)
     assert InternetArchiveAccount.s3auth("ak", "sk") == {"authorized": True, "username": "a@example.com"}
     assert seen["timeout"] == 30
 
-    monkeypatch.setattr(model.requests, "get", mock.Mock(side_effect=requests.Timeout("timed out")))
-    with pytest.raises(requests.Timeout):
+    monkeypatch.setattr(model.httpx2, "get", mock.Mock(side_effect=httpx2.ReadTimeout("timed out")))
+    with pytest.raises(httpx2.ReadTimeout):
         InternetArchiveAccount.s3auth("ak", "sk")
     assert model.audit_accounts(None, None, s3_access_key="ak", s3_secret_key="sk") == {"error": "request_timeout"}
+
+    monkeypatch.setattr(model.httpx2, "get", mock.Mock(side_effect=httpx2.ConnectError("refused")))
+    with pytest.raises(httpx2.ConnectError):
+        InternetArchiveAccount.s3auth("ak", "sk")
+    assert model.audit_accounts(None, None, s3_access_key="ak", s3_secret_key="sk") == {"error": "undefined_error"}
 
 
 @pytest.mark.asyncio

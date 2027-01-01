@@ -1,11 +1,13 @@
 """Handle book cover/author photo upload."""
 
+import mimetypes
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from logging import getLogger
+from pathlib import Path
 
-import requests
+import httpx2
 import web
 from PIL import Image as PILImage
 
@@ -57,19 +59,30 @@ class image_validator:
             raise ValueError("Not a valid image file") from e
 
 
+def _multipart_filename(fileobj) -> str:
+    name = getattr(fileobj, "name", None)
+    if isinstance(name, str) and name and name[0] != "<" and name[-1] != ">":
+        return Path(name).name
+    return "data"
+
+
 def upload_to_coverstore(category: str, olid: str, *, data=None, source_url: str = "", author_key: str | None = None, ip: str | None = None) -> web.storage:
     """Store an image in the coverstore, from file data or a URL it downloads; returns its JSON reply."""
     params = {"author": author_key, "source_url": source_url, "olid": olid, "ip": ip}
+    files: dict[str, tuple] = {key: (None, value) for key, value in params.items() if value is not None}
+    if data is not None:
+        filename = _multipart_filename(data)
+        files["data"] = (filename, data, mimetypes.guess_type(filename)[0])
     upload_url = f"{get_coverstore_url()}/{category}/upload2"
     if upload_url.startswith("//"):
         upload_url = "http:" + upload_url
     try:
         with server_timing.timed("coverstore-upload") as call:
-            response = requests.post(upload_url, data=params, files={"data": data}, timeout=30)
+            response = httpx2.post(upload_url, files=files, timeout=30, follow_redirects=True)
             call.failed = response.status_code >= 500
         return web.storage(response.json())
     # Coverstore down, slow, or answering with an HTML error page.
-    except (requests.RequestException, ValueError) as e:
+    except (httpx2.RequestError, ValueError) as e:
         logger.exception("Covers upload failed")
         return web.storage({"error": str(e), "unavailable": True})
 
@@ -194,7 +207,7 @@ def _strict_info(img: Image) -> web.storage | None:
     """Metadata a save decides on: None only when the coverstore has no such image."""
     try:
         return img.info(fetch_author=False, timeout=10, strict=True)
-    except (requests.RequestException, OSError) as e:
+    except (httpx2.HTTPError, OSError) as e:
         logger.exception("Coverstore lookup failed for image %s", img.id)
         raise RuntimeError("The coverstore didn't answer") from e
 

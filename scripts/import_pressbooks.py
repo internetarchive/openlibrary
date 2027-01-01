@@ -9,7 +9,7 @@ import html
 import json
 import logging
 
-import requests
+import httpx2
 
 from infogami import config  # noqa: F401 side effects may be needed
 from openlibrary.config import load_config
@@ -21,15 +21,17 @@ logger = logging.getLogger("openlibrary.importer.pressbooks")
 
 langs = {
     lang["identifiers"]["iso_639_1"][0]: lang["code"]
-    for lang in requests.get(
+    for lang in httpx2.get(
         "https://openlibrary.org/query.json",
-        {
+        params={
             "limit": "500",
             "type": "/type/language",
             "identifiers.iso_639_1~": "*",
             "identifiers": "",
             "code": "",
         },
+        timeout=None,
+        follow_redirects=True,
     ).json()
 }
 

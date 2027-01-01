@@ -1,5 +1,8 @@
+from unittest.mock import MagicMock
+
 import pytest
 
+from openlibrary.solr.updater import edition as edition_module
 from openlibrary.solr.updater.edition import EditionSolrBuilder, EditionSolrUpdater, sort_title
 from openlibrary.tests.solr.test_update import FakeDataProvider, make_edition
 
@@ -26,6 +29,28 @@ class TestEditionSolrUpdater:
         assert req.deletes == []
         assert req.adds == []
         assert new_keys == ["/works/OL1M"]
+
+
+class TestSolrSelectWork:
+    def test_returns_work_key(self, monkeypatch):
+        get = MagicMock(return_value=MagicMock(json=lambda: {"response": {"docs": [{"key": "/works/OL1W"}]}}))
+        monkeypatch.setattr(edition_module.httpx2, "get", get)
+        monkeypatch.setattr(edition_module, "get_solr_base_url", lambda: "http://solr:8983/solr/ol")
+
+        assert edition_module.solr_select_work("/books/OL1M") == "/works/OL1W"
+        get.assert_called_once_with(
+            "http://solr:8983/solr/ol/select",
+            params={"wt": "json", "q": "edition_key:OL1M", "rows": 1, "fl": "key"},
+            timeout=None,
+            follow_redirects=True,
+        )
+
+    def test_rejects_invalid_key_without_request(self, monkeypatch):
+        get = MagicMock()
+        monkeypatch.setattr(edition_module.httpx2, "get", get)
+
+        assert edition_module.solr_select_work("/books/OL1M?evil") is None
+        get.assert_not_called()
 
 
 @pytest.mark.parametrize(

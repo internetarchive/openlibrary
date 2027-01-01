@@ -6,13 +6,13 @@ Usage: python oclc_to_marc.py oclc_1 oclc_2
 import sys
 import urllib.parse
 
-import requests
+import httpx2
 
 root = "https://openlibrary.org"
 
 
 def wget(path):
-    return requests.get(root + path).json()
+    return httpx2.get(root + path, timeout=None, follow_redirects=True).json()
 
 
 def find_marc_url(d):

@@ -12,7 +12,6 @@ from email.utils import format_datetime, parsedate_to_datetime
 from typing import Annotated, Final, Literal, cast
 
 import httpx2
-import requests
 import web
 from fastapi import APIRouter, File, Form, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -570,7 +569,7 @@ def render_list_preview_image(lst_key: str):
     W, _H = background.size
     image = []
     for cover in five_covers:
-        response = requests.get(f"https://covers.openlibrary.org/b/id/{cover.id}-M.jpg")
+        response = httpx2.get(f"https://covers.openlibrary.org/b/id/{cover.id}-M.jpg", timeout=None, follow_redirects=True)
         image_bytes = io.BytesIO(response.content)
 
         img = Image.open(image_bytes)

@@ -5,7 +5,7 @@ import re
 from json import JSONDecodeError
 from typing import Any, Final
 
-import requests
+import httpx2
 
 from openlibrary.config import load_config
 from openlibrary.core.imports import Batch
@@ -55,7 +55,7 @@ class ISBNdb:
         "pagination",
         "weight",
     )
-    REQUIRED_FIELDS = requests.get(SCHEMA_URL).json()["required"]
+    REQUIRED_FIELDS = httpx2.get(SCHEMA_URL, timeout=None, follow_redirects=True).json()["required"]
 
     def __init__(self, data: dict[str, Any]):
         self.isbn_13 = [data.get("isbn13")]

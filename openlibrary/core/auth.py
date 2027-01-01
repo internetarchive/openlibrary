@@ -6,7 +6,7 @@ import string
 import time
 from urllib.parse import urlparse
 
-import requests
+import httpx2
 
 from infogami import config
 from openlibrary.core import cache
@@ -124,7 +124,7 @@ class TimedOneTimePassword:
         if not parsed.hostname:
             return False
         resolved_ip = socket.gethostbyname(parsed.hostname)
-        r = requests.get(service_url, timeout=5)
+        r = httpx2.get(service_url, timeout=5, follow_redirects=True)
         return service_url.startswith("https://") and resolved_ip == service_ip and bool(r.json())
 
     @classmethod

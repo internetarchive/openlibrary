@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
-import requests
+import httpx2
 
 from openlibrary.utils import pageviews, prometheus
 from openlibrary.utils.job_metrics import JobMetrics
@@ -176,19 +176,58 @@ def views(lines: Iterable[str], start: datetime, end: datetime) -> Iterator[tupl
     logger.info("The longest stretch of %s with no lines: %s", f"{start:%Y-%m-%d}", gap)
 
 
+class _ResponseStream(io.RawIOBase):
+    """Bounded-memory file-like view of a streaming httpx2 response."""
+
+    def __init__(self, response: httpx2.Response):
+        self._chunks = response.iter_bytes(chunk_size=64 * 1024)
+        self._buffer = b""
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b) -> int:
+        while not self._buffer:
+            try:
+                self._buffer = next(self._chunks)
+            except StopIteration:
+                return 0
+        n = min(len(b), len(self._buffer))
+        b[:n] = self._buffer[:n]
+        self._buffer = self._buffer[n:]
+        return n
+
+
+class _ResponseTextIO(io.TextIOWrapper):
+    """Closes both the gzip stream and its owning httpx2 client/response (GzipFile does not close a supplied fileobj)."""
+
+    def __init__(self, response: httpx2.Response, client: httpx2.Client):
+        self._response = response
+        self._client = client
+        super().__init__(gzip.GzipFile(fileobj=_ResponseStream(response)), encoding="latin-1")
+
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            self._response.close()
+            self._client.close()
+
+
 def archive_logs(day: date) -> list[str]:
     """The URLs of the archived logs that hold ``day``, in time order: the first log named on or after the day before,
     which holds the day's start, and the first named on or after the day, if that is another log. Empty if there are none."""
     named: dict[date, str] = {}
-    for offset in range(-1, LOOKAHEAD):
-        item = f"ia_webserverlogs_{day + timedelta(days=offset):%Y%m%d}"
-        response = requests.get(f"https://archive.org/metadata/{item}/files", timeout=60)
-        response.raise_for_status()
-        for file in response.json().get("result", []):
-            if m := _ARCHIVE_LOG.fullmatch(file["name"]):
-                named[datetime.strptime(m[1], "%Y%m%d").date()] = f"https://archive.org/download/{item}/{file['name']}"
-        if any(name >= day for name in named):
-            break
+    with httpx2.Client(follow_redirects=True, max_redirects=30) as client:
+        for offset in range(-1, LOOKAHEAD):
+            item = f"ia_webserverlogs_{day + timedelta(days=offset):%Y%m%d}"
+            response = client.get(f"https://archive.org/metadata/{item}/files", timeout=60)
+            response.raise_for_status()
+            for file in response.json().get("result", []):
+                if m := _ARCHIVE_LOG.fullmatch(file["name"]):
+                    named[datetime.strptime(m[1], "%Y%m%d").date()] = f"https://archive.org/download/{item}/{file['name']}"
+            if any(name >= day for name in named):
+                break
     first = min((name for name in named if name >= day - DAY), default=None)
     rest = min((name for name in named if name >= day), default=None)
     if first is None or rest is None:
@@ -206,11 +245,23 @@ def open_log(source: str) -> IO[str]:
         parts = urlsplit(url)
         if parts.scheme != "https" or ((host := parts.hostname or "") != "archive.org" and not host.endswith(".archive.org")):
             raise ValueError(f"Not following a redirect off archive.org over HTTPS: {parts.scheme}://{parts.hostname}")
-        response = requests.get(url, headers=auth, stream=True, allow_redirects=False, timeout=60)
-        if not response.is_redirect:
-            response.raise_for_status()
-            return io.TextIOWrapper(gzip.GzipFile(fileobj=response.raw), encoding="latin-1")
+        client = httpx2.Client(follow_redirects=False)
+        try:
+            response = client.send(client.build_request("GET", url, headers=auth, timeout=60), stream=True)
+        except Exception:
+            client.close()
+            raise
+        if not response.has_redirect_location:
+            try:
+                response.raise_for_status()
+                return _ResponseTextIO(response, client)
+            except Exception:
+                response.close()
+                client.close()
+                raise
         url = urljoin(url, response.headers["location"])
+        response.close()
+        client.close()
     raise RuntimeError(f"Too many redirects for {source}")
 
 

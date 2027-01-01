@@ -17,8 +17,8 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlparse, urlunpa
 
 # Using both mwparserfromhell and wikitextparser because the former doesn't have a markup stripper
 # and the latter doesn't have a method to get a template prop by key.
+import httpx2
 import mwparserfromhell as mw
-import requests
 import wikitextparser as wtp
 from nameparser import HumanName
 
@@ -372,12 +372,13 @@ class BookRecord:
 def fetch_until_successful(url: str) -> dict:
     for _ in range(5):
         try:
-            response = requests.get(url, stream=True)
+            response = httpx2.get(url, timeout=None, follow_redirects=True)
             return response.json()
-        except requests.exceptions.RequestException as error:
+        except httpx2.HTTPError as error:
             # If too many requests error, or API overloaded, wait 10 seconds and try again
             # In testing this feature, this could return a 429 error, 503 error, or an empty response body
-            if error.response is None or error.response.status_code in (429, 503):
+            response = getattr(error, "response", None)
+            if response is None or response.status_code in (429, 503):
                 time.sleep(10)
             else:
                 raise SystemExit(error)
