@@ -55,8 +55,10 @@ AUTHOR = FakeDoc("/authors/OL3A", name="Carol", birth_date="1900", death_date="1
 class FakeSite:
     def __init__(self, lst):
         self.lst = lst
+        self.keys = []
 
     def get(self, key):
+        self.keys.append(key)
         return self.lst
 
 
@@ -104,11 +106,23 @@ def test_a_wrong_title_redirects_to_the_readable_url(client, export):
     assert response.headers["Location"] == "/people/alice/lists/OL1L/My_List/export"
 
 
-def test_a_public_list_redirects_without_a_username(client, export):
-    response = client.get("/lists/OL1L/export", follow_redirects=False)
+@pytest.mark.parametrize("prefix", ["lists", "series"])
+def test_a_public_export_redirects_without_a_username(client, export, prefix):
+    response = client.get(f"/{prefix}/OL1L/export", follow_redirects=False)
 
     assert response.status_code == 301
-    assert response.headers["Location"] == "/lists/OL1L/My_List/export"
+    assert response.headers["Location"] == f"/{prefix}/OL1L/My_List/export"
+
+
+@pytest.mark.parametrize("prefix", ["lists", "series"])
+def test_a_public_export_uses_the_matching_key(client, export, monkeypatch, prefix):
+    fake_site = FakeSite(FakeList())
+    monkeypatch.setattr(fastapi_lists, "site", MagicMock(get=lambda: fake_site))
+
+    response = client.get(f"/{prefix}/OL1L/My_List/export?format=json")
+
+    assert response.status_code == 200
+    assert fake_site.keys == [f"/{prefix}/OL1L"]
 
 
 def test_json_is_the_raw_export_data(client, export):
