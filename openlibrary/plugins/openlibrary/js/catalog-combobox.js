@@ -6,7 +6,7 @@ let nextListId = 0;
  * Enhance an editor's existing input and keep its native form association.
  * Selections use the ol-autocomplete-select event from #14598 with an extra catalog key.
  */
-export function initCatalogCombobox(input, { query, select, searchOnFocus = false, searchOnArrowDown = false }) {
+export function initCatalogCombobox(input, { query, select, searchOnFocus = false, searchOnArrowDown = false, selectExactMatch = false }) {
     const list = document.createElement('ul');
     list.className = 'ac_results';
     list.id = `catalog-options-${nextListId++}`;
@@ -62,6 +62,16 @@ export function initCatalogCombobox(input, { query, select, searchOnFocus = fals
     function show(results) {
         if (!results.length) return;
         items = results;
+        if (selectExactMatch) {
+            // Typing a value that exactly matches one of the suggestions counts as
+            // picking it, so the hidden key is filled without a click.
+            const typed = input.value.trim().toLowerCase();
+            const exact = items.findIndex(item => typeof item.value === 'string' && item.value.trim().toLowerCase() === typed);
+            if (exact !== -1) {
+                pick(exact);
+                return;
+            }
+        }
         list.replaceChildren();
         if (items.some(item => item.recent)) {
             const heading = document.createElement('li');

@@ -121,6 +121,7 @@ function setupAutocomplete(
         newName,
         recentStore,
         searchOnArrowDown,
+        selectExactMatch,
         searchTerm = value => value.trim(),
         filterResults = results => results,
         select
@@ -129,6 +130,7 @@ function setupAutocomplete(
     return initCatalogCombobox(input, {
         searchOnFocus: Boolean(recentStore),
         searchOnArrowDown,
+        selectExactMatch,
         async query(value, signal) {
             const term = searchTerm(value);
             if (recentStore && !term) {

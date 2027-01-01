@@ -74,6 +74,7 @@ export function initLanguageMultiInputAutocomplete() {
             endpoint: '/languages/_autocomplete',
             max: 6,
             formatItem: renderLanguageItem,
+            selectExactMatch: true,
             requirePickMessage: _('Please choose a language from the suggestions.'),
             sortable: true,
             recentStore: new RecentValueStore('languages')
