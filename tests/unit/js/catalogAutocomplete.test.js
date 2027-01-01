@@ -220,3 +220,25 @@ test('keeps quoted commas and deduplicates CSV values', async () => {
     press(input, 'Enter');
     expect(new FormData(input.form).get(`work--${facet}`)).toBe('"Carroll, Lewis", "Charles, Prince", ');
 });
+
+test('selects a language whose typed value exactly matches a suggestion', async () => {
+    const key = 'edition--languages--0--key';
+    const form = mount('language', row('languages--0', key));
+    results({ name: 'English', key: '/languages/eng' });
+    initLanguageMultiInputAutocomplete();
+    const input = form.querySelector('.ac-input__visible');
+    await type(input, 'English');
+    expect(new FormData(form).get(key)).toBe('/languages/eng');
+    expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(true);
+});
+
+test('does not select a language when the typed value only partly matches', async () => {
+    const key = 'edition--languages--0--key';
+    const form = mount('language', row('languages--0', key));
+    results({ name: 'English', key: '/languages/eng' });
+    initLanguageMultiInputAutocomplete();
+    const input = form.querySelector('.ac-input__visible');
+    await type(input, 'Engl');
+    expect(new FormData(form).get(key)).toBe('');
+    expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(false);
+});
