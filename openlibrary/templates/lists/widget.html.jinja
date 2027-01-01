@@ -1,0 +1,8 @@
+{# Takes `widget`: shelf_button (HTML), seed_keys_json, current_user_key. #}
+<div class="lists-widget-container">
+    {{ widget.shelf_button | safe }}
+    {% if widget.current_user_key %}
+        <ol-book-lists seed-keys="{{ widget.seed_keys_json }}">
+        </ol-book-lists>
+    {% endif %}
+</div>

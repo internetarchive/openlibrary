@@ -53,6 +53,30 @@ class RenderableUndefined(jinja2.Undefined):
     """
 
     __eq__ = __ne__ = __lt__ = __gt__ = __le__ = __ge__ = lambda s, o: s
+    __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = lambda s, o: RenderableUndefined()
+    __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = __mod__ = __rmod__ = lambda s, o: RenderableUndefined()
+    __pow__ = __rpow__ = __pos__ = __neg__ = lambda s, *a: RenderableUndefined()
+
+    def __int__(self) -> int:
+        return 0
+
+    def __float__(self) -> float:
+        return 0.0
+
+    def __complex__(self) -> complex:
+        return 0j
+
+    def __index__(self) -> int:
+        return 0
+
+    def __ceil__(self) -> int:
+        return 0
+
+    def __floor__(self) -> int:
+        return 0
+
+    def __round__(self, ndigits: int | None = None) -> RenderableUndefined:
+        return RenderableUndefined()
 
     def __getattr__(self, name: str) -> RenderableUndefined:
         if name.startswith("__") and name.endswith("__"):
