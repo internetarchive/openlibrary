@@ -35,6 +35,7 @@ def _build_preview_response(
     except ValueError as e:
         return {"success": False, "error": str(e)}
 
+    # Importing a cover sends web.ctx.ip to coverstore.
     with web_ctx_ip(client_ip):
         try:
             return dict(req.metadata_provider.do_import(req.identifier, req.save))

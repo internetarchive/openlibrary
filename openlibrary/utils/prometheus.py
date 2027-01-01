@@ -134,7 +134,8 @@ def request_metrics(server: Literal["fastapi", "webpy"], registry: CollectorRegi
         latency.labels(info.method, handler, server, label, kind).observe(info.modified_duration)
         if server == "webpy" or handler != WEBPY_PROXY_HANDLER:  # web.py counts the pages FastAPI proxies to it
             try:
-                pageviews.count(info.request, info.modified_status, content_type, handler, logged_in=bool(v and v.user_key))
+                work = info.response.headers.get(pageviews.WORK_HEADER, "") if info.response else ""
+                pageviews.count(info.request, info.modified_status, content_type, handler, logged_in=bool(v and v.user_key), work_header=work)
             except Exception:
                 logger.exception("Failed to count a page view")
 
@@ -363,7 +364,7 @@ def route_template(pattern: str, path: str) -> str:
 _OLID_KEY = re.compile(r"/(\w+)/OL\d+([AMWLT])(/[^/]+)?")
 
 
-def _key_template(key: str) -> str:
+def key_template(key: str) -> str:
     """e.g. ``/books/OL1M`` -> ``/books/OL{edition_id}M``, for pages infogami serves by type.
     A title still in the path (``ReadableUrlProcessor`` redirected before taking it out) becomes ``/{title}``."""
     if m := _OLID_KEY.fullmatch(key):
@@ -399,9 +400,9 @@ def infogami_route_name(route: InfogamiRoute, requested_path: str) -> str:
         template = route_template(route.route, path)
     elif (parts := path.rpartition("/"))[0] and parts[2] in infogami_app.views:
         # infogami finds a view's page type by fetching the page, so go by the path instead
-        template = f"{_key_template(parts[0])}/{parts[2]}"
+        template = f"{key_template(parts[0])}/{parts[2]}"
     else:  # a page infogami serves by its type
-        template = _key_template(path)
+        template = key_template(path)
     mode = "" if route.mode == "view" else f"?m={route.mode}"
     return _with_title(template, path, requested_path.removesuffix(suffix)) + suffix + mode
 
@@ -464,6 +465,8 @@ class WebPyPrometheusProcessor:
         response.headers["content-length"] = str(_response_size(body))
         if content_type := _response_header("Content-Type"):
             response.headers["content-type"] = content_type
+        if work := _response_header(pageviews.WORK_HEADER):
+            response.headers[pageviews.WORK_HEADER] = work
         self.instrumentation(
             metrics.Info(
                 request=Request(request),

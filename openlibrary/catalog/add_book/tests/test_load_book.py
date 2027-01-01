@@ -223,6 +223,13 @@ class TestImportAuthor:
         found = author_import_record_to_author(searched_author)
         assert found.key == author["key"]
 
+    def test_remote_identifier_tie_goes_to_the_lowest_olid(self, mock_site):
+        for olid in ("OL100A", "OL9A"):
+            mock_site.save({"name": "William H. Brewer", "key": f"/authors/{olid}", "type": {"key": "/type/author"}, "remote_ids": {"viaf": "12345678"}})
+
+        found = author_import_record_to_author({"name": "William H. Brewer", "remote_ids": {"viaf": "12345678"}})
+        assert found.key == "/authors/OL9A"
+
     def test_third_match_priority_name_and_dates(self, mock_site):
         """
         Next highest priority match is name, birth date, and death date.

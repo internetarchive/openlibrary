@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from markupsafe import Markup
 
 from infogami.utils import macro
+from openlibrary.book_providers import EbookAccess
 from openlibrary.core import lending
 from openlibrary.core.jinja import get_jinja_env, render_jinja_macro
 from openlibrary.plugins.upstream.models import Author, Edition, Work
@@ -299,6 +300,14 @@ def test_a_print_disabled_reader_can_read_print_disabled_copies(request_context_
     assert row.readable_languages == "Turkish"
 
 
+def test_a_copy_in_the_preferred_language_is_not_labelled(request_context_fixture, languages):
+    request_context_fixture(lang="en", preferred_lang="fr")
+
+    row = build_search_result_row(_solr_doc(ebook_access="borrowable", language=["fre"]), user=None, cta=False, language_filter=[])
+
+    assert row.readable_languages is None
+
+
 def test_the_language_label_sits_by_the_button(request_context_fixture, languages):
     request_context_fixture(lang="en")
     row = build_search_result_row(_solr_doc(ebook_access="borrowable", language=["tur"]), user=None, language_filter=[])
@@ -336,7 +345,7 @@ def no_io(request_context_fixture, monkeypatch):
     token = request_site.set(_NoSite())
     monkeypatch.setattr(web.ctx, "site", _NoSite(), raising=False)
     monkeypatch.setattr("openlibrary.accounts.get_current_user", lambda: pytest.fail("a row looked the reader up"))
-    for name in ("get_availability", "get_availability_async", "add_availability", "add_availability_async"):
+    for name in ("get_availability", "get_availability_async", "add_availability_async"):
         monkeypatch.setattr(lending, name, lambda *a, **k: pytest.fail("a row looked availability up"))
     monkeypatch.setattr(requests.Session, "request", lambda *a, **k: pytest.fail("a row made an HTTP request"))
     monkeypatch.setattr(httpx.Client, "send", lambda *a, **k: pytest.fail("a row made an HTTP request"))
@@ -385,3 +394,35 @@ def test_a_row_looks_nothing_up(no_io, make_doc):
     html = render_jinja_macro("SearchResultsWork.html.jinja", "search_result", row=row)
 
     assert html.count('<li class="searchResultItem') == 1
+
+
+def test_a_row_lets_the_browser_check_its_editions_solr_availability(render_row):
+    """A list or carousel row built from Solr's ebook_access carries the placeholders load-availability.js swaps in."""
+    doc = web.storage(key="/works/OL1W", title="A Book", editions=[web.storage(key="/books/OL2M", title="A Book", ia=["lentscan"], ebook_access="borrowable")])
+    lending.add_ebook_access_availability([lending.edition_or_work(doc)])
+
+    item = BeautifulSoup(render_row(doc, cta=True), "lxml").select_one("li.searchResultItem")
+
+    assert {t["data-ol-availability"] for t in item.select('template[data-ol-load-availability="lentscan"]')} == {"waitlist", "checkedout"}
+
+
+def test_a_shelf_row_offers_the_works_best_scan_for_an_unlendable_shelved_edition(render_row):
+    shelved = web.storage(key="/books/OL2M", title="A Book", ia=["printdisabledscan"], ebook_access="printdisabled")
+    doc = web.storage(key="/works/OL1W", title="A Book", ia=["bestscan", "printdisabledscan"], ebook_access="borrowable", editions=[shelved])
+    lending.add_ebook_access_availability([doc])
+    doc.availability["openlibrary_work"] = "OL1W"
+
+    item = BeautifulSoup(render_row(doc, cta=True), "lxml").select_one("li.searchResultItem")
+
+    assert item.select_one('a[href^="/borrow/ia/bestscan"]')
+    assert len(item.select('template[data-ol-load-availability="bestscan"][data-ol-work="OL1W"]')) == 2
+
+
+def test_a_list_rows_edition_lets_the_browser_check_its_solr_availability(render_row):
+    """A list's edition seed is a database record; its availability comes in beside it."""
+    edition = _infogami_edition(1)
+    availability = lending.get_ebook_access_availability("edition1", EbookAccess.BORROWABLE)
+
+    item = BeautifulSoup(render_row(edition, cta=True, availability=availability), "lxml").select_one("li.searchResultItem")
+
+    assert item.select('template[data-ol-load-availability="edition1"]')

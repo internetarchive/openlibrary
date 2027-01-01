@@ -20,6 +20,9 @@ CONFIG_CHECKS = {
     "ol-www1": {"web_haproxy": "haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg", "web_nginx": "nginx -t"},
     "ol-covers1": {"covers_nginx": "nginx -t"},
 }
+# Through bash, to use the ssh function that deploy.sh exports, which reuses connections. Not on Windows, where `bash` can
+# be WSL's, which expands the $ in its arguments. deploy.sh doesn't define that function there anyway.
+SSH = ("ssh",) if sys.platform == "win32" else ("bash", "-c", 'ssh "$@"', "ssh")
 RED, GREEN, DIM = "31", "32", "2"
 
 
@@ -43,13 +46,14 @@ class Step:
         script = f"""
             set -e
             cd /opt/openlibrary
-            export HOSTNAME=$(host {self.server} | cut -d ' ' -f 1)
+            export HOSTNAME={self.server}
             export COMPOSE_FILE=compose.yaml:compose.production.yaml OLIMAGE={shlex.quote(os.environ.get("OLIMAGE", ""))}
             {compose_commands}
         """
-        # Through bash, to use the ssh function that deploy.sh exports, which reuses connections
         ssh = await asyncio.create_subprocess_exec(
-            *("bash", "-c", 'ssh "$@"', "ssh", self.server, script),
+            *SSH,
+            self.server,
+            script,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
@@ -91,7 +95,7 @@ async def restart(steps: list[Step]) -> None:
 async def main() -> None:
     servers = []
     for name in (os.environ.get("SERVERS") or "ol-home0 ol-covers1 ol-www1").split():
-        server = name + os.environ.get("SERVER_SUFFIX", "")
+        server = name if "." in name else name + (os.environ.get("SERVER_SUFFIX") or ".us.archive.org")
         servers.append(
             [
                 Step(server, "containers", "up --no-deps -d"),

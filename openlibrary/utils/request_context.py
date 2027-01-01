@@ -43,6 +43,7 @@ class RequestContextVars:
     is_recognized_bot: bool = False
     is_bot: bool = False
     provider_pref: str | None = None
+    preferred_lang: str | None = None
 
 
 req_context: ContextVar[RequestContextVars] = ContextVar("req_context")
@@ -339,6 +340,7 @@ def set_context_from_fastapi(request: Request) -> None:
             is_recognized_bot=is_recognized_bot,
             is_bot=is_bot,
             provider_pref=provider_pref,
+            preferred_lang=getattr(request.state, "preferred_lang", None),
         )
     )
 
@@ -364,19 +366,19 @@ def create_context_for_script() -> RequestContextVars:
 
 
 @contextmanager
-def web_ctx_ip(ip: str = "127.0.0.1"):
+def web_ctx_ip(ip: str):
     """
     Context manager that temporarily sets web.ctx.ip for legacy code that needs it.
 
-    This is a workaround for threadpool threads where web.ctx.ip may not be set
-    by the web server. The legacy database audit fields require an IP address.
+    FastAPI never sets it. Saving to Infobase doesn't need it; only wrap code that reads
+    web.ctx.ip itself.
 
     Usage:
         with web_ctx_ip('192.168.1.1'):
-            legacy_save_operation(doc)
+            legacy_code_that_reads_the_ip()
 
     Args:
-        ip: The IP address to use during the context. Defaults to '127.0.0.1'.
+        ip: The IP address to use during the context.
     """
     original_ip = getattr(web.ctx, "ip", None)
     web.ctx.ip = ip
@@ -414,8 +416,24 @@ def get_request_lang() -> str:
     either the legacy web.py server or the FastAPI server. The Templetor
     global `get_lang()` reads `web.ctx.lang` directly, which isn't populated
     by FastAPI — partials rendered there would AttributeError. Reading from
-    the unified `req_context` works on both. Falls back to 'en'."""
+    the unified `req_context` works on both. Falls back to 'en'.
+
+    To choose content, such as which edition to show, use get_preferred_lang()."""
     try:
         return req_context.get().lang or "en"
     except LookupError:
         return "en"
+
+
+def get_preferred_lang() -> str:
+    """The language the reader asked for first, whether or not the site is translated into it.
+
+    Use this to choose content, such as which edition to show, and get_request_lang() for the
+    interface: translated text, dates and numbers. They differ when we lack a translation: a
+    reader whose browser sends "el, fr" gets a French page (get_request_lang() is "fr"), but
+    should still be shown Greek books (get_preferred_lang() is "el").
+
+    On web.py pages this is the same as get_request_lang().
+    """
+    ctx = req_context.get(None)
+    return (ctx and ctx.preferred_lang) or get_request_lang()

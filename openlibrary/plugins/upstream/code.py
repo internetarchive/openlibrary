@@ -34,7 +34,6 @@ from openlibrary.plugins.upstream import (
     borrow,  # noqa: F401 side effects may be needed
     checkins,
     covers,
-    edits,
     lenny,  # noqa: F401 side effects may be needed
     likes,  # noqa: F401 side effects may be needed
     merge_authors,
@@ -45,7 +44,7 @@ from openlibrary.plugins.upstream import (
     yearly_reading_goals,
 )  # TODO: unused imports?
 from openlibrary.plugins.upstream.utils import (
-    has_unsafe_url_scheme,
+    is_http_url,
     is_safe_redirect,
     render_component,
 )
@@ -55,6 +54,7 @@ if not config.get("coverstore_url"):
 
 import logging
 
+from openlibrary.utils import pageviews
 from openlibrary.utils.request_context import site
 
 logger = logging.getLogger("openlibrary.plugins.upstream.code")
@@ -97,7 +97,8 @@ class edit(core.edit):
 
     def POST(self, key):
         # A direct POST to ?m=edit saves any page, skipping the checks on the /edit forms.
-        if any(LINK_FIELD_RE.fullmatch(k) and has_unsafe_url_scheme(v) for k, v in web.input(_method="post").items()):
+        # The forms send a blank link field when there's no link; core.edit drops those.
+        if any(LINK_FIELD_RE.fullmatch(k) and (url := v.strip()) and not is_http_url(url) for k, v in web.input(_method="post").items()):
             raise web.badrequest()
         # core.edit.POST redirects to this parameter after saving.
         if (redirect := web.input(_method="GET").get("redirect")) and not is_safe_redirect(redirect):
@@ -154,6 +155,9 @@ class view(core.view):
         except Exception:
             logger.exception("prepare_book_page failed for %r; falling back to core.view", path)
             return core.view.GET(self, path)
+        # For the page view count, which trending scores by work
+        if p.type.key == "/type/edition" and p.works:
+            web.header(pageviews.WORK_HEADER, p.works[0].key.removeprefix("/works/"))
         return render.viewpage(p, book_page_context)
 
 
@@ -478,13 +482,8 @@ def setup():
     covers.setup()
     merge_authors.setup()
     # merge_works.setup() # ILE code
-    edits.setup()
     checkins.setup()
     yearly_reading_goals.setup()
-
-    from openlibrary.plugins.upstream import data
-
-    data.setup()
 
     # setup template globals
     from openlibrary.i18n import ugettext, ungettext

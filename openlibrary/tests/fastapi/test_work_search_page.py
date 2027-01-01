@@ -137,10 +137,28 @@ def test_empty_search_renders_the_form(client: TestClient):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     html = response.text
-    assert "<title>search | Open Library</title>" in html
+    assert "<title>Book search | Open Library</title>" in html
     assert 'action="/search"' in html
     assert 'id="search-filter-row"' in html
     assert 'class="search-page' in html  # bodyclass
+
+
+@pytest.mark.parametrize(
+    ("url", "title"),
+    [
+        ("/search?q=pokemon+%3Cstuff%3E", "pokemon &lt;stuff&gt; - Book search"),
+        ("/search?title=dune&author=herbert", "title:dune author:herbert - Book search"),
+        ("/search?q=ring&subject_facet=Fantasy", "ring, Fantasy - Book search"),
+        # The page has no name for a selected author until the author facet loads.
+        ("/search?q=ring&author_key=OL26320A", "ring - Book search"),
+        ("/search?sort=new", "Book search"),
+    ],
+)
+def test_page_title(client: TestClient, url: str, title: str):
+    with ExitStack() as stack:
+        patched_search(stack, _response())
+        html = client.get(url).text
+    assert f"<title>{title} | Open Library</title>" in html
 
 
 def test_query_reaches_solr(client: TestClient):

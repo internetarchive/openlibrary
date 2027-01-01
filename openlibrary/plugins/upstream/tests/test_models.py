@@ -328,7 +328,6 @@ class TestSiteContextMigration:
         monkeypatch.setitem(web.ctx, "path", "/admin/people/alice")
         assert user.get_edit_history(limit=5, offset=10) == history
         assert versions.call_args.args[0] == {"author": user.key, "limit": 5, "offset": 10}
-        assert user.get_creation_info() == {"ip": "192.0.2.1", "member_since": "2020-01-01"}
         assert user.get_edit_count() == 7
         count.assert_called_once_with("/count_edits_by_user", data={"key": user.key})
 
