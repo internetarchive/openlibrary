@@ -78,13 +78,18 @@ SPARKLINE_HEIGHT = 28
 
 def compact_number(n: int) -> str:
     """1234 -> "1.2K", 96400 -> "96K", 1200000 -> "1.2M"; under a thousand, the number itself."""
-    for threshold, suffix in ((1_000_000, "M"), (1_000, "K")):
+    for threshold, abbreviated in (
+        # NOTE: M stands for "million" in home page statistics, e.g. "1.2M".
+        (1_000_000, _("%(count)sM")),
+        # NOTE: K stands for "thousand" in home page statistics, e.g. "96K".
+        (1_000, _("%(count)sK")),
+    ):
         if n >= threshold:
             value = n / threshold
             text = f"{value:.1f}" if value < 10 else f"{value:.0f}"
             if "." in text:
                 text = text.rstrip("0").rstrip(".")
-            return text + suffix
+            return abbreviated % {"count": text}
     return commify(n)
 
 
