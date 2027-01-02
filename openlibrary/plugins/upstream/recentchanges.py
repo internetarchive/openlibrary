@@ -12,6 +12,7 @@ import web
 import yaml
 
 from infogami.infobase import client
+from infogami.plugins.api import code as api_code
 from infogami.utils import delegate
 from infogami.utils.view import (
     add_flash_message,
@@ -26,10 +27,52 @@ from openlibrary.plugins.upstream.utils import get_changes
 from openlibrary.utils import dateutil
 from openlibrary.utils.request_context import site
 
+MAX_LIMIT = 1000
+MAX_OFFSET = 10000
+OFFSET_TOO_LARGE_MESSAGE = "offset must not exceed 10000; use the end parameter to page further back."
+
+
+def validate_pagination(limit, offset, default_limit=100):
+    """Return clamped (limit, offset) ints, or web.badrequest when offset is too large."""
+    limit = safeint(limit, default_limit)
+    offset = safeint(offset, 0)
+    if offset > MAX_OFFSET:
+        return web.badrequest(OFFSET_TOO_LARGE_MESSAGE)
+    return min(max(limit, 0), MAX_LIMIT), max(offset, 0)
+
 
 @public
 def recentchanges(query):
     return site.get().recentchanges(query)
+
+
+class api_recentchanges(api_code.recentchanges):
+    path = "/recentchanges"
+    encoding = "json"
+
+    @api_code.jsonapi
+    def GET(self):
+        i = web.input(query=None)
+        raw_query = i.pop("query")
+        query = None
+        if raw_query:
+            try:
+                parsed = json.loads(raw_query)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                query = parsed
+
+        if query is None:
+            if raw_query:
+                return api_code.request("/_recentchanges", data={"query": raw_query})
+            query = api_code.make_query(i, required_keys=["key", "type", "author", "ip", "offset", "limit", "bot"])
+
+        pagination = validate_pagination(query.get("limit"), query.get("offset"), default_limit=MAX_LIMIT)
+        if isinstance(pagination, web.HTTPError):
+            raise pagination
+        query["limit"], query["offset"] = pagination
+        return api_code.request("/_recentchanges", data={"query": json.dumps(query)})
 
 
 class index2(delegate.page):
@@ -86,26 +129,11 @@ class index(delegate.page):
         except ValueError, OverflowError:
             return web.badrequest("begin and end must be ISO 8601 timestamps.")
 
-        # and limit and offset business too
-        limit = safeint(i.limit, 100)
-        offset = safeint(i.offset, 0)
-
-        def constrain(value, low, high):
-            if value < low:
-                return low
-            elif value > high:
-                return high
-            else:
-                return value
-
         # constrain limit and offset for performance reasons
-        limit = constrain(limit, 0, 1000)
-        if offset > 10000:
-            return web.badrequest("offset must not exceed 10000; use the end parameter to page further back.")
-        offset = constrain(offset, 0, 10000)
-
-        query["limit"] = limit
-        query["offset"] = offset
+        pagination = validate_pagination(i.limit, i.offset)
+        if isinstance(pagination, web.HTTPError):
+            return pagination
+        query["limit"], query["offset"] = pagination
 
         result = [c.dict() for c in site.get().recentchanges(query)]
 
