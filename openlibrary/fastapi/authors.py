@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from markupsafe import Markup
 
 from openlibrary import accounts
@@ -205,16 +205,14 @@ def _author_view(request: Request, author_id: str, name: str = "") -> Response:
     )
 
 
-def _author_data(request: Request, author_id: str, suffix: str) -> Response:
+def _author_yaml(request: Request, author_id: str, suffix: str) -> Response:
     page = _author_or_404(author_id)
     canonical = page.url() + suffix
     if request.url.path != canonical:
         url = request.url.replace(path=canonical)
         return RedirectResponse(f"{url.path}?{url.query}" if url.query else url.path, status_code=status.HTTP_301_MOVED_PERMANENTLY)
     data = page.dict() if hasattr(page, "dict") else dict(page)
-    if suffix == ".json":
-        return JSONResponse(data)
-    return Response(formats.dump(data, "yml"), media_type="text/yaml")
+    return Response(formats.dump(data, "yml"), media_type="text/x-yaml")
 
 
 @pages.get("/authors/OL{author_id}A")
@@ -227,21 +225,11 @@ def author_page_named(request: Request, author_id: str, name: str) -> Response:
     return _author_view(request, author_id, name)
 
 
-@router.get("/authors/OL{author_id}A.json")
-def author_json(request: Request, author_id: str) -> Response:
-    return _author_data(request, author_id, ".json")
-
-
-@router.get("/authors/OL{author_id}A/{name}.json")
-def author_json_named(request: Request, author_id: str, name: str) -> Response:
-    return _author_data(request, author_id, ".json")
-
-
 @router.get("/authors/OL{author_id}A.yml")
 def author_yml(request: Request, author_id: str) -> Response:
-    return _author_data(request, author_id, ".yml")
+    return _author_yaml(request, author_id, ".yml")
 
 
 @router.get("/authors/OL{author_id}A/{name}.yml")
 def author_yml_named(request: Request, author_id: str, name: str) -> Response:
-    return _author_data(request, author_id, ".yml")
+    return _author_yaml(request, author_id, ".yml")

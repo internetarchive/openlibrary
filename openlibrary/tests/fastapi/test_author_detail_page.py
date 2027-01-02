@@ -1,4 +1,4 @@
-"""/authors/OL{author_id}A on FastAPI: the author page and its JSON/YAML formats."""
+"""/authors/OL{author_id}A on FastAPI: the author page and its YAML format."""
 
 from __future__ import annotations
 
@@ -89,13 +89,14 @@ def test_the_bare_url_redirects_to_the_name(author_page):
     assert response.headers["Location"] == "/authors/OL1A/Jane_Austen"
 
 
-def test_the_json_format_returns_the_author_record(author_page):
+def test_the_yaml_format_returns_the_author_record(author_page):
     _page, client = author_page
 
-    response = client.get("/authors/OL1A/Jane_Austen.json")
+    response = client.get("/authors/OL1A/Jane_Austen.yml")
 
     assert response.status_code == 200
-    assert response.json()["name"] == "Jane Austen"
+    assert response.headers["content-type"] == "text/x-yaml; charset=utf-8"
+    assert "name: Jane Austen" in response.text
 
 
 def test_a_missing_author_is_404(author_page):
