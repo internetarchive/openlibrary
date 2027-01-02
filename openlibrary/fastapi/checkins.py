@@ -97,6 +97,11 @@ async def create_or_update_patron_check_in(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Forbidden",
             )
+        if event.work_id != work_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Event not found",
+            )
 
         await BookshelvesEvents.update_event(data.event_id, event_date=date_str, edition_id=edition_id)
         event_id = data.event_id
