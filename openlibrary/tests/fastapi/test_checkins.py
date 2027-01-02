@@ -155,3 +155,60 @@ def test_create_checkin_invalid_work_id(fastapi_client: TestClient, mock_authent
 def test_delete_checkin_invalid_id(fastapi_client: TestClient, mock_authenticated_user: AuthenticatedUser):
     response = fastapi_client.delete("/check-ins/0")
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/works/OL1W/check-ins", "/works/OL1W/check-ins.json"])
+def test_update_checkin_event_belongs_to_another_work(
+    fastapi_client: TestClient,
+    mock_authenticated_user: AuthenticatedUser,
+    event_methods,
+    path: str,
+):
+    event_methods.select_by_id.return_value = CheckInEvent(
+        id=123,
+        username="testuser",
+        work_id=2,
+        edition_id=1,
+        event_type=BookshelfEvent.START,
+        event_date="2026-05-10",
+    )
+    payload = {
+        "event_type": BookshelfEvent.UPDATE,
+        "year": 2026,
+        "month": 5,
+        "day": 10,
+        "edition_key": "OL100M",
+        "event_id": 123,
+    }
+    response = fastapi_client.post(path, json=payload)
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Event not found"}
+    event_methods.select_by_id.assert_awaited_once_with(123)
+    event_methods.update_event.assert_not_awaited()
+
+
+def test_update_checkin_another_users_event_on_another_work_returns_403(
+    fastapi_client: TestClient,
+    mock_authenticated_user: AuthenticatedUser,
+    event_methods,
+):
+    event_methods.select_by_id.return_value = CheckInEvent(
+        id=123,
+        username="another-user",
+        work_id=2,
+        edition_id=1,
+        event_type=BookshelfEvent.START,
+        event_date="2026-05-10",
+    )
+    payload = {
+        "event_type": BookshelfEvent.UPDATE,
+        "year": 2026,
+        "month": 5,
+        "day": 10,
+        "edition_key": "OL100M",
+        "event_id": 123,
+    }
+    response = fastapi_client.post("/works/OL1W/check-ins", json=payload)
+    assert response.status_code == 403
+    event_methods.select_by_id.assert_awaited_once_with(123)
+    event_methods.update_event.assert_not_awaited()
