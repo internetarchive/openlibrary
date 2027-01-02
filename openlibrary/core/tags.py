@@ -69,9 +69,36 @@ def get_tags_of_type(fld: str) -> list:
     ]
 
 
+# Plural endings, so "Glasses" and "Glass" reach the same stem. Order matters: a sibilant takes
+# "es" (glasses, boxes, churches), "ves" is usually a plural of "f" (wolves), "ies" of "y"
+# (stories), and anything else takes a plain "s" (thrillers) unless it already ends in s, u or i
+# (glass, bus, analysis).
+_PLURALS = (
+    (re.compile(r"(ss|sh|ch|x|z)es$"), r"\1"),
+    (re.compile(r"ves$"), "f"),
+    (re.compile(r"ies$"), "y"),
+    (re.compile(r"(?<![sui])s$"), ""),
+)
+
+
+# Words ending in "ies" that are not a plural of a "-y" word, so "series" does not become "sery".
+# A handful of common ones, rather than a stemmer: the vocabulary is small and these are the ones
+# that turn up as subjects and tag names.
+_NOT_A_PLURAL = frozenset({"series", "species", "premises", "rabies", "diabetes"})
+
+
+def _stem(word: str) -> str:
+    if word in _NOT_A_PLURAL:
+        return word
+    for pattern, replacement in _PLURALS:
+        if pattern.search(word):
+            return pattern.sub(replacement, word)
+    return word
+
+
 def _words(text: str) -> list[str]:
     """A subject or slug as lowercase word stems, so "Horror stories" and "horror_stories" and "Thrillers" all compare plainly."""
-    return [re.sub(r"(ies|s)$", lambda m: "y" if m[1] == "ies" else "", w) for w in re.findall(r"[a-z0-9]+", text.casefold())]
+    return [_stem(w) for w in re.findall(r"[a-z0-9]+", text.casefold())]
 
 
 def subject_matches(fld: str, subjects: list[str]) -> dict[str, list[str]]:
